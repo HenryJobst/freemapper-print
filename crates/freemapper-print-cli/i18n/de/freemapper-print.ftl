@@ -253,7 +253,7 @@ note-description-below-standard = Hinweis: Die Postenbeschreibung der Bahn „{ 
 note-description-below-minimum = Hinweis: Die Postenbeschreibung der Bahn „{ $course }“ hat Zellen von { $cell_mm } mm, kleiner als das Minimum von { $min_mm } mm im Projekt. Eine größere Beschreibung passte nicht aufs Blatt.
 note-description-omitted = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, das Blatt lässt sie deshalb weg.
 note-description-on-back-page = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.
-note-description-covers-element = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt die Postenbeschreibung das Element { $id } ab. Versetzen Sie die Beschreibung über ihre Position oder das Element.
+note-description-covers-element = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt die Postenbeschreibung das Element { $id } ab. Verschieben Sie die Beschreibung oder das Element.
 note-element-covers-course = Hinweis: Das Element { $id } deckt { $count ->
         [one] den Posten { $controls }
        *[other] die Posten { $controls }

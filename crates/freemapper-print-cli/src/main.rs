@@ -2732,6 +2732,59 @@ mod tests {
     use super::*;
 
     #[test]
+    fn description_notes_render_with_their_values() {
+        let c = || "Kurz".to_string();
+        let notes = [
+            SheetNote::DescriptionBelowStandard {
+                course: c(),
+                cell_mm: 4.5,
+            },
+            SheetNote::DescriptionBelowMinimum {
+                course: c(),
+                cell_mm: 4.5,
+                min_mm: 5.5,
+            },
+            SheetNote::DescriptionOmitted { course: c() },
+            SheetNote::DescriptionOnBackPage { course: c() },
+            SheetNote::DescriptionCoversElement {
+                course: c(),
+                id: "logo1".to_string(),
+            },
+        ];
+        let want: [&[&str]; 5] = [&["4#5"], &["4#5", "5#5"], &[], &[], &["logo1", "Element"]];
+        for lang in text::available() {
+            let texts = Texts::new(&lang);
+            let de = lang.code().as_str() == "de";
+            for (note, parts) in notes.iter().zip(want) {
+                let line = sheet_note_line(&texts, note);
+                assert!(line.contains("Kurz"), "{line}");
+                assert!(!line.contains("note-description"), "{line}");
+                for part in parts {
+                    let part = if part.contains('#') {
+                        part.replace('#', if de { "," } else { "." })
+                    } else if *part == "Element" && !de {
+                        "element".to_string()
+                    } else {
+                        part.to_string()
+                    };
+                    assert!(line.contains(&part), "{line} lacks {part}");
+                }
+            }
+            let covers = sheet_note_line(&texts, &notes[4]);
+            let move_hint = if de {
+                "Verschieben Sie die Beschreibung oder das Element."
+            } else {
+                "Move the description or the element."
+            };
+            assert!(covers.contains(move_hint), "{covers}");
+            // Each id maps to its own message: the texts differ from each other.
+            let lines: std::collections::HashSet<_> =
+                notes.iter().map(|n| sheet_note_line(&texts, n)).collect();
+            assert_eq!(lines.len(), 5);
+        }
+    }
+
+    #[test]
     fn every_din_paper_has_its_name_and_its_switch() {
         let switches = [
             PaperArg::A6,

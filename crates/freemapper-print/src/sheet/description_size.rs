@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! The size ladder of the control description box: the cell sizes a placement may try, and the notes for a size
 //! below the standard or below the project's minimum.
 
@@ -93,5 +95,26 @@ mod tests {
     #[test]
     fn a_standard_size_gives_no_note() {
         assert!(size_notes("A", 6.0, 5.0).is_empty());
+    }
+
+    #[test]
+    fn a_size_equal_to_the_limits_gives_no_note() {
+        assert!(size_notes("A", 5.0, 5.0).is_empty());
+        let notes = size_notes("A", 4.0, 4.0);
+        assert!(
+            !notes
+                .iter()
+                .any(|n| matches!(n, SheetNote::DescriptionBelowMinimum { .. }))
+        );
+    }
+
+    #[test]
+    fn a_large_start_comes_first_then_the_ladder() {
+        assert_eq!(size_ladder(8.0, 5.0), [8.0, 7.0, 6.5, 6.0, 5.5, 5.0]);
+    }
+
+    #[test]
+    fn a_minimum_between_steps_cuts_the_ladder() {
+        assert_eq!(size_ladder(6.0, 5.2), [6.0, 5.5]);
     }
 }
