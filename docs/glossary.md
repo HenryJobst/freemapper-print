@@ -208,6 +208,7 @@ Standard 3.0, **OOM** = OpenOrienteering Mapper.
 | Deutsch | English | Definition | Code |
 |---|---|---|---|
 | Editor | editor | Der Befehl `edit`: ein lokaler Server und eine Browserseite, auf der man Blattelemente, Layouts, Abdeckungen und Nummern an der echten Blattvorschau bearbeitet. Dritter Zugang neben CLI und MCP-Server; schreibt dieselbe Projektdatei über dieselben `ops`-Funktionen (ADR 0005, 0059). | `editor`, `EDITOR_OPS` |
+| Startseite | start page | Die Browserseite, die ein Start ohne Argumente öffnet (unter Windows ein Doppelklick): zuletzt geöffnete Projekte, Projekt öffnen, Projekt anlegen aus Karte und optionaler Bahndatei. Derselbe Server wie der Editor, zunächst ohne Projekt; danach zeigt die Seite den Editor (ADR 0083). | `start::run`, `editor::run_start` |
 | Revision | revision | FNV-1a-64 der Dateibytes als 16 Hexziffern, im Kopf `X-Freemapper-Revision`. Eine Änderung mit veralteter Revision bekommt 409 (ADR 0059, freemapper-core ADR 0030). | `freemapper_web::revision` |
 | Rückgängig-Stand | undo snapshot | Die ganze Projektdatei vor einer Änderung des Editors. Rückgängig stellt sie wieder her, aber nur, wenn die Datei seitdem niemand sonst geändert hat. | – |
 | Blattvorschau | sheet preview | Das Blatt, wie `export` es zeichnet, als SVG in der Editorseite, genau so gezeichnet wie im PDF (Einheit Millimeter auf dem Papier). Sie kommt aus demselben Seitenbau wie das PDF. | `editor::preview::Drawn` |
