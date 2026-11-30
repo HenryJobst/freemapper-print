@@ -61,6 +61,8 @@ function pick(kind) {
     ];
     $("picker-list").replaceChildren(...items);
     $("picker-empty").hidden = items.length > 0;
+    // Keyboard users keep their place: the first entry, or the heading when there is none.
+    (items[0]?.firstElementChild ?? $("picker-title")).focus();
   };
 
   const load = async (dir) => {
@@ -108,6 +110,21 @@ export async function show(host) {
   const body = $("start-body");
   const message = make("p", { class: "start-message", role: "alert", hidden: true });
   const form = { map: "", courses: "", touched: false };
+  // One request at a time: the buttons are off while it runs, and the editor starts once.
+  let busy = false;
+  let begun = false;
+  const run = async (work) => {
+    if (busy) return;
+    busy = true;
+    for (const button of body.querySelectorAll("button")) button.disabled = true;
+    try {
+      await work();
+    } finally {
+      busy = false;
+      for (const button of body.querySelectorAll("button")) button.disabled = false;
+      update();
+    }
+  };
 
   const fail = (text) => {
     message.textContent = text;
@@ -115,6 +132,8 @@ export async function show(host) {
   };
 
   const started = async () => {
+    if (begun) return;
+    begun = true;
     view.hidden = true;
     document.body.classList.remove("starting");
     await host.onStarted();
@@ -140,7 +159,7 @@ export async function show(host) {
     const projects = answer.ok ? answer.data.projects : [];
     for (const project of projects) {
       const button = make("button", { type: "button", text: project.folder || project.path });
-      button.addEventListener("click", () => open(project.path));
+      button.addEventListener("click", () => run(() => open(project.path)));
       recent.append(make("li", {}, [button, make("span", { class: "hint", text: ` ${project.path}` })]));
     }
     recentEmpty.hidden = projects.length > 0;
@@ -151,8 +170,9 @@ export async function show(host) {
   // Open a project: a folder that holds freemapper-print.toml.
   const openButton = make("button", { type: "button", text: t("editor-start-open-button") });
   openButton.addEventListener("click", async () => {
+    if (busy) return;
     const folder = await pick("folder");
-    if (folder) await open(folder);
+    if (folder) await run(() => open(folder));
   });
 
   // Create a project.
@@ -175,13 +195,17 @@ export async function show(host) {
     coursesClear.hidden = !form.courses;
     create.disabled = !form.map || !folderInput.value.trim();
   };
+  // The kind was asked for the inputs as they were; a change of an input asks again if need be.
+  const changed = () => {
+    kindRow.row.hidden = true;
+    existing.hidden = true;
+    update();
+  };
 
   mapButton.addEventListener("click", async () => {
     const map = await pick("omap");
     if (!map) return;
     form.map = map;
-    kindRow.row.hidden = true;
-    existing.hidden = true;
     if (!form.touched) {
       try {
         const answer = await get(`api/start/defaults?map=${encodeURIComponent(map)}`);
@@ -190,33 +214,33 @@ export async function show(host) {
         // The person types the folder.
       }
     }
-    update();
+    changed();
   });
   coursesButton.addEventListener("click", async () => {
     const courses = await pick("courses");
-    if (courses) form.courses = courses;
-    update();
+    if (!courses) return;
+    form.courses = courses;
+    changed();
   });
   coursesClear.addEventListener("click", () => {
     form.courses = "";
-    update();
+    changed();
   });
   folderButton.addEventListener("click", async () => {
     const folder = await pick("folder");
     if (folder) {
       folderInput.value = folder;
       form.touched = true;
-      existing.hidden = true;
-      update();
+      changed();
     }
   });
   folderInput.addEventListener("input", () => {
     form.touched = true;
-    existing.hidden = true;
-    update();
+    changed();
   });
 
-  create.addEventListener("click", async () => {
+  create.addEventListener("click", () => run(createProject));
+  async function createProject() {
     message.hidden = true;
     existing.hidden = true;
     const request = { map: form.map, folder: folderInput.value.trim() };
@@ -234,13 +258,13 @@ export async function show(host) {
       kind.focus();
     } else if (answer.status === 409 && answer.data?.exists) {
       const again = make("button", { type: "button", text: t("editor-start-open-existing") });
-      again.addEventListener("click", () => open(answer.data.exists));
+      again.addEventListener("click", () => run(() => open(answer.data.exists)));
       existing.replaceChildren(make("p", { text: t("editor-start-exists") }), again);
       existing.hidden = false;
     } else {
       fail(reason(answer));
     }
-  });
+  }
 
   const done = make("button", { type: "button", text: t("editor-start-done") });
   done.addEventListener("click", async () => {

@@ -430,3 +430,30 @@ fn the_start_calls_cover_the_routes_and_the_three_answers_of_create() {
         assert!(START_JS.contains(&format!("\"{kind}\"")), "{kind}");
     }
 }
+
+#[test]
+fn the_start_view_sends_one_request_at_a_time_and_starts_the_editor_once() {
+    // Every action goes through `run`, which turns the buttons off; `started` runs once.
+    assert!(START_JS.contains("if (busy) return;"));
+    assert!(START_JS.contains("if (begun) return;"));
+    assert!(START_JS.contains("button.disabled = true"));
+    for call in [
+        "run(() => open(project.path))",
+        "run(() => open(folder))",
+        "run(createProject)",
+        "run(() => open(answer.data.exists))",
+    ] {
+        assert!(START_JS.contains(call), "{call}");
+    }
+    // Only `run`'s callers post to open and create.
+    assert_eq!(START_JS.matches(r#"post("api/start/create""#).count(), 1);
+    assert_eq!(START_JS.matches(r#"post("api/start/open""#).count(), 1);
+}
+
+#[test]
+fn the_picker_moves_focus_after_each_listing_and_the_kind_question_follows_the_inputs() {
+    assert!(START_JS.contains(r#"?? $("picker-title")).focus()"#));
+    assert!(INDEX.contains(r#"id="picker-title" tabindex="-1""#));
+    assert!(START_JS.contains("const changed = () => {"));
+    assert!(START_JS.matches("changed();").count() >= 4);
+}
