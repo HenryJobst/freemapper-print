@@ -107,8 +107,19 @@ person can move the box by hand afterwards. It never replaces a row that has a f
 **Surfaces.** Command `descriptions <project>` with `--course`, `--at auto|<corner>:<x>,<y>[:page|frame]`,
 `--fallback warn|omit|back`, `--cell-mm`, `--accept`, `--dry-run` (prints the resolved position, size and notes
 without writing). MCP tool `set_description_placement` with the same fields, and `check_project` reports the
-resolved position and size per course. Editor: the box on a course sheet can be dragged (writes a fixed `at`),
-with a control for `auto`, `fallback` and `cell_mm` next to the sheet's element controls.
+resolved position and size per course. Editor: see the next paragraph.
+
+**Editor.** On a course sheet the description box can be selected (click on the box, or its entry in the tree)
+and moved by hand like every element: drag with the mouse (snaps to 0.5 mm), or the arrow keys, 0.5 mm per
+press, and with Shift a larger jump of 5 mm. The move writes the course's row of `[[description_placements]]` as a
+fixed `at` (`to = "page"`, nearest corner, offset), so it never touches the layout's element or the other
+courses; on the layout sheet (no course) the box still moves the element as today. A move is one change for
+undo and redo. The form of the selected box shows the course, `at` (auto or fixed, with a button "Back to
+automatic"), `fallback`, `cell_mm` and the resolved size, and the notes of the course (covered element,
+below the standard size) appear at once. The box is drawn at its resolved position while the person drags; it
+keeps its size while dragging (a fixed `at` never shrinks it). A move that would take the box past the page edge
+stops at the edge. The shared-element question of the editor does not apply, because the row belongs to one
+course.
 
 **Notes.** New `SheetNote`s: `DescriptionBelowStandard { course, cell_mm }` (warning), `DescriptionOmitted
 { course }` (info), `DescriptionOnBackPage { course }` (info), `DescriptionCoversElement { course, id }`
@@ -158,6 +169,9 @@ These were open when a reader first saw the design. They are my calls; correct a
 
 - Grid step, tie-break weights and the exact obstacle shapes, as long as the result repeats and passes the tests
   below.
+- Whether the 5 mm jump with Shift also lifts the existing element moves from 1 mm to the same 5 mm: my call is
+  to leave elements as they are and give only the description box the 5 mm jump, because the person asked for
+  larger jumps for the box.
 - Wording of notes and help (through the `unslop` and `humanizer` skills).
 - Whether the back page reuses the page builder directly or a small second sheet type.
 
@@ -175,3 +189,5 @@ These were open when a reader first saw the design. They are my calls; correct a
 - A fixed `at` never shrinks the box; a second row for one course is refused; an unknown course is refused.
 - `accept` followed by `check` gives the same sheet as `auto`.
 - The tool, command and editor write the same table.
+- In the editor, arrow keys move the selected description box by 0.5 mm, Shift+arrow by 5 mm, and a mouse drag
+  snaps to 0.5 mm; each is one undo step and writes only the course's row (a server test, as for the frames op).
