@@ -53,7 +53,9 @@ fn point_segment_distance(p: Pt, a: Pt, c: Pt) -> f64 {
     (p.0 - (a.0 + t * dx)).hypot(p.1 - (a.1 + t * dy))
 }
 
-/// Whether the segment from `a` to `c` passes through the box (Liang-Barsky clipping).
+/// Whether the segment from `a` to `c` passes through the inside of the box (Liang-Barsky clipping). A segment
+/// that only touches the edge does not: a line of no width along the edge leaves the box free, so a box can sit
+/// flush against a map frame line of `border_mm = 0`. A line with width reaches the box through its distance.
 fn crosses(b: PaperBox, a: Pt, c: Pt) -> bool {
     let (dx, dy) = (c.0 - a.0, c.1 - a.1);
     let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
@@ -64,7 +66,7 @@ fn crosses(b: PaperBox, a: Pt, c: Pt) -> bool {
         (dy, b.max.1 - a.1),
     ] {
         if p == 0.0 {
-            if q < 0.0 {
+            if q <= 0.0 {
                 return false;
             }
         } else {
@@ -76,7 +78,7 @@ fn crosses(b: PaperBox, a: Pt, c: Pt) -> bool {
             }
         }
     }
-    t0 <= t1
+    t0 < t1
 }
 
 /// Whether a line from `a` to `c`, `hw` to each side, reaches into the box.
@@ -236,6 +238,39 @@ mod tests {
         assert!(!hits_segment(b, ((9.5, 15.0), (0.0, 15.0), 0.4)));
         // A point (zero length).
         assert!(hits_segment(b, ((15.0, 15.0), (15.0, 15.0), 0.0)));
+        // A line of no width along an edge, or through a corner only, touches but does not hit.
+        assert!(!hits_segment(b, ((10.0, 0.0), (10.0, 30.0), 0.0)));
+        assert!(!hits_segment(b, ((0.0, 20.0), (30.0, 20.0), 0.0)));
+        assert!(!hits_segment(b, ((10.0, 30.0), (30.0, 10.0), 0.0)));
+        // With width it does.
+        assert!(hits_segment(b, ((10.0, 0.0), (10.0, 30.0), 0.01)));
+        // A line of no width just inside the edge hits.
+        assert!(hits_segment(b, ((10.001, 0.0), (10.001, 30.0), 0.0)));
+    }
+
+    #[test]
+    fn a_box_sits_flush_against_a_frame_line_of_no_width() {
+        let (a, b) = (FRAME.min, FRAME.max);
+        let frame_line = [
+            (a, (b.0, a.1), 0.0),
+            ((b.0, a.1), b, 0.0),
+            (b, (a.0, b.1), 0.0),
+            ((a.0, b.1), a, 0.0),
+        ];
+        let q = SpotQuery {
+            lines: &frame_line,
+            ..query(&[], &[], &zero)
+        };
+        assert_eq!(find_spot(&q, 40.0, 60.0), Some(bx(8.0, 8.0, 48.0, 68.0)));
+        // A line 0.25 mm wide keeps the box its half width away.
+        let wide = frame_line.map(|(p, q, _)| (p, q, 0.125));
+        let q = SpotQuery {
+            lines: &wide,
+            ..query(&[], &[], &zero)
+        };
+        let spot = find_spot(&q, 40.0, 60.0).unwrap();
+        assert!(!wide.iter().any(|l| hits_segment(spot, *l)), "{spot:?}");
+        assert_ne!(spot.min, (8.0, 8.0));
     }
 
     #[test]
