@@ -95,6 +95,9 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
   sized by the element's `cell_mm` when it has none of its own and gets the size notes. Several
   `control_descriptions` elements on a layout give one box under the first element's id. Cost: a second element
   is ignored on course sheets with a row.
+- Candidates are compared by ink first, then by corner distance, then by grid index. The corner distance is the
+  smallest of the four distances between a corner of the box and the matching corner of the map frame. The spec's
+  "small tie-break" is read this way, so the result is the same on every run. Cost: none known.
 - The ink ignores masks: map under a mask still counts. Cost: on a window course the automatic may avoid a spot
   that is white on paper.
 - The grid starts at the top left of the searched area. A box at the right or bottom edge may sit up to one grid
