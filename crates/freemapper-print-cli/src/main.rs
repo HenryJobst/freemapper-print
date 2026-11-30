@@ -4,6 +4,7 @@
 //! (`docs/superpowers/specs/2026-11-08-freemapper-print-design.md`).
 
 mod ops;
+mod start;
 mod text;
 
 use std::path::{Path, PathBuf};
@@ -2961,6 +2962,29 @@ fn main() -> std::process::ExitCode {
         }
     };
     let texts = Texts::new(&lang);
+    {
+        use std::io::IsTerminal;
+        let forced = env("FREEMAPPER_PRINT_FORCE_START").as_deref() == Some("1");
+        if start::is_bare_start(
+            cfg!(windows),
+            args.len(),
+            std::io::stdin().is_terminal(),
+            std::io::stdout().is_terminal(),
+            forced,
+        ) {
+            return match start::run(&texts, fixed_lang) {
+                Ok(()) => std::process::ExitCode::SUCCESS,
+                Err(err) => {
+                    let message = printable(&format!("{:#}", op_error(&texts, err)));
+                    eprintln!(
+                        "{}",
+                        texts.get("error-line", Some(&args!("message" => message)))
+                    );
+                    std::process::ExitCode::from(1)
+                }
+            };
+        }
+    }
     let matches = localised_command(&texts).get_matches_from(args);
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     // The MCP server's stdout is the protocol, and a stale file may be an older server still

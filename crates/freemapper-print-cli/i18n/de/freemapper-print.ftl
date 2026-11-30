@@ -965,3 +965,5 @@ editor-frames-result = { $added ->
         [one] 1 Layout für die { $found } Papierrahmen angelegt: { $layouts }.
        *[other] { $added } Layouts für die { $found } Papierrahmen angelegt: { $layouts }.
     }
+
+start-console-line = Die Startseite öffnet sich im Browser. Strg+C beendet das Programm.

@@ -965,3 +965,5 @@ editor-frames-result = { $added ->
         [one] Added 1 layout for the { $found } paper frames: { $layouts }.
        *[other] Added { $added } layouts for the { $found } paper frames: { $layouts }.
     }
+
+start-console-line = The start page is opening in your browser. Ctrl+C ends the program.
