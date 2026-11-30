@@ -263,33 +263,59 @@ fn a_page_names_itself_in_every_preview_request() {
     assert!(!APP_JS.contains("Date.now()"));
 }
 
+/// The value of the top-level `const NAME = <number>;` of a script.
+fn constant(source: &str, name: &str) -> f64 {
+    let head = format!("const {name} = ");
+    let line = source
+        .lines()
+        .find(|l| l.starts_with(&head))
+        .unwrap_or_else(|| panic!("no {name}"));
+    line[head.len()..]
+        .trim_end_matches(';')
+        .trim()
+        .parse()
+        .unwrap()
+}
+
 #[test]
 fn every_key_move_uses_the_two_step_sizes() {
     // One place for both steps: 0.5 mm for a drag and an arrow key, 5 mm for Shift+arrow.
-    assert!(APP_JS.contains("const SNAP_MM = 0.5;\n"));
-    assert!(APP_JS.contains("const JUMP_MM = 5.0;\n"));
+    assert_eq!(constant(APP_JS, "SNAP_MM"), 0.5);
+    assert_eq!(constant(APP_JS, "JUMP_MM"), 5.0);
     let keys = function_body(APP_JS, "onSheetKey");
-    assert!(keys.contains("const step = event.shiftKey ? JUMP_MM : SNAP_MM;"));
-    assert!(keys.contains("moveElement(state.selected.id, arrow[0] * step, arrow[1] * step)"));
+    let step = keys
+        .lines()
+        .find(|l| l.contains("event.shiftKey ?") && l.contains("const step"))
+        .expect("onSheetKey picks the step by Shift");
+    assert!(
+        step.contains("JUMP_MM") && step.contains("SNAP_MM"),
+        "{step}"
+    );
+    assert!(!step.chars().any(|c| c.is_ascii_digit()), "{step}");
+    assert!(keys.contains("moveElement(state.selected.id"));
     // A key moves the selected element whatever its kind: the key handler does not look at the kind.
     assert!(!keys.contains("kind"));
-    assert!(APP_JS.contains("const snap = (value) => Math.round(value / SNAP_MM) * SNAP_MM;"));
-    // Every move goes through moveElement; the step sizes appear nowhere else as numbers.
-    for literal in ["2 * SNAP_MM", "1.0 *", "* 0.5"] {
-        assert!(!APP_JS.contains(literal), "{literal}");
-    }
+    // The drag snaps to the small step.
+    assert!(APP_JS.contains("/ SNAP_MM) * SNAP_MM"));
 }
 
 #[test]
 fn the_description_of_a_course_sheet_moves_its_own_row() {
     let moving = function_body(APP_JS, "moveElement");
     assert!(moving.contains("isCourseDescription(id)"));
-    assert!(moving.contains(r#"write("set_description_placement", { course: state.shown.course"#));
-    // The question for a shared element does not apply to a course's row.
-    assert!(moving.contains("!description && ownerOf(id) === null && !(await confirmShared(id))"));
+    assert!(moving.contains("set_description_placement"));
+    // The question for a shared element does not apply to a course's row, and the box moves only on the course's
+    // own layout.
+    assert!(moving.contains("!description &&"));
+    assert!(moving.contains("own_layout"));
+    // The box the preview names is the course's description, with or without an element of its own.
+    assert!(function_body(APP_JS, "isCourseDescription").contains("state.description.id === id"));
+    assert!(function_body(APP_JS, "elementAt").contains("own_layout"));
     assert!(function_body(APP_JS, "selectElement").contains("descriptionForm(state.description"));
-    // The form offers the way back to the automatic and shows the notes of the description.
+    // The form offers the way back to the automatic, shows the notes of the description, and without a row it
+    // keeps fallback and cell size closed.
     let form = function_body(FORMS_JS, "descriptionForm");
     assert!(form.contains(r#"at: "auto""#));
     assert!(form.contains("noteItem(note)"));
+    assert!(form.contains("disabled = !placement"));
 }

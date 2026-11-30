@@ -1641,7 +1641,15 @@ mod tests {
         let run = start_on(dir.path().to_path_buf(), true, Some("en"));
         // Without a row the layout's element puts the box; the preview says so.
         let a = description_of(&run, "A");
-        assert!(a["row"].is_null() && a["auto"] == false, "{a}");
+        assert!(a["row"].is_null() && a["fallback"] == false, "{a}");
+        assert_eq!(
+            (&a["id"], &a["layout"], &a["own_layout"]),
+            (
+                &serde_json::json!("descriptions"),
+                &serde_json::json!("a4-4000"),
+                &serde_json::json!(true)
+            )
+        );
         assert!(a["min_cell_mm"].as_f64().unwrap() >= 4.0);
         let (a0, b0) = (rect_of(&a), rect_of(&description_of(&run, "B")));
         op(
@@ -1694,8 +1702,11 @@ mod tests {
             r#"{"course":"B","at":"auto"}"#,
         );
         let auto = description_of(&run, "B");
-        assert_eq!(auto["auto"], true, "{auto}");
-        assert_eq!(auto["row"]["at"], "auto");
+        assert_eq!(auto["row"]["at"], "auto", "{auto}");
+        assert_eq!(
+            auto["fallback"], false,
+            "the example has a free spot: {auto}"
+        );
         let cell = auto["cell_mm"].as_f64().unwrap();
         op(
             &run,
@@ -1703,7 +1714,7 @@ mod tests {
             r#"{"course":"B","dx_mm":1.0,"dy_mm":-1.5}"#,
         );
         let fixed = description_of(&run, "B");
-        assert_eq!(fixed["auto"], false, "{fixed}");
+        assert!(fixed["row"]["at"].is_object(), "{fixed}");
         assert_shifted(&rect_of(&auto), &rect_of(&fixed), 1.0, -1.5);
         assert_eq!(rows(dir.path())[0].cell_mm, Some(cell));
         finish(run);
@@ -1792,6 +1803,7 @@ mod tests {
             r#"{"course":"A","dx_mm":1e5,"dy_mm":1.0}"#,
             r#"{"course":"A","at":"middle"}"#,
             r#"{"course":"A","bogus":1}"#,
+            r#"{"course":"A"}"#,
         ] {
             let (code, answer) = write(
                 &run,
@@ -1805,15 +1817,103 @@ mod tests {
         finish(run);
     }
 
-    #[test]
-    fn a_move_on_a_sheet_without_a_description_box_is_refused() {
-        // Without a `control_descriptions` element the course sheet has no box to move.
+    /// The Viktoriapark example without its `control_descriptions` element.
+    fn viktoriapark_without_box() -> tempfile::TempDir {
         let dir = crate::ops::testing::viktoriapark_copy();
         let file = dir.path().join("freemapper-print.toml");
         let text = std::fs::read_to_string(&file).unwrap();
         let cut = text.find("[[layouts.elements]]").unwrap();
         let end = cut + text[cut..].find("[[assignments]]").unwrap();
         std::fs::write(&file, format!("{}{}", &text[..cut], &text[end..])).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_box_a_row_places_without_an_element_can_be_picked_and_moved() {
+        let dir = viktoriapark_without_box();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"Training","at":{"to":"page","corner":"top_left","offset_mm":[20.0,20.0]}}"#,
+        );
+        let (_, answer) = get(&run, "/api/preview?course=Training");
+        let preview = body_json(&answer);
+        let description = &preview["description"];
+        assert_eq!(description["id"], "descriptions", "{description}");
+        // The box is listed as a description box, not as a nameless element.
+        let listed = preview["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == "descriptions")
+            .expect("the box is on the sheet")
+            .clone();
+        assert_eq!(listed["kind"], "control_descriptions");
+        let before = rect_of(description);
+        let (x, y) = ((before[0] + before[2]) / 2.0, (before[1] + before[3]) / 2.0);
+        let (code, answer) = post_json(
+            &run,
+            "/api/hit",
+            &format!(r#"{{"course":"Training","x_mm":{x},"y_mm":{y}}}"#),
+        );
+        assert_eq!(code, 200, "{answer}");
+        let hit = body_json(&answer);
+        assert_eq!(
+            (&hit["kind"], &hit["id"]),
+            (
+                &serde_json::json!("element"),
+                &serde_json::json!("descriptions")
+            )
+        );
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"Training","layout":"a4-4000","dx_mm":5.0,"dy_mm":0.5}"#,
+        );
+        assert_shifted(
+            &before,
+            &rect_of(&description_of(&run, "Training")),
+            5.0,
+            0.5,
+        );
+        finish(run);
+    }
+
+    #[test]
+    fn the_description_moves_only_on_the_courses_own_layout() {
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        // Course A shown on the other layout: the preview says so and a move is refused.
+        let (_, answer) = get(&run, "/api/preview?course=A&layout=a3-3000");
+        let other = &body_json(&answer)["description"];
+        assert_eq!(
+            (&other["own_layout"], &other["layout"]),
+            (&serde_json::json!(false), &serde_json::json!("a4-4000"))
+        );
+        let before = std::fs::read(&file).unwrap();
+        let answer = refused_with(
+            &run,
+            "set_description_placement",
+            r#"{"course":"A","layout":"a3-3000","dx_mm":1.0,"dy_mm":1.0}"#,
+        );
+        assert!(answer.contains("own layout"), "{answer}");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        // On its own layout, named or not, the move is made.
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"A","layout":"a4-4000","dx_mm":1.0,"dy_mm":1.0}"#,
+        );
+        assert_eq!(rows(dir.path()).len(), 1);
+        finish(run);
+    }
+
+    #[test]
+    fn a_move_on_a_sheet_without_a_description_box_is_refused() {
+        // Without a `control_descriptions` element and without a row the course sheet has no box to move.
+        let dir = viktoriapark_without_box();
         let run = start_on(dir.path().to_path_buf(), true, Some("en"));
         assert!(description_of(&run, "Training")["rect_mm"].is_null());
         let answer = refused_with(

@@ -143,7 +143,8 @@ impl<'de> Deserialize<'de> for DescriptionAt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DescriptionFallback {
-    /// Keep the element's position and say so.
+    /// Print the box anyway at the spot of the starting cell size that covers the least map detail, ignoring the
+    /// course and the other elements, and warn.
     #[default]
     Warn,
     /// Leave the description out of the sheet.

@@ -6,13 +6,17 @@
 
 use std::path::{Path, PathBuf};
 
+use freemapper_print::courses::layout_for;
 use freemapper_print::export::course_sheet_report;
+use freemapper_print::project::ElementKind;
 use freemapper_print::project::{
     self, Anchor, AnchorTarget, Corner, DescriptionAt, DescriptionFallback, DescriptionPlacement,
     MAX_DESCRIPTION_CELL_MM, MIN_DESCRIPTION_CELL_MM,
 };
 use freemapper_print::render::page::PaperBox;
-use freemapper_print::sheet::{DescriptionResult, LogoCache, SheetNote};
+use freemapper_print::sheet::{
+    DESCRIPTION_ID, DescriptionResult, LogoCache, SheetNote, layout_elements,
+};
 use serde::Serialize;
 
 pub use freemapper_print::project::Change;
@@ -163,18 +167,30 @@ pub enum Refusal {
     NoSpot,
 }
 
-/// Whether the note is about the description box of a course sheet.
-pub(crate) fn is_description_note(note: &SheetNote) -> bool {
-    matches!(
-        note,
-        SheetNote::NoDescriptionBox { .. }
-            | SheetNote::DescriptionBelowStandard { .. }
-            | SheetNote::DescriptionBelowMinimum { .. }
-            | SheetNote::DescriptionOmitted { .. }
-            | SheetNote::DescriptionOnBackPage { .. }
-            | SheetNote::DescriptionCoversElement { .. }
-            | SheetNote::UnknownDescriptionSymbol { .. }
-    )
+/// The id of the description box on a course sheet of `layout`: the layout's first `control_descriptions` element,
+/// else the id a placement row draws the box under.
+pub(crate) fn box_id(loaded: &project::LoadedProject, layout: &project::LayoutSpec) -> String {
+    layout_elements(loaded, layout)
+        .find(|e| e.kind == ElementKind::ControlDescriptions)
+        .map_or_else(|| DESCRIPTION_ID.to_owned(), |e| e.id.clone())
+}
+
+/// Whether the note is about the description box of a course sheet, whose id is `box_id`: its size, place and
+/// fallback, and the course controls the box covers.
+pub(crate) fn is_description_note(note: &SheetNote, box_id: &str) -> bool {
+    match note {
+        SheetNote::ElementCoversCourse { element, .. } => element == box_id,
+        _ => matches!(
+            note,
+            SheetNote::NoDescriptionBox { .. }
+                | SheetNote::DescriptionBelowStandard { .. }
+                | SheetNote::DescriptionBelowMinimum { .. }
+                | SheetNote::DescriptionOmitted { .. }
+                | SheetNote::DescriptionOnBackPage { .. }
+                | SheetNote::DescriptionCoversElement { .. }
+                | SheetNote::UnknownDescriptionSymbol { .. }
+        ),
+    }
 }
 
 fn check_cell(cell_mm: Option<f64>) -> Result<(), OpError> {
@@ -331,6 +347,7 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
         let (_, report) =
             course_sheet_report(&loaded, &map, &courses, c, &logos).map_err(OpError::Export)?;
         let row = loaded.project.description_placement(&c.name);
+        let id = box_id(&loaded, layout_for(&loaded.project, &c.name).0);
         lines.push(DescriptionLine {
             course: c.name.clone(),
             has_row: row.is_some(),
@@ -341,7 +358,7 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
             notes: report
                 .notes
                 .into_iter()
-                .filter(is_description_note)
+                .filter(|n| is_description_note(n, &id))
                 .map(|n| Notice::sheet(Some(&c.name), n))
                 .collect(),
         });
@@ -565,6 +582,24 @@ mod tests {
         );
         // A box flush with the left edge gets 0, not -0.
         assert!(at(-0.0001, 20.0).offset_mm[0].is_sign_positive());
+    }
+
+    #[test]
+    fn the_notes_of_the_box_include_the_controls_it_covers() {
+        let covers = |element: &str| SheetNote::ElementCoversCourse {
+            element: element.into(),
+            controls: vec!["31".into()],
+        };
+        assert!(is_description_note(&covers("descriptions"), "descriptions"));
+        assert!(!is_description_note(&covers("title"), "descriptions"));
+        assert!(is_description_note(
+            &SheetNote::DescriptionOmitted { course: "A".into() },
+            "descriptions"
+        ));
+        let loaded =
+            project::load(&crate::ops::testing::viktoriapark().join("freemapper-print.toml"))
+                .unwrap();
+        assert_eq!(box_id(&loaded, &loaded.project.layouts[0]), "descriptions");
     }
 
     #[test]

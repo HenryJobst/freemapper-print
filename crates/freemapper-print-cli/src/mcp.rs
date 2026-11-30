@@ -420,7 +420,7 @@ struct ElementIn {
 #[derive(Deserialize, rmcp::schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 enum FallbackIn {
-    /// Keep the layout element's position and say so.
+    /// Print the box anyway where it covers the least map detail, even over the course or another element, and warn.
     Warn,
     /// Leave the description out of the sheet.
     Omit,

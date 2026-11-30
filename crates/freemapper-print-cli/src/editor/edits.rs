@@ -346,9 +346,16 @@ fn set_description_placement(
 ) -> Result<Value, EditError> {
     apply(args, |a: DescriptionBody| {
         let (at, cell_mm) = match (a.dx_mm, a.dy_mm, a.at) {
+            (None, None, None) if a.fallback.is_none() && a.cell_mm.is_none() => {
+                return Err(EditError::Form);
+            }
             (None, None, at) => (at.map(description_at), a.cell_mm),
             (Some(dx), Some(dy), None) if sane_shift(dx, dy) => {
                 let sheet = sheets(Some(&a.course), a.layout.as_deref())?;
+                // The row's anchor belongs to the page of the course's own layout.
+                if sheet.course_layout.as_deref() != Some(sheet.sheet.layout.as_str()) {
+                    return Err(EditError::Say("edit-description-other-layout", a.course));
+                }
                 let Some(r) = sheet.description_box() else {
                     return Err(EditError::Say("edit-no-description", a.course));
                 };

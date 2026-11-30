@@ -268,7 +268,8 @@ function printedSize(description) {
 
 // The control description of the course on screen (`description` as the preview gives it): where it sits, its
 // printed size and notes, a button back to the automatic, and the fallback and starting cell size of the course's
-// row. Moving the box on the sheet fixes it; this form does not move it.
+// row. Moving the box on the sheet fixes it; this form does not move it. Without a row the layout's element places
+// the box, so the form offers only "Place automatically" until the course has a row of its own.
 export function descriptionForm(description, onSubmit) {
   const placement = description.row;
   const fixed = placement && placement.at !== "auto" ? placement.at : null;
@@ -280,7 +281,9 @@ export function descriptionForm(description, onSubmit) {
         ? t("editor-description-from-element")
         : fixed
           ? t("editor-description-fixed")
-          : t("editor-description-auto"),
+          : description.fallback
+            ? t("editor-description-auto-none")
+            : t("editor-description-auto"),
     ],
   ];
   if (fixed) {
@@ -314,6 +317,8 @@ export function descriptionForm(description, onSubmit) {
   );
   const cellNow = placement?.cell_mm ?? null;
   const cell = row(t("editor-description-cell"), numberInput(cellNow));
+  // Fallback and cell size are keys of the course's row; without one there is nothing to set yet.
+  fallback.input.disabled = cell.input.disabled = !placement;
   rows.push(
     fallback.row,
     make("p", { class: "hint", text: t("editor-description-min-cell", { mm: mm(description.min_cell_mm) }) }),
@@ -332,6 +337,12 @@ export function descriptionForm(description, onSubmit) {
     return Object.keys(body).length > 1 ? body : null;
   };
   const form = finish(t("editor-description-heading", { course: description.course }), rows, [cell], build, onSubmit);
+  form.querySelector("button[type=submit]").disabled = !placement;
+  const hint = !description.own_layout
+    ? t("editor-description-hint-other-layout", { layout: description.layout })
+    : placement
+      ? t("editor-description-hint")
+      : t("editor-description-hint-no-row");
   const notes = make("ul", { class: "description-notes" }, description.notes.map((note) => noteItem(note)));
-  return make("div", {}, [form, make("p", { class: "hint", text: t("editor-description-hint") }), notes]);
+  return make("div", {}, [form, make("p", { class: "hint", text: hint }), notes]);
 }

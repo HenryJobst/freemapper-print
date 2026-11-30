@@ -331,22 +331,24 @@ function ownerOf(id) {
   return elementSpec(id, layout) ? layout : elementSpec(id, null) ? null : undefined;
 }
 
-// Whether the element `id` is the control description of the course on screen: on a course sheet it belongs to
-// the course's placement row, not to the layout.
+// Whether `id` is the description box of the course on screen, as the preview names it: on a course sheet it
+// belongs to the course's placement row, not to the layout, and it may have no element of its own.
 function isCourseDescription(id) {
-  if (!state.shown.course || !state.description) return false;
-  const owner = ownerOf(id);
-  return owner !== undefined && elementSpec(id, owner)?.kind === "control_descriptions";
+  return Boolean(state.shown.course && state.description && state.description.id === id);
 }
+
+// Whether an element of the sheet can be selected and moved: one of the project file, or the course's description box.
+const movable = (id) => ownerOf(id) !== undefined || isCourseDescription(id);
 
 // Selects the element: its form in the properties pane and its outline on the sheet.
 function selectElement(id, layout) {
-  const spec = elementSpec(id, layout);
-  if (!spec) return false;
+  const description = isCourseDescription(id);
+  const spec = description ? null : elementSpec(id, layout);
+  if (!description && !spec) return false;
   state.selected = { id, layout };
   const heading = t("editor-pick-element", { id });
   const hadFocus = $("props").contains(document.activeElement);
-  if (isCourseDescription(id)) {
+  if (description) {
     $("props").replaceChildren(descriptionForm(state.description, (body) => write("set_description_placement", body)));
   } else {
     $("props").replaceChildren(elementForm(spec, layout, heading, (body) => write("set_element", body)));
@@ -372,7 +374,7 @@ async function pick(at) {
   const found = kind === "element" ? state.elements.find((e) => e.id === id) : null;
   if (kind === "element") {
     const owner = ownerOf(id);
-    if (owner !== undefined && selectElement(id, owner)) return;
+    if (movable(id) && selectElement(id, owner ?? null)) return;
     sheet.outline(state.svg, found ? found.rect_mm : null);
     showProps([[t("editor-pick-footer"), ""]]);
     return;
@@ -392,7 +394,9 @@ function elementAt(at) {
   for (const element of state.elements) {
     const [x0, y0, x1, y1] = element.rect_mm;
     if (at.x < x0 || at.x > x1 || at.y < y0 || at.y > y1) continue;
-    if (ownerOf(element.id) === undefined) continue;
+    if (!movable(element.id)) continue;
+    // The description box moves only on the sheet of the course's own layout.
+    if (isCourseDescription(element.id) && !state.description.own_layout) continue;
     if (!best || (x1 - x0) * (y1 - y0) < (best.rect_mm[2] - best.rect_mm[0]) * (best.rect_mm[3] - best.rect_mm[1])) {
       best = element;
     }
@@ -504,7 +508,7 @@ async function onPointerUp(event) {
     return;
   }
   const [dx, dy] = finished.delta;
-  const owner = ownerOf(finished.candidate.id);
+  const owner = ownerOf(finished.candidate.id) ?? null;
   if (dx === 0 && dy === 0) {
     sheet.outline(state.svg, finished.candidate.rect_mm);
     return;
@@ -534,6 +538,11 @@ function confirmShared(id) {
 // its anchor (a shared one in every layout, after asking).
 async function moveElement(id, dx, dy) {
   const description = isCourseDescription(id);
+  if (description && !state.description.own_layout) {
+    // The row's anchor belongs to the page of the course's own layout.
+    say(t("editor-description-hint-other-layout", { layout: state.description.layout }), true);
+    return;
+  }
   if (!description && ownerOf(id) === null && !(await confirmShared(id))) {
     await refresh();
     return;
@@ -912,11 +921,11 @@ function onKey(event) {
 
 // Selects the next (or previous) element of the sheet that can be moved, in the order the sheet lists them.
 function nextElement(direction) {
-  const movable = state.elements.filter((e) => ownerOf(e.id) !== undefined);
-  if (!movable.length) return;
-  const at = movable.findIndex((e) => e.id === state.selected?.id);
-  const next = movable[(at + direction + movable.length) % movable.length];
-  if (selectElement(next.id, ownerOf(next.id))) say(t("editor-pick-element", { id: next.id }), true);
+  const list = state.elements.filter((e) => movable(e.id));
+  if (!list.length) return;
+  const at = list.findIndex((e) => e.id === state.selected?.id);
+  const next = list[(at + direction + list.length) % list.length];
+  if (selectElement(next.id, ownerOf(next.id) ?? null)) say(t("editor-pick-element", { id: next.id }), true);
 }
 
 // Selects the next (or previous) control number of the sheet and opens its form: the keyboard route to any number,
