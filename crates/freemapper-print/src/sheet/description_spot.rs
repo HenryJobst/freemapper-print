@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The automatic spot of the control description box: a deterministic grid search over the page that avoids
+//! other elements and course symbols and prefers the least map ink. Pure geometry; the caller supplies the
+//! obstacles and the ink measure.
+
+use super::layout::overlap;
+use crate::render::page::{PaperBox, Pt};
+
+/// The grid step (mm) of the search.
+const STEP_MM: f64 = 2.0;
+const EPSILON_MM: f64 = 1e-9;
+
+/// What the search needs to know about the sheet.
+pub struct SpotQuery<'a> {
+    /// The whole page (mm).
+    pub page: PaperBox,
+    /// The margin kept free at the page edge (mm).
+    pub margin_mm: f64,
+    /// The map frame; ties go to the candidate nearest one of its corners.
+    pub frame: PaperBox,
+    /// Boxes no candidate may touch (other elements, control numbers).
+    pub hard: &'a [PaperBox],
+    /// Course symbols as centre and radius (mm); a candidate must keep the radius away from each centre.
+    pub round: &'a [(Pt, f64)],
+    /// How much map ink a box covers; called only for candidates that survive the hard exclusions.
+    pub ink: &'a dyn Fn(PaperBox) -> f64,
+}
+
+fn hits_circle(b: PaperBox, (c, r): (Pt, f64)) -> bool {
+    let dx = (b.min.0 - c.0).max(0.0).max(c.0 - b.max.0);
+    let dy = (b.min.1 - c.1).max(0.0).max(c.1 - b.max.1);
+    dx.hypot(dy) < r
+}
+
+/// The distance from a box to the nearest frame corner, measuring each box corner to the matching frame corner.
+fn corner_distance(b: PaperBox, f: PaperBox) -> f64 {
+    let pairs = [
+        ((b.min.0, b.min.1), (f.min.0, f.min.1)),
+        ((b.max.0, b.min.1), (f.max.0, f.min.1)),
+        ((b.min.0, b.max.1), (f.min.0, f.max.1)),
+        ((b.max.0, b.max.1), (f.max.0, f.max.1)),
+    ];
+    pairs
+        .iter()
+        .map(|(a, c)| (a.0 - c.0).hypot(a.1 - c.1))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The best free box of `width_mm` by `height_mm`: the least ink, then the nearest frame corner, then the
+/// first in row-major order. `None` when no grid position is free.
+pub fn find_spot(q: &SpotQuery<'_>, width_mm: f64, height_mm: f64) -> Option<PaperBox> {
+    let (x0, y0) = (q.page.min.0 + q.margin_mm, q.page.min.1 + q.margin_mm);
+    let (x1, y1) = (q.page.max.0 - q.margin_mm, q.page.max.1 - q.margin_mm);
+    let mut best: Option<(f64, f64, PaperBox)> = None;
+    let mut iy = 0u32;
+    loop {
+        let y = y0 + f64::from(iy) * STEP_MM;
+        if y + height_mm > y1 + EPSILON_MM {
+            break;
+        }
+        iy += 1;
+        let mut ix = 0u32;
+        loop {
+            let x = x0 + f64::from(ix) * STEP_MM;
+            if x + width_mm > x1 + EPSILON_MM {
+                break;
+            }
+            ix += 1;
+            let b = PaperBox {
+                min: (x, y),
+                max: (x + width_mm, y + height_mm),
+            };
+            if q.hard.iter().any(|h| overlap(b, *h)) || q.round.iter().any(|c| hits_circle(b, *c)) {
+                continue;
+            }
+            let ink = (q.ink)(b);
+            let corner = corner_distance(b, q.frame);
+            let better = match &best {
+                None => true,
+                Some((bi, bc, _)) => ink.total_cmp(bi).then(corner.total_cmp(bc)).is_lt(),
+            };
+            if better {
+                best = Some((ink, corner, b));
+            }
+        }
+    }
+    best.map(|(_, _, b)| b)
+}
+
+/// The first cell size of `ladder` (largest first) that has a free spot, with that spot. `size_of` gives the
+/// box width and height for a cell size.
+pub fn find_with_ladder(
+    q: &SpotQuery<'_>,
+    ladder: &[f64],
+    size_of: &dyn Fn(f64) -> (f64, f64),
+) -> Option<(f64, PaperBox)> {
+    ladder.iter().find_map(|&cell| {
+        let (w, h) = size_of(cell);
+        find_spot(q, w, h).map(|b| (cell, b))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bx(x0: f64, y0: f64, x1: f64, y1: f64) -> PaperBox {
+        PaperBox {
+            min: (x0, y0),
+            max: (x1, y1),
+        }
+    }
+
+    const PAGE: PaperBox = PaperBox {
+        min: (0.0, 0.0),
+        max: (210.0, 297.0),
+    };
+    const FRAME: PaperBox = PaperBox {
+        min: (8.0, 8.0),
+        max: (202.0, 289.0),
+    };
+
+    fn zero(_: PaperBox) -> f64 {
+        0.0
+    }
+
+    fn query<'a>(
+        hard: &'a [PaperBox],
+        round: &'a [(Pt, f64)],
+        ink: &'a dyn Fn(PaperBox) -> f64,
+    ) -> SpotQuery<'a> {
+        SpotQuery {
+            page: PAGE,
+            margin_mm: 8.0,
+            frame: FRAME,
+            hard,
+            round,
+            ink,
+        }
+    }
+
+    #[test]
+    fn empty_page_takes_the_top_left_frame_corner() {
+        let q = query(&[], &[], &zero);
+        assert_eq!(find_spot(&q, 40.0, 60.0), Some(bx(8.0, 8.0, 48.0, 68.0)));
+    }
+
+    #[test]
+    fn hard_box_over_the_top_left_moves_to_another_corner() {
+        let hard = [bx(0.0, 0.0, 60.0, 80.0)];
+        let q = query(&hard, &[], &zero);
+        let spot = find_spot(&q, 40.0, 60.0).unwrap();
+        assert!(!overlap(spot, hard[0]));
+        assert_eq!(spot, bx(162.0, 8.0, 202.0, 68.0));
+    }
+
+    #[test]
+    fn least_ink_wins() {
+        let ink = |b: PaperBox| {
+            if b.min.0 >= 150.0 && b.min.1 >= 220.0 {
+                0.0
+            } else {
+                1.0
+            }
+        };
+        let q = query(&[], &[], &ink);
+        let spot = find_spot(&q, 40.0, 60.0).unwrap();
+        assert_eq!(spot, bx(162.0, 228.0, 202.0, 288.0));
+    }
+
+    #[test]
+    fn circle_on_the_only_free_area_removes_it() {
+        let q = query(&[], &[((105.0, 148.0), 400.0)], &zero);
+        assert_eq!(find_spot(&q, 40.0, 60.0), None);
+    }
+
+    #[test]
+    fn circle_keeps_its_radius_away() {
+        let round = [((28.0, 38.0), 15.0)];
+        let q = query(&[], &round, &zero);
+        let spot = find_spot(&q, 40.0, 60.0).unwrap();
+        assert!(!hits_circle(spot, round[0]));
+    }
+
+    #[test]
+    fn order_of_obstacles_does_not_matter() {
+        let hard = [
+            bx(0.0, 0.0, 60.0, 80.0),
+            bx(150.0, 0.0, 210.0, 90.0),
+            bx(90.0, 100.0, 120.0, 140.0),
+        ];
+        let mut rev = hard;
+        rev.reverse();
+        let round = [((30.0, 200.0), 20.0), ((150.0, 250.0), 25.0)];
+        let mut rround = round;
+        rround.reverse();
+        let ink = |b: PaperBox| (b.min.0 * 0.37 + b.min.1 * 0.11).sin().abs();
+        let a = find_spot(&query(&hard, &round, &ink), 40.0, 60.0);
+        let b = find_spot(&query(&rev, &rround, &ink), 40.0, 60.0);
+        assert!(a.is_some());
+        assert_eq!(a, b);
+        assert_eq!(a, find_spot(&query(&hard, &round, &ink), 40.0, 60.0));
+    }
+
+    #[test]
+    fn ink_is_not_asked_for_excluded_candidates() {
+        let calls = std::cell::Cell::new(0u32);
+        let ink = |_: PaperBox| {
+            calls.set(calls.get() + 1);
+            0.0
+        };
+        let hard = [bx(0.0, 0.0, 210.0, 297.0)];
+        assert_eq!(find_spot(&query(&hard, &[], &ink), 40.0, 60.0), None);
+        assert_eq!(calls.get(), 0);
+    }
+
+    #[test]
+    fn ladder_takes_the_first_size_that_fits() {
+        // Only a 21 mm wide slot is free: a box is 4 cells wide, 6 cells high.
+        let hard = [bx(0.0, 0.0, 70.0, 297.0), bx(91.0, 0.0, 210.0, 297.0)];
+        let q = query(&hard, &[], &zero);
+        let size = |c: f64| (4.0 * c, 6.0 * c);
+        let (cell, b) = find_with_ladder(&q, &[7.0, 6.0, 5.0, 4.0], &size).unwrap();
+        assert_eq!(cell, 5.0);
+        assert_eq!(b, bx(70.0, 8.0, 90.0, 38.0));
+        assert_eq!(find_with_ladder(&q, &[7.0, 6.0], &size), None);
+    }
+}

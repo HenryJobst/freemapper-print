@@ -8,6 +8,7 @@
 
 pub(crate) mod course_sheet;
 pub mod description_size;
+pub mod description_spot;
 pub mod layout;
 mod logo;
 mod mask_check;
