@@ -280,6 +280,23 @@ pub fn set_description_placement(
     path: &Path,
     row: &DescriptionPlacement,
 ) -> Result<(LoadedProject, Change), ProjectError> {
+    description_placement(path, row, true)
+}
+
+/// Runs every check of [`set_description_placement`] and returns the project as the file would read back and what
+/// would change, but writes nothing.
+pub fn try_description_placement(
+    path: &Path,
+    row: &DescriptionPlacement,
+) -> Result<(LoadedProject, Change), ProjectError> {
+    description_placement(path, row, false)
+}
+
+fn description_placement(
+    path: &Path,
+    row: &DescriptionPlacement,
+    write: bool,
+) -> Result<(LoadedProject, Change), ProjectError> {
     let file = path.display().to_string();
     let (old, before) = read(path)?;
     let rows = &before.project.description_placements;
@@ -330,7 +347,11 @@ pub fn set_description_placement(
             Change::Added
         }
     };
-    finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+    if write {
+        finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+    } else {
+        prepare(path, &file, &old, edits, &expected, &not_editable).map(|(_, lp)| (lp, change))
+    }
 }
 
 /// The bytes of the project file and the project they hold.
@@ -365,7 +386,21 @@ fn finish(
     expected: &Project,
     not_editable: impl Fn() -> ProjectError,
 ) -> Result<LoadedProject, ProjectError> {
-    let text = text_of(old).ok_or_else(&not_editable)?;
+    let (new, _) = prepare(path, file, old, edits, expected, &not_editable)?;
+    rewrite(path, old, new.as_bytes(), |lp| lp.project == *expected)
+}
+
+/// The new text of the file and the project it reads back as: `edits` applied to `old`, no larger than a project
+/// file may be, and reading back as `expected`.
+fn prepare(
+    path: &Path,
+    file: &str,
+    old: &[u8],
+    edits: Vec<Edit>,
+    expected: &Project,
+    not_editable: &impl Fn() -> ProjectError,
+) -> Result<(String, LoadedProject), ProjectError> {
+    let text = text_of(old).ok_or_else(not_editable)?;
     let new = apply(text, edits, old);
     if new.len() as u64 > MAX_PROJECT_FILE_BYTES {
         return Err(ProjectError::TooLarge {
@@ -376,10 +411,9 @@ fn finish(
     // The text must read back as the project that passed the checks; otherwise the file is written in a way the
     // edits do not handle (for example a key that is not on a line of its own), and nothing is written.
     match load_text(path, file, &new) {
-        Ok(lp) if lp.project == *expected => {}
-        _ => return Err(not_editable()),
+        Ok(lp) if lp.project == *expected => Ok((new, lp)),
+        _ => Err(not_editable()),
     }
-    rewrite(path, old, new.as_bytes(), |lp| lp.project == *expected)
 }
 
 /// A replacement of a byte range of the text.
@@ -1357,6 +1391,71 @@ layout = "a4"
         let err = set_description_placement(&path, &bad).unwrap_err();
         assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
         assert_eq!(text(&path), PROJECT);
+    }
+
+    #[test]
+    fn trying_a_description_placement_checks_everything_and_writes_nothing() {
+        let (_d, path) = temp(PROJECT);
+        let a = placement("A");
+        let (lp, change) = try_description_placement(&path, &a).unwrap();
+        assert_eq!(change, Change::Added);
+        assert_eq!(lp.project.description_placements, vec![a.clone()]);
+        assert_eq!(text(&path), PROJECT);
+        let bad = DescriptionPlacement {
+            cell_mm: Some(3.0),
+            ..placement("A")
+        };
+        let err = try_description_placement(&path, &bad).unwrap_err();
+        assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
+        // The same answers as the write itself.
+        set_description_placement(&path, &a).unwrap();
+        let after = text(&path);
+        let (_, change) = try_description_placement(&path, &a).unwrap();
+        assert_eq!(change, Change::Unchanged);
+        let b = DescriptionPlacement {
+            cell_mm: Some(6.0),
+            ..a
+        };
+        let (lp, change) = try_description_placement(&path, &b).unwrap();
+        assert_eq!(change, Change::Changed);
+        assert_eq!(lp.project.description_placements, vec![b]);
+        assert_eq!(text(&path), after);
+    }
+
+    #[test]
+    fn description_placements_written_as_an_inline_array_are_not_edited() {
+        let body = PROJECT.replacen(
+            "format = 1\n",
+            "format = 1\ndescription_placements = [{ course = \"A\", fallback = \"omit\" }]\n",
+            1,
+        );
+        let (_d, path) = temp(&body);
+        assert_eq!(load(&path).unwrap().project.description_placements.len(), 1);
+        // A change to the row there and a row for another course.
+        let changed = DescriptionPlacement {
+            cell_mm: Some(5.0),
+            ..placement("A")
+        };
+        for row in [changed, placement("B")] {
+            for result in [
+                set_description_placement(&path, &row),
+                try_description_placement(&path, &row),
+            ] {
+                let err = result.unwrap_err();
+                assert!(
+                    matches!(
+                        &err,
+                        ProjectError::NotEditable {
+                            target: EditTarget::DescriptionPlacement(c),
+                            ..
+                        } if *c == row.course
+                    ),
+                    "{err:?}"
+                );
+                assert!(err.to_string().contains("square brackets"), "{err}");
+            }
+        }
+        assert_eq!(text(&path), body);
     }
 
     #[test]

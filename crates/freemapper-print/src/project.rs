@@ -17,7 +17,10 @@ use crate::scale::MapKind;
 pub use toml::value::Date;
 
 mod edit;
-pub use edit::{Change, set_assignment, set_description_placement, set_element, set_layout};
+pub use edit::{
+    Change, set_assignment, set_description_placement, set_element, set_layout,
+    try_description_placement,
+};
 
 /// The only format version this program reads and writes.
 pub const FORMAT: u32 = 1;
@@ -111,7 +114,7 @@ pub enum DescriptionAt {
 }
 
 /// What is written for [`DescriptionAt`]: the word `auto` or an anchor table.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 #[serde(untagged)]
 enum DescriptionAtRepr {
     Word(String),
@@ -129,13 +132,31 @@ impl Serialize for DescriptionAt {
 
 impl<'de> Deserialize<'de> for DescriptionAt {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        match DescriptionAtRepr::deserialize(d)? {
-            DescriptionAtRepr::Word(w) if w == "auto" => Ok(DescriptionAt::Auto),
-            DescriptionAtRepr::Word(w) => Err(serde::de::Error::custom(format!(
-                "`{w}` is no position; write \"auto\" or a table with `to`, `corner` and `offset_mm`"
-            ))),
-            DescriptionAtRepr::Anchor(a) => Ok(DescriptionAt::Fixed(a)),
+        /// Reads the word or the table itself, so that a wrong key in the table keeps the anchor's own message.
+        struct AtVisitor;
+        impl<'de> serde::de::Visitor<'de> for AtVisitor {
+            type Value = DescriptionAt;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("\"auto\" or a table with `to`, `corner` and `offset_mm`")
+            }
+            fn visit_str<E: serde::de::Error>(self, w: &str) -> Result<DescriptionAt, E> {
+                if w == "auto" {
+                    Ok(DescriptionAt::Auto)
+                } else {
+                    Err(E::custom(format!(
+                        "`{w}` is no position; write \"auto\" or a table with `to`, `corner` and `offset_mm`"
+                    )))
+                }
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<DescriptionAt, A::Error> {
+                Anchor::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(DescriptionAt::Fixed)
+            }
         }
+        d.deserialize_any(AtVisitor)
     }
 }
 
@@ -680,8 +701,9 @@ impl std::fmt::Display for EditTarget {
             ),
             EditTarget::DescriptionPlacement(course) => write!(
                 f,
-                "the description placement of course \"{course}\" is not written as a table \
-                 [[description_placements]] of its own, so the program cannot change it; change it by hand"
+                "the placement row of course \"{course}\" is not written as a table \
+                 [[description_placements]] of its own (the rows may be a list in square brackets), so the \
+                 program cannot change it; change it by hand"
             ),
         }
     }
@@ -2877,6 +2899,19 @@ mod tests {
         // A word that is not `auto` is no position.
         let msg = placement_err("", &row("at = \"left\"\n"));
         assert!(msg.contains("auto"), "{msg}");
+        // An anchor table with a corner that does not exist names the key and its line.
+        let msg = placement_err(
+            "",
+            &row("at = { to = \"page\", corner = \"middle\", offset_mm = [1.0, 1.0] }\n"),
+        );
+        assert!(
+            msg.contains("middle")
+                && msg.contains("top_right")
+                && msg.contains(&format!("{FILE_NAME}:12:")),
+            "{msg}"
+        );
+        let msg = placement_err("", &row("at = 3\n"));
+        assert!(msg.contains("\"auto\" or a table"), "{msg}");
         // The bounds themselves are fine, and so is a minimum equal to the row's size.
         let (_d, path) = temp_project(&placement_project(
             "[print]\nmin_cell_mm = 7.0\n",
