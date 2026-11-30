@@ -1423,6 +1423,70 @@ layout = "a4"
     }
 
     #[test]
+    fn a_description_anchor_written_as_a_sub_table_is_edited() {
+        // As serde writes a whole project: the anchor as a sub-table, and a row after it.
+        let rows = "[[description_placements]]\ncourse = \"B\"\ncell_mm = 5.5\n\n# where B goes\n\
+                    [description_placements.at]\nto = \"page\"\ncorner = \"top_right\"\noffset_mm = [3.0, 4.0]\n\n\
+                    [[description_placements]]\ncourse = \"C\"\nfallback = \"back\"\n";
+        let other = Anchor {
+            to: AnchorTarget::MapFrame,
+            corner: Corner::BottomLeft,
+            offset_mm: [1.0, 2.0],
+        };
+        type Edit = fn(DescriptionPlacement, Anchor) -> DescriptionPlacement;
+        let cases: [(&str, Edit); 5] = [
+            ("cell", |b, _| DescriptionPlacement {
+                cell_mm: Some(6.0),
+                ..b
+            }),
+            ("fallback", |b, _| DescriptionPlacement {
+                fallback: DescriptionFallback::Omit,
+                ..b
+            }),
+            ("auto", |b, _| DescriptionPlacement {
+                at: DescriptionAt::Auto,
+                ..b
+            }),
+            ("other anchor", |b, a| DescriptionPlacement {
+                at: DescriptionAt::Fixed(a),
+                ..b
+            }),
+            ("new row", |_, _| placement("A")),
+        ];
+        let spellings = [
+            rows.to_string(),
+            rows.replace('\n', "\r\n"),
+            rows.replace("offset_mm = [3.0, 4.0]\n", "# inside\noffset_mm = [3.0, 4.0] # end\n"),
+            rows.replace(
+                "\n# where B goes\n[description_placements.at]\nto = \"page\"\ncorner = \"top_right\"\noffset_mm = [3.0, 4.0]\n",
+                "# where B goes\nat.to = \"page\"\nat.corner = \"top_right\"\nat.offset_mm = [3.0, 4.0]\n",
+            ),
+        ];
+        for ((what, edit), rows) in cases
+            .iter()
+            .flat_map(|c| spellings.iter().map(move |r| (*c, r)))
+        {
+            let (_d, path) = temp(&format!("{PROJECT}\n{rows}"));
+            let before = load(&path).unwrap().project.description_placements;
+            let new = edit(before[0].clone(), other);
+            let (lp, _) = set_description_placement(&path, &new)
+                .unwrap_or_else(|e| panic!("{what}: {e}\n{}", text(&path)));
+            let got = lp.project.description_placements;
+            assert!(got.contains(&new), "{what}: {got:?}");
+            assert!(got.contains(&before[1]), "{what}: {got:?}");
+            let now = text(&path);
+            assert!(now.contains("# where B goes"), "{what}: {now}");
+            // A changed anchor becomes one line; otherwise the sub-table stays as it was.
+            let changed_at = matches!(what, "auto" | "other anchor") || rows.contains("at.to");
+            assert_eq!(
+                now.contains("[description_placements.at]"),
+                !changed_at,
+                "{what}: {now}"
+            );
+        }
+    }
+
+    #[test]
     fn description_placements_written_as_an_inline_array_are_not_edited() {
         let body = PROJECT.replacen(
             "format = 1\n",
