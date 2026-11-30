@@ -147,7 +147,8 @@ export async function show(host) {
     } catch {
       return fail(t("editor-status-lost"));
     }
-    if (answer.ok) await started();
+    // 409 { started: true }: the slot is filled already, so the editor has the project.
+    if (answer.ok || (answer.status === 409 && answer.data?.started)) await started();
     else fail(reason(answer));
   };
 
@@ -252,7 +253,7 @@ export async function show(host) {
     } catch {
       return fail(t("editor-status-lost"));
     }
-    if (answer.ok) return started();
+    if (answer.ok || (answer.status === 409 && answer.data?.started)) return started();
     if (answer.status === 422 && answer.data?.need_kind) {
       kindRow.row.hidden = false;
       kind.focus();

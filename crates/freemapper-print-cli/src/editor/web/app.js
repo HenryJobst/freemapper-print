@@ -852,6 +852,8 @@ async function write(name, body) {
 
 // Undo or redo of the last change.
 async function step(which) {
+  // No project is open while the start view shows.
+  if (document.body.classList.contains("starting")) return;
   if (state.writing) return;
   // The sheet changes under a half-drawn line, so it is thrown away, after asking.
   if (!(await leaveOk())) return;
@@ -911,6 +913,7 @@ const zoomBy = (factor) => zoomTo(state.zoom * factor);
 
 // Keys everywhere on the page: undo and redo, except where a field takes them for its own text.
 function onKey(event) {
+  if (document.body.classList.contains("starting")) return;
   if (event.key === "Escape" && masks.active() && !$("leave").open && !$("scope").open) {
     event.preventDefault();
     masks.cancel();
@@ -965,6 +968,7 @@ function nextNumber(direction) {
 // else they pan; N and Shift+N select the next and previous element, M and Shift+M the next and previous control
 // number; + and - zoom, 0 fits the page. Drawing on the map is mouse only.
 function onSheetKey(event) {
+  if (document.body.classList.contains("starting")) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const arrow = arrows[event.key];

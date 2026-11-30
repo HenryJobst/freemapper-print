@@ -457,3 +457,25 @@ fn the_picker_moves_focus_after_each_listing_and_the_kind_question_follows_the_i
     assert!(START_JS.contains("const changed = () => {"));
     assert!(START_JS.matches("changed();").count() >= 4);
 }
+
+#[test]
+fn keys_and_undo_do_nothing_while_the_start_view_shows() {
+    // `starting` is the body class the start view sets; no project is open then.
+    let guard = r#"document.body.classList.contains("starting")"#;
+    let key = APP_JS.split("function onKey(event) {").nth(1).unwrap();
+    assert!(
+        key.trim_start()
+            .starts_with(&format!("if ({guard}) return;"))
+    );
+    let step = APP_JS.split("async function step(which) {").nth(1).unwrap();
+    assert!(step[..120].contains(&format!("if ({guard}) return;")));
+    let sheet_key = APP_JS.split("function onSheetKey(event) {").nth(1).unwrap();
+    assert!(sheet_key.trim_start().starts_with(&format!("if ({guard}")));
+}
+
+#[test]
+fn a_started_answer_to_create_or_open_switches_to_the_editor() {
+    // 409 { started: true }: another tab or an earlier click already filled the slot.
+    assert!(START_JS.contains("answer.status === 409 && answer.data?.started"));
+    assert_eq!(START_JS.matches("answer.data?.started").count(), 2);
+}
