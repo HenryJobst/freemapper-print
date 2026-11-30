@@ -2437,19 +2437,19 @@ mod tests {
 
     /// A server without a project; `recent` is the folder of its `recent.json`.
     fn start_mode(recent: &std::path::Path) -> Running {
+        start_mode_lang(recent, "en")
+    }
+
+    /// [`start_mode`] with the language the person fixed.
+    fn start_mode_lang(recent: &std::path::Path, lang: &str) -> Running {
+        let lang = lang.to_owned();
         let out = Shared::default();
         let writer = out.clone();
         let recent = recent.to_path_buf();
         let thread = std::thread::spawn(move || {
             let texts = Texts::new(&Lang::english());
             let mut writer = writer;
-            super::super::run_start_with(
-                &texts,
-                Some("en".to_owned()),
-                Some(recent),
-                &mut writer,
-                &|_| Ok(()),
-            )
+            super::super::run_start_with(&texts, Some(lang), Some(recent), &mut writer, &|_| Ok(()))
         });
         let begin = Instant::now();
         let url = loop {
@@ -2567,10 +2567,8 @@ mod tests {
         );
         // The slot is filled: the editor answers, and the project is on the recent list.
         assert_eq!(get(&run, "/api/project").0, 200);
-        let (_, answer) = get(&run, "/api/start/recent");
-        let list = body_json(&answer);
-        assert_eq!(list["projects"].as_array().unwrap().len(), 1);
-        assert_eq!(list["projects"][0]["folder"], "a");
+        let list = crate::start::recent::Recent::load(recent.path());
+        assert_eq!(list, [by_page.join("freemapper-print.toml")]);
         finish(run);
     }
 
@@ -2747,9 +2745,24 @@ mod tests {
         let (code, answer) = get(&run, "/api/project");
         assert_eq!(code, 200);
         assert!(body_json(&answer)["revision"].is_string());
-        let (_, answer) = get(&run, "/api/start/recent");
-        assert_eq!(body_json(&answer)["projects"].as_array().unwrap().len(), 1);
-        // One start serves one project.
+        let list = std::fs::read_to_string(recent.path().join("recent.json")).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&list).unwrap()["projects"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        // One start serves one project, and every start route says so.
+        for path in [
+            "/api/start/recent",
+            "/api/start/browse?kinds=folder",
+            "/api/start/defaults?map=%2Ftmp%2Fa.omap",
+        ] {
+            let (code, answer) = get(&run, path);
+            assert_eq!(code, 409, "{path}");
+            assert_eq!(body_json(&answer), serde_json::json!({ "started": true }));
+        }
         let (code, _) = post_json(
             &run,
             "/api/start/open",
@@ -2835,6 +2848,81 @@ mod tests {
         assert!(folder.contains("karte-"), "{folder}");
         assert_eq!(get(&run, "/api/start/defaults").0, 400);
         finish(run);
+    }
+
+    #[test]
+    fn a_server_started_with_a_project_leaves_the_start_routes_idle() {
+        let run = start(true);
+        let existing = viktoriapark();
+        let body = create_body(
+            &existing.join("berlin-viktoriapark.omap"),
+            None,
+            &existing,
+            None,
+        );
+        for path in [
+            "/api/start/recent",
+            "/api/start/browse?kinds=folder",
+            "/api/start/defaults?map=%2Ftmp%2Fa.omap",
+        ] {
+            let (code, answer) = get(&run, path);
+            assert_eq!(code, 409, "{path}");
+            assert_eq!(body_json(&answer), serde_json::json!({ "started": true }));
+        }
+        // "started" is checked before "exists": the folder holds a project, yet the answer is "started".
+        for (path, body) in [
+            ("/api/start/create", body),
+            (
+                "/api/start/open",
+                json_text(&serde_json::json!({ "project": existing.to_str().unwrap() })),
+            ),
+        ] {
+            let (code, answer) = post_json(&run, path, &body);
+            assert_eq!(code, 409, "{path}");
+            assert_eq!(body_json(&answer), serde_json::json!({ "started": true }));
+        }
+        finish(run);
+    }
+
+    #[test]
+    fn the_start_routes_refuse_in_the_language_of_the_page() {
+        let recent = tempfile::tempdir().unwrap();
+        for (lang, relative, kinds, map) in [
+            (
+                "en",
+                "The folder path must be absolute.",
+                "The kind of files to list must be omap, courses or folder.",
+                "Name the map.",
+            ),
+            (
+                "de",
+                "Der Ordnerpfad muss absolut sein.",
+                "Die Art der Dateien muss omap, courses oder folder sein.",
+                "Geben Sie die Karte an.",
+            ),
+        ] {
+            let run = start_mode_lang(recent.path(), lang);
+            let text = |path: &str| {
+                let (code, answer) = get(&run, path);
+                assert_eq!(code, 400, "{path}");
+                answer.split("\r\n\r\n").nth(1).unwrap().to_owned()
+            };
+            assert_eq!(text("/api/start/browse?kinds=omap&dir=relative"), relative);
+            assert_eq!(text("/api/start/browse?kinds=what"), kinds);
+            assert_eq!(text("/api/start/defaults"), map);
+            let (_, answer) = get(&run, "/api/start/browse?kinds=folder");
+            let places = body_json(&answer)["places"].clone();
+            if let Some(first) = places.as_array().and_then(|p| p.first()) {
+                let name = first["name"].as_str().unwrap();
+                let expected: &[&str] = if lang == "de" {
+                    &["Dokumente", "Persönlicher Ordner"]
+                } else {
+                    &["Documents", "Home"]
+                };
+                assert!(expected.contains(&name), "{lang}: {name}");
+            }
+            finish(run);
+        }
     }
 
     #[test]

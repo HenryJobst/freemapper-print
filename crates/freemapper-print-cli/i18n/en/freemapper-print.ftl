@@ -967,8 +967,21 @@ editor-frames-result = { $added ->
     }
 
 start-console-line = The start page is opening in your browser at { $url }. Ctrl+C ends the program.
+start-press-enter = Press Enter to close this window.
 start-error-relative-path = Give the file and folder paths in full, starting at the root of the drive.
 start-error-kind = The map kind must be sprint, schoolyard or forest.
+start-error-browse-kinds = The kind of files to list must be omap, courses or folder.
+start-error-map-missing = Name the map.
+start-browse-not-absolute = The folder path must be absolute.
+start-browse-dotted = The folder path must not contain "..".
+start-browse-not-folder = This path is not a folder.
+start-browse-unreadable = The folder cannot be read.
+start-browse-unreadable-why = The folder cannot be read: { $why }.
+start-browse-denied = permission denied
+start-browse-missing = it does not exist
+start-place-documents = Documents
+start-place-home = Home
+start-recent-write-failed = The list of recent projects could not be saved: { $reason }
 
 # The start view of the editor page (the program started without arguments).
 editor-start-heading = Start

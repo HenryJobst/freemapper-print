@@ -5,9 +5,10 @@
 
 use freemapper_print::project::Date;
 use serde::Serialize;
-use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+
+use crate::text::Texts;
 
 /// Which files a listing shows besides the folders.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,39 +55,54 @@ pub struct Listing {
     pub places: Vec<Place>,
 }
 
+/// Why a folder cannot be read.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Cause {
+    Denied,
+    Missing,
+    Other,
+}
+
 /// Why a folder cannot be listed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum BrowseError {
     NotAbsolute,
     Dotted,
     NotAFolder,
-    Unreadable(String),
+    Unreadable(Cause),
 }
 
-impl fmt::Display for BrowseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl BrowseError {
+    /// The one sentence for the person, in the language of `texts`.
+    pub fn message(&self, texts: &Texts) -> String {
         match self {
-            BrowseError::NotAbsolute => f.write_str("The folder path must be absolute."),
-            BrowseError::Dotted => f.write_str("The folder path must not contain \"..\"."),
-            BrowseError::NotAFolder => f.write_str("This path is not a folder."),
-            BrowseError::Unreadable(why) if why.is_empty() => {
-                f.write_str("The folder cannot be read.")
+            BrowseError::NotAbsolute => texts.plain("start-browse-not-absolute"),
+            BrowseError::Dotted => texts.plain("start-browse-dotted"),
+            BrowseError::NotAFolder => texts.plain("start-browse-not-folder"),
+            BrowseError::Unreadable(Cause::Other) => texts.plain("start-browse-unreadable"),
+            BrowseError::Unreadable(cause) => {
+                let why = texts.plain(match cause {
+                    Cause::Denied => "start-browse-denied",
+                    _ => "start-browse-missing",
+                });
+                let mut args = fluent_bundle::FluentArgs::new();
+                args.set("why", why);
+                texts.get("start-browse-unreadable-why", Some(&args))
             }
-            BrowseError::Unreadable(why) => write!(f, "The folder cannot be read: {why}."),
         }
     }
 }
 
 /// Lists `dir`: its folders and the files of `kinds`, each sorted by name without regard to case,
 /// without hidden entries. Without `dir` it gives only the start places.
-pub fn browse(dir: Option<&Path>, kinds: Kinds) -> Result<Listing, BrowseError> {
+pub fn browse(dir: Option<&Path>, kinds: Kinds, texts: &Texts) -> Result<Listing, BrowseError> {
     let Some(dir) = dir else {
         return Ok(Listing {
             dir: None,
             parent: None,
             folders: Vec::new(),
             files: Vec::new(),
-            places: places(),
+            places: places(texts),
         });
     };
     if !dir.is_absolute() {
@@ -143,14 +159,11 @@ fn sort_entries(entries: &mut [Entry]) {
 
 fn unreadable(e: &std::io::Error) -> BrowseError {
     use std::io::ErrorKind;
-    BrowseError::Unreadable(
-        match e.kind() {
-            ErrorKind::PermissionDenied => "permission denied",
-            ErrorKind::NotFound => "it does not exist",
-            _ => "",
-        }
-        .to_owned(),
-    )
+    BrowseError::Unreadable(match e.kind() {
+        ErrorKind::PermissionDenied => Cause::Denied,
+        ErrorKind::NotFound => Cause::Missing,
+        _ => Cause::Other,
+    })
 }
 
 fn has_extension(path: &Path, kinds: Kinds) -> bool {
@@ -177,18 +190,18 @@ fn is_hidden(name: &str, meta: &fs::Metadata) -> bool {
 }
 
 /// The start places that exist: documents folder, home folder and, on Windows, the drives.
-pub fn places() -> Vec<Place> {
+pub fn places(texts: &Texts) -> Vec<Place> {
     let mut out = Vec::new();
-    for (name, dir) in [
-        ("Documents", dirs::document_dir()),
-        ("Home", dirs::home_dir()),
+    for (id, dir) in [
+        ("start-place-documents", dirs::document_dir()),
+        ("start-place-home", dirs::home_dir()),
     ] {
         if let Some(path) = dir
             .filter(|d| d.is_dir())
             .and_then(|d| d.to_str().map(str::to_owned))
         {
             out.push(Place {
-                name: name.to_owned(),
+                name: texts.plain(id),
                 path,
             });
         }
@@ -238,6 +251,14 @@ mod tests {
     use super::*;
     use std::fs;
 
+    fn en() -> Texts {
+        Texts::new(&crate::text::Lang::english())
+    }
+
+    fn de() -> Texts {
+        Texts::new(&crate::text::TEXTS.parse_lang_arg("de").unwrap())
+    }
+
     fn names(entries: &[Entry]) -> Vec<&str> {
         entries.iter().map(|e| e.name.as_str()).collect()
     }
@@ -260,7 +281,7 @@ mod tests {
     #[test]
     fn lists_folders_and_the_wanted_files_sorted() {
         let dir = sample();
-        let l = browse(Some(dir.path()), Kinds::Omap).unwrap();
+        let l = browse(Some(dir.path()), Kinds::Omap, &en()).unwrap();
         assert_eq!(l.dir.as_deref(), Some(dir.path()));
         assert_eq!(l.parent.as_deref(), dir.path().parent());
         assert_eq!(names(&l.folders), ["A-folder", "b-folder"]);
@@ -275,7 +296,7 @@ mod tests {
     #[test]
     fn omap_kind_shows_only_omap() {
         let dir = sample();
-        let l = browse(Some(dir.path()), Kinds::Omap).unwrap();
+        let l = browse(Some(dir.path()), Kinds::Omap, &en()).unwrap();
         assert!(
             l.files
                 .iter()
@@ -286,14 +307,14 @@ mod tests {
     #[test]
     fn courses_kind_shows_ppen_and_xml() {
         let dir = sample();
-        let l = browse(Some(dir.path()), Kinds::Courses).unwrap();
+        let l = browse(Some(dir.path()), Kinds::Courses, &en()).unwrap();
         assert_eq!(names(&l.files), ["course.ppen", "courses.xml"]);
     }
 
     #[test]
     fn folder_kind_lists_no_files() {
         let dir = sample();
-        let l = browse(Some(dir.path()), Kinds::Folder).unwrap();
+        let l = browse(Some(dir.path()), Kinds::Folder, &en()).unwrap();
         assert_eq!(names(&l.folders), ["A-folder", "b-folder"]);
         assert!(l.files.is_empty());
     }
@@ -301,7 +322,7 @@ mod tests {
     #[test]
     fn hidden_entries_are_left_out() {
         let dir = sample();
-        let l = browse(Some(dir.path()), Kinds::Omap).unwrap();
+        let l = browse(Some(dir.path()), Kinds::Omap, &en()).unwrap();
         assert!(
             l.folders
                 .iter()
@@ -311,8 +332,43 @@ mod tests {
     }
 
     #[test]
+    fn refusals_and_places_speak_the_language_of_the_request() {
+        assert_eq!(
+            BrowseError::NotAbsolute.message(&en()),
+            "The folder path must be absolute."
+        );
+        assert_eq!(
+            BrowseError::NotAbsolute.message(&de()),
+            "Der Ordnerpfad muss absolut sein."
+        );
+        assert_eq!(
+            BrowseError::NotAFolder.message(&de()),
+            "Dieser Pfad ist kein Ordner."
+        );
+        assert_eq!(
+            BrowseError::Unreadable(Cause::Denied).message(&de()),
+            "Der Ordner lässt sich nicht lesen: Zugriff verweigert."
+        );
+        assert_eq!(
+            BrowseError::Unreadable(Cause::Other).message(&de()),
+            "Der Ordner lässt sich nicht lesen."
+        );
+        let names = |texts: &Texts| {
+            places(texts)
+                .into_iter()
+                .map(|p| p.name)
+                .filter(|n| !n.ends_with(':'))
+                .collect::<Vec<_>>()
+        };
+        if dirs::home_dir().is_some_and(|d| d.is_dir()) {
+            assert!(names(&en()).contains(&"Home".to_owned()));
+            assert!(names(&de()).contains(&"Persönlicher Ordner".to_owned()));
+        }
+    }
+
+    #[test]
     fn a_relative_path_is_refused() {
-        let err = browse(Some(Path::new("some/where")), Kinds::Omap).unwrap_err();
+        let err = browse(Some(Path::new("some/where")), Kinds::Omap, &en()).unwrap_err();
         assert_eq!(err, BrowseError::NotAbsolute);
     }
 
@@ -320,16 +376,16 @@ mod tests {
     fn a_path_with_dots_is_refused() {
         let dir = sample();
         let dotted = dir.path().join("b-folder").join("..");
-        let err = browse(Some(&dotted), Kinds::Omap).unwrap_err();
+        let err = browse(Some(&dotted), Kinds::Omap, &en()).unwrap_err();
         assert_eq!(err, BrowseError::Dotted);
     }
 
     #[test]
     fn a_file_is_no_folder() {
         let dir = sample();
-        let err = browse(Some(&dir.path().join("notes.txt")), Kinds::Omap).unwrap_err();
+        let err = browse(Some(&dir.path().join("notes.txt")), Kinds::Omap, &en()).unwrap_err();
         assert_eq!(err, BrowseError::NotAFolder);
-        let err = browse(Some(&dir.path().join("missing")), Kinds::Omap).unwrap_err();
+        let err = browse(Some(&dir.path().join("missing")), Kinds::Omap, &en()).unwrap_err();
         assert_eq!(err, BrowseError::NotAFolder);
     }
 
@@ -340,7 +396,7 @@ mod tests {
         let dir = sample();
         let locked = dir.path().join("b-folder");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-        let result = browse(Some(&locked), Kinds::Omap);
+        let result = browse(Some(&locked), Kinds::Omap, &en());
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         if result.is_ok() {
             // Running as root: the mode does not stop the read.
@@ -349,7 +405,7 @@ mod tests {
         let err = result.unwrap_err();
         assert!(matches!(err, BrowseError::Unreadable(_)));
         assert_eq!(
-            err.to_string(),
+            err.message(&en()),
             "The folder cannot be read: permission denied."
         );
     }
@@ -357,7 +413,7 @@ mod tests {
     #[test]
     fn unreadable_sentences_are_plain() {
         use std::io::{Error, ErrorKind};
-        let text = |k| unreadable(&Error::from(k)).to_string();
+        let text = |k| unreadable(&Error::from(k)).message(&en());
         assert_eq!(
             text(ErrorKind::PermissionDenied),
             "The folder cannot be read: permission denied."
@@ -391,7 +447,7 @@ mod tests {
         std::os::unix::fs::symlink(p.join("zeta.omap"), p.join("link.omap")).unwrap();
         std::os::unix::fs::symlink(p.join("notes.txt"), p.join("link.txt")).unwrap();
         std::os::unix::fs::symlink(p.join("gone"), p.join("broken.omap")).unwrap();
-        let l = browse(Some(p), Kinds::Omap).unwrap();
+        let l = browse(Some(p), Kinds::Omap, &en()).unwrap();
         assert!(names(&l.folders).contains(&"link-dir"));
         assert!(names(&l.files).contains(&"link.omap"));
         assert!(!names(&l.files).contains(&"link.txt"));
@@ -400,11 +456,11 @@ mod tests {
 
     #[test]
     fn without_dir_it_gives_places_only() {
-        let l = browse(None, Kinds::Omap).unwrap();
+        let l = browse(None, Kinds::Omap, &en()).unwrap();
         assert!(l.dir.is_none() && l.parent.is_none());
         assert!(l.folders.is_empty() && l.files.is_empty());
-        assert_eq!(l.places, places());
-        assert!(places().iter().all(|p| Path::new(&p.path).is_dir()));
+        assert_eq!(l.places, places(&en()));
+        assert!(places(&en()).iter().all(|p| Path::new(&p.path).is_dir()));
     }
 
     #[test]
@@ -415,7 +471,7 @@ mod tests {
             .last()
             .unwrap()
             .to_path_buf();
-        let l = browse(Some(&root), Kinds::Folder).unwrap();
+        let l = browse(Some(&root), Kinds::Folder, &en()).unwrap();
         assert!(l.parent.is_none());
     }
 

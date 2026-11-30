@@ -967,8 +967,21 @@ editor-frames-result = { $added ->
     }
 
 start-console-line = Die Startseite öffnet sich im Browser unter { $url }. Strg+C beendet das Programm.
+start-press-enter = Drücken Sie die Eingabetaste, um dieses Fenster zu schließen.
 start-error-relative-path = Datei- und Ordnerpfade vollständig angeben, vom Wurzelverzeichnis des Laufwerks an.
 start-error-kind = Die Kartenart muss sprint, schoolyard oder forest sein.
+start-error-browse-kinds = Die Art der Dateien muss omap, courses oder folder sein.
+start-error-map-missing = Geben Sie die Karte an.
+start-browse-not-absolute = Der Ordnerpfad muss absolut sein.
+start-browse-dotted = Der Ordnerpfad darf kein „..“ enthalten.
+start-browse-not-folder = Dieser Pfad ist kein Ordner.
+start-browse-unreadable = Der Ordner lässt sich nicht lesen.
+start-browse-unreadable-why = Der Ordner lässt sich nicht lesen: { $why }.
+start-browse-denied = Zugriff verweigert
+start-browse-missing = er existiert nicht
+start-place-documents = Dokumente
+start-place-home = Persönlicher Ordner
+start-recent-write-failed = Die Liste der zuletzt geöffneten Projekte konnte nicht gespeichert werden: { $reason }
 
 # The start view of the editor page (the program started without arguments).
 editor-start-heading = Start

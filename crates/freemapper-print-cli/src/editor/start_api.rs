@@ -4,7 +4,9 @@
 //!
 //! The server starts without a project when the program is started without arguments. The editor routes answer
 //! 409 `{ "start": true }` until `POST api/start/create` or `POST api/start/open` fills the slot; after that the
-//! slot never changes (one start serves one project) and the address stays the same.
+//! slot never changes (one start serves one project) and the address stays the same. Once the slot is filled,
+//! every `api/start/*` route (also in `edit <project>` mode, where it is filled from the start) answers 409
+//! `{ "started": true }` and does nothing else.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -19,7 +21,7 @@ use freemapper_print::scale::MapKind;
 
 use super::api::{Api, ExportJob, json, query, request_lang};
 use crate::ops::{self, OpError};
-use crate::start::browse::{self, BrowseError, Kinds};
+use crate::start::browse::{self, Kinds};
 use crate::start::recent::Recent;
 use crate::text::Texts;
 
@@ -55,6 +57,22 @@ impl Shared {
         shared
     }
 
+    /// The texts for what goes to the console: the language the person fixed, else English.
+    fn process_texts(&self) -> Texts {
+        let lang = self
+            .fixed
+            .as_deref()
+            .and_then(|code| crate::text::TEXTS.parse_lang_arg(code).ok())
+            .unwrap_or_else(crate::text::Lang::english);
+        Texts::new(&lang)
+    }
+
+    /// The answer of a start route once the slot is filled, else `None`.
+    fn started(&self) -> Option<Response> {
+        self.current()
+            .map(|_| conflict(&serde_json::json!({ "started": true })))
+    }
+
     fn current(&self) -> Option<Arc<Api>> {
         self.slot.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -69,7 +87,14 @@ impl Shared {
         if let Some(dir) = &self.recent_dir
             && let Err(error) = Recent::push(dir, &project)
         {
-            eprintln!("recent projects: {error}");
+            let texts = self.process_texts();
+            eprintln!(
+                "{}",
+                texts.get(
+                    "start-recent-write-failed",
+                    Some(&args!("reason" => error.to_string()))
+                )
+            );
         }
         self.fill(project);
     }
@@ -121,6 +146,9 @@ fn shown(path: &Path) -> String {
 
 /// `GET api/start/recent`: `{ "projects": [{ "path", "folder" }] }`, newest first, the files that still exist.
 pub(super) async fn get_recent(State(shared): State<Arc<Shared>>) -> Response {
+    if let Some(done) = shared.started() {
+        return done;
+    }
     let dir = shared.recent_dir.clone();
     let list = tokio::task::spawn_blocking(move || {
         dir.map(|d| Recent::visible(Recent::load(&d)))
@@ -144,38 +172,45 @@ pub(super) async fn get_recent(State(shared): State<Arc<Shared>>) -> Response {
 
 /// `GET api/start/browse?dir=&kinds=omap|courses|folder`: the `Listing` of `dir`; 400 with the reason when it
 /// cannot be listed. Without `dir` only the start places come back.
-pub(super) async fn get_browse(request: Request) -> Response {
+pub(super) async fn get_browse(State(shared): State<Arc<Shared>>, request: Request) -> Response {
+    if let Some(done) = shared.started() {
+        return done;
+    }
+    let texts = Texts::new(&request_lang(shared.fixed.as_deref(), request.headers()));
     let params = query(request.uri().query());
     let kinds = match params.get("kinds").map(String::as_str) {
         Some("omap") => Kinds::Omap,
         Some("courses") => Kinds::Courses,
         Some("folder") => Kinds::Folder,
-        _ => return bad("kinds must be omap, courses or folder".to_owned()),
+        _ => return bad(texts.plain("start-error-browse-kinds")),
     };
     let dir = params
         .get("dir")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from);
-    match tokio::task::spawn_blocking(move || browse::browse(dir.as_deref(), kinds)).await {
+    let found = {
+        let texts = texts.clone();
+        tokio::task::spawn_blocking(move || browse::browse(dir.as_deref(), kinds, &texts)).await
+    };
+    match found {
         Ok(Ok(listing)) => match serde_json::to_value(&listing) {
             Ok(value) => json(&value),
             Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         },
-        Ok(Err(
-            error @ (BrowseError::NotAbsolute
-            | BrowseError::Dotted
-            | BrowseError::NotAFolder
-            | BrowseError::Unreadable(_)),
-        )) => bad(error.to_string()),
+        Ok(Err(error)) => bad(error.message(&texts)),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
 /// `GET api/start/defaults?map=`: `{ "folder" }`, the folder a project for this map goes to by default.
-pub(super) async fn get_defaults(request: Request) -> Response {
+pub(super) async fn get_defaults(State(shared): State<Arc<Shared>>, request: Request) -> Response {
+    if let Some(done) = shared.started() {
+        return done;
+    }
     let params = query(request.uri().query());
     let Some(map) = params.get("map").filter(|m| !m.is_empty()) else {
-        return bad("map is missing".to_owned());
+        let texts = Texts::new(&request_lang(shared.fixed.as_deref(), request.headers()));
+        return bad(texts.plain("start-error-map-missing"));
     };
     let map = PathBuf::from(map);
     match tokio::task::spawn_blocking(move || {
@@ -242,12 +277,12 @@ fn create(shared: &Shared, texts: &Texts, request: CreateRequest) -> Response {
     };
     // One lock for the whole call: the check for an existing file, `init`, the slot and the recent list.
     let _turn = shared.start.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(done) = shared.started() {
+        return done;
+    }
     let existing = folder.join(FILE_NAME);
     if existing.exists() {
         return conflict(&serde_json::json!({ "exists": shown(&existing) }));
-    }
-    if shared.current().is_some() {
-        return conflict(&serde_json::json!({ "started": true }));
     }
     let mut notes = Vec::new();
     let result = ops::init::init(
@@ -319,8 +354,8 @@ fn open(shared: &Shared, texts: &Texts, project: &str) -> Response {
     }
     let file = ops::project_file(&path);
     let _turn = shared.start.lock().unwrap_or_else(|e| e.into_inner());
-    if shared.current().is_some() {
-        return conflict(&serde_json::json!({ "started": true }));
+    if let Some(done) = shared.started() {
+        return done;
     }
     if let Err(error) = ops::load_project(&file) {
         return bad(sentence(texts, error));
