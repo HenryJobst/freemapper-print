@@ -2,6 +2,8 @@
 
 //! The start page for a start without arguments (a double click on Windows).
 
+pub mod recent;
+
 use crate::ops::OpError;
 use crate::text::Texts;
 
