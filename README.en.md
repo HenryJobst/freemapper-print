@@ -316,6 +316,16 @@ elements in forms, add window and corridor masks, check and export. There is no 
 the project file at once. Ctrl+C ends the editor. The manual explains all of it in the chapter
 [The editor in the browser](docs/manual/en.md#12-the-editor-in-the-browser).
 
+### Start without arguments (Windows)
+
+On Windows, a double click on `freemapper-print.exe` (or a bare `freemapper-print` in a console) opens a start
+page in your browser. You choose a map and, if you like, a course file in a list on the page, the program creates
+the project like `init` and shows the editor. The page also lists your recent projects and opens one with a click.
+Done ends the program. On macOS and Linux a start without arguments prints the help. Only the Windows build has
+tested the double click, nobody has tried it by hand yet. This is not released yet; it is in the next version. The
+manual describes it in
+[Start without arguments](docs/manual/en.md#start-without-arguments).
+
 ## With an AI agent
 
 `freemapper-print mcp` starts an MCP server on standard input and output. Through it an AI agent such as Claude

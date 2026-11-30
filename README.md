@@ -324,6 +324,16 @@ ziehen Postennummern oder setzen sie in einem Formular, ändern Layouts und Elem
 Speichern-Knopf: Jede Änderung steht sofort in der Projektdatei. Strg+C beendet den Editor. Das Handbuch erklärt
 alles im Kapitel [Der Editor im Browser](docs/manual/de.md#12-der-editor-im-browser).
 
+### Start ohne Argumente (Windows)
+
+Unter Windows öffnet ein Doppelklick auf `freemapper-print.exe` (oder ein einfaches `freemapper-print` in der
+Konsole) eine Startseite in Ihrem Browser. Karte und, wenn Sie möchten, Bahndatei wählen Sie in einer Liste auf
+der Seite, das Programm legt das Projekt wie `init` an und zeigt den Editor. Die Seite listet auch Ihre letzten
+Projekte und öffnet eines mit einem Klick. „Fertig“ beendet das Programm. Unter macOS und Linux zeigt ein Start
+ohne Argumente die Hilfe. Den Doppelklick hat bisher nur der Windows-Build geprüft, niemand von Hand. Das ist noch
+nicht veröffentlicht und kommt mit der nächsten Version. Das Handbuch beschreibt es unter
+[Start ohne Argumente](docs/manual/de.md#start-ohne-argumente).
+
 ## Mit einem KI-Agenten
 
 `freemapper-print mcp` startet einen MCP-Server auf Standardein- und -ausgabe. Ein KI-Agent wie Claude Code ruft

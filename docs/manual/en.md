@@ -1711,6 +1711,37 @@ editor has ended. The project file is …". After Done the page also says that y
 Ctrl+C it cannot be told, so within a few seconds, while the tab is visible, it says "The connection to the editor is
 gone." and offers a Reload button.
 
+### Start without arguments
+
+On Windows you can start the program without a command: double-click `freemapper-print.exe`, or type
+`freemapper-print` in a console and press Enter. A console window opens and prints one line with the address of
+the start page. The page opens in your browser. The console must stay open while you work. Ctrl+C or Done ends
+the program.
+
+The start page has three parts:
+
+- **Recent projects.** The last ten projects you created or opened here, newest first, with the folder name and
+  the path. One click opens the project in the editor. A project whose file is gone is not listed.
+- **Open a project.** Choose the folder that holds `freemapper-print.toml`.
+- **Create a project.** Choose the map (`.omap`), if you like a course file (`.ppen` or IOF XML 3.0, `.xml`),
+  and the project folder. The page proposes `Documents\freemapper\<map name>-<date>`, in the folder where
+  freemapper keeps its maps. You can change it. The date is the UTC date, so shortly after midnight local time
+  the folder can carry the previous day. If the folder exists already, a number follows (`-2`, `-3`). If it holds
+  a project, the page does not overwrite it and offers to open it. When the program cannot tell the kind of the
+  map, the page asks for it. "Create project" does what `init` does for the same inputs and then shows the editor.
+
+The page has no system file dialog. You choose maps, course files and folders in a list of the page itself, which
+starts at your documents folder, your home folder and the drives. Hidden entries are not listed.
+
+One start serves one project. Done ends the program, on the start page and in the editor alike; to work on
+another project, start the program again and click it in the list. The list is the file `recent.json` in the
+folder `freemapper-print` of your configuration folder (on Windows below `%APPDATA%`). It holds only the paths of
+the project files.
+
+On macOS and Linux a start without arguments still prints the help, so that scripts and agents never start a
+server by accident. The double click on Windows has been tested only by the automatic Windows build, not by
+hand on a real machine.
+
 ### The page
 
 - **Project** (tree, left): Sources (map and course file), Layouts, Masks, Shared elements, Assignments, and
