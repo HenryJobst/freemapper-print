@@ -2942,6 +2942,23 @@ fn main() -> std::process::ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     let env = |name: &str| std::env::var(name).ok();
     let fixed_lang = editor::fixed_language(lang_from_args(&args).as_deref(), &env);
+    // A double click: the console window closes with the program, so an error must wait for Enter (see
+    // `start::hold_console`). A forced start is for tests and never waits.
+    let double_click = start::opened_by_double_click(
+        cfg!(windows),
+        args.len(),
+        std::io::stdin().is_terminal(),
+        std::io::stdout().is_terminal(),
+    );
+    let hold = |texts: &Texts, failed: bool| {
+        start::hold_console(
+            double_click,
+            failed,
+            &texts.plain("start-press-enter"),
+            &mut std::io::stdin().lock(),
+            &mut std::io::stderr(),
+        );
+    };
     let lang = match detect_lang(lang_from_args(&args).as_deref(), &env) {
         Ok(lang) => lang,
         Err(unknown) => {
@@ -2959,6 +2976,7 @@ fn main() -> std::process::ExitCode {
                 "{}",
                 texts.get("error-line", Some(&args!("message" => message)))
             );
+            hold(&texts, true);
             return std::process::ExitCode::from(2);
         }
     };
@@ -2980,6 +2998,7 @@ fn main() -> std::process::ExitCode {
                         "{}",
                         texts.get("error-line", Some(&args!("message" => message)))
                     );
+                    hold(&texts, true);
                     std::process::ExitCode::from(1)
                 }
             };

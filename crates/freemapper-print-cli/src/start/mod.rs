@@ -21,6 +21,30 @@ pub fn opened_by_double_click(
     windows && arg_count == 1 && stdin_tty && stdout_tty
 }
 
+/// Whether the console must stay open after the program ended: a double click that ended with an error. The
+/// window of a double click closes with the program, so the message would vanish unread.
+pub fn holds_console(double_click: bool, failed: bool) -> bool {
+    double_click && failed
+}
+
+/// When [`holds_console`] says so, prints `prompt` and waits for Enter. Returns whether it waited.
+pub fn hold_console(
+    double_click: bool,
+    failed: bool,
+    prompt: &str,
+    input: &mut dyn std::io::BufRead,
+    out: &mut dyn std::io::Write,
+) -> bool {
+    if !holds_console(double_click, failed) {
+        return false;
+    }
+    let _ = writeln!(out, "{prompt}");
+    let _ = out.flush();
+    let mut line = String::new();
+    let _ = input.read_line(&mut line);
+    true
+}
+
 /// The bare start: a double click, or any start with only the program name when the test switch
 /// `FREEMAPPER_PRINT_FORCE_START=1` forces it.
 pub fn is_bare_start(
@@ -87,6 +111,40 @@ mod tests {
     #[test]
     fn a_bare_start_on_a_windows_console_counts_as_a_double_click() {
         assert!(opened_by_double_click(true, 1, true, true));
+    }
+
+    #[test]
+    fn only_a_double_click_that_failed_holds_the_console() {
+        assert!(holds_console(true, true));
+        assert!(!holds_console(true, false));
+        assert!(!holds_console(false, true));
+        assert!(!holds_console(false, false));
+    }
+
+    #[test]
+    fn holding_the_console_prints_the_prompt_and_waits_for_enter() {
+        let mut out = Vec::new();
+        let mut input = std::io::Cursor::new(b"\n".to_vec());
+        assert!(hold_console(
+            true,
+            true,
+            "Press Enter.",
+            &mut input,
+            &mut out
+        ));
+        assert_eq!(String::from_utf8(out).unwrap(), "Press Enter.\n");
+        assert_eq!(input.position(), 1, "the line was read");
+        let mut out = Vec::new();
+        let mut input = std::io::Cursor::new(b"\n".to_vec());
+        assert!(!hold_console(
+            false,
+            true,
+            "Press Enter.",
+            &mut input,
+            &mut out
+        ));
+        assert!(out.is_empty());
+        assert_eq!(input.position(), 0, "nothing was read");
     }
 
     #[test]
