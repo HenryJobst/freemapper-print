@@ -1,0 +1,163 @@
+# Control description placement per course: design
+
+Date: 2026-11-30
+Status: Draft for approval
+
+## Intent
+
+The control description box hangs on a fixed corner of the layout today (ADR 0037). Every course that prints with
+that layout gets it in the same place, and the box can cover map detail the runner needs. A course setter wants to
+place the box per course, wants the program to find a free spot when asked, and wants a way out when there is none:
+leave the box off, or print it on the back of the map. The box keeps the size the standard gives.
+
+## Goals
+
+1. A position per course, set by hand: a corner and offset like today's anchor, or dragged in the editor.
+2. An automatic position (`auto`): the box goes where it covers no part of the course, no other sheet element and as
+   little map detail as possible.
+3. The size is the standard's 6 mm. If it does not fit, the automatic shrinks it in steps within the standard
+   (5 mm); 4 mm only as the last step and only with a warning. A rule profile can raise the lowest allowed size
+   (Berlin/Brandenburg: 5 mm), so the automatic never goes below it.
+4. A fallback per course when no spot fits at the smallest allowed size: `warn` (keep the box at the best spot and
+   warn, as today), `omit` (leave the box off, with a note) or `back` (print it on a second PDF page).
+5. The same through the command line, the MCP tools and the editor, as for every project setting (ADR 0001).
+
+## Non-goals
+
+- Descriptions for courses from IOF XML (they have none, ADR 0037). Splitting a long box into columns. Automatic
+  placement of other sheet elements.
+- Deciding what map detail matters by meaning. The automatic weighs ink by colour class as the control numbers do.
+- A different cell size per sheet by the program's own choice above 6 mm.
+
+## Anti-goals
+
+- A box under 5 mm in a profile that says 5 mm.
+- An automatic result that changes between runs of the same project (the PDFs must repeat).
+- A silent change of an existing project: a project without the new table prints as before.
+
+## Constraints
+
+- The standard (IOF control descriptions): square cells of 5 to 7 mm. The profile `iof-print` uses 6 mm
+  (rule `iofprint.description.cell`). Today `cell_mm` is accepted from 4 to 10 mm without a note; this design adds
+  one below 5 mm.
+- The sheet already has the obstacles: control circles, start, finish and legs (ADR 0034, 0037), the elements of
+  the layout, and the map frame. `numbers.rs` and `placement` score map ink under a number with the weights of the
+  rule `placement_weights`. The automatic reuses both.
+- `rule_overlays` in the project file already lets a project change rule values (manual, "Project" table). The
+  lowest allowed size is one more value of the rule `description_box`; the rules live in `freemapper-printrules`
+  of freemapper-core, whose owner is freemapper-print, so the change goes into a core release first (ADR 0042).
+- Nothing in the project file changes unless the person sets it (like `numbers accept`).
+- Dependencies, toolchain, bilingual docs and ADR rules as in `CLAUDE.md`.
+
+## Approaches
+
+1. **A table per course in the project file (chosen).** `[[description_placements]]` with `course`, `at`
+   (`auto` or a fixed anchor), `fallback` and an optional `cell_mm`. Matches `[[numbers]]`: the file is the
+   record, `accept` freezes an automatic result, every front end writes the same table. Cost: a new table, a
+   command, a tool, an editor control.
+2. **One element per course.** The element gets a `course` field and `auto` as an anchor. Smaller change, but 20
+   courses mean 20 elements, and a fallback does not belong to an element.
+3. **Automatic only.** Fastest, but the first wish (position by hand per course) stays open.
+
+Chosen: 1, because the three wishes (position, automatic, fallback) are all settings of one course and the
+project already keeps per-course settings this way.
+
+## Design
+
+**Table.** `[[description_placements]]`, at most one per course name (a second is a load error that names both
+lines). Keys: `course` (name as in the course file), `at` (`"auto"`, or a table `{ to = "page"|"map_frame",
+corner, offset_mm = [x, y] }`; default `"auto"`), `fallback` (`"warn"`, `"omit"`, `"back"`; default `"warn"`),
+`cell_mm` (optional, 4 to 10 mm, replaces the profile's 6 mm as the starting size). A course without a row keeps
+today's behaviour: the layout's `control_descriptions` element decides. A row without such an element still
+draws a box, because the row is the instruction. A fixed `at` replaces the element's anchor for that course only.
+
+**Size ladder.** Start size `s0` = the row's `cell_mm`, else the element's `cell_mm`, else the profile's 6 mm.
+The automatic tries `s0`, then 5.5, 5, then 4 mm, each only when it is at least the profile's lowest size
+(`min_cell_mm` of the rule `description_box`, default 4; an overlay sets 5 for Berlin/Brandenburg) and below `s0`.
+A size under 5 mm gives the note `DescriptionBelowStandard` (warning) with the size, and so does a `cell_mm` by hand
+under 5 mm, or under the profile's lowest size. A fixed position never shrinks the box.
+
+**Automatic position.** For each size, in order, candidate positions form a grid (2 mm) over the page inside the
+page margin, anchored so that the box edges touch the grid. A candidate is out when the box
+intersects a control circle, the start, the finish or a leg symbol of the course (the shapes of
+`ElementCoversCourse`), another element's box, or the page edge. Among the rest the score is the ink under the box
+(weighted by `placement_weights`, summed over the box area from the page's drawn objects) plus a small tie-break
+that prefers a corner of the map frame, then the smaller grid index, so the result repeats. The first size with a
+candidate wins. The result is the box's corner on the page; it is not stored unless the person runs `accept`.
+
+**Fallback.** When no size has a candidate: `warn` places the box at the best candidate of the start size ignoring
+the course and element exclusions and gives `ElementCoversCourse` as today; `omit` draws nothing and gives the note
+`DescriptionOmitted` with the course; `back` leaves the sheet without the box and adds a second page.
+
+**Back page.** The PDF of the course gets a second page of the same size as the first: a white page, the box at
+`s0` (at least the profile's lowest size, shrunk only by the ladder above if it does not fit the page), upper left
+at the passe-partout of the layout, with the course name and event title above as the box already carries them.
+`export --single-file` appends it after the course's front page. Check lists it as "back page" in the summary.
+
+**Accept.** `descriptions accept --course <name>` writes the automatic result of that course as a fixed `at`
+(`to = "page"`, corner and offset of the resolved position) and the size that was used into `cell_mm`, so the
+person can move the box by hand afterwards. It never replaces a row that has a fixed `at`.
+
+**Surfaces.** Command `descriptions <project>` with `--course`, `--at auto|<corner>:<x>,<y>[:page|frame]`,
+`--fallback warn|omit|back`, `--cell-mm`, `--accept`, `--dry-run` (prints the resolved position, size and notes
+without writing). MCP tool `set_description_placement` with the same fields, and `check_project` reports the
+resolved position and size per course. Editor: the box on a course sheet can be dragged (writes a fixed `at`),
+with a control for `auto`, `fallback` and `cell_mm` next to the sheet's element controls.
+
+**Notes.** New `SheetNote`s: `DescriptionBelowStandard { course, cell_mm }` (warning), `DescriptionOmitted
+{ course }` (info), `DescriptionOnBackPage { course }` (info). The existing `ElementCoversCourse` and
+`NoDescriptionBox` stay.
+
+**Rule value.** `description_box.min_cell_mm` in `freemapper-printrules`: default 4.0, allowed 4 to 10 and not
+above `cell_mm`. Profile `iof-print` keeps 6.0 and 4.0. An overlay shipped with the program as an example
+(`examples/rules/berlin-brandenburg.toml`) sets 5.0. Core release first, then the pin.
+
+**Docs.** ADR (placement per course, size ladder, back page, `min_cell_mm`), glossary rows (Platzierung der
+Beschreibung, Rückseite), manual chapter (de/en) with the table keys and an example, AGENTS.md and README tables,
+both changelogs, the manual's check-notes table.
+
+## Calls made after the builder check
+
+These were open when a reader first saw the design. They are my calls; correct any of them.
+
+- **`fallback` governs `auto` only.** A fixed `at` is a decision of the person: it never shrinks, never falls back,
+  and behaves as today (`ElementCoversCourse` when it covers the course, the box left out with
+  `NoDescriptionBox` when it would leave the page). The fallback is the answer to "no free spot found".
+- **`accept`** writes a fixed `at` and `cell_mm` only when `auto` found a spot (also one of size under 5 mm, with
+  its warning). When the result was `warn`, `omit` or `back`, or the row has a fixed `at` already, it writes
+  nothing and says why (exit 1, like `numbers accept` refusing). It keeps the row's `fallback`.
+- **Size ladder:** the sizes are the fixed list 7, 6.5, 6, 5.5, 5, 4 mm, cut to those that are at most `s0`
+  and at least the profile's `min_cell_mm`. A start size above 6 mm is therefore tried first and then the ladder
+  goes down through the standard's 6 mm. A start size under 5 mm gives only itself.
+- **CLI:** `descriptions` is a command with the subcommand `accept` (as `numbers accept`): `descriptions set
+  <project> --course <name> [--at …] [--fallback …] [--cell-mm …]`, `descriptions accept <project> --course
+  <name>`, and `descriptions <project> [--course <name>]` alone lists the resolved position, size and notes of
+  every course (or the one). `--dry-run` belongs to `set` only. The earlier flag spelling `--accept` is dropped.
+- **Back page and export:** the per-course PDF has the same two pages as the single file. `export.rs` already
+  merges single pages into one file for `--single-file`; the builder uses that for the pair of one course. If the
+  page builder cannot emit a second, nearly empty page without a core change, a core release comes first and the
+  plan says so. The report of a sheet carries a `back_page: bool`. A layout without a passe-partout uses the
+  layout's `margin_mm`, which every layout has (default 8 mm).
+- **Order of work on a sheet:** the description element is placed after every other element and after the map is
+  drawn, so the automatic sees their boxes and the ink. Today it is placed in the order of the element list, and
+  its exclusion check `ElementCoversCourse` runs afterwards; the builder moves it to the end for `auto` only, so
+  fixed positions and old projects keep their order.
+
+## What is left to the builder
+
+- Grid step, tie-break weights and the exact obstacle shapes, as long as the result repeats and passes the tests
+  below.
+- Wording of notes and help (through the `unslop` and `humanizer` skills).
+- Whether the back page reuses the page builder directly or a small second sheet type.
+
+## Tests that matter
+
+- A project without the table prints byte-identical PDFs to today's.
+- The automatic result repeats over two runs and over the order of courses.
+- A course whose only free spot needs 5 mm gets 5 mm and no warning; one that needs 4 mm gets the warning; with
+  `min_cell_mm = 5` it takes its fallback.
+- Fallback `omit` draws no box and no `ElementCoversCourse`; `back` gives a two-page PDF whose page 2 holds the
+  box at `s0`; `warn` equals today's.
+- A fixed `at` never shrinks the box; a second row for one course is refused; an unknown course is refused.
+- `accept` followed by `check` gives the same sheet as `auto`.
+- The tool, command and editor write the same table.
