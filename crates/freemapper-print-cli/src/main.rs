@@ -7,6 +7,7 @@ mod ops;
 mod start;
 mod text;
 
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow, bail};
@@ -2963,7 +2964,6 @@ fn main() -> std::process::ExitCode {
     };
     let texts = Texts::new(&lang);
     {
-        use std::io::IsTerminal;
         let forced = env("FREEMAPPER_PRINT_FORCE_START").as_deref() == Some("1");
         if start::is_bare_start(
             cfg!(windows),

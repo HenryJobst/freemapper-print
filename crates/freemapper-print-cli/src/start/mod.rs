@@ -6,7 +6,7 @@ use crate::ops::OpError;
 use crate::text::Texts;
 
 /// Whether the program was started by a double click: Windows, no argument besides the program
-/// name, and neither input nor output is a terminal.
+/// name, and both input and output are terminals.
 pub fn opened_by_double_click(
     windows: bool,
     arg_count: usize,
