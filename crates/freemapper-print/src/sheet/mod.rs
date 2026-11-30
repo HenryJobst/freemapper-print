@@ -7,6 +7,7 @@
 //! elements, each hung on an [`Anchor`](crate::project::Anchor) of the page or of the map frame.
 
 pub(crate) mod course_sheet;
+pub mod description_size;
 pub mod layout;
 mod logo;
 mod mask_check;
@@ -163,6 +164,20 @@ pub enum SheetNote {
     },
     /// The course sheet has no control description box, and why.
     NoDescriptionBox { course: String, reason: NoBoxReason },
+    /// The description box of the course is printed with cells under the standard size.
+    DescriptionBelowStandard { course: String, cell_mm: f64 },
+    /// The description box of the course is printed with cells under the project's `min_cell_mm`.
+    DescriptionBelowMinimum {
+        course: String,
+        cell_mm: f64,
+        min_mm: f64,
+    },
+    /// No spot fitted the description box of the course, and its placement says to leave it out. Informs only.
+    DescriptionOmitted { course: String },
+    /// No spot fitted the description box of the course, so it prints on a back page. Informs only.
+    DescriptionOnBackPage { course: String },
+    /// A fixed description box of the course covers the element `id`.
+    DescriptionCoversElement { course: String, id: String },
     /// The course's descriptions use the symbol `id`, which the description standard of the course file does not
     /// know. Its cell in the description box stays empty.
     UnknownDescriptionSymbol { course: String, id: String },
@@ -274,6 +289,8 @@ impl SheetNote {
             | SheetNote::MapCroppedToCourse { .. }
             | SheetNote::DefaultLayout { .. }
             | SheetNote::CourseValueUnknown { .. }
+            | SheetNote::DescriptionOmitted { .. }
+            | SheetNote::DescriptionOnBackPage { .. }
             | SheetNote::CoursePlaceholderNotFilled { .. } => true,
             // Only a box that a `.ppen` could fill but that cannot be drawn counts (ruling R25).
             SheetNote::NoDescriptionBox { reason, .. } => {

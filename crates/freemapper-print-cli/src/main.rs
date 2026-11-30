@@ -1838,6 +1838,37 @@ fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             },
             Some(&args!("course" => printable(course))),
         ),
+        SheetNote::DescriptionBelowStandard { course, cell_mm } => texts.get(
+            "note-description-below-standard",
+            Some(&args!(
+                "course" => printable(course),
+                "cell_mm" => short_decimal(texts, *cell_mm, 2),
+            )),
+        ),
+        SheetNote::DescriptionBelowMinimum {
+            course,
+            cell_mm,
+            min_mm,
+        } => texts.get(
+            "note-description-below-minimum",
+            Some(&args!(
+                "course" => printable(course),
+                "cell_mm" => short_decimal(texts, *cell_mm, 2),
+                "min_mm" => short_decimal(texts, *min_mm, 2),
+            )),
+        ),
+        SheetNote::DescriptionOmitted { course } => texts.get(
+            "note-description-omitted",
+            Some(&args!("course" => printable(course))),
+        ),
+        SheetNote::DescriptionOnBackPage { course } => texts.get(
+            "note-description-on-back-page",
+            Some(&args!("course" => printable(course))),
+        ),
+        SheetNote::DescriptionCoversElement { course, id } => texts.get(
+            "note-description-covers-element",
+            Some(&args!("course" => printable(course), "id" => printable(id))),
+        ),
         SheetNote::ElementCoversCourse { element, controls } => texts.get(
             "note-element-covers-course",
             Some(&args!(

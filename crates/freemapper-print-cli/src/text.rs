@@ -468,6 +468,8 @@ mod tests {
             "ids",
             "codes",
             "files",
+            "cell_mm",
+            "min_mm",
             "new",
             "old",
             "released",

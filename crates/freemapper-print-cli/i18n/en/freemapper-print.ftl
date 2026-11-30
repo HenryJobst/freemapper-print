@@ -249,6 +249,11 @@ note-no-description-box-iof-xml = Info: course "{ $course }" comes from IOF XML,
 note-no-description-box-no-element = Info: the layout of course "{ $course }" has no control_descriptions element, so its sheet has no description box.
 note-no-description-box-outside-page = Note: the description box of course "{ $course }" would reach past the page edge, so the sheet leaves it out. Move it with its anchor or make it smaller with cell_mm.
 note-no-description-box-no-descriptions = Note: no control of course "{ $course }" has descriptions in the course file, so its sheet has no description box. Enter them in Purple Pen.
+note-description-below-standard = Note: the description box of course "{ $course }" has cells of { $cell_mm } mm, under the standard 5 mm. Check that it stays readable in print.
+note-description-below-minimum = Note: the description box of course "{ $course }" has cells of { $cell_mm } mm, under the minimum of { $min_mm } mm set in the project. No larger size fitted the sheet.
+note-description-omitted = Info: no spot on the sheet of course "{ $course }" fits the description box, so the sheet leaves it out.
+note-description-on-back-page = Info: no spot on the sheet of course "{ $course }" fits the description box, so it prints on a back page.
+note-description-covers-element = Note: on the sheet of course "{ $course }", the description box covers the element { $id }. Move the box with its position, or move the element.
 note-element-covers-course = Note: the element { $id } covers { $count ->
         [one] control { $controls }
        *[other] controls { $controls }
