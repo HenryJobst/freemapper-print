@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-11-30
+
 ### Added
 
 - The control description can be placed per course (ADR 0081). A row `[[description_placements]]` in the project file gives a course a fixed position (`at` with an anchor) or `at = "auto"`: the program then looks for a spot where the box covers no part of the course, no control number, no other element and as little map as possible. If the box does not fit, its cells get smaller in steps (7, 6.5, 6, 5.5, 5, 4 mm), never below `[print] min_cell_mm` (default 4; Berlin and Brandenburg, for example, ask for 5). If no spot is free, `fallback` decides: print the box anyway with a warning (`warn`), leave it out (`omit`) or put it on a second page of the course's PDF (`back`). A project without the table prints as before.
