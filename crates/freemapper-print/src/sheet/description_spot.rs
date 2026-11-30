@@ -7,8 +7,11 @@
 use super::layout::overlap;
 use crate::render::page::{PaperBox, Pt};
 
-/// The grid step (mm) of the search.
+/// The grid step (mm) of the search on a page up to A2.
 const STEP_MM: f64 = 2.0;
+/// At most this many grid positions along one side of the searched area; a larger page gets a coarser step, so
+/// the search stays as fast as on A2.
+const MAX_STEPS: f64 = 300.0;
 const EPSILON_MM: f64 = 1e-9;
 
 /// What the search needs to know about the sheet.
@@ -91,35 +94,35 @@ fn hits_segment(b: PaperBox, (a, c, hw): (Pt, Pt, f64)) -> bool {
 }
 
 /// The distance from a box to the nearest frame corner, measuring each box corner to the matching frame corner.
+/// The nearest of the four pairs has the nearer of the two sides in x and the nearer in y.
 fn corner_distance(b: PaperBox, f: PaperBox) -> f64 {
-    let pairs = [
-        ((b.min.0, b.min.1), (f.min.0, f.min.1)),
-        ((b.max.0, b.min.1), (f.max.0, f.min.1)),
-        ((b.min.0, b.max.1), (f.min.0, f.max.1)),
-        ((b.max.0, b.max.1), (f.max.0, f.max.1)),
-    ];
-    pairs
-        .iter()
-        .map(|(a, c)| (a.0 - c.0).hypot(a.1 - c.1))
-        .fold(f64::INFINITY, f64::min)
+    let dx = (b.min.0 - f.min.0).abs().min((b.max.0 - f.max.0).abs());
+    let dy = (b.min.1 - f.min.1).abs().min((b.max.1 - f.max.1).abs());
+    dx.hypot(dy)
 }
 
 /// The best free box of `width_mm` by `height_mm`: the least ink, then the nearest frame corner, then the
-/// first in row-major order. `None` when no grid position is free.
+/// first in row-major order. `None` when no grid position is free, or when the size is not a positive finite
+/// number.
 pub fn find_spot(q: &SpotQuery<'_>, width_mm: f64, height_mm: f64) -> Option<PaperBox> {
+    let size_ok = |v: f64| v.is_finite() && v > 0.0;
+    if !(size_ok(width_mm) && size_ok(height_mm)) {
+        return None;
+    }
     let (x0, y0) = (q.page.min.0 + q.margin_mm, q.page.min.1 + q.margin_mm);
     let (x1, y1) = (q.page.max.0 - q.margin_mm, q.page.max.1 - q.margin_mm);
+    let step = STEP_MM.max((x1 - x0).max(y1 - y0) / MAX_STEPS);
     let mut best: Option<(f64, f64, PaperBox)> = None;
     let mut iy = 0u32;
     loop {
-        let y = y0 + f64::from(iy) * STEP_MM;
+        let y = y0 + f64::from(iy) * step;
         if y + height_mm > y1 + EPSILON_MM {
             break;
         }
         iy += 1;
         let mut ix = 0u32;
         loop {
-            let x = x0 + f64::from(ix) * STEP_MM;
+            let x = x0 + f64::from(ix) * step;
             if x + width_mm > x1 + EPSILON_MM {
                 break;
             }
@@ -272,10 +275,119 @@ mod tests {
 
     #[test]
     fn circle_keeps_its_radius_away() {
-        let round = [((28.0, 38.0), 15.0)];
-        let q = query(&[], &round, &zero);
+        // Ink rises to the right and down, so the box wants the top-left corner. The circle centre is 15 mm left
+        // of x = 44: the box at x = 44 lies exactly a radius away and is free; at x = 42 it is 13 mm away.
+        let round = [((29.0, 38.0), 15.0)];
+        let ink = |b: PaperBox| b.min.0 + b.min.1;
+        let q = query(&[], &round, &ink);
         let spot = find_spot(&q, 40.0, 60.0).unwrap();
-        assert!(!hits_circle(spot, round[0]));
+        assert_eq!(spot, bx(44.0, 8.0, 84.0, 68.0));
+        assert_eq!(spot.min.0 - round[0].0.0, round[0].1);
+    }
+
+    #[test]
+    fn circle_exactly_a_radius_away_does_not_hit() {
+        let b = bx(10.0, 10.0, 20.0, 20.0);
+        assert!(!hits_circle(b, ((25.0, 15.0), 5.0)));
+        assert!(hits_circle(b, ((25.0, 15.0), 5.0 + 1e-6)));
+        assert!(!hits_circle(b, ((23.0, 24.0), 5.0)));
+        assert!(hits_circle(b, ((23.0, 24.0), 5.0 + 1e-6)));
+    }
+
+    #[test]
+    fn ties_go_to_the_frame_corner_not_the_page_corner() {
+        let frame = bx(50.0, 50.0, 150.0, 200.0);
+        let q = SpotQuery {
+            frame,
+            ..query(&[], &[], &zero)
+        };
+        assert_eq!(find_spot(&q, 40.0, 60.0), Some(bx(50.0, 50.0, 90.0, 110.0)));
+        // The left half taken: the top-right frame corner.
+        let hard = [bx(0.0, 0.0, 100.0, 297.0)];
+        let q = SpotQuery {
+            frame,
+            ..query(&hard, &[], &zero)
+        };
+        assert_eq!(
+            find_spot(&q, 40.0, 60.0),
+            Some(bx(110.0, 50.0, 150.0, 110.0))
+        );
+        // The top taken as well: the bottom-right frame corner.
+        let hard = [bx(0.0, 0.0, 100.0, 297.0), bx(0.0, 0.0, 210.0, 139.0)];
+        let q = SpotQuery {
+            frame,
+            ..query(&hard, &[], &zero)
+        };
+        assert_eq!(
+            find_spot(&q, 40.0, 60.0),
+            Some(bx(110.0, 140.0, 150.0, 200.0))
+        );
+        assert_eq!(corner_distance(bx(110.0, 140.0, 150.0, 200.0), frame), 0.0);
+        assert_eq!(corner_distance(bx(53.0, 46.0, 93.0, 106.0), frame), 5.0);
+    }
+
+    #[test]
+    fn a_box_flush_with_the_bottom_and_right_margin_fits() {
+        // Only the bottom row is free; a box 61 mm high ends exactly at the margin (289 mm).
+        let hard = [bx(0.0, 0.0, 210.0, 227.5)];
+        let q = query(&hard, &[], &zero);
+        assert_eq!(find_spot(&q, 40.0, 61.0), Some(bx(8.0, 228.0, 48.0, 289.0)));
+        // Float noise below the tolerance still fits; a micrometre more does not.
+        assert!(find_spot(&q, 40.0, 61.0 + 1e-10).is_some());
+        assert_eq!(find_spot(&q, 40.0, 61.0 + 1e-6), None);
+        // The same at the right margin (202 mm).
+        let hard = [bx(0.0, 0.0, 161.5, 297.0)];
+        let q = query(&hard, &[], &zero);
+        assert_eq!(find_spot(&q, 40.0, 60.0), Some(bx(162.0, 8.0, 202.0, 68.0)));
+        assert!(find_spot(&q, 40.0 + 1e-10, 60.0).is_some());
+        assert_eq!(find_spot(&q, 40.0 + 1e-6, 60.0), None);
+    }
+
+    #[test]
+    fn a_hard_box_that_only_touches_is_no_obstacle() {
+        let hard = [bx(0.0, 0.0, 8.0, 297.0), bx(48.0, 0.0, 210.0, 297.0)];
+        let q = query(&hard, &[], &zero);
+        assert_eq!(find_spot(&q, 40.0, 60.0), Some(bx(8.0, 8.0, 48.0, 68.0)));
+    }
+
+    #[test]
+    fn a_size_that_is_no_positive_number_finds_nothing() {
+        let q = query(&[], &[], &zero);
+        for (w, h) in [
+            (f64::NAN, 60.0),
+            (40.0, f64::NAN),
+            (f64::INFINITY, 60.0),
+            (40.0, f64::INFINITY),
+            (0.0, 60.0),
+            (40.0, -1.0),
+        ] {
+            assert_eq!(find_spot(&q, w, h), None, "{w} x {h}");
+        }
+    }
+
+    #[test]
+    fn a_huge_page_gets_a_coarser_grid() {
+        // 3000 mm across: 300 steps of 10 mm instead of 1500 steps of 2 mm. Ink rises to the right, and the
+        // strip at the left edge takes the first column.
+        let page = bx(0.0, 0.0, 3000.0, 3000.0);
+        let hard = [bx(0.0, 0.0, 1.0, 3000.0)];
+        let ink = |b: PaperBox| b.min.0;
+        let q = SpotQuery {
+            page,
+            margin_mm: 0.0,
+            frame: page,
+            ..query(&hard, &[], &ink)
+        };
+        assert_eq!(find_spot(&q, 40.0, 60.0), Some(bx(10.0, 0.0, 50.0, 60.0)));
+        // A2 keeps the 2 mm step.
+        let a2 = bx(0.0, 0.0, 420.0, 594.0);
+        let q = SpotQuery {
+            page: a2,
+            margin_mm: 0.0,
+            frame: a2,
+            ..query(&hard, &[], &ink)
+        };
+        assert_eq!(find_spot(&q, 40.0, 60.0), Some(bx(2.0, 0.0, 42.0, 60.0)));
     }
 
     #[test]
