@@ -43,19 +43,25 @@ impl From<AtSpec> for DescriptionAt {
     }
 }
 
-/// `--at`: `auto`, or `CORNER:X,Y` or `CORNER:X,Y:page|frame` (page by default); the offsets are mm inward from the
-/// corner. A hyphen may stand for the underscore of a corner name. `None` when the text is neither.
+/// The text form of a position, as `--at` and the MCP `at` take it: `auto`, or `CORNER[:X,Y][:page|frame]`. The
+/// offsets are mm inward from the corner (0, 0 when left out), the page is the default, and `map_frame` may stand
+/// for `frame`. A hyphen may stand for the underscore of a corner name. `None` when the text is neither.
 pub fn parse_at(text: &str) -> Option<AtSpec> {
     let text = text.trim();
     if text == "auto" {
         return Some(AtSpec::Auto);
     }
-    let mut parts = text.split(':');
-    let corner = parts.next()?.trim().replace('-', "_");
+    let mut parts = text.split(':').map(str::trim).peekable();
+    let corner = parts.next()?.replace('-', "_");
     let corner: Corner = serde_json::from_value(serde_json::Value::String(corner)).ok()?;
-    let (x, y) = parts.next()?.split_once(',')?;
-    let offset = [x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?];
-    let to = match parts.next().map(str::trim) {
+    let offset = match parts.next_if(|p| p.contains(',')) {
+        Some(xy) => {
+            let (x, y) = xy.split_once(',')?;
+            [x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?]
+        }
+        None => [0.0, 0.0],
+    };
+    let to = match parts.next() {
         None | Some("page") => AnchorTarget::Page,
         Some("frame" | "map_frame") => AnchorTarget::MapFrame,
         Some(_) => return None,
@@ -104,13 +110,19 @@ pub struct RectMm {
     pub height: f64,
 }
 
+/// `v` to 0.001 mm, the precision `descriptions` prints, so that the CLI and the MCP tools report the same numbers.
+fn thousandth(v: f64) -> f64 {
+    // `+ 0.0` turns a rounded -0.0 into 0.0.
+    (v * 1000.0).round() / 1000.0 + 0.0
+}
+
 impl RectMm {
     fn of(b: PaperBox) -> Self {
         RectMm {
-            x: b.min.0,
-            y: b.min.1,
-            width: b.max.0 - b.min.0,
-            height: b.max.1 - b.min.1,
+            x: thousandth(b.min.0),
+            y: thousandth(b.min.1),
+            width: thousandth(b.max.0 - b.min.0),
+            height: thousandth(b.max.1 - b.min.1),
         }
     }
 }
@@ -130,27 +142,22 @@ impl From<&DescriptionResult> for DescriptionPlaced {
     fn from(d: &DescriptionResult) -> Self {
         DescriptionPlaced {
             rect_mm: RectMm::of(d.rect),
-            cell_mm: d.cell_mm,
+            cell_mm: thousandth(d.cell_mm),
             auto: d.auto,
             fallback: d.fallback,
         }
     }
 }
 
-/// One course in `list`.
+/// One course in `list` (`descriptions list`, MCP `list_descriptions`).
 #[derive(Debug, Serialize)]
 pub struct DescriptionLine {
     pub course: String,
-    /// The project file has a `[[description_placements]]` row for the course; without one the layout's element
-    /// decides.
-    pub has_row: bool,
-    /// The row says `auto`.
-    pub at_auto: bool,
-    /// The box on the page; `None` without a row and when the box is left out or goes on a back page.
-    pub rect_mm: Option<RectMm>,
-    pub cell_mm: Option<f64>,
-    /// The fallback of the row (`warn` without one).
-    pub fallback: DescriptionFallback,
+    /// The `[[description_placements]]` row of the course; `None` when the layout's element decides.
+    pub row: Option<DescriptionPlacement>,
+    /// Where the box went, as `check_project` reports it; `None` without a row and when the box is left out or goes
+    /// on a back page.
+    pub placed: Option<DescriptionPlaced>,
     /// The notes of the sheet that are about the description.
     pub notes: Vec<Notice>,
 }
@@ -212,24 +219,16 @@ fn write_row(
     row: DescriptionPlacement,
     dry_run: bool,
 ) -> Result<DescriptionSet, OpError> {
-    let old = loaded.project.description_placement(&row.course);
-    let (row, change) = if dry_run {
-        let change = match old {
-            None => Change::Added,
-            Some(o) if *o == row => Change::Unchanged,
-            Some(_) => Change::Changed,
-        };
-        (row, change)
+    // The dry run makes every check of the write, so both refuse the same rows.
+    let edit = if dry_run {
+        project::try_description_placement
     } else {
-        let (lp, change) = project::set_description_placement(&loaded.path, &row)
-            .map_err(|source| edit_error(&loaded.path, source))?;
-        let written = lp
-            .project
-            .description_placement(&row.course)
-            .cloned()
-            .unwrap_or(row);
-        (written, change)
+        project::set_description_placement
     };
+    let (lp, change) =
+        edit(&loaded.path, &row).map_err(|source| edit_error(&loaded.path, source))?;
+    // The edit checks that the file reads back as the project with `row`.
+    debug_assert_eq!(lp.project.description_placement(&row.course), Some(&row));
     Ok(DescriptionSet {
         path: loaded.path.clone(),
         change,
@@ -274,8 +273,7 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
 pub fn page_anchor(r: PaperBox, (page_w, page_h): (f64, f64)) -> Anchor {
     let left = (r.min.0 + r.max.0) / 2.0 < page_w / 2.0;
     let top = (r.min.1 + r.max.1) / 2.0 < page_h / 2.0;
-    // `+ 0.0` turns a rounded -0.0 into 0.0.
-    let round = |v: f64| (v * 1000.0).round() / 1000.0 + 0.0;
+    let round = thousandth;
     Anchor {
         to: AnchorTarget::Page,
         corner: match (top, left) {
@@ -291,13 +289,8 @@ pub fn page_anchor(r: PaperBox, (page_w, page_h): (f64, f64)) -> Anchor {
     }
 }
 
-/// Freezes the spot the automatic found for `course` as a fixed row.
-pub fn accept(project: &Path, course: &str) -> Result<DescriptionSet, OpError> {
-    accept_with(project, course, false)
-}
-
-/// [`accept`], or with `dry_run` only the row it would write.
-pub fn accept_with(project: &Path, course: &str, dry_run: bool) -> Result<DescriptionSet, OpError> {
+/// Freezes the spot the automatic found for `course` as a fixed row; with `dry_run` only works out that row.
+pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<DescriptionSet, OpError> {
     let loaded = load_project(project)?;
     let map = read_map(&loaded.map_path())?;
     let Some(courses) = read_courses(&loaded, &map)? else {
@@ -351,11 +344,8 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
         let id = box_id(&loaded, layout_for(&loaded.project, &c.name).0);
         lines.push(DescriptionLine {
             course: c.name.clone(),
-            has_row: row.is_some(),
-            at_auto: row.is_some_and(|r| r.at == DescriptionAt::Auto),
-            rect_mm: report.description.as_ref().map(|d| RectMm::of(d.rect)),
-            cell_mm: report.description.as_ref().map(|d| d.cell_mm),
-            fallback: row.map(|r| r.fallback).unwrap_or_default(),
+            row: row.cloned(),
+            placed: report.description.as_ref().map(DescriptionPlaced::from),
             notes: report
                 .notes
                 .into_iter()
@@ -405,6 +395,19 @@ mod tests {
             parse_at("bottom-left:-1,0:frame"),
             fixed(AnchorTarget::MapFrame, Corner::BottomLeft, [-1.0, 0.0])
         );
+        assert_eq!(
+            parse_at("left:2,3:map_frame"),
+            fixed(AnchorTarget::MapFrame, Corner::Left, [2.0, 3.0])
+        );
+        // The offset may be left out, as in the MCP anchor: 0, 0.
+        assert_eq!(
+            parse_at("top_right"),
+            fixed(AnchorTarget::Page, Corner::TopRight, [0.0, 0.0])
+        );
+        assert_eq!(
+            parse_at("centre:frame"),
+            fixed(AnchorTarget::MapFrame, Corner::Centre, [0.0, 0.0])
+        );
         for bad in [
             "",
             "middle:1,1",
@@ -413,6 +416,9 @@ mod tests {
             "top:1,1:sheet",
             "top:1,1:page:x",
             "top:inf,1",
+            "top:page:frame",
+            "top:frame:1,1",
+            "top_right:",
         ] {
             assert_eq!(parse_at(bad), None, "{bad}");
         }
@@ -494,14 +500,25 @@ mod tests {
         // Without a row the layout's element decides: no box is reported.
         let lines = list(dir.path(), None).unwrap();
         assert_eq!(lines.len(), 1);
-        assert!(!lines[0].has_row && lines[0].rect_mm.is_none());
+        assert!(lines[0].row.is_none() && lines[0].placed.is_none());
         set(&args(dir.path())).unwrap();
         let lines = list(dir.path(), Some("Training".into())).unwrap();
         let line = &lines[0];
-        assert!(line.has_row && line.at_auto, "{line:?}");
-        let rect = line.rect_mm.expect("a box");
+        assert!(
+            line.row
+                .as_ref()
+                .is_some_and(|r| r.at == DescriptionAt::Auto),
+            "{line:?}"
+        );
+        let placed = line.placed.expect("a box");
+        assert!(placed.auto && !placed.fallback, "{placed:?}");
+        let rect = placed.rect_mm;
         assert!(rect.width > 10.0 && rect.height > 10.0, "{rect:?}");
-        assert!(line.cell_mm.unwrap() >= MIN_DESCRIPTION_CELL_MM);
+        assert!(placed.cell_mm >= MIN_DESCRIPTION_CELL_MM);
+        // The numbers are to 0.001 mm.
+        for v in [rect.x, rect.y, rect.width, rect.height, placed.cell_mm] {
+            assert_eq!(v, thousandth(v), "{v}");
+        }
         assert!(matches!(
             list(dir.path(), Some("Nope".into())).unwrap_err(),
             OpError::UnknownCourse { .. }
@@ -512,7 +529,7 @@ mod tests {
     fn accept_freezes_the_automatic_spot() {
         let dir = viktoriapark_copy();
         // No row yet: nothing to accept.
-        let err = accept(dir.path(), "Training").unwrap_err();
+        let err = accept(dir.path(), "Training", false).unwrap_err();
         assert!(
             matches!(
                 err,
@@ -525,14 +542,18 @@ mod tests {
         );
         set(&args(dir.path())).unwrap();
         let auto = list(dir.path(), None).unwrap().remove(0);
-        let result = accept(dir.path(), "Training").unwrap();
+        let result = accept(dir.path(), "Training", false).unwrap();
         assert!(
             matches!(result.row.at, DescriptionAt::Fixed(_)),
             "{result:?}"
         );
         let fixed = list(dir.path(), None).unwrap().remove(0);
-        assert!(!fixed.at_auto);
-        let (a, f) = (auto.rect_mm.unwrap(), fixed.rect_mm.unwrap());
+        assert!(matches!(
+            fixed.row.as_ref().unwrap().at,
+            DescriptionAt::Fixed(_)
+        ));
+        assert!(!fixed.placed.unwrap().auto);
+        let (a, f) = (auto.placed.unwrap().rect_mm, fixed.placed.unwrap().rect_mm);
         for (x, y) in [
             (a.x, f.x),
             (a.y, f.y),
@@ -542,7 +563,7 @@ mod tests {
             assert!((x - y).abs() < 0.002, "{auto:?} against {fixed:?}");
         }
         // A fixed row is not accepted again, and `dry_run` writes nothing.
-        let err = accept(dir.path(), "Training").unwrap_err();
+        let err = accept(dir.path(), "Training", false).unwrap_err();
         assert!(
             matches!(
                 err,
@@ -608,8 +629,65 @@ mod tests {
         let dir = viktoriapark_copy();
         set(&args(dir.path())).unwrap();
         let before = file(dir.path());
-        let result = accept_with(dir.path(), "Training", true).unwrap();
+        let result = accept(dir.path(), "Training", true).unwrap();
         assert!(result.dry_run && matches!(result.row.at, DescriptionAt::Fixed(_)));
         assert_eq!(file(dir.path()), before);
+    }
+
+    #[test]
+    fn the_box_id_is_the_first_description_element_of_the_layout() {
+        let dir = viktoriapark_copy();
+        let path = dir.path().join("freemapper-print.toml");
+        let text = file(dir.path());
+        let second = "[[layouts.elements]]\nid = \"descriptions-2\"\nkind = \"control_descriptions\"\n\
+                      anchor = { to = \"page\", corner = \"bottom_left\", offset_mm = [5.0, 5.0] }\n\n";
+        // The first element gets an id other than the program's own, so the two cannot be mixed up.
+        assert!(text.contains("\n[[assignments]]") && text.contains("id = \"descriptions\"\n"));
+        let text = text
+            .replacen("id = \"descriptions\"\n", "id = \"cd-1\"\n", 1)
+            .replacen(
+                "\n[[assignments]]",
+                &format!("\n{second}[[assignments]]"),
+                1,
+            );
+        std::fs::write(&path, text).unwrap();
+        let loaded = project::load(&path).unwrap();
+        assert_eq!(box_id(&loaded, &loaded.project.layouts[0]), "cd-1");
+        // A fixed row draws one box, under that id, where the row says; the second element is not drawn.
+        set(&DescriptionArgs {
+            at: parse_at("top_left:20,20"),
+            ..args(dir.path())
+        })
+        .unwrap();
+        let loaded = project::load(&path).unwrap();
+        let map = read_map(&loaded.map_path()).unwrap();
+        let courses = read_courses(&loaded, &map).unwrap().unwrap();
+        let course = &courses.event.courses[0];
+        let (_, report) =
+            course_sheet_report(&loaded, &map, &courses, course, &LogoCache::new()).unwrap();
+        let rect = report.description.as_ref().unwrap().rect;
+        assert_eq!(rect.min, (20.0, 20.0));
+        let ids: Vec<&str> = report
+            .elements
+            .iter()
+            .filter(|(id, _)| id.starts_with("cd-") || id.starts_with("descriptions"))
+            .map(|(id, _)| id.as_str())
+            .collect();
+        assert_eq!(ids, ["cd-1"]);
+        assert_eq!(
+            report
+                .elements
+                .iter()
+                .find(|(id, _)| id == "cd-1")
+                .unwrap()
+                .1,
+            rect
+        );
+        // Without any description element the row draws the box under the program's id.
+        let mut layout = loaded.project.layouts[0].clone();
+        layout
+            .elements
+            .retain(|e| e.kind != ElementKind::ControlDescriptions);
+        assert_eq!(box_id(&loaded, &layout), DESCRIPTION_ID);
     }
 }

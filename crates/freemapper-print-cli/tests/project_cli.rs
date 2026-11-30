@@ -2438,9 +2438,9 @@ fn descriptions_set_list_and_accept() {
     );
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
-    // Nothing to accept without a row: exit 1.
+    // Nothing to accept without a row: exit 2, as for numbers accept without a proposal.
     let o = run("en", &["descriptions", "accept", p, "--course", "Training"]);
-    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
     // Set a row and list it.
     let o = run(
         "en",
@@ -2462,7 +2462,7 @@ fn descriptions_set_list_and_accept() {
     assert_eq!(row.fallback, project::DescriptionFallback::Back);
     let auto = stdout(&run("en", &["descriptions", p]));
     assert!(
-        auto.contains("Course \"Training\" (automatic, fallback back): box"),
+        auto.contains("Course \"Training\" (position automatic, fallback back): box"),
         "{auto}"
     );
     let same = stdout(&run(
@@ -2474,13 +2474,20 @@ fn descriptions_set_list_and_accept() {
     let o = run("en", &["descriptions", "accept", p, "--course", "Training"]);
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     let fixed = stdout(&run("en", &["descriptions", p]));
-    assert!(fixed.contains("(fixed position): box"), "{fixed}");
+    assert!(
+        fixed.contains("(position at the bottom right corner of the page, "),
+        "{fixed}"
+    );
     let boxed = |s: &str| s.split("): ").nth(1).unwrap().to_string();
     assert_eq!(boxed(&auto), boxed(&fixed));
     let o = run("en", &["descriptions", "accept", p, "--course", "Training"]);
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.status.code(), Some(2));
     assert!(stderr(&o).contains("fixed already"), "{}", stderr(&o));
     // German texts.
     let de = stdout(&run("de", &["descriptions", p]));
-    assert!(de.contains("Bahn „Training“ (feste Lage): Kasten"), "{de}");
+    assert!(
+        de.contains("Bahn „Training“ (Lage an der rechten unteren Ecke der Seite, "),
+        "{de}"
+    );
+    assert!(de.contains("): Kasten "), "{de}");
 }

@@ -410,38 +410,52 @@ error-numbers-exists = the project file has a correction for control { $control 
 error-numbers-value = --direction needs a finite number, and --gap must be above 0 and at most { $max } mm
 numbers-accepted = Added a correction for the number of control { $control } for { $scope } to { $path }: direction { $direction }° with a gap of { $gap } mm. Run check to see the result.
 descriptions-about = Show or change where the control description of each course is printed.
-descriptions-after-content = Without a subcommand the command lists the courses (same as descriptions list). A course without a placement row prints its description where the layout's control_descriptions element puts it.
-descriptions-list-about = List the courses with the position and size of their description box and the notes about it.
+descriptions-after-content = Without a subcommand the command lists the courses, as descriptions list does. A project folder named list, set or accept needs ./ in front (./set), or the command takes it for the subcommand. A course without a placement row prints its description where the layout's control_descriptions element puts it.
+descriptions-list-about = List the courses with their placement row, where the description box went and how large its cells are, and the notes about it.
 descriptions-set-about = Write the placement row of one course: where its description goes, what happens when no spot is free, and the cell size to start from.
 descriptions-set-after-content = The row is a [[description_placements]] table. A new one goes to the end of the file as text; an existing one changes only the keys given. Everything else stays as it is, comments included. The program then loads the file again; if that fails, it puts the old content back. The fallback only counts for auto. A fixed position never falls back.
 descriptions-after-exit-codes = Exit codes: 0 when the row is written (or, with --dry-run, worked out), 1 when the project or its course file cannot be loaded or written, 2 when the command line is wrong, the course is unknown or the project has no course file.
 descriptions-accept-about = Replace the automatic spot of a course with a fixed position at the page corner nearest to it, so the sheet looks the same but no longer moves when the map or the course changes.
 descriptions-accept-after-content = The course needs a row with at = "auto" for which the automatic found a free spot. The row then gets a fixed at (the page, the nearest corner and the distance from it) and the cell size the automatic used. Its fallback stays.
-descriptions-accept-after-exit-codes = Exit codes: 0 when the row is written, 1 when there is nothing to accept (no row, a fixed row, or no free spot) or the project cannot be loaded or written, 2 when the command line is wrong, the course is unknown or the project has no course file.
+descriptions-accept-after-exit-codes = Exit codes: 0 when the row is written (or, with --dry-run, worked out), 1 when the project or its course file cannot be loaded or written, 2 when the command line is wrong, the course is unknown, the project has no course file, or there is nothing to accept (no row, a fixed row, or no free spot).
 help-descriptions-course = Name of the course, as in the course file.
 help-descriptions-course-list = Only this course. Default: every course of the course file.
-help-descriptions-at = Where the description goes: auto, or CORNER:X,Y with an optional :page or :frame (the map frame), for example top_right:5,5:frame. X and Y are mm inward from the corner; the page is the default. Corners: top_left, top, top_right, left, centre, right, bottom_left, bottom, bottom_right. Default: auto for a new row, else the row's value.
+help-descriptions-at = Where the description goes: auto, or CORNER[:X,Y][:page|:frame], for example top_right:5,5:frame. X and Y are mm inward from the corner, 0 when left out. The page is the default; frame is the map frame. Corners: top_left, top, top_right, left, centre, right, bottom_left, bottom, bottom_right. Default: auto for a new row, else the row's value.
 help-descriptions-fallback = What auto does when no spot is free: warn prints the box anyway where it covers the least map detail, even over the course or another element, and warns; omit leaves the description out; back prints it on a back page.
 help-descriptions-cell-mm = Cell size to start from, in mm on paper, 4 to 10. The automatic goes down from there when the box does not fit.
-help-descriptions-dry-run = Only work out the row and print it; write nothing.
+help-descriptions-dry-run = Work out the row and print it, with every check of the write, but write nothing.
 descriptions-at-auto = automatic
-descriptions-at-fixed = { $corner } of the { $to }, { $x } mm and { $y } mm inward
+descriptions-at-fixed = { $corner ->
+        [top_left] at the top left corner
+        [top] at the top edge
+        [top_right] at the top right corner
+        [left] at the left edge
+        [centre] at the centre
+        [right] at the right edge
+        [bottom_left] at the bottom left corner
+        [bottom] at the bottom edge
+       *[bottom_right] at the bottom right corner
+    } of the { $to ->
+        [map_frame] map frame
+       *[page] page
+    }, { $x } mm and { $y } mm inward
 descriptions-row-cell = , start cell { $cell } mm
 descriptions-row = position { $at }, fallback { $fallback }{ $cell }
 descriptions-added = Added the placement of course "{ $course }" to { $path }: { $row }. Run check to see the result.
 descriptions-changed = Changed the placement of course "{ $course }" in { $path }: { $row }. Run check to see the result.
-descriptions-unchanged = The placement of course "{ $course }" in { $path } is as asked already: { $row }.
-descriptions-accepted = Fixed the description of course "{ $course }" in { $path }: { $row }. Run check to see the result.
-descriptions-dry-run = Dry run, nothing written. The placement of course "{ $course }" in { $path } would be: { $row }.
-descriptions-mode-no-row = no placement row, the layout decides
-descriptions-mode-auto = automatic, fallback { $fallback }
-descriptions-mode-fixed = fixed position
-descriptions-line-box = Course "{ $course }" ({ $mode }): box { $width } by { $height } mm at { $x } mm, { $y } mm, cell { $cell } mm.
-descriptions-line-no-box = Course "{ $course }" ({ $mode }): no box on the sheet.
+descriptions-unchanged = Course "{ $course }" in { $path } already has this placement: { $row }.
+descriptions-dry-run-added = Dry run, nothing written. Course "{ $course }" would get a placement row in { $path }: { $row }.
+descriptions-dry-run-changed = Dry run, nothing written. The placement of course "{ $course }" in { $path } would change to: { $row }.
+descriptions-dry-run-unchanged = Dry run, nothing written. Course "{ $course }" in { $path } already has this placement: { $row }.
+descriptions-accepted = Pinned the description of course "{ $course }" in { $path } where the automatic put it: { $row }. Run check to see the result.
+descriptions-line-box = Course "{ $course }" ({ $mode }): box { $width } by { $height } mm at { $x } mm, { $y } mm from the top left of the page, cells of { $cell } mm.
+descriptions-line-box-warn = Course "{ $course }" ({ $mode }): no spot was free, so the box is printed anyway where it covers the least map detail, { $width } by { $height } mm at { $x } mm, { $y } mm from the top left of the page, cells of { $cell } mm.
+descriptions-line-no-row = Course "{ $course }": no placement row, so the layout's control_descriptions element places the box.
+descriptions-line-no-box = Course "{ $course }" ({ $mode }): no box on this sheet.
 error-descriptions-no-course-file = descriptions needs a course file, and the project names none under [sources] courses
 error-descriptions-no-project = descriptions needs the project file or its folder, or one of the subcommands list, set and accept
 error-descriptions-cell = --cell-mm must be a number from { $min } to { $max } mm
-error-descriptions-at = --at takes auto, or a corner and a distance as CORNER:X,Y or CORNER:X,Y:frame, and "{ $text }" is neither. The corners are top_left, top, top_right, left, centre, right, bottom_left, bottom and bottom_right.
+error-descriptions-at = --at takes auto or CORNER[:X,Y][:page|:frame], and "{ $text }" is neither. The corners are top_left, top, top_right, left, centre, right, bottom_left, bottom and bottom_right.
 error-descriptions-no-row = nothing to accept: the project has no placement row for course "{ $course }". Run descriptions set with --at auto first.
 error-descriptions-fixed = nothing to accept: the position of course "{ $course }" is fixed already
 error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of course "{ $course }". Run descriptions to see the notes.
@@ -560,7 +574,7 @@ error-not-editable-assignment = the project { $path } was not changed: the assig
 error-not-editable-description-placement = the project { $path } was not changed: the placement row of course "{ $name }" is not written as a table [[description_placements]] of its own (the rows may be a list in square brackets), so the program cannot change it. Change it by hand.
 mcp-error-corridor-assign = assign needs a course; give the course whose sheet prints the corridor
 mcp-error-numbers-position = direction and gap go together; give both, or leave both out to take the proposal of check_project
-mcp-error-descriptions-accept-alone = accept goes alone: leave out at, fallback and cell_mm, or leave out accept
+mcp-error-descriptions-accept-alone = accept takes no at, fallback or cell_mm; send those in a call of their own
 mcp-error-project-link = { $path } is a link, and the server does not change a project file through a link; give the path of the file it points to
 mcp-error-cancelled = the client cancelled the call before it began, so nothing was written
 
@@ -598,10 +612,10 @@ agent-error-numbers-value = direction needs a finite number, and gap must be abo
 agent-numbers-accepted = Added a correction for the number of control { $control } for { $scope } to { $path }: direction { $direction }° with a gap of { $gap } mm. Call check_project to see the result.
 agent-descriptions-added = Added the placement of course "{ $course }" to { $path }: { $row }. Call check_project to see the result.
 agent-descriptions-changed = Changed the placement of course "{ $course }" in { $path }: { $row }. Call check_project to see the result.
-agent-descriptions-accepted = Fixed the description of course "{ $course }" in { $path }: { $row }. Call check_project to see the result.
+agent-descriptions-accepted = Pinned the description of course "{ $course }" in { $path } where the automatic put it: { $row }. Call check_project to see the result.
 agent-error-descriptions-no-course-file = set_description_placement needs a course file, and the project names none under [sources] courses
 agent-error-descriptions-cell = cell_mm must be a number from { $min } to { $max } mm
-agent-error-descriptions-at = at takes "auto" or an object with to, corner and offset_mm, and "{ $text }" is not "auto"
+agent-error-descriptions-at = at takes "auto", the text CORNER[:X,Y][:page|:frame] or an object with to, corner and offset_mm, and "{ $text }" is none of these. The corners are top_left, top, top_right, left, centre, right, bottom_left, bottom and bottom_right.
 agent-error-descriptions-no-row = nothing to accept: the project has no placement row for course "{ $course }". Call set_description_placement with at auto first.
 agent-error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of course "{ $course }". Call check_project to see the notes.
 agent-error-masks-no-course-file = masks_window, and masks_corridor with a course, need a course file, and the project names none under [sources] courses
@@ -793,7 +807,7 @@ editor-fallback-back = Print it on a back page
 editor-description-min-cell = Automatic placement shrinks the cells to no less than { $mm } mm (min_cell_mm in the project file).
 editor-description-cell = Starting cell size (mm)
 editor-description-hint = Drag the box or move it with the arrow keys to give it a fixed position on this course's sheet. The layout's element stays where it is.
-editor-description-hint-other-layout = This sheet shows the course on another layout. To move its description, choose the course's own layout { $layout }.
+editor-description-hint-other-layout = This sheet shows the course on another layout. To drag its description, choose the course's own layout { $layout }. The buttons and fields here still change the course's placement row, which counts on every layout.
 editor-description-hint-no-row = The layout's element places this box. To give the course a placement of its own, choose Place automatically or drag the box. After that you can set what happens when no spot is free and the starting cell size.
 edit-no-description = The sheet of course { $id } has no description box to move.
 edit-description-other-layout = The description of course { $id } can only be moved on the sheet of its own layout. Choose that layout first.

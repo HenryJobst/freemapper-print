@@ -233,6 +233,8 @@ struct DescriptionsAcceptArgs {
     project: PathBuf,
     #[arg(long, value_name = "NAME")]
     course: String,
+    #[arg(long)]
+    dry_run: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -675,10 +677,10 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             )),
         ))
         .into(),
-        // Not a usage error: the command line is right, the project has nothing to accept.
+        // A usage error like `numbers accept` without a proposal: the course has nothing to accept (ADR 0081).
         E::DescriptionNotAccepted { course, reason } => {
             use ops::descriptions::Refusal;
-            anyhow!(texts.get(
+            UsageError(texts.get(
                 match reason {
                     Refusal::NoRow => "error-descriptions-no-row",
                     Refusal::Fixed => "error-descriptions-fixed",
@@ -686,6 +688,7 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
                 },
                 Some(&args!("course" => printable(&course))),
             ))
+            .into()
         }
         E::TitleControl => UsageError(texts.plain("error-title-control")).into(),
         E::KindUnknown => anyhow!(texts.plain("error-kind-unknown")),
@@ -1014,7 +1017,7 @@ fn descriptions(texts: &Texts, args: DescriptionsArgs) -> anyhow::Result<u8> {
         Some(DescriptionsCommand::List(list)) => descriptions_list(texts, &list),
         Some(DescriptionsCommand::Set(set)) => descriptions_set(texts, &set),
         Some(DescriptionsCommand::Accept(accept)) => {
-            let result = ops::descriptions::accept(&accept.project, &accept.course)
+            let result = ops::descriptions::accept(&accept.project, &accept.course, accept.dry_run)
                 .map_err(|e| op_error(texts, e))?;
             eprintln!("{}", description_set_line(texts, &result, true));
             Ok(0)
@@ -1098,16 +1101,14 @@ fn description_set_line(
     accepted: bool,
 ) -> String {
     use ops::descriptions::Change;
-    let id = if result.dry_run {
-        "descriptions-dry-run"
-    } else if accepted {
-        "descriptions-accepted"
-    } else {
-        match result.change {
-            Change::Added => "descriptions-added",
-            Change::Changed => "descriptions-changed",
-            Change::Unchanged => "descriptions-unchanged",
-        }
+    let id = match (result.dry_run, accepted, result.change) {
+        (true, _, Change::Added) => "descriptions-dry-run-added",
+        (true, _, Change::Changed) => "descriptions-dry-run-changed",
+        (true, _, Change::Unchanged) => "descriptions-dry-run-unchanged",
+        (false, true, _) => "descriptions-accepted",
+        (false, false, Change::Added) => "descriptions-added",
+        (false, false, Change::Changed) => "descriptions-changed",
+        (false, false, Change::Unchanged) => "descriptions-unchanged",
     };
     texts.get(
         id,
@@ -1119,33 +1120,35 @@ fn description_set_line(
     )
 }
 
-/// The line of `descriptions` for one course.
+/// The line of `descriptions` for one course: its row (or that the layout decides) and where the box went, with
+/// the facts MCP `list_descriptions` returns.
 fn description_line(texts: &Texts, line: &ops::descriptions::DescriptionLine) -> String {
-    let mode = if !line.has_row {
-        texts.plain("descriptions-mode-no-row")
-    } else if line.at_auto {
-        texts.get(
-            "descriptions-mode-auto",
-            Some(&args!("fallback" => token(&line.fallback))),
-        )
-    } else {
-        texts.plain("descriptions-mode-fixed")
-    };
     let course = printable(&line.course);
-    match (line.rect_mm, line.cell_mm) {
-        (Some(r), Some(cell)) => texts.get(
-            "descriptions-line-box",
-            Some(&args!(
-                "course" => course,
-                "mode" => mode,
-                "x" => short_decimal(texts, r.x, 1),
-                "y" => short_decimal(texts, r.y, 1),
-                "width" => short_decimal(texts, r.width, 1),
-                "height" => short_decimal(texts, r.height, 1),
-                "cell" => short_decimal(texts, cell, 2),
-            )),
-        ),
-        _ => texts.get(
+    let Some(row) = &line.row else {
+        return texts.get("descriptions-line-no-row", Some(&args!("course" => course)));
+    };
+    let mode = description_row_text(texts, row);
+    match &line.placed {
+        Some(p) => {
+            let r = p.rect_mm;
+            texts.get(
+                if p.fallback {
+                    "descriptions-line-box-warn"
+                } else {
+                    "descriptions-line-box"
+                },
+                Some(&args!(
+                    "course" => course,
+                    "mode" => mode,
+                    "x" => short_decimal(texts, r.x, 3),
+                    "y" => short_decimal(texts, r.y, 3),
+                    "width" => short_decimal(texts, r.width, 3),
+                    "height" => short_decimal(texts, r.height, 3),
+                    "cell" => short_decimal(texts, p.cell_mm, 3),
+                )),
+            )
+        }
+        None => texts.get(
             "descriptions-line-no-box",
             Some(&args!("course" => course, "mode" => mode)),
         ),
@@ -2859,6 +2862,9 @@ fn localised_command(texts: &Texts) -> clap::Command {
                         .mut_arg("project", |a| a.help(texts.plain("help-project")))
                         .mut_arg("course", |a| {
                             a.help(texts.plain("help-descriptions-course"))
+                        })
+                        .mut_arg("dry_run", |a| {
+                            a.help(texts.plain("help-descriptions-dry-run"))
                         })
                 })
         })
