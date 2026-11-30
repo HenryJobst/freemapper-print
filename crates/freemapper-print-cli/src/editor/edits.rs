@@ -7,13 +7,17 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_print::print::{Orientation, Paper};
-use freemapper_print::project::{Anchor, Corner, ElementKind, ElementSpec, LayoutSpec, NorthLines};
+use freemapper_print::project::{
+    Anchor, Corner, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec,
+    NorthLines,
+};
+use freemapper_print::render::page::PaperBox;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::preview;
-use crate::ops::{self, OpError, edit, frames, masks, numbers};
+use crate::ops::{self, OpError, descriptions, edit, frames, masks, numbers};
 use crate::text::{Lang, Texts};
 
 /// Why an edit did not happen.
@@ -52,6 +56,7 @@ pub(super) const EDITOR_OPS: &[(&str, Run)] = &[
     ("mask_window", mask_window),
     ("mask_corridor", mask_corridor),
     ("numbers_accept", numbers_accept),
+    ("set_description_placement", set_description_placement),
 ];
 
 /// The op `name`, if the editor has it.
@@ -283,6 +288,11 @@ fn find_element<'a>(
     shared.iter().find(|e| e.id == id).map(|e| (None, e))
 }
 
+/// A shift on the page the editor takes: finite and below 10 m.
+fn sane_shift(dx: f64, dy: f64) -> bool {
+    dx.is_finite() && dy.is_finite() && dx.abs() < 1e4 && dy.abs() < 1e4
+}
+
 fn move_element(
     project: &Path,
     args: Value,
@@ -290,11 +300,7 @@ fn move_element(
     _sheets: Sheets<'_>,
 ) -> Result<Value, EditError> {
     apply(args, |a: MoveBody| {
-        if !(a.dx_mm.is_finite()
-            && a.dy_mm.is_finite()
-            && a.dx_mm.abs() < 1e4
-            && a.dy_mm.abs() < 1e4)
-        {
+        if !sane_shift(a.dx_mm, a.dy_mm) {
             return Err(EditError::Form);
         }
         let loaded = ops::load_project(project)?;
@@ -314,6 +320,85 @@ fn move_element(
             element,
         })?)
     })
+}
+
+/// The control description of one course: a move of its box on the sheet on screen (`dx_mm` and `dy_mm`, page mm,
+/// x right, y down), or the keys of the course's row as the form sets them. A move fixes the box at the nearest page
+/// corner, so it writes the course's row and never the layout's element.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DescriptionBody {
+    course: String,
+    /// The layout of the sheet on screen; without it the course's own.
+    layout: Option<String>,
+    dx_mm: Option<f64>,
+    dy_mm: Option<f64>,
+    at: Option<DescriptionAt>,
+    fallback: Option<DescriptionFallback>,
+    cell_mm: Option<f64>,
+}
+
+fn set_description_placement(
+    project: &Path,
+    args: Value,
+    _lang: &Lang,
+    sheets: Sheets<'_>,
+) -> Result<Value, EditError> {
+    apply(args, |a: DescriptionBody| {
+        let (at, cell_mm) = match (a.dx_mm, a.dy_mm, a.at) {
+            (None, None, at) => (at.map(description_at), a.cell_mm),
+            (Some(dx), Some(dy), None) if sane_shift(dx, dy) => {
+                let sheet = sheets(Some(&a.course), a.layout.as_deref())?;
+                let Some(r) = sheet.description_box() else {
+                    return Err(EditError::Say("edit-no-description", a.course));
+                };
+                let (w, h) = sheet.page.page_mm;
+                let (dx, dy) = (
+                    within_page(r.min.0, r.max.0, w, dx),
+                    within_page(r.min.1, r.max.1, h, dy),
+                );
+                let moved = PaperBox {
+                    min: (r.min.0 + dx, r.min.1 + dy),
+                    max: (r.max.0 + dx, r.max.1 + dy),
+                };
+                // A box the automatic placed keeps the cell size it got, as `descriptions accept` keeps it.
+                let found = sheet.report.description.as_ref().filter(|d| d.auto);
+                (
+                    Some(descriptions::AtSpec::Fixed(descriptions::page_anchor(
+                        moved,
+                        sheet.page.page_mm,
+                    ))),
+                    a.cell_mm.or(found.map(|d| d.cell_mm)),
+                )
+            }
+            _ => return Err(EditError::Form),
+        };
+        Ok(descriptions::set(&descriptions::DescriptionArgs {
+            project: project.to_path_buf(),
+            course: a.course,
+            at,
+            fallback: a.fallback,
+            cell_mm,
+            dry_run: false,
+        })?)
+    })
+}
+
+/// The shift `d` of a box from `lo` to `hi` on a page of length `size`, stopped at the page edge it would cross. A
+/// box past an edge already may move back in, not further out.
+pub(super) fn within_page(lo: f64, hi: f64, size: f64, d: f64) -> f64 {
+    if d < 0.0 {
+        d.max((-lo).min(0.0))
+    } else {
+        d.min((size - hi).max(0.0))
+    }
+}
+
+fn description_at(at: DescriptionAt) -> descriptions::AtSpec {
+    match at {
+        DescriptionAt::Auto => descriptions::AtSpec::Auto,
+        DescriptionAt::Fixed(anchor) => descriptions::AtSpec::Fixed(anchor),
+    }
 }
 
 #[derive(Deserialize)]
@@ -499,6 +584,21 @@ mod tests {
                 assert!(refused, "{bad}");
             }
         }
+    }
+
+    #[test]
+    fn a_move_stops_at_the_page_edge() {
+        // A box from 10 to 50 on a page of 200.
+        assert_eq!(within_page(10.0, 50.0, 200.0, -4.0), -4.0);
+        assert_eq!(within_page(10.0, 50.0, 200.0, -30.0), -10.0);
+        assert_eq!(within_page(10.0, 50.0, 200.0, 140.0), 140.0);
+        assert_eq!(within_page(10.0, 50.0, 200.0, 180.0), 150.0);
+        assert_eq!(within_page(10.0, 50.0, 200.0, 0.0), 0.0);
+        // Past an edge already: back in is fine, further out is not.
+        assert_eq!(within_page(-5.0, 35.0, 200.0, -1.0), 0.0);
+        assert_eq!(within_page(-5.0, 35.0, 200.0, 3.0), 3.0);
+        assert_eq!(within_page(170.0, 210.0, 200.0, 2.0), 0.0);
+        assert_eq!(within_page(170.0, 210.0, 200.0, -2.0), -2.0);
     }
 
     #[test]

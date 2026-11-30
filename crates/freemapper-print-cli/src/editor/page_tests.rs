@@ -165,7 +165,11 @@ fn every_note_shows_its_severity_as_a_word_and_never_twice() {
     assert!(
         NOTES_JS.contains("editor-severity-info") && NOTES_JS.contains("editor-severity-error")
     );
-    for (name, source) in [("app.js", APP_JS), ("exporter.js", EXPORTER_JS)] {
+    for (name, source) in [
+        ("app.js", APP_JS),
+        ("exporter.js", EXPORTER_JS),
+        ("forms.js", FORMS_JS),
+    ] {
         assert!(
             source.contains("noteItem("),
             "{name} builds notes with noteItem"
@@ -257,4 +261,35 @@ fn work_chosen_for_a_window_mask_counts_as_unsent() {
 fn a_page_names_itself_in_every_preview_request() {
     assert!(APP_JS.contains("page: state.pageId"));
     assert!(!APP_JS.contains("Date.now()"));
+}
+
+#[test]
+fn every_key_move_uses_the_two_step_sizes() {
+    // One place for both steps: 0.5 mm for a drag and an arrow key, 5 mm for Shift+arrow.
+    assert!(APP_JS.contains("const SNAP_MM = 0.5;\n"));
+    assert!(APP_JS.contains("const JUMP_MM = 5.0;\n"));
+    let keys = function_body(APP_JS, "onSheetKey");
+    assert!(keys.contains("const step = event.shiftKey ? JUMP_MM : SNAP_MM;"));
+    assert!(keys.contains("moveElement(state.selected.id, arrow[0] * step, arrow[1] * step)"));
+    // A key moves the selected element whatever its kind: the key handler does not look at the kind.
+    assert!(!keys.contains("kind"));
+    assert!(APP_JS.contains("const snap = (value) => Math.round(value / SNAP_MM) * SNAP_MM;"));
+    // Every move goes through moveElement; the step sizes appear nowhere else as numbers.
+    for literal in ["2 * SNAP_MM", "1.0 *", "* 0.5"] {
+        assert!(!APP_JS.contains(literal), "{literal}");
+    }
+}
+
+#[test]
+fn the_description_of_a_course_sheet_moves_its_own_row() {
+    let moving = function_body(APP_JS, "moveElement");
+    assert!(moving.contains("isCourseDescription(id)"));
+    assert!(moving.contains(r#"write("set_description_placement", { course: state.shown.course"#));
+    // The question for a shared element does not apply to a course's row.
+    assert!(moving.contains("!description && ownerOf(id) === null && !(await confirmShared(id))"));
+    assert!(function_body(APP_JS, "selectElement").contains("descriptionForm(state.description"));
+    // The form offers the way back to the automatic and shows the notes of the description.
+    let form = function_body(FORMS_JS, "descriptionForm");
+    assert!(form.contains(r#"at: "auto""#));
+    assert!(form.contains("noteItem(note)"));
 }

@@ -25,6 +25,10 @@
 #props dl { margin: 0; }
 #props dt { font-weight: 600; margin-top: 0.4rem; }
 #props dd { margin: 0; overflow-wrap: anywhere; }
+#props .description-notes { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+#props .description-notes li { margin: 0.2rem 0; padding: 0.1rem 0.5rem; border-left: 4px solid var(--sev-hint); }
+#props .description-notes li.warning { border-left-color: var(--sev-warning); }
+#props .description-notes li.error { border-left-color: var(--sev-error); }
 
 h2 { margin: 0 0 0.5rem; font-size: 1rem; }
 

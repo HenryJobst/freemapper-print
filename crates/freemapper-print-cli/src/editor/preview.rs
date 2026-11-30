@@ -9,7 +9,7 @@ use std::path::Path;
 
 use freemapper_print::courses::layout_for;
 use freemapper_print::export::ExportError;
-use freemapper_print::project::{ElementKind, LayoutSpec, LoadedProject};
+use freemapper_print::project::{DescriptionPlacement, ElementKind, LayoutSpec, LoadedProject};
 use freemapper_print::render::page::{MapClip, PaperBox, RenderedPage};
 use freemapper_print::render::svg::{SvgError, SvgView, write_svg};
 use freemapper_print::sheet::{
@@ -32,6 +32,10 @@ pub struct Drawn {
     pub sheet: Sheet,
     /// The kind of each drawn element, by id (the default footer is `footer`).
     kinds: Vec<(String, &'static str)>,
+    /// On a course sheet, the course's `[[description_placements]]` row, if the file has one.
+    pub description_row: Option<DescriptionPlacement>,
+    /// The project's `[print] min_cell_mm`, or its default.
+    pub min_cell_mm: f64,
 }
 
 /// A sheet element on the page.
@@ -192,6 +196,10 @@ fn finish(
         report,
         sheet,
         kinds,
+        description_row: course
+            .and_then(|c| loaded.project.description_placement(c))
+            .cloned(),
+        min_cell_mm: loaded.project.print.min_cell_mm(),
     }
 }
 
@@ -225,6 +233,23 @@ impl Drawn {
         let anchor = self.report.number_anchors.get(at)?;
         let placement = anchor.placement_at((x_mm, y_mm));
         Some((placement.direction, placement.gap_mm))
+    }
+
+    /// The control description box on the page: where a placement row put it, else the first `control_descriptions`
+    /// element. `None` when the sheet has none.
+    pub fn description_box(&self) -> Option<PaperBox> {
+        if let Some(d) = &self.report.description {
+            return Some(d.rect);
+        }
+        self.report
+            .elements
+            .iter()
+            .find(|(id, _)| {
+                self.kinds
+                    .iter()
+                    .any(|(known, kind)| known == id && *kind == "control_descriptions")
+            })
+            .map(|(_, rect)| *rect)
     }
 
     /// The elements on the page, in paint order.

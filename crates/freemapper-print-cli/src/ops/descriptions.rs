@@ -11,6 +11,7 @@ use freemapper_print::project::{
     self, Anchor, AnchorTarget, Corner, DescriptionAt, DescriptionFallback, DescriptionPlacement,
     MAX_DESCRIPTION_CELL_MM, MIN_DESCRIPTION_CELL_MM,
 };
+use freemapper_print::render::page::PaperBox;
 use freemapper_print::sheet::{DescriptionResult, LogoCache, SheetNote};
 use serde::Serialize;
 
@@ -100,7 +101,7 @@ pub struct RectMm {
 }
 
 impl RectMm {
-    fn of(b: freemapper_print::render::page::PaperBox) -> Self {
+    fn of(b: PaperBox) -> Self {
         RectMm {
             x: b.min.0,
             y: b.min.1,
@@ -162,7 +163,8 @@ pub enum Refusal {
     NoSpot,
 }
 
-fn is_description_note(note: &SheetNote) -> bool {
+/// Whether the note is about the description box of a course sheet.
+pub(crate) fn is_description_note(note: &SheetNote) -> bool {
     matches!(
         note,
         SheetNote::NoDescriptionBox { .. }
@@ -250,6 +252,28 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     write_row(&loaded, row, args.dry_run)
 }
 
+/// The anchor that holds the box `r` where it is on a page of `page_mm` (width, height): the nearest corner of the
+/// page, with the distances from it in mm to 0.001.
+pub fn page_anchor(r: PaperBox, (page_w, page_h): (f64, f64)) -> Anchor {
+    let left = (r.min.0 + r.max.0) / 2.0 < page_w / 2.0;
+    let top = (r.min.1 + r.max.1) / 2.0 < page_h / 2.0;
+    // `+ 0.0` turns a rounded -0.0 into 0.0.
+    let round = |v: f64| (v * 1000.0).round() / 1000.0 + 0.0;
+    Anchor {
+        to: AnchorTarget::Page,
+        corner: match (top, left) {
+            (true, true) => Corner::TopLeft,
+            (true, false) => Corner::TopRight,
+            (false, true) => Corner::BottomLeft,
+            (false, false) => Corner::BottomRight,
+        },
+        offset_mm: [
+            round(if left { r.min.0 } else { page_w - r.max.0 }),
+            round(if top { r.min.1 } else { page_h - r.max.1 }),
+        ],
+    }
+}
+
 /// Freezes the spot the automatic found for `course` as a fixed row.
 pub fn accept(project: &Path, course: &str) -> Result<DescriptionSet, OpError> {
     accept_with(project, course, false)
@@ -280,25 +304,7 @@ pub fn accept_with(project: &Path, course: &str, dry_run: bool) -> Result<Descri
         .as_ref()
         .filter(|d| d.auto && !d.fallback)
         .ok_or_else(|| refuse(Refusal::NoSpot))?;
-    let (page_w, page_h) = report.print.page_mm;
-    let r = found.rect;
-    // The nearest corner of the page, and the distances to it, in mm to 0.001.
-    let left = (r.min.0 + r.max.0) / 2.0 < page_w / 2.0;
-    let top = (r.min.1 + r.max.1) / 2.0 < page_h / 2.0;
-    let round = |v: f64| (v * 1000.0).round() / 1000.0;
-    let anchor = Anchor {
-        to: AnchorTarget::Page,
-        corner: match (top, left) {
-            (true, true) => Corner::TopLeft,
-            (true, false) => Corner::TopRight,
-            (false, true) => Corner::BottomLeft,
-            (false, false) => Corner::BottomRight,
-        },
-        offset_mm: [
-            round(if left { r.min.0 } else { page_w - r.max.0 }),
-            round(if top { r.min.1 } else { page_h - r.max.1 }),
-        ],
-    };
+    let anchor = page_anchor(found.rect, report.print.page_mm);
     let row = DescriptionPlacement {
         course: course.name.clone(),
         at: DescriptionAt::Fixed(anchor),
@@ -529,6 +535,36 @@ mod tests {
             ),
             "{err:?}"
         );
+    }
+
+    #[test]
+    fn a_box_hangs_from_the_nearest_page_corner() {
+        let page = (297.0, 210.0);
+        let at = |x0: f64, y0: f64| {
+            page_anchor(
+                PaperBox {
+                    min: (x0, y0),
+                    max: (x0 + 40.0, y0 + 30.0),
+                },
+                page,
+            )
+        };
+        let a = at(10.0, 20.0);
+        assert_eq!(
+            (a.to, a.corner, a.offset_mm),
+            (AnchorTarget::Page, Corner::TopLeft, [10.0, 20.0])
+        );
+        let a = at(250.0, 20.0);
+        assert_eq!((a.corner, a.offset_mm), (Corner::TopRight, [7.0, 20.0]));
+        let a = at(10.0, 170.0);
+        assert_eq!((a.corner, a.offset_mm), (Corner::BottomLeft, [10.0, 10.0]));
+        let a = at(250.1234, 170.0);
+        assert_eq!(
+            (a.corner, a.offset_mm),
+            (Corner::BottomRight, [6.877, 10.0])
+        );
+        // A box flush with the left edge gets 0, not -0.
+        assert!(at(-0.0001, 20.0).offset_mm[0].is_sign_positive());
     }
 
     #[test]

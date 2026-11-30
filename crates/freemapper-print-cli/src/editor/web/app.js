@@ -6,7 +6,7 @@ import { loadTexts, t, tn } from "../suite/texts.js";
 import { buildTree } from "../suite/tree.js";
 import { say, showBanner, clearBanner } from "../suite/status.js";
 import * as sheet from "./sheet.js";
-import { elementForm, layoutForm } from "./forms.js";
+import { descriptionForm, elementForm, layoutForm } from "./forms.js";
 import * as masks from "./masks.js";
 import * as numbers from "./numbers.js";
 import * as exporter from "./exporter.js";
@@ -57,6 +57,10 @@ const state = {
   conflicts: [],
   // The control whose number the keyboard stepped to last.
   numberSelected: null,
+  // On a course sheet, its control description as the preview gives it (row, box, size, notes); else null.
+  description: null,
+  // The page of the sheet on screen in mm, [width, height].
+  pageMm: [0, 0],
 };
 
 // What the drawing modes and the number forms need of the page.
@@ -80,7 +84,9 @@ const host = {
 
 // A move: the shift (mm) not yet sent, and whether a request is on its way.
 const moves = { pending: null, sending: false };
+// The two steps of every move: a drag snaps to SNAP_MM and an arrow key moves by it; Shift+arrow moves by JUMP_MM.
 const SNAP_MM = 0.5;
+const JUMP_MM = 5.0;
 const DRAG_START_MM = 0.5;
 const NUMBER_REACH_MM = 2.5;
 
@@ -297,6 +303,8 @@ async function showSheet() {
   state.svg = sheet.show($("sheet"), data.svg);
   state.shown = { course: data.course ?? "", layout: data.layout ?? "" };
   state.elements = data.elements;
+  state.description = data.description ?? null;
+  state.pageMm = data.page_mm;
   state.numbers = data.numbers ?? [];
   state.conflicts = data.conflicts ?? [];
   numbers.renderConflicts(host, state.conflicts);
@@ -323,6 +331,14 @@ function ownerOf(id) {
   return elementSpec(id, layout) ? layout : elementSpec(id, null) ? null : undefined;
 }
 
+// Whether the element `id` is the control description of the course on screen: on a course sheet it belongs to
+// the course's placement row, not to the layout.
+function isCourseDescription(id) {
+  if (!state.shown.course || !state.description) return false;
+  const owner = ownerOf(id);
+  return owner !== undefined && elementSpec(id, owner)?.kind === "control_descriptions";
+}
+
 // Selects the element: its form in the properties pane and its outline on the sheet.
 function selectElement(id, layout) {
   const spec = elementSpec(id, layout);
@@ -330,7 +346,11 @@ function selectElement(id, layout) {
   state.selected = { id, layout };
   const heading = t("editor-pick-element", { id });
   const hadFocus = $("props").contains(document.activeElement);
-  $("props").replaceChildren(elementForm(spec, layout, heading, (body) => write("set_element", body)));
+  if (isCourseDescription(id)) {
+    $("props").replaceChildren(descriptionForm(state.description, (body) => write("set_description_placement", body)));
+  } else {
+    $("props").replaceChildren(elementForm(spec, layout, heading, (body) => write("set_element", body)));
+  }
   // After Apply the form is built again; the keyboard stays in it.
   if (hadFocus) $("props").querySelector("button[type=submit]")?.focus();
   const found = state.elements.find((e) => e.id === id);
@@ -416,6 +436,12 @@ async function acceptProposal(conflict) {
 
 const snap = (value) => Math.round(value / SNAP_MM) * SNAP_MM;
 
+// The shift `d` of a box from `lo` to `hi` on a page of length `size`, stopped at the edge it would cross (the server
+// does the same for the description box).
+function withinPage(lo, hi, size, d) {
+  return d < 0 ? Math.max(d, Math.min(-lo, 0)) : Math.min(d, Math.max(size - hi, 0));
+}
+
 // Pointer on the sheet: a click selects through the server, a drag moves the element under the pointer. The outline
 // follows the pointer; only the final position goes to the server, on pointer-up.
 let drag = null;
@@ -451,8 +477,12 @@ function onPointerMove(event) {
     if (!drag.candidate || Math.hypot(dx, dy) < DRAG_START_MM) return;
     drag.moving = true;
   }
-  drag.delta = [snap(dx), snap(dy)];
   const [x0, y0, x1, y1] = drag.candidate.rect_mm;
+  drag.delta = [snap(dx), snap(dy)];
+  if (isCourseDescription(drag.candidate.id)) {
+    // The description box stops at the page edge, as the server will stop it.
+    drag.delta = [withinPage(x0, x1, state.pageMm[0], drag.delta[0]), withinPage(y0, y1, state.pageMm[1], drag.delta[1])];
+  }
   sheet.outline(state.svg, [x0 + drag.delta[0], y0 + drag.delta[1], x1 + drag.delta[0], y1 + drag.delta[1]]);
 }
 
@@ -499,20 +529,29 @@ function confirmShared(id) {
   });
 }
 
-// Sends a shift of the element; shifts that arrive while one is on its way are added up and sent next.
+// Sends a shift of the element; shifts that arrive while one is on its way are added up and sent next. The control
+// description of a course sheet fixes the course's own placement row at the shifted spot; every other element moves
+// its anchor (a shared one in every layout, after asking).
 async function moveElement(id, dx, dy) {
-  if (ownerOf(id) === null && !(await confirmShared(id))) {
+  const description = isCourseDescription(id);
+  if (!description && ownerOf(id) === null && !(await confirmShared(id))) {
     await refresh();
     return;
   }
-  moves.pending = { id, dx: (moves.pending?.id === id ? moves.pending.dx : 0) + dx, dy: (moves.pending?.id === id ? moves.pending.dy : 0) + dy };
+  const same = moves.pending?.id === id;
+  moves.pending = { id, description, dx: (same ? moves.pending.dx : 0) + dx, dy: (same ? moves.pending.dy : 0) + dy };
   if (moves.sending) return;
   moves.sending = true;
   try {
     while (moves.pending) {
       const next = moves.pending;
       moves.pending = null;
-      await write("move_element", { layout: state.shown.layout || state.layout, id: next.id, dx_mm: next.dx, dy_mm: next.dy });
+      const layout = state.shown.layout || state.layout;
+      if (next.description) {
+        await write("set_description_placement", { course: state.shown.course, layout, dx_mm: next.dx, dy_mm: next.dy });
+      } else {
+        await write("move_element", { layout, id: next.id, dx_mm: next.dx, dy_mm: next.dy });
+      }
     }
   } finally {
     moves.sending = false;
@@ -897,8 +936,9 @@ function nextNumber(direction) {
   say(t("editor-pick-number", { id: next.control }), true);
 }
 
-// Keys on the focused sheet: arrows nudge the selected element by 0.5 mm (1 mm with Shift), else they pan; N and Shift+N select the next and previous element, M and Shift+M the next and previous control number; + and -
-// zoom, 0 fits the page. Drawing on the map is mouse only.
+// Keys on the focused sheet: arrows move the selected element, whatever its kind, by SNAP_MM (JUMP_MM with Shift),
+// else they pan; N and Shift+N select the next and previous element, M and Shift+M the next and previous control
+// number; + and - zoom, 0 fits the page. Drawing on the map is mouse only.
 function onSheetKey(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -906,7 +946,7 @@ function onSheetKey(event) {
   if (arrow) {
     event.preventDefault();
     if (state.selected) {
-      const step = event.shiftKey ? 2 * SNAP_MM : SNAP_MM;
+      const step = event.shiftKey ? JUMP_MM : SNAP_MM;
       moveElement(state.selected.id, arrow[0] * step, arrow[1] * step);
     } else {
       $("sheet").scrollBy(arrow[0] * 60, arrow[1] * 60);

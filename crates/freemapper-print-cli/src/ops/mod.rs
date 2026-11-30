@@ -261,4 +261,22 @@ pub(crate) mod testing {
         }
         dir
     }
+
+    /// A copy of the Lübeck courses example (courses A and B on `a4-4000`, C on `a3-3000`) in a temporary folder.
+    pub fn luebeck_courses_copy() -> tempfile::TempDir {
+        let source = PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/examples/luebeck-competition-courses"
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "freemapper-print.toml",
+            "luebeck.omap",
+            "freemapper.toml",
+            "courses.ppen",
+        ] {
+            std::fs::copy(source.join(name), dir.path().join(name)).unwrap();
+        }
+        dir
+    }
 }
