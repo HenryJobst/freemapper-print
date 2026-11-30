@@ -5,3 +5,5 @@
 # Examples: generated PDFs and previews are kept; downloaded map data is not.
 /examples/*/data/
 mutants.out*/
+# The npm packages of the browser tests (scripts/e2e.sh, ADR 0082).
+tests/e2e/node_modules/

@@ -1,0 +1,16 @@
+{
+  "name": "freemapper-print-e2e",
+  "private": true,
+  "description": "End-to-end tests of the editor in a real browser; run with scripts/e2e.sh (ADR 0082)",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
