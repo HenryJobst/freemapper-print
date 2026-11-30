@@ -4,6 +4,9 @@
 //!
 //! Routes below the token: `GET /` (the page), `GET /assets/*` (the page's own files), `POST /api/done` (ends
 //! the server), `GET /api/texts` (the page's words). The suite assets at `/suite/*` come from `freemapper-web`.
+//! The start routes `GET api/start/recent`, `GET api/start/browse`, `GET api/start/defaults`,
+//! `POST api/start/create` and `POST api/start/open` (see `start_api`) serve the start view until a project is
+//! open; after that they answer 409 `{ "started": true }`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
