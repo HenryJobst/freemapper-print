@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Runs the browser tests of the editor (tests/e2e, ADR 0082): mouse and keyboard in Chrome against a running
-# `freemapper-print edit`. They are not part of `cargo test` or of CI: they need Node 22.12 or newer and a Chrome.
+# `freemapper-print edit` and the start page (a start without arguments). They are not part of `cargo test` or of CI: they need Node 22.12 or newer and a Chrome.
 #
 #   scripts/e2e.sh                       # all tests
 #   scripts/e2e.sh --test-name-pattern=undo
@@ -85,6 +85,7 @@ export CHROME
 export E2E_URL=$url
 export E2E_PROJECT="$scratch/project/freemapper-print.toml"
 export E2E_FIXTURE=$fixture
+export E2E_BIN=$bin
 export E2E_EDITOR_PID=$editor
 export E2E_EDITOR_LOG=$log
 node --test --test-concurrency=1 "$@" tests/e2e/*.test.mjs
