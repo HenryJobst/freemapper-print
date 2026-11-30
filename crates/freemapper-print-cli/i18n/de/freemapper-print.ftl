@@ -254,6 +254,10 @@ note-description-below-minimum = Hinweis: Die Postenbeschreibung der Bahn „{ $
 note-description-omitted = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, das Blatt lässt sie deshalb weg.
 note-description-on-back-page = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.
 note-description-covers-element = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt die Postenbeschreibung das Element { $id } ab. Verschieben Sie die Beschreibung oder das Element.
+note-description-covers-number = Hinweis: Auf dem Blatt der Bahn „{ $course }“ war kein Platz frei, deshalb deckt die Postenbeschreibung { $count ->
+        [one] die Nummer des Postens { $controls }
+       *[other] die Nummern der Posten { $controls }
+    } ab. Verschieben Sie die Beschreibung, oder setzen Sie ihre Ausweichregel auf back, dann kommt sie auf eine Rückseite.
 note-element-covers-course = Hinweis: Das Element { $id } deckt { $count ->
         [one] den Posten { $controls }
        *[other] die Posten { $controls }

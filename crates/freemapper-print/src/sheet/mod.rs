@@ -36,8 +36,8 @@ use crate::render::page::{DirectColour, PaperBox, RenderedPage, Shape, SheetItem
 use crate::render::symbols::{Cap, Join};
 
 pub use course_sheet::{
-    DESCRIPTION_ID, DESCRIPTION_PAGE_EDGE_MM, MAX_APPLIED_MASKS, course_centre, course_event_notes,
-    course_file_stem, course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
+    DESCRIPTION_ID, MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem,
+    course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
 };
 pub use description_back::render_description_back;
 pub use layout::anchor_point;
@@ -200,8 +200,13 @@ pub enum SheetNote {
     DescriptionOmitted { course: String },
     /// No spot fitted the description box of the course, so it prints on a back page. Informs only.
     DescriptionOnBackPage { course: String },
-    /// A fixed description box of the course covers the element `id`.
+    /// The description box of the course covers the element `id`: a fixed box, or one the `warn` fallback put down.
     DescriptionCoversElement { course: String, id: String },
+    /// The `warn` fallback put the description box of the course over the numbers of `controls`.
+    DescriptionCoversNumber {
+        course: String,
+        controls: Vec<String>,
+    },
     /// The course's descriptions use the symbol `id`, which the description standard of the course file does not
     /// know. Its cell in the description box stays empty.
     UnknownDescriptionSymbol { course: String, id: String },

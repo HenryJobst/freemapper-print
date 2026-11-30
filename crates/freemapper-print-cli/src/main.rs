@@ -2116,6 +2116,14 @@ fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-description-covers-element",
             Some(&args!("course" => printable(course), "id" => printable(id))),
         ),
+        SheetNote::DescriptionCoversNumber { course, controls } => texts.get(
+            "note-description-covers-number",
+            Some(&args!(
+                "course" => printable(course),
+                "controls" => printable(&controls.join(", ")),
+                "count" => controls.len(),
+            )),
+        ),
         SheetNote::ElementCoversCourse { element, controls } => texts.get(
             "note-element-covers-course",
             Some(&args!(

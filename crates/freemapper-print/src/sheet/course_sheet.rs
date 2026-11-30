@@ -300,18 +300,21 @@ pub fn render_course_sheet(
         BoxPlan::Element => {}
         BoxPlan::Fixed { .. } => fixed_box_notes(project, course, box_id, &rects, &mut report),
         BoxPlan::Auto { start_mm, fallback } => {
+            let numbers: Vec<(String, PaperBox)> = placed
+                .numbers
+                .iter()
+                .map(|n| {
+                    let (c, (w, h)) = (n.centre, n.anchor.size);
+                    let rect = PaperBox {
+                        min: (c.0 - w / 2.0, c.1 - h / 2.0),
+                        max: (c.0 + w / 2.0, c.1 + h / 2.0),
+                    };
+                    (n.resolved.control.clone(), rect)
+                })
+                .collect();
             let obstacles = Obstacles {
-                hard: rects
-                    .iter()
-                    .map(|(_, r)| *r)
-                    .chain(placed.numbers.iter().map(|n| {
-                        let (c, (w, h)) = (n.centre, n.anchor.size);
-                        PaperBox {
-                            min: (c.0 - w / 2.0, c.1 - h / 2.0),
-                            max: (c.0 + w / 2.0, c.1 + h / 2.0),
-                        }
-                    }))
-                    .collect(),
+                hard: rects.iter().chain(&numbers).map(|(_, r)| *r).collect(),
+                numbers,
                 round: course_circles(course, event, &to_page, &sizes, cf)
                     .into_iter()
                     .map(|(_, c, r)| (c, r))
@@ -601,13 +604,15 @@ fn covered_elements<'a>(
 /// numbers, the course symbols as centre and radius, and the legs as two ends and half their width (page mm).
 struct Obstacles {
     hard: Vec<PaperBox>,
+    /// The control numbers (code and box), which `hard` holds too; the `warn` fallback names those it covers.
+    numbers: Vec<(String, PaperBox)>,
     round: Vec<(Pt, f64)>,
     lines: Vec<(Pt, Pt, f64)>,
 }
 
 /// How close (mm) the automatic lets the description box come to the page edge: the smallest strip a printer
 /// leaves white anyway. The passe-partout inside it is free paper for the box.
-pub const DESCRIPTION_PAGE_EDGE_MM: f64 = 2.0;
+pub(crate) const DESCRIPTION_PAGE_EDGE_MM: f64 = 2.0;
 
 /// A course sheet whose row says `at = "auto"`.
 struct AutoSheet<'a> {
@@ -626,7 +631,8 @@ impl AutoSheet<'_> {
     /// sides of the map frame line are obstacles, so the box lies wholly inside the frame or wholly outside it.
     /// Without a spot, `fallback` decides: `warn` puts the box of the start size at the spot with the least ink
     /// ignoring `obstacles` (the frame line still applies), with [`SheetNote::DescriptionCoversElement`] for each element
-    /// it covers (and [`SheetNote::ElementCoversCourse`] from the course check later); `omit` leaves it out with
+    /// it covers, [`SheetNote::DescriptionCoversNumber`] for the control numbers it covers (and
+    /// [`SheetNote::ElementCoversCourse`] from the course check later); `omit` leaves it out with
     /// [`SheetNote::DescriptionOmitted`]; `back` sets [`SheetReport::back_page`] with
     /// [`SheetNote::DescriptionOnBackPage`]. The box items go at the end of the sheet layer, its box into `rects`
     /// and [`SheetReport::elements`].
@@ -642,6 +648,9 @@ impl AutoSheet<'_> {
         let course = &self.source.course.name;
         let min = self.project.project.print.min_cell_mm();
         let ladder = size_ladder(start_mm, min);
+        // The notes of the drawing (unknown symbols) count only when the box goes on this sheet; a back page
+        // draws the box again and gives its own.
+        let mut box_notes = Vec::new();
         let drawn: Vec<(f64, PlacedElement)> = ladder
             .iter()
             .map(|&cell| {
@@ -650,7 +659,7 @@ impl AutoSheet<'_> {
                     self.source,
                     self.map_scale,
                     cell,
-                    &mut report.notes,
+                    &mut box_notes,
                 );
                 (cell, element)
             })
@@ -721,10 +730,23 @@ impl AutoSheet<'_> {
             return;
         };
         let placed = moved(element.clone(), rect.min);
+        report.notes.extend(box_notes);
         if warned {
             let covered: Vec<SheetNote> =
                 covered_elements(course, placed.rect, rects, |_, _| false).collect();
             report.notes.extend(covered);
+            let mut controls: Vec<String> = Vec::new();
+            for (code, r) in &obstacles.numbers {
+                if overlap(placed.rect, *r) && !controls.contains(code) {
+                    controls.push(code.clone());
+                }
+            }
+            if !controls.is_empty() {
+                report.notes.push(SheetNote::DescriptionCoversNumber {
+                    course: course.clone(),
+                    controls,
+                });
+            }
         }
         report.notes.extend(size_notes(course, cell, min));
         page.sheet.extend(placed.items);

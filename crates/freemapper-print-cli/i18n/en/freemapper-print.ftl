@@ -254,6 +254,10 @@ note-description-below-minimum = Note: the description box of course "{ $course 
 note-description-omitted = Info: no spot on the sheet of course "{ $course }" fits the description box, so the sheet leaves it out.
 note-description-on-back-page = Info: no spot on the sheet of course "{ $course }" fits the description box, so it prints on a back page.
 note-description-covers-element = Note: on the sheet of course "{ $course }", the description box covers the element { $id }. Move the description or the element.
+note-description-covers-number = Note: no spot on the sheet of course "{ $course }" was free, so the description box covers the { $count ->
+        [one] number of control { $controls }
+       *[other] numbers of controls { $controls }
+    }. Move the description, or set its fallback to back to print it on a back page.
 note-element-covers-course = Note: the element { $id } covers { $count ->
         [one] control { $controls }
        *[other] controls { $controls }

@@ -69,9 +69,9 @@ type Change = fn(&mut LoadedCourses);
 
 #[test]
 fn a_course_without_a_row_prints_as_before() {
-    // The byte-identical baseline for a project without rows is twofold: the existing description tests of this
-    // module (`box_respects_anchor_and_stays_on_page` and the others), which pass unchanged, and this comparison of
-    // the same project with and without rows for other courses.
+    // A course without a row keeps the element's box. The description tests of the parent module
+    // (`box_respects_anchor_and_stays_on_page` and the others) check that box itself; this test checks that rows for
+    // other courses and `min_cell_mm` change nothing on the sheet, byte for byte.
     let boxed = with_box(TOP_RIGHT, "");
     let cases: [(&str, Change); 3] = [(&boxed, as_ppen), (A4, as_ppen), (&boxed, |_| {})];
     for (base, change) in cases {
@@ -380,6 +380,28 @@ fn warn_keeps_the_box_and_warns() {
         "{:?}",
         report.notes
     );
+    // Every number whose centre lies under the box is named; the numbers were placed before the box.
+    let under: Vec<String> = report
+        .numbers
+        .iter()
+        .filter(|(_, c)| inside(PaperBox { min: *c, max: *c }, d.rect))
+        .map(|(code, _)| code.clone())
+        .collect();
+    assert!(!under.is_empty(), "{:?}", report.numbers);
+    let named = report
+        .notes
+        .iter()
+        .find_map(|n| match n {
+            SheetNote::DescriptionCoversNumber { course, controls } if course == "Kurz" => {
+                Some(controls.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{:?}", report.notes));
+    assert!(
+        under.iter().all(|c| named.contains(c)),
+        "{under:?} {named:?}"
+    );
     assert!(!report.back_page);
 }
 
@@ -394,7 +416,7 @@ fn omit_leaves_the_box_out() {
     }));
     assert!(!has(&report, |n| matches!(
         n,
-        SheetNote::ElementCoversCourse { .. }
+        SheetNote::ElementCoversCourse { .. } | SheetNote::DescriptionCoversNumber { .. }
     )));
     assert!(!sheet_texts(&page).contains(&"580 m".to_string()));
     assert!(!report.elements.iter().any(|(id, _)| id == DESCRIPTION_ID));
@@ -612,5 +634,36 @@ fn a_wide_passe_partout_takes_the_box() {
             x += 2.0;
         }
         y += 2.0;
+    }
+}
+
+#[test]
+fn an_unknown_symbol_is_noted_only_when_the_box_is_on_the_sheet() {
+    let unknown = |c: &mut LoadedCourses| {
+        as_ppen(c);
+        let d = c.event.controls[1].description.as_mut().unwrap();
+        d.columns[1] = Some("99.9".into());
+    };
+    let count = |report: &SheetReport| {
+        report
+            .notes
+            .iter()
+            .filter(|n| matches!(n, SheetNote::UnknownDescriptionSymbol { id, .. } if id == "99.9"))
+            .count()
+    };
+    // The automatic and `warn` draw the box once for every size of the ladder, and name the symbol once.
+    let body = format!("{}{KURZ_AUTO}", with_box(TOP_RIGHT, ""));
+    let (_, report) = ppen_sheet(&body, "Kurz", unknown);
+    assert!(report.description.is_some());
+    assert_eq!(count(&report), 1, "{:?}", report.notes);
+    let (_, report) = ppen_sheet(&crowded(KURZ_AUTO), "Kurz", unknown);
+    assert!(report.description.as_ref().is_some_and(|d| d.fallback));
+    assert_eq!(count(&report), 1, "{:?}", report.notes);
+    // Left out, or moved to the back page (which notes it itself): the front says nothing about the symbol.
+    for fallback in ["omit", "back"] {
+        let rows = format!("{KURZ_AUTO}fallback = \"{fallback}\"\n");
+        let (_, report) = ppen_sheet(&crowded(&rows), "Kurz", unknown);
+        assert_eq!(report.description, None);
+        assert_eq!(count(&report), 0, "{fallback}: {:?}", report.notes);
     }
 }

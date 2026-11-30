@@ -188,6 +188,7 @@ pub(crate) fn is_description_note(note: &SheetNote, box_id: &str) -> bool {
                 | SheetNote::DescriptionOmitted { .. }
                 | SheetNote::DescriptionOnBackPage { .. }
                 | SheetNote::DescriptionCoversElement { .. }
+                | SheetNote::DescriptionCoversNumber { .. }
                 | SheetNote::UnknownDescriptionSymbol { .. }
         ),
     }

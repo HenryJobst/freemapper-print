@@ -249,6 +249,7 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::DescriptionOmitted { course } => ("description_omitted", Some(course)),
         N::DescriptionOnBackPage { course } => ("description_on_back_page", Some(course)),
         N::DescriptionCoversElement { course, .. } => ("description_covers_element", Some(course)),
+        N::DescriptionCoversNumber { course, .. } => ("description_covers_number", Some(course)),
         N::UnknownDescriptionSymbol { course, .. } => ("unknown_description_symbol", Some(course)),
         N::OverprintCut { course } => ("overprint_cut", Some(course)),
         N::MasksCapped { course, .. } => ("masks_capped", Some(course)),
@@ -360,6 +361,14 @@ mod tests {
                     id: "logo".into(),
                 },
                 "description_covers_element",
+                Severity::Warning,
+            ),
+            (
+                SheetNote::DescriptionCoversNumber {
+                    course: c(),
+                    controls: vec!["31".into()],
+                },
+                "description_covers_number",
                 Severity::Warning,
             ),
         ];
