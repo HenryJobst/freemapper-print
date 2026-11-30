@@ -71,7 +71,7 @@ pub enum BoxPlan {
 /// The plan for the description box of `course` on `layout`. A row's size is its `cell_mm`, else that of the
 /// layout's first `control_descriptions` element, else the rule profile's. A course from IOF XML or without any
 /// descriptions keeps [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
-fn box_plan(
+pub(super) fn box_plan(
     project: &LoadedProject,
     layout: &LayoutSpec,
     course: &Course<MapCoord>,
@@ -93,6 +93,25 @@ fn box_plan(
             start_mm: cell_mm,
             fallback: row.fallback,
         },
+    }
+}
+
+/// The event, course, length and climb lines above a description box.
+pub(super) fn description_header(
+    project: &LoadedProject,
+    course: &Course<MapCoord>,
+    values: &CourseValues,
+) -> DescriptionHeader {
+    DescriptionHeader {
+        event: project.project.event.title.clone(),
+        course: course.name.clone(),
+        length_km: values.length_km.clone(),
+        // Rounded to 5 m, as Purple Pen prints it.
+        climb_m: course
+            .climb_m
+            .filter(|m| m.is_finite())
+            .map(|m| format!("{}", ((m / 5.0).round() * 5.0).max(0.0) as u64))
+            .unwrap_or_default(),
     }
 }
 
@@ -197,17 +216,7 @@ pub fn render_course_sheet(
     let source = DescriptionSource {
         course,
         event,
-        header: DescriptionHeader {
-            event: project.project.event.title.clone(),
-            course: course.name.clone(),
-            length_km: values.length_km.clone(),
-            // Rounded to 5 m, as Purple Pen prints it.
-            climb_m: course
-                .climb_m
-                .filter(|m| m.is_finite())
-                .map(|m| format!("{}", ((m / 5.0).round() * 5.0).max(0.0) as u64))
-                .unwrap_or_default(),
-        },
+        header: description_header(project, course, &values),
         plan: box_plan(project, layout, course, event),
     };
     let (mut page, mut report, mut rects) = render_body(
@@ -519,7 +528,7 @@ pub(super) fn place_descriptions(
 
 /// The description box of `source` with cells of `cell_mm`, its top-left corner at (0, 0). Each symbol id the
 /// standard does not know gives a [`SheetNote::UnknownDescriptionSymbol`], once.
-fn draw_box(
+pub(super) fn draw_box(
     project: &LoadedProject,
     source: &DescriptionSource<'_>,
     map_scale: u32,
@@ -1104,7 +1113,7 @@ pub(crate) fn course_project(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::render::page::{Shape, SheetItem};
 
@@ -1556,7 +1565,7 @@ mod tests {
         "{ to = \"map_frame\", corner = \"top_right\", offset_mm = [2.0, 2.0] }";
 
     /// The course file's controls as a `.ppen` would give them: descriptions in columns D and G, 2018.
-    fn as_ppen(courses: &mut LoadedCourses) {
+    pub(crate) fn as_ppen(courses: &mut LoadedCourses) {
         use crate::course::Description;
         courses.event.source.format = SourceFormat::PurplePen;
         for c in &mut courses.event.controls {

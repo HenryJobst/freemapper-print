@@ -7,6 +7,7 @@
 //! elements, each hung on an [`Anchor`](crate::project::Anchor) of the page or of the map frame.
 
 pub(crate) mod course_sheet;
+mod description_back;
 mod description_ink;
 pub mod description_size;
 pub mod description_spot;
@@ -38,6 +39,7 @@ pub use course_sheet::{
     DESCRIPTION_ID, DESCRIPTION_PAGE_EDGE_MM, MAX_APPLIED_MASKS, course_centre, course_event_notes,
     course_file_stem, course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
 };
+pub use description_back::render_description_back;
 pub use layout::anchor_point;
 pub use logo::{LogoBudget, LogoCache, MAX_PAGE_LOGO_PIXELS, MAX_PAGE_SVG_UNITS};
 pub use mask_check::{AREA_GRID_MM, MAX_MASK_CHECK_STEPS, MAX_MASK_SAMPLES, SAMPLE_STEP_MM};
