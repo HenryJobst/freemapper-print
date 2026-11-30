@@ -71,6 +71,9 @@ impl fmt::Display for BrowseError {
             BrowseError::NotAbsolute => f.write_str("The folder path must be absolute."),
             BrowseError::Dotted => f.write_str("The folder path must not contain \"..\"."),
             BrowseError::NotAFolder => f.write_str("This path is not a folder."),
+            BrowseError::Unreadable(why) if why.is_empty() => {
+                f.write_str("The folder cannot be read.")
+            }
             BrowseError::Unreadable(why) => write!(f, "The folder cannot be read: {why}."),
         }
     }
@@ -97,7 +100,7 @@ pub fn browse(dir: Option<&Path>, kinds: Kinds) -> Result<Listing, BrowseError> 
     if !dir.is_dir() {
         return Err(BrowseError::NotAFolder);
     }
-    let read = fs::read_dir(dir).map_err(|e| BrowseError::Unreadable(e.to_string()))?;
+    let read = fs::read_dir(dir).map_err(|e| unreadable(&e))?;
     let mut folders = Vec::new();
     let mut files = Vec::new();
     for item in read.flatten() {
@@ -125,8 +128,8 @@ pub fn browse(dir: Option<&Path>, kinds: Kinds) -> Result<Listing, BrowseError> 
             files.push(entry);
         }
     }
-    folders.sort_by_key(|e| e.name.to_lowercase());
-    files.sort_by_key(|e| e.name.to_lowercase());
+    sort_entries(&mut folders);
+    sort_entries(&mut files);
     Ok(Listing {
         dir: Some(dir.to_path_buf()),
         parent: dir.parent().map(Path::to_path_buf),
@@ -134,6 +137,22 @@ pub fn browse(dir: Option<&Path>, kinds: Kinds) -> Result<Listing, BrowseError> 
         files,
         places: Vec::new(),
     })
+}
+
+fn sort_entries(entries: &mut [Entry]) {
+    entries.sort_by_key(|e| (e.name.to_lowercase(), e.name.clone()));
+}
+
+fn unreadable(e: &std::io::Error) -> BrowseError {
+    use std::io::ErrorKind;
+    BrowseError::Unreadable(
+        match e.kind() {
+            ErrorKind::PermissionDenied => "permission denied",
+            ErrorKind::NotFound => "it does not exist",
+            _ => "",
+        }
+        .to_owned(),
+    )
 }
 
 fn has_extension(path: &Path, kinds: Kinds) -> bool {
@@ -150,7 +169,8 @@ fn is_hidden(name: &str, meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x2 != 0 {
+        // Hidden (0x2) or system (0x4).
+        if meta.file_attributes() & 0x6 != 0 {
             return true;
         }
     }
@@ -330,7 +350,38 @@ mod tests {
         }
         let err = result.unwrap_err();
         assert!(matches!(err, BrowseError::Unreadable(_)));
-        assert!(err.to_string().starts_with("The folder cannot be read"));
+        assert_eq!(
+            err.to_string(),
+            "The folder cannot be read: permission denied."
+        );
+    }
+
+    #[test]
+    fn unreadable_sentences_are_plain() {
+        use std::io::{Error, ErrorKind};
+        let text = |k| unreadable(&Error::from(k)).to_string();
+        assert_eq!(
+            text(ErrorKind::PermissionDenied),
+            "The folder cannot be read: permission denied."
+        );
+        assert_eq!(
+            text(ErrorKind::NotFound),
+            "The folder cannot be read: it does not exist."
+        );
+        assert_eq!(text(ErrorKind::Other), "The folder cannot be read.");
+    }
+
+    #[test]
+    fn names_that_differ_only_in_case_sort_the_same_way_every_time() {
+        let e = |n: &str| Entry {
+            name: n.to_owned(),
+            path: n.to_owned(),
+        };
+        let mut a = vec![e("a.omap"), e("A.omap"), e("b.omap")];
+        let mut b = vec![e("b.omap"), e("A.omap"), e("a.omap")];
+        sort_entries(&mut a);
+        sort_entries(&mut b);
+        assert_eq!(a, b);
     }
 
     #[cfg(unix)]
