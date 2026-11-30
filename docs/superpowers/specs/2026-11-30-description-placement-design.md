@@ -76,11 +76,13 @@ draws a box, because the row is the instruction. A fixed `at` replaces the eleme
 The automatic tries `s0`, then 5.5, 5, then 4 mm, each only when it is at least the profile's lowest size
 (`[print] min_cell_mm`, default 4.0) and below `s0`.
 A size under 5 mm gives the note `DescriptionBelowStandard` (warning) with the size, and so does a `cell_mm` by hand
-under 5 mm. A `cell_mm` by hand under `min_cell_mm` also gives the warning (`DescriptionBelowMinimum`, with the
-minimum); it is not refused, because the person set both values. A fixed position never shrinks the box.
+under 5 mm. A row's `cell_mm` under `min_cell_mm` is refused when the project loads, with an error that names both
+keys. An element's `cell_mm` (or the profile's size) under `min_cell_mm` is not refused: the box prints at that
+start size with the warning `DescriptionBelowMinimum`, with the minimum. A fixed position never shrinks the box.
 
-**Automatic position.** For each size, in order, candidate positions form a grid (2 mm) over the page inside the
-page margin, anchored so that the box edges touch the grid. A candidate is out when the box
+**Automatic position.** For each size, in order, candidate positions form a grid (2 mm; on a page larger than A2
+coarser, at most 300 positions per side) over the page inside a 2 mm page edge, the passe-partout included,
+starting at the top left of that area. A candidate is out when the box
 intersects a control circle, the start, the finish, a leg symbol or a control number of the course, the box of any
 other sheet element (logo, title block, text, scale check bar, credit and copyright line, the default footer),
 or the page edge. The description never covers a logo or a lettering of the sheet; a sheet element is never moved
@@ -92,22 +94,31 @@ that prefers a corner of the map frame, then the smaller grid index, so the resu
 candidate wins. The result is the box's corner on the page; it is not stored unless the person runs `accept`.
 
 **Fallback.** When no size has a candidate: `warn` places the box at the best candidate of the start size ignoring
-the course and element exclusions and gives `ElementCoversCourse` as today; `omit` draws nothing and gives the note
+the course, control number and element exclusions (the map frame line still counts) and gives `ElementCoversCourse`
+as today, `DescriptionCoversElement` for each element and `DescriptionCoversNumber` for the control numbers it
+covers; `omit` draws nothing and gives the note
 `DescriptionOmitted` with the course; `back` leaves the sheet without the box and adds a second page.
 
 **Back page.** The PDF of the course gets a second page of the same size as the first: a white page, the box at
-`s0` (at least the profile's lowest size, shrunk only by the ladder above if it does not fit the page), upper left
-at the passe-partout of the layout, with the course name and event title above as the box already carries them.
+`s0` (shrunk only by the ladder above if it does not fit inside the layout's `margin_mm` and above the credit line),
+upper left at the passe-partout of the layout, with the course name and event title above as the box already
+carries them, and the credit line. A box that covers the credit line even at the smallest size gets
+`DescriptionCoversElement`.
 `export --single-file` appends it after the course's front page. Check lists it as "back page" in the summary.
 
 **Accept.** `descriptions accept --course <name>` writes the automatic result of that course as a fixed `at`
 (`to = "page"`, corner and offset of the resolved position) and the size that was used into `cell_mm`, so the
 person can move the box by hand afterwards. It never replaces a row that has a fixed `at`.
 
-**Surfaces.** Command `descriptions <project>` with `--course`, `--at auto|<corner>:<x>,<y>[:page|frame]`,
-`--fallback warn|omit|back`, `--cell-mm`, `--accept`, `--dry-run` (prints the resolved position, size and notes
-without writing). MCP tool `set_description_placement` with the same fields, and `check_project` reports the
-resolved position and size per course. Editor: see the next paragraph.
+**Surfaces.** Command `descriptions [list] <project> [--course <name>]` lists per course the row, the resolved
+position, size and cell size, and the notes. `descriptions set <project> --course <name>` takes
+`--at auto|<corner>[:<x>,<y>][:page|frame]` (offsets 0 when left out), `--fallback warn|omit|back`, `--cell-mm` and
+`--dry-run`; `descriptions accept <project> --course <name>` takes `--dry-run`. A dry run makes every check of the
+write and writes nothing. The MCP tools match the command one to one: `list_descriptions` returns what
+`descriptions list` prints (row, `placed`, notes, and the lines as `messages`); `set_description_placement` takes
+the same fields as `set`, `at` also as an anchor object, plus `accept` (alone) and `dry_run`; `check_project`
+reports the resolved box per course in `description`. The same input gives the same row, numbers (to 0.001 mm)
+and messages; a command's exit code 1 or 2 is a tool error with the same message. Editor: see the next paragraph.
 
 **Editor.** On a course sheet the description box can be selected (click on the box, or its entry in the tree)
 and moved by hand like every element: drag with the mouse (snaps to 0.5 mm), or the arrow keys, 0.5 mm per
@@ -124,13 +135,17 @@ keeps its size while dragging (a fixed `at` never shrinks it). A move that would
 stops at the edge. The shared-element question of the editor does not apply, because the row belongs to one
 course.
 
-**Notes.** New `SheetNote`s: `DescriptionBelowStandard { course, cell_mm }` (warning), `DescriptionOmitted
-{ course }` (info), `DescriptionOnBackPage { course }` (info), `DescriptionCoversElement { course, id }`
-(warning: a fixed position whose box intersects another element, the footer included, named by id). The existing
+**Notes.** New `SheetNote`s: `DescriptionBelowStandard { course, cell_mm }` (warning), `DescriptionBelowMinimum
+{ course, cell_mm, min_mm }` (warning), `DescriptionOmitted { course }` (info), `DescriptionOnBackPage { course }`
+(info), `DescriptionCoversElement { course, id }` (warning: a fixed position or a `warn` box that intersects another
+element, the footer included, or a back page box over the credit line, named by id), and `DescriptionCoversNumber
+{ course, controls }` (warning: a `warn` box over control numbers). The existing
 `ElementCoversCourse` and `NoDescriptionBox` stay.
 
 **Project key.** `[print] min_cell_mm`: the lowest cell size in mm the automatic may use, 4 to 7, default 4.0. A
-value above the starting size is raised to it by the loader's check (an error names both keys). The manual says
+value above a row's `cell_mm` is refused when the project loads (the error names both keys). A value above the
+element's `cell_mm` or the profile's size is not refused; the box prints at that start size with
+`DescriptionBelowMinimum`. The manual says
 that Berlin and Brandenburg ask for at least 5 mm, so a project there sets `min_cell_mm = 5.0`. The command
 `descriptions` and the MCP tool read it; the editor shows it next to the fallback control. No core change.
 
@@ -147,15 +162,17 @@ These were open when a reader first saw the design. They are my calls; correct a
   `NoDescriptionBox` when it would leave the page), plus `DescriptionCoversElement` when it covers a logo or
   another element. The fallback is the answer to "no free spot found".
 - **`accept`** writes a fixed `at` and `cell_mm` only when `auto` found a spot (also one of size under 5 mm, with
-  its warning). When the result was `warn`, `omit` or `back`, or the row has a fixed `at` already, it writes
-  nothing and says why (exit 1, like `numbers accept` refusing). It keeps the row's `fallback`.
+  its warning). When the result was `warn`, `omit` or `back`, the course has no row, or the row has a fixed `at`
+  already, it writes nothing and says why (exit 2, like `numbers accept` without a proposal; the first build used
+  1, the final fix wave changed it, ADR 0081). It keeps the row's `fallback`.
 - **Size ladder:** the sizes are the fixed list 7, 6.5, 6, 5.5, 5, 4 mm, cut to those that are at most `s0`
   and at least the profile's `min_cell_mm`. A start size above 6 mm is therefore tried first and then the ladder
   goes down through the standard's 6 mm. A start size under 5 mm gives only itself.
 - **CLI:** `descriptions` is a command with the subcommand `accept` (as `numbers accept`): `descriptions set
   <project> --course <name> [--at …] [--fallback …] [--cell-mm …]`, `descriptions accept <project> --course
   <name>`, and `descriptions <project> [--course <name>]` alone lists the resolved position, size and notes of
-  every course (or the one). `--dry-run` belongs to `set` only. The earlier flag spelling `--accept` is dropped.
+  every course (or the one). `--dry-run` belongs to `set` and `accept` (the final fix wave added it to `accept`, to
+  match the MCP tool). The earlier flag spelling `--accept` is dropped.
 - **`min_cell_mm` is a project key, not a rule value** (the person's wish after the first draft). A project without
   it prints as before; the automatic is the only user of 4 mm, so the default 4.0 changes nothing for old files.
 - **Back page and export:** the per-course PDF has the same two pages as the single file. `export.rs` already
@@ -191,6 +208,7 @@ These were open when a reader first saw the design. They are my calls; correct a
   box at `s0`; `warn` equals today's.
 - A fixed `at` never shrinks the box; a second row for one course is refused; an unknown course is refused.
 - `accept` followed by `check` gives the same sheet as `auto`.
-- The tool, command and editor write the same table.
+- The tool, command and editor write the same table; the tool and the command give the same answers, messages and
+  refusals for the same input.
 - In the editor, arrow keys move any selected element, the description box included, by 0.5 mm and Shift+arrow by
   5 mm, and a mouse drag snaps to 0.5 mm; each is one undo step and writes only the course's row (a server test, as for the frames op).

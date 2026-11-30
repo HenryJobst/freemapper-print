@@ -65,7 +65,7 @@ What it does already:
   of the courses it applies to;
 - `check` warns about controls, mandatory legs, out-of-bounds areas and other course overprint that lie under a
   mask;
-- an MCP server (`freemapper-print mcp`) with fifteen tools, through which an AI agent such as Claude Code reads
+- an MCP server (`freemapper-print mcp`) with sixteen tools, through which an AI agent such as Claude Code reads
   and checks a project, enters masks, number positions, description placements, layouts and sheet elements, and writes the PDFs;
 - messages and help in German and English; a full disk leaves no half-written PDF, and the program never writes
   through a link at the target.
@@ -319,7 +319,7 @@ the project file at once. Ctrl+C ends the editor. The manual explains all of it 
 ## With an AI agent
 
 `freemapper-print mcp` starts an MCP server on standard input and output. Through it an AI agent such as Claude
-Code runs the same steps as the command line: `project_info`, `check_project` and `list_courses` read,
+Code runs the same steps as the command line: `project_info`, `check_project`, `list_courses` and `list_descriptions` read,
 `init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` and `assign_mask`
 write into the project file, and `export_project` writes the PDFs. For Claude Code a file `.mcp.json` in the
 folder you start Claude Code in is enough:

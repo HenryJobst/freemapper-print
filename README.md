@@ -67,7 +67,7 @@ Das kann es schon:
   Abdeckung der Bahnen, für die es gilt;
 - `check` warnt vor Posten, Pflichtstrecken, Sperrgebieten und anderem Bahnaufdruck, die unter einer Abdeckung
   liegen;
-- einen MCP-Server (`freemapper-print mcp`) mit fünfzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
+- einen MCP-Server (`freemapper-print mcp`) mit sechzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
   liest, prüft, Abdeckungen, Postennummern, die Lage der Postenbeschreibung, Layouts und Blattelemente einträgt und die PDFs schreibt;
 - Meldungen und Hilfe auf Deutsch und Englisch; ein volles Laufwerk hinterlässt kein halbes PDF, und das Programm
   schreibt nie durch einen Link am Ziel.
@@ -327,7 +327,7 @@ alles im Kapitel [Der Editor im Browser](docs/manual/de.md#12-der-editor-im-brow
 ## Mit einem KI-Agenten
 
 `freemapper-print mcp` startet einen MCP-Server auf Standardein- und -ausgabe. Ein KI-Agent wie Claude Code ruft
-darüber dieselben Schritte auf wie die Kommandozeile: `project_info`, `check_project` und `list_courses` lesen,
+darüber dieselben Schritte auf wie die Kommandozeile: `project_info`, `check_project`, `list_courses` und `list_descriptions` lesen,
 `init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` und `assign_mask`
 schreiben in die Projektdatei, `export_project` schreibt die PDFs. Für Claude Code genügt eine Datei `.mcp.json`
 im Ordner, in dem Sie Claude Code starten:

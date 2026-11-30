@@ -22,13 +22,15 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
   file no longer has stays in the file (stale data, ADR 0025).
 - `[print] min_cell_mm` (4 to 7, default 4) is the smallest cell the automatic may use. It is a key of the project
   file, so `freemapper-printrules` does not change. A row's `cell_mm` below it is a load error
-  that names both keys. The manual names Berlin and Brandenburg as an example for `min_cell_mm = 5.0`; the program
+  that names both keys. An element's `cell_mm` or the profile's size below it is no error: the box prints at that
+  size with `description_below_minimum`. The manual names Berlin and Brandenburg as an example for `min_cell_mm = 5.0`; the program
   applies no regional rule of its own.
 - The start size is the row's `cell_mm`, else the element's, else the profile's. The automatic tries the start
   size, then each of 7, 6.5, 6, 5.5, 5 and 4 mm that is smaller than the start and not under `min_cell_mm`. A start
   under `min_cell_mm` is tried alone. A box under 5 mm gets the note `description_below_standard` (warning), and one
   under `min_cell_mm` gets `description_below_minimum` (warning).
-- The automatic searches a 2 mm grid over the page inside a 2 mm page edge, the passe-partout included. A
+- The automatic searches a 2 mm grid over the page inside a 2 mm page edge, the passe-partout included. On a page
+  larger than A2 the step grows so that a side has at most 300 grid positions. A
   candidate is out when it touches a control circle, the start, the finish, a leg, a control number, another
   element's box (the footer included) or the map frame line, so a box never straddles the frame. Among the rest it
   takes the least map ink, weighted by colour class with `placement_weights` as the control numbers are; map text
@@ -37,24 +39,31 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
   the smaller grid index, so the result repeats from run to run. The first size with a candidate wins. Only `auto`
   places its box after every other element and after the map; a fixed box keeps its place in the element order.
 - `fallback` applies to `auto` only, when no size has a candidate. `warn` prints the box anyway at the best spot
-  of the start size, ignoring the course and the other elements, and warns with `description_covers_element` for
-  each element it covers and `element_covers_course` for the course. `omit` leaves the box off with
+  of the start size, ignoring the course, the control numbers and the other elements, and warns with
+  `description_covers_element` for each element it covers, `description_covers_number` for the control numbers it
+  covers and `element_covers_course` for the course. `omit` leaves the box off with
   `description_omitted` (Info). `back` leaves it off the sheet and adds a back page with
   `description_on_back_page` (Info).
 - The back page has the size of the front page: white, the box at the start size (down the ladder if it does not
-  fit) with its upper left corner at the layout's `margin_mm`, and the credit line. The PDF of the course has both
+  fit inside the margin and above the credit line) with its upper left corner at the layout's `margin_mm`, and the
+  credit line. A box that covers the credit line even at the smallest size gets `description_covers_element`. The PDF of the course has both
   pages, and `export --single-file` puts the back page after the course's front page.
 - A fixed `at` is the person's decision. It never shrinks and never falls back. A box past the page edge is left
   out with `no_description_box` as before, a box over the course gives `element_covers_course`, and a box over
   another element gives `description_covers_element`.
-- The command `descriptions` lists the box of every course (or of `--course`) with position, size and notes.
-  `descriptions set <project> --course <name>` writes a row with `--at auto|CORNER:X,Y[:page|:frame]`,
-  `--fallback`, `--cell-mm` and `--dry-run`; keys left out keep their value. `descriptions accept <project>
-  --course <name>` turns the spot `auto` found into a fixed `at` (`to = "page"`, the nearest of the four page
-  corners, the offset) and writes the cell size used into `cell_mm`; the fallback stays. It refuses a missing
-  row, a fixed row and a course where no spot was free (`warn`, `omit` or `back` came into play). The MCP tool
-  `set_description_placement` does the same (`accept: true` goes alone), and `check_project` reports where each
-  box went in the field `description` (`rect_mm`, `cell_mm`, `auto`, `fallback`).
+- The command `descriptions` lists every course (or `--course`) with its row, the box it got (position, size and
+  cell size to 0.001 mm) and the notes about the box. `descriptions set <project> --course <name>` writes a row
+  with `--at auto|CORNER[:X,Y][:page|:frame]`, `--fallback`, `--cell-mm` and `--dry-run`; keys left out keep
+  their value. `descriptions accept <project> --course <name> [--dry-run]` turns the spot `auto` found into a
+  fixed `at` (`to = "page"`, the nearest of the four page corners, the offset) and writes the cell size used into
+  `cell_mm`; the fallback stays. It refuses a missing row, a fixed row and a course where no spot was free (`warn`,
+  `omit` or `back` came into play) with exit code 2. A dry run makes every check of the write and writes nothing.
+- The MCP tools and the command line are one-to-one. `list_descriptions` returns what `descriptions` lists (the
+  row, `placed` with `rect_mm`, `cell_mm`, `auto` and `fallback`, the notes, and the CLI lines in `messages`).
+  `set_description_placement` does what `descriptions set` and `descriptions accept` do (`accept: true` goes
+  alone) and takes the same values: `at` as `"auto"`, as an anchor object or as the `--at` text. Both check the
+  same way and give the same rows and messages; an exit code 1 or 2 of the command is a tool error with the same
+  message. `check_project` reports where each box went in the field `description`, as `placed`.
 - In the editor the description box on a course sheet can be selected and moved; the move writes the course's row
   as a fixed `at` at the nearest page corner, never the layout's element. On a layout sheet the box moves the
   element as before. The form shows the position, the fallback, the starting cell size, the printed size and
@@ -76,13 +85,24 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
   is ignored on course sheets with a row.
 - The ink ignores masks: map under a mask still counts. Cost: on a window course the automatic may avoid a spot
   that is white on paper.
-- The grid starts at the top left of the searched area. A box at the right or bottom edge may sit up to 2 mm away
-  from it. Cost: a corner spot is not always flush.
+- The grid starts at the top left of the searched area. A box at the right or bottom edge may sit up to one grid
+  step (2 mm up to A2) away from it. Cost: a corner spot is not always flush.
 - Two-page PDFs (back page) use the fixed compression 6 of `MultiPagePdf`, which has no setting. Cost: `check` and
   `export` compress these files differently from one-page courses.
-- Refusals of `descriptions accept` end with exit code 1, because the command line is right and the project has
-  nothing to accept. `numbers accept` without a proposal ends with 2. Cost: two accept commands differ in exit
-  code; the manual says so.
+- Refusals of `descriptions accept` end with exit code 2, like `numbers accept` without a proposal: the person
+  asked for something the course does not have, and changes the call or the row (final fix wave; the first build
+  used 1). Cost: a script that read 1 as "nothing to accept" must read 2.
+- A box that `warn` puts over control numbers gets the note `description_covers_number` with their codes; before,
+  it covered them without a word. The notes of drawing the box (unknown symbols) count only when the box goes on
+  the front sheet; under `omit` there is no box, and the back page gives its own. Cost: one more note kind.
+- The command line and the MCP tools give the same answers for the same input (the person's requirement in the
+  final fix wave): `list_descriptions` was added, `descriptions accept` got `--dry-run`, the dry run of both makes
+  every check of the write, the tool's `at` takes the `--at` text, `--at` takes a corner without offsets like the
+  tool's anchor, and the numbers are rounded to 0.001 mm on both sides. A test runs the binary and the server on
+  the same input and compares files, messages, exit codes and errors. Cost: a sixteenth tool.
+- In the editor, the form of a course shown on another layout keeps its buttons and fields; they change the
+  course's row, which counts on every layout, and the hint there says so. Only dragging is refused. Cost: none
+  known; disabling them would hide settings that do not depend on the layout.
 - The editor moves the description only on the course's own layout. On another layout the server refuses with 422
   and the form says which layout to choose. A position computed on a page of another size would shift silently in
   the export. Cost: a course shown on a foreign layout cannot be moved there.
@@ -97,7 +117,8 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
   `fallback`.
 - The size ladder is the fixed list 7, 6.5, 6, 5.5, 5, 4 mm, cut to the sizes between `min_cell_mm` and the start.
 - `descriptions` has the subcommands `list` (also the default), `set` and `accept`, like `numbers accept`;
-  `--dry-run` belongs to `set`. The flag `--accept` of the first draft is dropped.
+  `--dry-run` belongs to `set` and, since the final fix wave, to `accept` too. The flag `--accept` of the first
+  draft is dropped. A project folder named `list`, `set` or `accept` needs `./` in front.
 - `min_cell_mm` is a key of the project file (the person's wish after the first draft), and a project without it
   prints as before.
 - The per-course PDF has the same two pages as the single file; the report of a sheet carries `back_page`.
@@ -107,5 +128,5 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
 - Old projects print byte-identical PDFs; nothing changes until the person writes a row.
 - A course setter can keep one layout for all courses and still keep each box off its course.
 - The automatic result repeats, but it moves when the map or the course changes. `descriptions accept` freezes it.
-- Open: a box that `warn` places can cover a control number without a note of its own; the automatic may sit on
-  masked map; the search cost grows with the page area.
+- Open: the automatic may avoid masked map that prints white. The search cost grows with the page area up to A2;
+  beyond it the grid gets coarser instead.
