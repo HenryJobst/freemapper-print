@@ -50,16 +50,15 @@ opens the editor. A person who has worked before sees the last projects and reop
 - **One server, no port change:** the start server is the editor server with no project yet. The page calls
   `api/start/*` first; once a project is created or opened, the editor routes serve that project and the page
   switches to the editor view. The mechanism (a project slot in `Api`, an `Arc<RwLock<Option<...>>>`, or a second
-  router nested behind the first) is left to the builder; the requirement is that the address stays the same and a
-  second project replaces the first only through the start page (`Done` returns to the start page, not to the
-  console).
+  router nested behind the first) is left to the builder; the requirement is that the address stays the same, one
+  start serves one project, and `Done` ends the program, as in freemapper.
 - **File browser:** `GET api/start/browse?dir=<absolute path>&kinds=omap|courses|folder` returns the folders of
   `dir` and the files of the wanted kinds (`.omap`; `.ppen` and `.xml`; folders only), sorted, with the parent path
   and, when `dir` is empty, the start places: the documents folder, the home folder and, on Windows, the drive
   letters. Hidden entries are left out. A folder that cannot be read answers with a message the page shows; it does
   not fail the page. Links are listed as what they point to and never followed outside the browse call.
 - **Create:** `POST api/start/create` with `{map, courses?, folder, kind?}` calls `ops::init::init` with
-  `title: None`. The default folder is `<documents>/freemapper-print/<map name>-<date>` (then `-2`, `-3` if it
+  `title: None`. The default folder is `<documents>/freemapper/<map name>-<date>` (the folder freemapper uses for its `karte-<date>`, so both programs keep their projects together) (then `-2`, `-3` if it
   exists), shown in the page and editable. A folder that holds a `freemapper-print.toml` is not overwritten: the
   answer says so and the page offers to open it. Errors of `init` come back as the same one-sentence message the CLI
   prints. When the map kind cannot be told (`OpError::KindUnknown`) the page asks for it with the three kinds and
@@ -94,7 +93,7 @@ change and the start page and the editor cannot share a page state.
 - `recent`: written on create and open, newest first, no duplicates, cap of 10, broken file read as empty, deleted
   projects not shown.
 - The page (Chrome test): start page appears without a project, creating a project from the fixtures reaches the
-  editor, the recent list reopens it, `Done` returns to the start page.
+  editor, the recent list reopens it, `Done` ends the program.
 - Existing `edit <project>` keeps working unchanged (its tests stay green).
 
 ## What is left to the builder
@@ -113,8 +112,9 @@ listed.
 
 ## Calls made after the builder check
 
-- **Exit:** the process ends through Ctrl+C or a `Done` on the start page. `Done` in the editor view returns to the
-  start page; it cancels a running export of the old project first and finishes its writes. The editor page becomes
+- **Exit (as in freemapper):** `Done` ends the program, on the start page and in the editor view alike, and so
+  does Ctrl+C. The editor finishes its writes and cancels a running export first, as `edit` does today. A person who
+  wants another project closes the program and starts it again; the recent list makes that one click. The editor page becomes
   two views of one page (start, editor); how much of `app.js` that touches is for the plan to find out first.
 - **Courses filter:** by extension only (`.ppen`, `.xml`); `init` rejects a file that is no IOF XML 3.0 with its
   usual message.
