@@ -27,18 +27,26 @@ impl Recent {
         let Ok(text) = std::fs::read_to_string(dir.join(FILE_NAME)) else {
             return Vec::new();
         };
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
             return Vec::new();
         };
         let Some(items) = value.get("projects").and_then(|p| p.as_array()) else {
             return Vec::new();
         };
-        items
+        let mut list: Vec<PathBuf> = Vec::new();
+        for path in items
             .iter()
             .filter_map(|v| v.as_str())
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .collect()
+        {
+            if !list.contains(&path) {
+                list.push(path);
+            }
+        }
+        list.truncate(MAX);
+        list
     }
 
     /// Puts `project` (an absolute path) at the front, removes duplicates and keeps `MAX` entries.
@@ -53,19 +61,29 @@ impl Recent {
         list.retain(|p| p != project);
         list.insert(0, project.to_path_buf());
         list.truncate(MAX);
-        let paths: Vec<&str> = list.iter().filter_map(|p| p.to_str()).collect();
+        let mut paths: Vec<&str> = Vec::with_capacity(list.len());
+        for p in &list {
+            paths.push(p.to_str().ok_or_else(|| {
+                io::Error::new(
+                    ErrorKind::InvalidInput,
+                    "the project path is not valid UTF-8",
+                )
+            })?);
+        }
         let json = serde_json::json!({ "projects": paths });
         std::fs::create_dir_all(dir)?;
-        let tmp = dir.join(format!("{FILE_NAME}.tmp"));
-        std::fs::write(&tmp, json.to_string())?;
-        std::fs::rename(&tmp, dir.join(FILE_NAME)).inspect_err(|_| {
+        let tmp = dir.join(format!("{FILE_NAME}.{}.tmp", std::process::id()));
+        let written = std::fs::write(&tmp, json.to_string())
+            .and_then(|()| std::fs::rename(&tmp, dir.join(FILE_NAME)));
+        if written.is_err() {
             let _ = std::fs::remove_file(&tmp);
-        })
+        }
+        written
     }
 
     /// Drops the paths whose file is gone.
     pub fn visible(list: Vec<PathBuf>) -> Vec<PathBuf> {
-        list.into_iter().filter(|p| p.exists()).collect()
+        list.into_iter().filter(|p| p.is_file()).collect()
     }
 }
 
@@ -144,5 +162,67 @@ mod tests {
         // A folder below a regular file can never be created, on any platform.
         let r = Recent::push(&file.join("cfg"), &t.path().join("p.toml"));
         assert!(r.is_err());
+    }
+
+    #[test]
+    fn a_directory_in_the_list_is_not_visible() {
+        let t = tempfile::tempdir().unwrap();
+        assert!(Recent::visible(vec![t.path().to_path_buf()]).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_that_is_not_utf8_is_refused() {
+        use std::os::unix::ffi::OsStrExt;
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("cfg");
+        let bad = t.path().join(std::ffi::OsStr::from_bytes(b"p\xff.toml"));
+        let err = Recent::push(&dir, &bad).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::InvalidInput);
+        assert!(!dir.join(FILE_NAME).exists());
+    }
+
+    #[test]
+    fn an_empty_file_and_a_top_level_array_read_as_empty() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join(FILE_NAME), "").unwrap();
+        assert!(Recent::load(t.path()).is_empty());
+        std::fs::write(t.path().join(FILE_NAME), "[]").unwrap();
+        assert!(Recent::load(t.path()).is_empty());
+    }
+
+    #[test]
+    fn a_file_with_a_byte_order_mark_loads() {
+        let t = tempfile::tempdir().unwrap();
+        let abs = t.path().join("p.toml");
+        let json = format!("\u{feff}{}", serde_json::json!({"projects": [abs]}));
+        std::fs::write(t.path().join(FILE_NAME), json).unwrap();
+        assert_eq!(Recent::load(t.path()), vec![abs]);
+    }
+
+    #[test]
+    fn a_hand_edited_file_is_capped_and_deduplicated() {
+        let t = tempfile::tempdir().unwrap();
+        let mut all: Vec<PathBuf> = (0..11).map(|i| t.path().join(format!("p{i}"))).collect();
+        all.insert(3, all[0].clone());
+        assert_eq!(all.len(), 12);
+        let json = serde_json::json!({ "projects": all });
+        std::fs::write(t.path().join(FILE_NAME), json.to_string()).unwrap();
+        let got = Recent::load(t.path());
+        assert_eq!(got.len(), MAX);
+        assert_eq!(got.iter().filter(|p| **p == all[0]).count(), 1);
+        assert_eq!(got[..3], all[..3]);
+    }
+
+    #[test]
+    fn a_successful_push_leaves_only_the_list() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("cfg");
+        Recent::push(&dir, &t.path().join("p.toml")).unwrap();
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from(FILE_NAME)]);
     }
 }
