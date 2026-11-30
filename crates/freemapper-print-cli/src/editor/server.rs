@@ -1721,6 +1721,41 @@ mod tests {
     }
 
     #[test]
+    fn moving_an_automatic_box_under_the_minimum_writes_no_cell_size() {
+        // The element asks for 4.5 mm cells, the project for at least 5: the automatic prints 4.5 mm, and the move
+        // pins it without a `cell_mm` (a row's own size under the minimum would not load). The box keeps its size.
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        // Course B prints on a4-4000, whose element has `cell_mm = 5.0`.
+        assert!(text.contains("cell_mm = 5.0\n") && text.contains("[print]\n"));
+        let text = text
+            .replacen("cell_mm = 5.0\n", "cell_mm = 4.5\n", 1)
+            .replacen("[print]\n", "[print]\nmin_cell_mm = 5.0\n", 1);
+        std::fs::write(&file, text).unwrap();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"B","at":"auto"}"#,
+        );
+        let auto = description_of(&run, "B");
+        assert_eq!(auto["cell_mm"], 4.5, "{auto}");
+        assert_eq!(auto["fallback"], false, "{auto}");
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"B","dx_mm":1.0,"dy_mm":-1.5}"#,
+        );
+        let fixed = description_of(&run, "B");
+        assert!(fixed["row"]["at"].is_object(), "{fixed}");
+        assert_eq!(fixed["cell_mm"], 4.5, "{fixed}");
+        assert_shifted(&rect_of(&auto), &rect_of(&fixed), 1.0, -1.5);
+        assert_eq!(rows(dir.path())[0].cell_mm, None);
+        finish(run);
+    }
+
+    #[test]
     fn the_description_form_sets_position_fallback_and_cell_size() {
         use freemapper_print::project::{Corner, DescriptionAt, DescriptionFallback};
         let dir = crate::ops::testing::luebeck_courses_copy();

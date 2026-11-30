@@ -368,14 +368,17 @@ fn set_description_placement(
                     min: (r.min.0 + dx, r.min.1 + dy),
                     max: (r.max.0 + dx, r.max.1 + dy),
                 };
-                // A box the automatic placed keeps the cell size it got, as `descriptions accept` keeps it.
+                // A box the automatic placed keeps the cell size it got, as `descriptions accept` keeps it, and
+                // under `[print] min_cell_mm` without a `cell_mm` of its own.
                 let found = sheet.report.description.as_ref().filter(|d| d.auto);
+                let min = sheet.min_cell_mm;
                 (
                     Some(descriptions::AtSpec::Fixed(descriptions::page_anchor(
                         moved,
                         sheet.page.page_mm,
                     ))),
-                    a.cell_mm.or(found.map(|d| d.cell_mm)),
+                    a.cell_mm
+                        .or_else(|| found.and_then(|d| descriptions::pinned_cell(d.cell_mm, min))),
                 )
             }
             _ => return Err(EditError::Form),

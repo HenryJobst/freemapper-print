@@ -289,6 +289,14 @@ pub fn page_anchor(r: PaperBox, (page_w, page_h): (f64, f64)) -> Anchor {
     }
 }
 
+/// The `cell_mm` a box pinned from its automatic spot keeps in its row: the size the automatic used, or none when
+/// that lies under `[print] min_cell_mm`. Such a size can only be the start size from the element or the profile (the
+/// ladder never goes under the minimum), and a fixed row without `cell_mm` takes that size too, so the box keeps its
+/// size; a row's own `cell_mm` under the minimum would not load.
+pub fn pinned_cell(cell_mm: f64, min_cell_mm: f64) -> Option<f64> {
+    (cell_mm >= min_cell_mm).then_some(cell_mm)
+}
+
 /// Freezes the spot the automatic found for `course` as a fixed row; with `dry_run` only works out that row.
 pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<DescriptionSet, OpError> {
     let loaded = load_project(project)?;
@@ -319,7 +327,7 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
         course: course.name.clone(),
         at: DescriptionAt::Fixed(anchor),
         fallback: old.fallback,
-        cell_mm: Some(found.cell_mm),
+        cell_mm: pinned_cell(found.cell_mm, loaded.project.print.min_cell_mm()),
     };
     write_row(&loaded, row, dry_run)
 }
@@ -689,5 +697,42 @@ mod tests {
             .elements
             .retain(|e| e.kind != ElementKind::ControlDescriptions);
         assert_eq!(box_id(&loaded, &layout), DESCRIPTION_ID);
+    }
+
+    #[test]
+    fn accept_of_a_box_under_the_minimum_keeps_its_size_without_a_cell() {
+        // The element asks for 4.5 mm cells and the project for at least 5: the automatic prints the start size,
+        // under the minimum. Accept pins it without a `cell_mm` of its own (which would not load) and the box
+        // keeps its size.
+        assert_eq!(pinned_cell(4.5, 5.0), None);
+        assert_eq!(pinned_cell(5.0, 5.0), Some(5.0));
+        let dir = viktoriapark_copy();
+        let path = dir.path().join("freemapper-print.toml");
+        let text = file(dir.path());
+        assert!(text.contains("kind = \"control_descriptions\"\n") && text.contains("[print]\n"));
+        let text = text
+            .replacen(
+                "kind = \"control_descriptions\"\n",
+                "kind = \"control_descriptions\"\ncell_mm = 4.5\n",
+                1,
+            )
+            .replacen("[print]\n", "[print]\nmin_cell_mm = 5.0\n", 1);
+        std::fs::write(&path, text).unwrap();
+        set(&args(dir.path())).unwrap();
+        let auto = list(dir.path(), None).unwrap().remove(0);
+        let placed = auto.placed.expect("a box");
+        assert!(
+            placed.auto && !placed.fallback && placed.cell_mm == 4.5,
+            "{auto:?}"
+        );
+        let dry = accept(dir.path(), "Training", true).unwrap();
+        assert_eq!(dry.row.cell_mm, None);
+        let result = accept(dir.path(), "Training", false).unwrap();
+        assert_eq!(result.row.cell_mm, None);
+        assert!(matches!(result.row.at, DescriptionAt::Fixed(_)));
+        let fixed = list(dir.path(), None).unwrap().remove(0).placed.unwrap();
+        assert_eq!(fixed.cell_mm, 4.5);
+        assert!((fixed.rect_mm.width - placed.rect_mm.width).abs() < 1e-9);
+        assert!((fixed.rect_mm.x - placed.rect_mm.x).abs() < 0.002);
     }
 }
