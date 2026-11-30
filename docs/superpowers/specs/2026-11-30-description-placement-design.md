@@ -81,9 +81,13 @@ minimum); it is not refused, because the person set both values. A fixed positio
 
 **Automatic position.** For each size, in order, candidate positions form a grid (2 mm) over the page inside the
 page margin, anchored so that the box edges touch the grid. A candidate is out when the box
-intersects a control circle, the start, the finish or a leg symbol of the course (the shapes of
-`ElementCoversCourse`), another element's box, or the page edge. Among the rest the score is the ink under the box
-(weighted by `placement_weights`, summed over the box area from the page's drawn objects) plus a small tie-break
+intersects a control circle, the start, the finish, a leg symbol or a control number of the course, the box of any
+other sheet element (logo, title block, text, scale check bar, credit and copyright line, the default footer),
+or the page edge. The description never covers a logo or a lettering of the sheet; a sheet element is never moved
+for it. Among the rest the score is the ink under the box
+(weighted by `placement_weights`, summed over the box area from the page's drawn objects; text objects of the
+map, such as names and labels, count with the highest class factor, so the automatic avoids them when it can,
+but a map label alone does not rule a spot out) plus a small tie-break
 that prefers a corner of the map frame, then the smaller grid index, so the result repeats. The first size with a
 candidate wins. The result is the box's corner on the page; it is not stored unless the person runs `accept`.
 
@@ -107,8 +111,9 @@ resolved position and size per course. Editor: the box on a course sheet can be 
 with a control for `auto`, `fallback` and `cell_mm` next to the sheet's element controls.
 
 **Notes.** New `SheetNote`s: `DescriptionBelowStandard { course, cell_mm }` (warning), `DescriptionOmitted
-{ course }` (info), `DescriptionOnBackPage { course }` (info). The existing `ElementCoversCourse` and
-`NoDescriptionBox` stay.
+{ course }` (info), `DescriptionOnBackPage { course }` (info), `DescriptionCoversElement { course, id }`
+(warning: a fixed position whose box intersects another element, the footer included, named by id). The existing
+`ElementCoversCourse` and `NoDescriptionBox` stay.
 
 **Project key.** `[print] min_cell_mm`: the lowest cell size in mm the automatic may use, 4 to 7, default 4.0. A
 value above the starting size is raised to it by the loader's check (an error names both keys). The manual says
@@ -125,7 +130,8 @@ These were open when a reader first saw the design. They are my calls; correct a
 
 - **`fallback` governs `auto` only.** A fixed `at` is a decision of the person: it never shrinks, never falls back,
   and behaves as today (`ElementCoversCourse` when it covers the course, the box left out with
-  `NoDescriptionBox` when it would leave the page). The fallback is the answer to "no free spot found".
+  `NoDescriptionBox` when it would leave the page), plus `DescriptionCoversElement` when it covers a logo or
+  another element. The fallback is the answer to "no free spot found".
 - **`accept`** writes a fixed `at` and `cell_mm` only when `auto` found a spot (also one of size under 5 mm, with
   its warning). When the result was `warn`, `omit` or `back`, or the row has a fixed `at` already, it writes
   nothing and says why (exit 1, like `numbers accept` refusing). It keeps the row's `fallback`.
@@ -161,6 +167,9 @@ These were open when a reader first saw the design. They are my calls; correct a
 - The automatic result repeats over two runs and over the order of courses.
 - A course whose only free spot needs 5 mm gets 5 mm and no warning; one that needs 4 mm gets the warning; with
   `min_cell_mm = 5.0` in `[print]` it takes its fallback.
+- The automatic never picks a spot that intersects a logo, a text element, the title block, the scale check bar,
+  the credit or copyright line, the footer or a control number; a fixed `at` over one of them warns with
+  `DescriptionCoversElement`.
 - Fallback `omit` draws no box and no `ElementCoversCourse`; `back` gives a two-page PDF whose page 2 holds the
   box at `s0`; `warn` equals today's.
 - A fixed `at` never shrinks the box; a second row for one course is refused; an unknown course is refused.
