@@ -2,6 +2,7 @@
 
 //! The start page for a start without arguments (a double click on Windows).
 
+pub mod browse;
 pub mod recent;
 
 use crate::ops::OpError;
