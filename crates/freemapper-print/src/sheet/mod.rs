@@ -409,7 +409,7 @@ pub fn render_sheet(
     logos: &LogoCache,
 ) -> Result<(RenderedPage, SheetReport), SheetError> {
     render_body(project, map, layout, logos, None, None, None)
-        .map(|(page, report, _)| (page, report))
+        .map(|(page, report, _, _)| (page, report))
 }
 
 /// Where the drawn elements of a sheet lie on the page, by id.
@@ -418,7 +418,8 @@ type ElementBoxes = Vec<(String, PaperBox)>;
 /// The sheet of [`render_sheet`], also for a course sheet: `course` fills the course placeholders, `descriptions`
 /// feeds the description box, and `centre` (map coordinates) goes to the centre of the map frame when the layout
 /// sets no `centre_map_mm`. Also returns where each drawn element lies on the page, by id, the default footer
-/// as [`FOOTER_ID`].
+/// as [`FOOTER_ID`], and the index of the first item of `page.sheet` that must stay on top (the default footer and
+/// the credit lines): an item drawn later goes before it.
 fn render_body(
     project: &LoadedProject,
     map: &MapDocument,
@@ -427,7 +428,7 @@ fn render_body(
     course: Option<&placeholders::CourseValues>,
     descriptions: Option<&course_sheet::DescriptionSource<'_>>,
     centre: Option<MapCoord>,
-) -> Result<(RenderedPage, SheetReport, ElementBoxes), SheetError> {
+) -> Result<(RenderedPage, SheetReport, ElementBoxes, usize), SheetError> {
     let mut notes = Vec::new();
     if layout::larger_than_a3(layout.portrait_mm()) {
         notes.push(SheetNote::LargerThanA3);
@@ -544,6 +545,7 @@ fn render_body(
         placed_rects.push((&spec.id, placed.rect));
         page.sheet.extend(placed.items);
     }
+    let on_top = page.sheet.len();
     let credit_in_footer = credit_lines.is_empty();
     if let Some((footer, content)) = text::default_footer(&ctx, credit_in_footer, &mut notes) {
         // Hung on the page, so that a footer inside the frame counts as covering the map.
@@ -619,6 +621,7 @@ fn render_body(
             back_page: false,
         },
         rects,
+        on_top,
     ))
 }
 

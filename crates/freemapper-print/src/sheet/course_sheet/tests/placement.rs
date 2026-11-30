@@ -3,8 +3,9 @@
 //! The description box per course (`[[description_placements]]`): rows, the automatic spot and the fallbacks.
 
 use super::*;
-use crate::sheet::DescriptionResult;
+use crate::project::SheetLang;
 use crate::sheet::layout::{inside, overlap};
+use crate::sheet::{DescriptionResult, FOOTER_ID};
 
 const KURZ_AUTO: &str = "[[description_placements]]\ncourse = \"Kurz\"\nat = \"auto\"\n";
 
@@ -666,4 +667,35 @@ fn an_unknown_symbol_is_noted_only_when_the_box_is_on_the_sheet() {
         assert_eq!(report.description, None);
         assert_eq!(count(&report), 0, "{fallback}: {:?}", report.notes);
     }
+}
+
+#[test]
+fn a_warn_box_stays_under_the_credit_line() {
+    // A 3 mm passe-partout puts the footer inside the frame at the bottom left; the crowded page leaves `warn` no
+    // spot but over the course, the numbers or the footer.
+    let body = crowded(KURZ_AUTO).replace("margin_mm = 8.0", "margin_mm = 3.0");
+    let (page, report) = ppen_sheet(&body, "Kurz", as_ppen);
+    let d = result(&report);
+    assert!(d.fallback, "{d:?}");
+    let footer = report
+        .elements
+        .iter()
+        .find(|(id, _)| id == FOOTER_ID)
+        .map(|(_, r)| *r)
+        .unwrap_or_else(|| panic!("{:?}", report.elements));
+    let texts = sheet_texts(&page);
+    let credit = crate::credit_line(SheetLang::De);
+    let last_box = texts.iter().rposition(|t| t == "580 m").unwrap();
+    let first_credit = texts
+        .iter()
+        .position(|t| t.contains(credit))
+        .unwrap_or_else(|| panic!("{texts:?}"));
+    // The credit line is drawn after the box, so the box can never hide it.
+    assert!(first_credit > last_box, "{texts:?}");
+    // The box lies over the footer, and the note says so.
+    assert!(overlap(d.rect, footer), "{:?} {footer:?}", d.rect);
+    assert!(report.notes.contains(&SheetNote::DescriptionCoversElement {
+        course: "Kurz".into(),
+        id: FOOTER_ID.into(),
+    }));
 }

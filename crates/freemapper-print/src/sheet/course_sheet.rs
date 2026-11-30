@@ -219,7 +219,7 @@ pub fn render_course_sheet(
         header: description_header(project, course, &values),
         plan: box_plan(project, layout, course, event),
     };
-    let (mut page, mut report, mut rects) = render_body(
+    let (mut page, mut report, mut rects, on_top) = render_body(
         project,
         map,
         layout,
@@ -335,6 +335,7 @@ pub fn render_course_sheet(
                 map_scale,
                 layout,
                 id: box_id,
+                on_top,
             };
             sheet.place(
                 &obstacles,
@@ -622,6 +623,8 @@ struct AutoSheet<'a> {
     layout: &'a LayoutSpec,
     /// The id the box takes in [`SheetReport::elements`].
     id: &'a str,
+    /// The index of the first sheet item that stays on top (default footer, credit lines).
+    on_top: usize,
 }
 
 impl AutoSheet<'_> {
@@ -634,8 +637,8 @@ impl AutoSheet<'_> {
     /// it covers, [`SheetNote::DescriptionCoversNumber`] for the control numbers it covers (and
     /// [`SheetNote::ElementCoversCourse`] from the course check later); `omit` leaves it out with
     /// [`SheetNote::DescriptionOmitted`]; `back` sets [`SheetReport::back_page`] with
-    /// [`SheetNote::DescriptionOnBackPage`]. The box items go at the end of the sheet layer, its box into `rects`
-    /// and [`SheetReport::elements`].
+    /// [`SheetNote::DescriptionOnBackPage`]. The box items go into the sheet layer at `self.on_top`, under the default
+    /// footer and the credit lines, its box into `rects` and [`SheetReport::elements`].
     fn place(
         &self,
         obstacles: &Obstacles,
@@ -749,7 +752,8 @@ impl AutoSheet<'_> {
             }
         }
         report.notes.extend(size_notes(course, cell, min));
-        page.sheet.extend(placed.items);
+        // Under the default footer and the credit lines, which stay on top (a `warn` box may lie over them).
+        page.sheet.splice(self.on_top..self.on_top, placed.items);
         rects.push((self.id.to_string(), placed.rect));
         report.elements.push((self.id.to_string(), placed.rect));
         report.description = Some(DescriptionResult {
