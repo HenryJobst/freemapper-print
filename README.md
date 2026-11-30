@@ -330,7 +330,8 @@ Unter Windows öffnet ein Doppelklick auf `freemapper-print.exe` (oder ein einfa
 Konsole) eine Startseite in Ihrem Browser. Karte und, wenn Sie möchten, Bahndatei wählen Sie in einer Liste auf
 der Seite, das Programm legt das Projekt wie `init` an und zeigt den Editor. Die Seite listet auch Ihre letzten
 Projekte und öffnet eines mit einem Klick. „Fertig“ beendet das Programm. Unter macOS und Linux zeigt ein Start
-ohne Argumente die Hilfe. Den Doppelklick hat bisher nur der Windows-Build geprüft, niemand von Hand. Das ist noch
+ohne Argumente die Hilfe. Der Windows-Build übersetzt den Start
+und prüft die Regel, die ihn erkennt; den Doppelklick hat noch niemand von Hand ausprobiert. Das ist noch
 nicht veröffentlicht und kommt mit der nächsten Version. Das Handbuch beschreibt es unter
 [Start ohne Argumente](docs/manual/de.md#start-ohne-argumente).
 

@@ -1739,8 +1739,10 @@ folder `freemapper-print` of your configuration folder (on Windows below `%APPDA
 the project files.
 
 On macOS and Linux a start without arguments still prints the help, so that scripts and agents never start a
-server by accident. The double click on Windows has been tested only by the automatic Windows build, not by
-hand on a real machine.
+server by accident. If the program stops with an error after a double click (for example an unknown language in
+`FREEMAPPER_LANG`), it prints the message and waits for Enter, so the window stays readable. The Windows build
+compiles the start and tests the rule that detects a double click; nobody has tried the double click by hand on a
+real machine.
 
 ### The page
 

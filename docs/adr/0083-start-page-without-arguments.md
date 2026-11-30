@@ -64,7 +64,30 @@ never start a server by accident. The design is `docs/superpowers/specs/2026-11-
 - The browser test of the start page lives in its own file, `tests/e2e/start.test.mjs`, which sorts after
   `editor.test.mjs` and gets the program from `E2E_BIN`. Each start runs with `HOME`, `XDG_CONFIG_HOME` and
   `XDG_DOCUMENTS_DIR` in a temporary folder, so the test never touches the real `recent.json`. Cost: on Windows
-  `dirs` reads known folders, not these variables; the test is for macOS and Linux, like `scripts/e2e.sh`.
+  `dirs` reads known folders, not these variables; the test is for macOS and Linux, like `scripts/e2e.sh`. On
+  Linux `dirs` finds the documents folder in `$XDG_CONFIG_HOME/user-dirs.dirs` (checked in `dirs-sys` 0.5.0), not in
+  `XDG_DOCUMENTS_DIR`, so the test writes that file into its temporary config folder.
+
+- The fix round 1 of Task 1 (three Minors, a nine-line mechanical diff) was checked by the controller, who read the
+  diff and ran the new tests instead of a scoped re-review. Cost: a mechanical miss would have reached the final
+  review.
+- Final fix wave. The refusals of the start routes (`BrowseError`, the 400 texts), the start places "Documents" and
+  "Home" and the stderr line about the recent list come from the `.ftl` files in the language of the request (the
+  fixed language for the console). Cost: ten more message ids in both files.
+- Once the slot is filled, every `api/start/*` route answers 409 `{started:true}` and does nothing else, and
+  `create` and `open` check `started` before `exists`. This also covers `edit <project>`, which fills the slot at
+  its start. Cost: the recent list cannot be read after the start; the page does not need it then.
+- Keys (Ctrl+Z, Ctrl+Y, arrows) and `step` do nothing while the start view shows, and a 409 `{started:true}` to
+  `create` or `open` switches the page to the editor instead of reporting a lost connection. Cost: none.
+- After a double click, an error ends the program only after Enter (`start::hold_console`), so the console window
+  stays readable. A forced start never waits. The check is a pure function with a test; the Windows console itself
+  is untested. Cost: one more message id.
+- The browser tests also cover the question for the kind of a map and Done on the start page.
+- Drive letters on Windows are probed with `Path::is_dir`, which can stall for seconds on a disconnected network
+  drive. Accepted; the cost is a slow first listing.
+- The recent list removes duplicates by the literal path, so one project reached by two spellings (a link, another
+  case) appears twice. Accepted.
+- A bare start skips the daily update check, like `edit`. Accepted.
 
 ## Calls made after the builder check
 - `Done` ends the program, on the start page and in the editor view alike, and so does Ctrl+C. The editor finishes
@@ -79,8 +102,8 @@ never start a server by accident. The design is `docs/superpowers/specs/2026-11-
 ## Consequences
 - A double click on Windows leads to a map, a project and the editor without a command line. The same server and
   page serve `edit` and the start, so the editor tests keep covering both.
-- Nobody has tried the Windows double click by hand. The test is a pure function, the Windows build runs in CI, and
-  the first person with a Windows machine confirms it.
+- Nobody has tried the Windows double click by hand. The Windows build compiles the start and tests the pure
+  function that detects a double click; the first person with a Windows machine confirms the rest.
 - The bare `freemapper-print` typed in a Windows terminal starts the page too, as in freemapper. The console line
   says what happens and Ctrl+C ends it.
 - `FREEMAPPER_PRINT_FORCE_START` is a second way to start a server without arguments; it needs an explicit

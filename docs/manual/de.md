@@ -1812,8 +1812,10 @@ Ordner `freemapper-print` Ihres Konfigurationsordners (unter Windows unterhalb v
 die Pfade der Projektdateien.
 
 Unter macOS und Linux zeigt ein Start ohne Argumente weiter die Hilfe, damit Skripte und Agenten nie versehentlich
-einen Server starten. Den Doppelklick unter Windows hat bisher nur der automatische Windows-Build geprüft, niemand
-von Hand auf einem echten Rechner.
+einen Server starten. Endet das Programm nach einem Doppelklick mit einem Fehler (zum Beispiel einer unbekannten Sprache in
+`FREEMAPPER_LANG`), gibt es die Meldung aus und wartet auf die Eingabetaste, damit das Fenster lesbar bleibt. Der
+Windows-Build übersetzt den Start und prüft die Regel, die einen Doppelklick erkennt; den Doppelklick selbst hat
+noch niemand von Hand auf einem echten Rechner ausprobiert.
 
 ### Die Seite
 

@@ -321,8 +321,8 @@ the project file at once. Ctrl+C ends the editor. The manual explains all of it 
 On Windows, a double click on `freemapper-print.exe` (or a bare `freemapper-print` in a console) opens a start
 page in your browser. You choose a map and, if you like, a course file in a list on the page, the program creates
 the project like `init` and shows the editor. The page also lists your recent projects and opens one with a click.
-Done ends the program. On macOS and Linux a start without arguments prints the help. Only the Windows build has
-tested the double click, nobody has tried it by hand yet. This is not released yet; it is in the next version. The
+Done ends the program. On macOS and Linux a start without arguments prints the help. The Windows build compiles it
+and tests the rule that detects it; nobody has tried the double click by hand. This is not released yet; it is in the next version. The
 manual describes it in
 [Start without arguments](docs/manual/en.md#start-without-arguments).
 

@@ -315,9 +315,11 @@ This section is for coding agents in a clone of the repository, not for using th
   German and English. German text says "Bundesland" for a state.
 - Decisions are recorded in [`docs/adr/`](docs/adr/README.md); every change gets a changelog entry in
   `CHANGELOG.md` and `CHANGELOG.en.md`.
-- A start without arguments: on Windows with a console it opens the start page (ADR 0083). An agent never meets it,
-  because it has no terminal; on macOS and Linux a bare start prints the help. For tests, `FREEMAPPER_PRINT_FORCE_START=1`
-  with no argument counts as a double click on every system: it prints the address and opens no browser.
+- A start without arguments: on Windows with a console it opens the start page (ADR 0083) and blocks until the
+  page says Done. An agent never runs the program without a command: even in a pseudo-terminal on Windows it
+  would wait for a person at the browser. On macOS and Linux a bare start prints the help. For tests,
+  `FREEMAPPER_PRINT_FORCE_START=1` with no argument counts as a double click on every system: it prints the
+  address and opens no browser.
 - The browser tests of the editor run with `scripts/e2e.sh` (Node 22.12 or newer, Chrome; `CHROME` names another
   one; they also drive the start page through that switch). They are not part of `cargo test` or CI; run them after a change to the editor page (ADR 0082).
 - Shared code comes from [freemapper-core](https://github.com/HenryJobst/freemapper-core), pinned by tag. Change a
