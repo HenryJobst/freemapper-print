@@ -32,6 +32,8 @@ before changing code.
   `docs/sbom.cdx.json` and `sbom --fix` rewrites it; `architecture` fails when the library crate depends on
   the CLI or on a crate only the CLI may use; `tests` and `budget` keep `docs/tests.json`
   (test count, test budget) true (ADR 0070, 0072, 0073, 0074, 0077).
+- `scripts/e2e.sh` runs the browser tests of the editor in `tests/e2e` (Playwright core in the system Chrome, ADR
+  0082). They stay out of `cargo test` and CI; run them after a change to the editor page.
 - Superpowers process: brainstorming, then writing-plans, then subagent-driven development; TDD for readers,
   writers and geometry.
 - Work autonomously once a plan is approved: decide, record decisions, report them afterwards; stop only for

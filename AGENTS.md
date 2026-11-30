@@ -315,5 +315,7 @@ This section is for coding agents in a clone of the repository, not for using th
   German and English. German text says "Bundesland" for a state.
 - Decisions are recorded in [`docs/adr/`](docs/adr/README.md); every change gets a changelog entry in
   `CHANGELOG.md` and `CHANGELOG.en.md`.
+- The browser tests of the editor run with `scripts/e2e.sh` (Node 22.12 or newer, Chrome; `CHROME` names another
+  one). They are not part of `cargo test` or CI; run them after a change to the editor page (ADR 0082).
 - Shared code comes from [freemapper-core](https://github.com/HenryJobst/freemapper-core), pinned by tag. Change a
   core crate there, not here.
