@@ -111,7 +111,10 @@ resolved position and size per course. Editor: see the next paragraph.
 
 **Editor.** On a course sheet the description box can be selected (click on the box, or its entry in the tree)
 and moved by hand like every element: drag with the mouse (snaps to 0.5 mm), or the arrow keys, 0.5 mm per
-press, and with Shift a larger jump of 5 mm. The move writes the course's row of `[[description_placements]]` as a
+press, and with Shift a larger jump of 5 mm. The same keys hold for every element the editor moves (logo, text,
+title block, scale check bar, credit and copyright line, the description box): without Shift the small step of
+0.5 mm, with Shift the large step of 5 mm. Today Shift gives 1 mm; this design changes that to 5 mm for all of
+them, so the editing stays consistent. The move writes the course's row of `[[description_placements]]` as a
 fixed `at` (`to = "page"`, nearest corner, offset), so it never touches the layout's element or the other
 courses; on the layout sheet (no course) the box still moves the element as today. A move is one change for
 undo and redo. The form of the selected box shows the course, `at` (auto or fixed, with a button "Back to
@@ -169,9 +172,9 @@ These were open when a reader first saw the design. They are my calls; correct a
 
 - Grid step, tie-break weights and the exact obstacle shapes, as long as the result repeats and passes the tests
   below.
-- Whether the 5 mm jump with Shift also lifts the existing element moves from 1 mm to the same 5 mm: my call is
-  to leave elements as they are and give only the description box the 5 mm jump, because the person asked for
-  larger jumps for the box.
+- The two step sizes live in one place in the editor script (`SNAP_MM` for the small step, one new constant for
+  the large step) and every key move uses them. The manual (editor chapter, de and en) and the help text of the
+  editor name them.
 - Wording of notes and help (through the `unslop` and `humanizer` skills).
 - Whether the back page reuses the page builder directly or a small second sheet type.
 
@@ -189,5 +192,5 @@ These were open when a reader first saw the design. They are my calls; correct a
 - A fixed `at` never shrinks the box; a second row for one course is refused; an unknown course is refused.
 - `accept` followed by `check` gives the same sheet as `auto`.
 - The tool, command and editor write the same table.
-- In the editor, arrow keys move the selected description box by 0.5 mm, Shift+arrow by 5 mm, and a mouse drag
-  snaps to 0.5 mm; each is one undo step and writes only the course's row (a server test, as for the frames op).
+- In the editor, arrow keys move any selected element, the description box included, by 0.5 mm and Shift+arrow by
+  5 mm, and a mouse drag snaps to 0.5 mm; each is one undo step and writes only the course's row (a server test, as for the frames op).
