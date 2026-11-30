@@ -3061,8 +3061,19 @@ mod tests {
                 course: c(),
                 id: "logo1".to_string(),
             },
+            SheetNote::DescriptionCoversNumber {
+                course: c(),
+                controls: vec!["31".to_string(), "47".to_string()],
+            },
         ];
-        let want: [&[&str]; 5] = [&["4#5"], &["4#5", "5#5"], &[], &[], &["logo1", "Element"]];
+        let want: [&[&str]; 6] = [
+            &["4#5"],
+            &["4#5", "5#5"],
+            &[],
+            &[],
+            &["logo1", "Element"],
+            &["31, 47", "back"],
+        ];
         for lang in text::available() {
             let texts = Texts::new(&lang);
             let de = lang.code().as_str() == "de";
@@ -3091,7 +3102,7 @@ mod tests {
             // Each id maps to its own message: the texts differ from each other.
             let lines: std::collections::HashSet<_> =
                 notes.iter().map(|n| sheet_note_line(&texts, n)).collect();
-            assert_eq!(lines.len(), 5);
+            assert_eq!(lines.len(), 6);
         }
     }
 
