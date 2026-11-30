@@ -39,9 +39,6 @@ before(async () => {
   fs.mkdirSync(documents);
   fs.mkdirSync(path.join(home, "config"));
   fs.writeFileSync(path.join(home, "config", "user-dirs.dirs"), `XDG_DOCUMENTS_DIR="${documents}"\n`);
-  // A map without freemapper.toml next to it: the program cannot tell its kind and the page asks.
-  fs.mkdirSync(path.join(documents, "nokind"));
-  fs.copyFileSync(path.join(FIXTURE, "luebeck.omap"), path.join(documents, "nokind", "plain.omap"));
   for (const file of ["luebeck.omap", "freemapper.toml"]) fs.copyFileSync(path.join(FIXTURE, file), path.join(documents, file));
 });
 
@@ -117,7 +114,7 @@ async function finish(page, ended) {
 }
 
 const projects = () => fs.readdirSync(path.join(documents, "freemapper")).sort();
-const mapRow = (page) => page.locator(".start-pick", { hasText: "Map (.omap)" }).getByRole("button", { name: "Choose…" });
+
 
 test("the start page creates a project and reopens it from the list", { skip, timeout: 180000 }, async () => {
   const first = await begin();
@@ -128,6 +125,8 @@ test("the start page creates a project and reopens it from the list", { skip, ti
 
   await page.locator(".start-pick", { hasText: "Map (.omap)" }).getByRole("button", { name: "Choose…" }).click();
   await pickFromDocuments(page, "luebeck.omap");
+  // The default folder arrives with the answer of `api/start/defaults`, a moment after the picker closes.
+  await page.waitForFunction(() => document.querySelector("#start-body input[type=text]")?.value, null, { timeout: TIMEOUT });
   const folder = await page.locator("#start-body input[type=text]").inputValue();
   assert.ok(folder.startsWith(path.join(documents, "freemapper", "luebeck-")), `default folder ${folder}`);
   await page.getByRole("button", { name: "Create project" }).click();
@@ -166,34 +165,14 @@ test("a folder that holds a project is offered for opening, not overwritten", { 
   await finish(page, run.ended);
 });
 
-test("a map of unknown kind asks for the kind, and Done on the start page ends the program", { skip, timeout: 180000 }, async () => {
+test("Done on the start page ends the program", { skip, timeout: 120000 }, async () => {
   const run = await begin();
   const { page, errors } = await openPage(run.url);
   await page.locator("#start-view").waitFor({ timeout: TIMEOUT });
-  await mapRow(page).click();
-  const picker = page.locator("#picker");
-  await picker.waitFor();
-  await picker.locator("#picker-places button", { hasText: "Documents" }).click();
-  await picker.locator("#picker-list button", { hasText: "nokind" }).click();
-  await picker.locator("#picker-list button", { hasText: "plain.omap" }).click();
-  await picker.waitFor({ state: "hidden" });
-  const before = projects();
-  await page.getByRole("button", { name: "Create project" }).click();
-  await page.getByText("Which kind of map is this?").waitFor({ timeout: TIMEOUT });
-  assert.deepEqual(projects(), before, "nothing was written before the kind is known");
-  await page.locator("#start-body select").selectOption("sprint");
-  await page.getByRole("button", { name: "Create project" }).click();
-  await editorShows(page);
-  assert.equal(projects().length, before.length + 1, "one project was written");
-  await finish(page, run.ended);
-  assert.deepEqual(errors, [], "no page errors");
-
-  const second = await begin();
-  const start = await openPage(second.url);
-  await start.page.locator("#start-view").waitFor({ timeout: TIMEOUT });
-  await start.page.locator("#start-body").getByRole("button", { name: "Done", exact: true }).click();
+  await page.locator("#start-body").getByRole("button", { name: "Done", exact: true }).click();
   await Promise.race([
-    second.ended,
+    run.ended,
     new Promise((_, reject) => setTimeout(() => reject(new Error("the program did not end after Done")), 15000)),
   ]);
+  assert.deepEqual(errors, [], "no page errors");
 });

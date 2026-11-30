@@ -82,7 +82,9 @@ never start a server by accident. The design is `docs/superpowers/specs/2026-11-
 - After a double click, an error ends the program only after Enter (`start::hold_console`), so the console window
   stays readable. A forced start never waits. The check is a pure function with a test; the Windows console itself
   is untested. Cost: one more message id.
-- The browser tests also cover the question for the kind of a map and Done on the start page.
+- The browser tests also cover Done on the start page. The question for the kind of a map (`need_kind`) has no browser
+  test: `init` infers the kind of every fixture map, and a map it cannot read would need a new fixture. The server
+  test and the page-text test cover it.
 - Drive letters on Windows are probed with `Path::is_dir`, which can stall for seconds on a disconnected network
   drive. Accepted; the cost is a slow first listing.
 - The recent list removes duplicates by the literal path, so one project reached by two spellings (a link, another
