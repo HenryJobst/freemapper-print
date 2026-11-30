@@ -433,7 +433,7 @@ enum FallbackIn {
 #[derive(Deserialize, rmcp::schemars::JsonSchema)]
 #[serde(untagged)]
 enum AtIn {
-    /// "auto" (the program looks for a free spot), or CORNER[:X,Y][:page|:frame] as for descriptions set --at.
+    /// "auto" (the program looks for a free spot), or `CORNER[:X,Y][:page|:frame]` as for descriptions set --at.
     Word(String),
     /// A fixed position.
     Anchor(AnchorIn),
@@ -447,7 +447,7 @@ struct DescriptionIn {
     project: String,
     /// The course of the course file.
     course: String,
-    /// "auto", the text CORNER[:X,Y][:page|:frame] (as descriptions set --at), or {to, corner, offset_mm}: page or map_frame, a corner or edge of it, and the offset in mm inward from it. A new row starts with "auto".
+    /// "auto", the text `CORNER[:X,Y][:page|:frame]` (as descriptions set --at), or {to, corner, offset_mm}: page or map_frame, a corner or edge of it, and the offset in mm inward from it. A new row starts with "auto".
     at: Option<AtIn>,
     /// What auto does when no spot is free: warn (default), omit or back. A fixed position never falls back.
     fallback: Option<FallbackIn>,
@@ -479,7 +479,7 @@ struct DescriptionsListIn {
 #[derive(Serialize)]
 struct DescriptionCourseOut {
     course: String,
-    /// The [[description_placements]] row; null when the layout's control_descriptions element places the box.
+    /// The `[[description_placements]]` row; null when the layout's control_descriptions element places the box.
     row: Option<project::DescriptionPlacement>,
     /// Where the box went, as check_project reports it; null without a row, or when the box is left out or goes on
     /// a back page.
@@ -717,7 +717,7 @@ struct SheetOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     print: Option<ops::PrintFacts>,
     needs_attention: bool,
-    /// Where the description box went, for a course with a [[description_placements]] row.
+    /// Where the description box went, for a course with a `[[description_placements]]` row.
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<ops::descriptions::DescriptionPlaced>,
     notes: Vec<Note>,

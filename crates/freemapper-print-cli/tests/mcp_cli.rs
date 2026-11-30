@@ -932,7 +932,12 @@ fn descriptions_and_the_mcp_tools_give_the_same_answers() {
     let mut call = |name: &str, mut args: Value| {
         args["project"] = json!(m);
         let (error, texts) = server.call_all(name, args);
-        (error, texts[0].replace(m, c))
+        // On Windows the folder is escaped in the JSON the tool returns (`\\` for `\`).
+        let escaped = |s: &str| s.replace('\\', "\\\\");
+        (
+            error,
+            texts[0].replace(&escaped(m), &escaped(c)).replace(m, c),
+        )
     };
     // The same message, with "Run check" for the tool's "Call check_project".
     let tool_words = |s: &str| s.replace("Call check_project", "Run check");
