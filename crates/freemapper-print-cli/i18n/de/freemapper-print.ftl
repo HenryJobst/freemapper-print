@@ -512,6 +512,7 @@ error-not-editable-layout = Das Projekt { $path } wurde nicht geändert: Das Lay
 error-not-editable-elements = Das Projekt { $path } wurde nicht geändert: Die Elemente des Layouts „{ $name }“ stehen nicht als eigene Tabellen [[layouts.elements]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-shared = Das Projekt { $path } wurde nicht geändert: Die gemeinsamen Elemente stehen nicht als eigene Tabellen [[shared]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-assignment = Das Projekt { $path } wurde nicht geändert: Die Zuordnung der Bahn „{ $name }“ steht nicht als eigene Tabelle [[assignments]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
+error-not-editable-description-placement = Das Projekt { $path } wurde nicht geändert: Die Platzierung der Beschreibung der Bahn „{ $name }“ steht nicht als eigene Tabelle [[description_placements]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 mcp-error-corridor-assign = assign braucht eine Bahn; course muss die Bahn nennen, auf deren Blatt der Korridor gedruckt wird
 mcp-error-numbers-position = direction und gap gehören zusammen; beide angeben oder beide weglassen, dann gilt der Vorschlag von check_project
 mcp-error-project-link = { $path } ist ein Link, und der Server ändert keine Projektdatei über einen Link; den Pfad der Datei angeben, auf die er zeigt

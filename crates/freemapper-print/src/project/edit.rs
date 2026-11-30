@@ -19,8 +19,9 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::{
-    Assignment, EditTarget, ElementSpec, LayoutSpec, LoadedProject, MAX_PROJECT_FILE_BYTES,
-    Project, ProjectError, load, load_text, rewrite, validate, with_newlines,
+    Assignment, DescriptionFallback, DescriptionPlacement, EditTarget, ElementSpec, LayoutSpec,
+    LoadedProject, MAX_PROJECT_FILE_BYTES, Project, ProjectError, load, load_text, rewrite,
+    validate, with_newlines,
 };
 
 /// What a change did to the project file.
@@ -265,6 +266,65 @@ pub fn set_assignment(
                 format!(
                     "\n{}",
                     table_text("assignments", &assignment_keys(assignment)?)
+                ),
+            ));
+            Change::Added
+        }
+    };
+    finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+}
+
+/// Sets the placement row of `row.course` to `row`: its position, fallback and start size. A course without a row
+/// gets a new `[[description_placements]]` table. Returns the project as it reads back and what changed.
+pub fn set_description_placement(
+    path: &Path,
+    row: &DescriptionPlacement,
+) -> Result<(LoadedProject, Change), ProjectError> {
+    let file = path.display().to_string();
+    let (old, before) = read(path)?;
+    let rows = &before.project.description_placements;
+    let at = rows.iter().position(|d| d.course == row.course);
+    if at.is_some_and(|i| rows[i] == *row) {
+        return Ok((before, Change::Unchanged));
+    }
+    let mut expected = before.project.clone();
+    match at {
+        Some(i) => expected.description_placements[i] = row.clone(),
+        None => expected.description_placements.push(row.clone()),
+    }
+    check(&file, &before, &expected)?;
+    let not_editable = || ProjectError::NotEditable {
+        file: file.clone(),
+        target: EditTarget::DescriptionPlacement(row.course.clone()),
+    };
+    let doc = Doc::new(text_of(&old).ok_or_else(not_editable)?);
+    let tables = doc.arrays(&["description_placements"], 0..doc.lines.len());
+    if tables.len() != rows.len() {
+        return Err(not_editable());
+    }
+    let mut edits = Vec::new();
+    let change = match at {
+        Some(i) => {
+            let h = tables[i];
+            doc.edit_keys(
+                h,
+                doc.group_end(h),
+                &placement_keys(&rows[i])?,
+                &placement_keys(row)?,
+                &mut edits,
+            );
+            Change::Changed
+        }
+        None => {
+            let at = match tables.last() {
+                Some(&last) => doc.byte(doc.trimmed(last, doc.group_end(last))),
+                None => doc.text.len(),
+            };
+            edits.push((
+                at..at,
+                format!(
+                    "\n{}",
+                    table_text("description_placements", &placement_keys(row)?)
                 ),
             ));
             Change::Added
@@ -518,6 +578,26 @@ fn assignment_keys(a: &Assignment) -> Result<Keys, ProjectError> {
         ("course", Some(value(course)?)),
         ("layout", Some(value(layout)?)),
         ("mask", mask.as_ref().map(value).transpose()?),
+    ])
+}
+
+fn placement_keys(d: &DescriptionPlacement) -> Result<Keys, ProjectError> {
+    let DescriptionPlacement {
+        course,
+        at,
+        fallback,
+        cell_mm,
+    } = d;
+    Ok(vec![
+        ("course", Some(value(course)?)),
+        ("at", Some(value(at)?)),
+        (
+            "fallback",
+            (*fallback != DescriptionFallback::default())
+                .then(|| value(fallback))
+                .transpose()?,
+        ),
+        ("cell_mm", cell_mm.map(|v| value(&v)).transpose()?),
     ])
 }
 
@@ -872,7 +952,8 @@ fn key_path(key: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        Anchor, AnchorTarget, Corner, ElementKind, FILE_NAME, MapFrameSpec, NorthLines,
+        Anchor, AnchorTarget, Corner, DescriptionAt, ElementKind, FILE_NAME, MapFrameSpec,
+        NorthLines,
     };
     use super::*;
     use crate::print::{Orientation, Paper};
@@ -1197,6 +1278,85 @@ layout = "a4"
         )
         .unwrap_err();
         assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
+    }
+
+    fn placement(course: &str) -> DescriptionPlacement {
+        DescriptionPlacement {
+            course: course.into(),
+            at: DescriptionAt::Auto,
+            fallback: DescriptionFallback::Omit,
+            cell_mm: None,
+        }
+    }
+
+    #[test]
+    fn a_description_placement_is_added_replaced_and_keeps_the_comments() {
+        let (_d, path) = temp(PROJECT);
+        let a = placement("A");
+        let (lp, change) = set_description_placement(&path, &a).unwrap();
+        assert_eq!(change, Change::Added);
+        assert_eq!(lp.project.description_placements, vec![a.clone()]);
+        let first = text(&path);
+        assert_eq!(
+            first,
+            format!(
+                "{PROJECT}\n[[description_placements]]\ncourse = \"A\"\nat = \"auto\"\nfallback = \"omit\"\n"
+            ),
+        );
+        // A second course follows the first.
+        let fixed = DescriptionPlacement {
+            at: DescriptionAt::Fixed(Anchor {
+                to: AnchorTarget::Page,
+                corner: Corner::TopRight,
+                offset_mm: [3.0, 4.0],
+            }),
+            fallback: DescriptionFallback::Warn,
+            cell_mm: Some(5.5),
+            ..placement("B")
+        };
+        set_description_placement(&path, &fixed).unwrap();
+        // The same course again changes its keys in place; there stays one row.
+        let a2 = DescriptionPlacement {
+            cell_mm: Some(5.0),
+            fallback: DescriptionFallback::Back,
+            ..a
+        };
+        let (lp, change) = set_description_placement(&path, &a2).unwrap();
+        assert_eq!(change, Change::Changed);
+        assert_eq!(lp.project.description_placements, vec![a2.clone(), fixed]);
+        let (_, change) = set_description_placement(&path, &a2).unwrap();
+        assert_eq!(change, Change::Unchanged);
+        let now = text(&path);
+        assert!(now.starts_with(PROJECT), "{now}");
+        assert_eq!(now.matches("[[description_placements]]").count(), 2);
+        assert!(
+            now.contains("fallback = \"back\"\ncell_mm = 5.0\n"),
+            "{now}"
+        );
+        // Back to the defaults: the lines go.
+        let plain = DescriptionPlacement {
+            fallback: DescriptionFallback::Warn,
+            cell_mm: None,
+            ..a2
+        };
+        set_description_placement(&path, &plain).unwrap();
+        assert!(!text(&path).contains("fallback = \"back\""));
+        assert_eq!(
+            load(&path).unwrap().project.description_placements[0],
+            plain
+        );
+    }
+
+    #[test]
+    fn a_description_placement_out_of_range_is_refused_before_anything_is_written() {
+        let (_d, path) = temp(PROJECT);
+        let bad = DescriptionPlacement {
+            cell_mm: Some(3.0),
+            ..placement("A")
+        };
+        let err = set_description_placement(&path, &bad).unwrap_err();
+        assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
+        assert_eq!(text(&path), PROJECT);
     }
 
     #[test]

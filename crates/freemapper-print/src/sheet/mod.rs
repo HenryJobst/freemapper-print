@@ -853,6 +853,7 @@ mod tests {
                 masks: Vec::new(),
                 assignments: Vec::new(),
                 numbers: Vec::new(),
+                description_placements: Vec::new(),
             },
         }
     }
