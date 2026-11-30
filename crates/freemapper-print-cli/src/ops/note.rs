@@ -318,3 +318,60 @@ fn mask_note_kind(note: &MaskNote) -> (&'static str, Option<&str>) {
         MaskNote::WhiteOutByNumber { course, .. } => ("white_out_by_number", Some(course)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn description_notes_have_their_kind_course_and_severity() {
+        let c = || "Kurz".to_string();
+        let cases = [
+            (
+                SheetNote::DescriptionBelowStandard {
+                    course: c(),
+                    cell_mm: 4.5,
+                },
+                "description_below_standard",
+                Severity::Warning,
+            ),
+            (
+                SheetNote::DescriptionBelowMinimum {
+                    course: c(),
+                    cell_mm: 4.5,
+                    min_mm: 5.0,
+                },
+                "description_below_minimum",
+                Severity::Warning,
+            ),
+            (
+                SheetNote::DescriptionOmitted { course: c() },
+                "description_omitted",
+                Severity::Info,
+            ),
+            (
+                SheetNote::DescriptionOnBackPage { course: c() },
+                "description_on_back_page",
+                Severity::Info,
+            ),
+            (
+                SheetNote::DescriptionCoversElement {
+                    course: c(),
+                    id: "logo".into(),
+                },
+                "description_covers_element",
+                Severity::Warning,
+            ),
+        ];
+        for (note, kind, severity) in cases {
+            // A layout sheet takes the course the note names.
+            let notice = Notice::sheet(None, note);
+            assert_eq!(notice.kind(), kind);
+            assert_eq!(notice.course.as_deref(), Some("Kurz"), "{kind}");
+            assert_eq!(notice.severity(), severity, "{kind}");
+            let json = serde_json::to_value(&notice).unwrap();
+            assert_eq!(json["kind"], kind);
+            assert_eq!(json["course"], "Kurz");
+        }
+    }
+}
