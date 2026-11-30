@@ -8,6 +8,7 @@
 //! makes it.
 
 pub mod check;
+pub mod descriptions;
 pub mod edit;
 pub mod error;
 pub mod export;
@@ -118,6 +119,9 @@ pub struct Sheet {
     /// The scale of the map file.
     pub map_scale: u32,
     pub notes: Vec<Notice>,
+    /// Where the description box of a course sheet with a `[[description_placements]]` row went.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<descriptions::DescriptionPlaced>,
     /// A note asks the user to look (`check` fails on it): any print note, or a sheet note that does more than
     /// inform.
     pub needs_attention: bool,
@@ -134,6 +138,10 @@ impl Sheet {
         map_scale: u32,
     ) -> Self {
         let needs_attention = report.needs_attention();
+        let description = report
+            .description
+            .as_ref()
+            .map(descriptions::DescriptionPlaced::from);
         let explicit_orientation = layout.orientation != Orientation::Auto;
         let mut notes: Vec<Notice> = note::print_notes(
             &report.print,
@@ -153,6 +161,7 @@ impl Sheet {
             print: PrintFacts::from(&report.print),
             map_scale,
             notes,
+            description,
             needs_attention,
         }
     }

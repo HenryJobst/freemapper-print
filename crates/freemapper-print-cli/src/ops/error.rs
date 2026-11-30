@@ -131,6 +131,15 @@ pub enum OpError {
         path: PathBuf,
         source: freemapper_print::project::ProjectError,
     },
+    /// `descriptions` needs a course file, and the project names none (usage).
+    DescriptionsNeedCourseFile,
+    /// The `--cell-mm` is not a number from 4 to 10 (usage).
+    DescriptionCellValue,
+    /// `descriptions accept` took nothing for the course; the file is unchanged.
+    DescriptionNotAccepted {
+        course: String,
+        reason: super::descriptions::Refusal,
+    },
     /// The title has control or format characters (usage).
     TitleControl,
     /// The map kind is not given, not in the map's `freemapper.toml` and cannot be inferred.

@@ -50,7 +50,7 @@ files as PDFs at an exact scale, one sheet per course or per layout. A project i
 freemapper-print.toml that names the map, the optional course file (Purple Pen or IOF XML) and the \
 layouts. Start with project_info to see what a project holds, then check_project to see the notes \
 of every sheet. init_project starts a project; masks_window, masks_corridor, numbers_accept, \
-set_layout, set_element and assign_mask change the project file and keep its comments. Run \
+set_layout, set_element, set_description_placement and assign_mask change the project file and keep its comments. Run \
 check_project after a change to see its effect. export_project writes the PDFs. Paths must be \
 absolute because the server does not know your working folder. check_update says whether a newer \
 version exists and install_update installs it, but call install_update with confirm true only after \
@@ -416,6 +416,52 @@ struct ElementIn {
     lang: Option<String>,
 }
 
+/// What `auto` does when no spot is free.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum FallbackIn {
+    /// Keep the layout element's position and say so.
+    Warn,
+    /// Leave the description out of the sheet.
+    Omit,
+    /// Print the description on a back page.
+    Back,
+}
+
+/// Where a description goes: the word "auto" or an anchor.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(untagged)]
+enum AtIn {
+    /// "auto": the program looks for a free spot.
+    Word(String),
+    /// A fixed position.
+    Anchor(AnchorIn),
+}
+
+/// The arguments of `set_description_placement`.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DescriptionIn {
+    /// Absolute path of freemapper-print.toml or of the folder that holds it.
+    project: String,
+    /// The course of the course file.
+    course: String,
+    /// "auto", or {to, corner, offset_mm}: page or map_frame, a corner or edge of it, and the offset in mm inward from it. A new row starts with "auto".
+    at: Option<AtIn>,
+    /// What auto does when no spot is free: warn (default), omit or back. A fixed position never falls back.
+    fallback: Option<FallbackIn>,
+    /// The cell size to start from, in mm on paper, 4 to 10.
+    cell_mm: Option<f64>,
+    /// true: turn the spot that auto found into a fixed position (the nearest page corner and the offsets, with the cell size it used). Goes alone, without at, fallback and cell_mm.
+    #[serde(default)]
+    accept: bool,
+    /// true: report the row without writing it.
+    #[serde(default)]
+    dry_run: bool,
+    /// Language of the messages: "de" or "en". Default: the language the server started with.
+    lang: Option<String>,
+}
+
 /// The arguments of `assign_mask`.
 #[derive(Deserialize, rmcp::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -606,6 +652,9 @@ struct SheetOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     print: Option<ops::PrintFacts>,
     needs_attention: bool,
+    /// Where the description box went, for a course with a [[description_placements]] row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<ops::descriptions::DescriptionPlaced>,
     notes: Vec<Note>,
 }
 
@@ -738,6 +787,7 @@ fn sheet_out(texts: &Texts, budget: &mut NoteBudget, sheet: &ops::check::SheetCh
             paper: Some(s.paper),
             print: Some(s.print),
             needs_attention,
+            description: s.description,
             notes: budget.describe(texts, &s.notes),
         },
         ops::check::SheetCheck::Failed {
@@ -751,6 +801,7 @@ fn sheet_out(texts: &Texts, budget: &mut NoteBudget, sheet: &ops::check::SheetCh
             paper: None,
             print: None,
             needs_attention,
+            description: None,
             notes: budget.describe(texts, std::slice::from_ref(error)),
         },
     }
@@ -1621,6 +1672,85 @@ impl PrintServer {
     }
 
     #[tool(
+        description = "Set where the control description of a course is printed, as descriptions set \
+                       does: the row of the course under [[description_placements]]. at is \"auto\" \
+                       (the program searches a free spot, which check_project reports) or an anchor \
+                       {to, corner, offset_mm}. fallback says what auto does when nothing is free: \
+                       warn, omit or back page. cell_mm is the cell size to start from. Keys left out \
+                       keep their value. accept true fixes the spot auto found as an anchor at the \
+                       nearest page corner; it goes alone and fails when the row is fixed already or \
+                       auto found no spot. dry_run reports the row without writing it. Returns the row \
+                       and change: added, changed or unchanged."
+    )]
+    async fn set_description_placement(
+        &self,
+        Parameters(args): Parameters<DescriptionIn>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let DescriptionIn {
+            project,
+            course,
+            at,
+            fallback,
+            cell_mm,
+            accept,
+            dry_run,
+            lang,
+        } = args;
+        self.write(&context, lang.as_deref(), &project, move |texts, path| {
+            let result = if accept {
+                if at.is_some() || fallback.is_some() || cell_mm.is_some() {
+                    return Err(texts.plain("mcp-error-descriptions-accept-alone"));
+                }
+                ops::descriptions::accept_with(path, &course, dry_run)
+            } else {
+                let at = match at {
+                    None => None,
+                    Some(AtIn::Word(w)) if w == "auto" => Some(ops::descriptions::AtSpec::Auto),
+                    Some(AtIn::Word(w)) => {
+                        return Err(texts.get(
+                            "error-descriptions-at",
+                            Some(&args!("text" => printable(&w))),
+                        ));
+                    }
+                    Some(AtIn::Anchor(a)) => {
+                        Some(ops::descriptions::AtSpec::Fixed(project::Anchor {
+                            to: match a.to {
+                                AnchorTargetIn::Page => AnchorTarget::Page,
+                                AnchorTargetIn::MapFrame => AnchorTarget::MapFrame,
+                            },
+                            corner: a.corner.into(),
+                            offset_mm: a.offset_mm,
+                        }))
+                    }
+                };
+                ops::descriptions::set(&ops::descriptions::DescriptionArgs {
+                    project: path.to_path_buf(),
+                    course,
+                    at,
+                    fallback: fallback.map(|f| match f {
+                        FallbackIn::Warn => project::DescriptionFallback::Warn,
+                        FallbackIn::Omit => project::DescriptionFallback::Omit,
+                        FallbackIn::Back => project::DescriptionFallback::Back,
+                    }),
+                    cell_mm,
+                    dry_run,
+                })
+            }
+            .map_err(|e| op_message(texts, e))?;
+            let messages = vec![crate::description_set_line(texts, &result, accept)];
+            json(
+                texts,
+                &Written {
+                    result: &result,
+                    messages,
+                },
+            )
+        })
+        .await
+    }
+
+    #[tool(
         description = "Set the mask variant a course prints with: a [[masks]] entry of the project file \
                        or a white-out area of the course file (whiteout-<n>); project_info lists them. \
                        Without mask the course prints without one. layout moves the course to another \
@@ -2132,6 +2262,7 @@ mod tests {
                 "masks_window",
                 "numbers_accept",
                 "project_info",
+                "set_description_placement",
                 "set_element",
                 "set_layout",
             ]
@@ -2143,6 +2274,7 @@ mod tests {
             "numbers_accept" => json!(["project", "course", "control", "scope"]),
             "set_layout" => json!(["project", "id"]),
             "set_element" => json!(["project", "id", "kind", "anchor"]),
+            "set_description_placement" => json!(["project", "course"]),
             "export_project" => json!(["project", "out_dir"]),
             "check_update" | "install_update" => json!([]),
             _ => json!(["project"]),
@@ -2630,6 +2762,104 @@ mod tests {
             .await;
         assert_eq!(info["layouts"][1]["elements"][0]["id"], "note", "{info}");
         assert_eq!(info["shared_elements"][2]["id"], "credit", "{info}");
+    }
+
+    #[tokio::test]
+    async fn set_description_placement_sets_accepts_and_check_reports_the_box() {
+        let dir = viktoriapark_copy();
+        let project = folder(&dir);
+        let mut client = Client::start().await;
+        let before = file_text(&dir);
+        // A dry run and a refused call write nothing.
+        let dry = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "dry_run": true }),
+            )
+            .await;
+        assert_eq!(dry["dry_run"], true);
+        assert_eq!(dry["change"], "added");
+        let unknown = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Nope" }),
+            )
+            .await;
+        assert!(unknown.contains("Nope"), "{unknown}");
+        let bad = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "cell_mm": 12 }),
+            )
+            .await;
+        assert!(bad.contains("cell_mm"), "{bad}");
+        let word = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "at": "left" }),
+            )
+            .await;
+        assert!(word.contains("\"left\""), "{word}");
+        assert_eq!(file_text(&dir), before);
+        // Nothing to accept without a row.
+        let none = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true }),
+            )
+            .await;
+        assert!(none.contains("no placement row"), "{none}");
+        let set = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "at": "auto", "fallback": "omit" }),
+            )
+            .await;
+        assert_eq!(set["change"], "added");
+        assert_eq!(set["row"]["fallback"], "omit");
+        // `check_project` reports where the box went.
+        let check = client
+            .ok("check_project", json!({ "project": project }))
+            .await;
+        let placed = &check["courses"][0]["description"];
+        assert_eq!(placed["auto"], true, "{check}");
+        assert!(placed["rect_mm"]["width"].as_f64().unwrap() > 10.0);
+        let alone = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true, "cell_mm": 5 }),
+            )
+            .await;
+        assert!(alone.contains("accept"), "{alone}");
+        let accepted = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true }),
+            )
+            .await;
+        assert_eq!(accepted["change"], "changed");
+        assert_eq!(accepted["row"]["at"]["to"], "page", "{accepted}");
+        assert_eq!(accepted["row"]["fallback"], "omit");
+        let check = client
+            .ok("check_project", json!({ "project": project }))
+            .await;
+        assert_eq!(check["courses"][0]["description"]["auto"], false, "{check}");
+        let again = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true }),
+            )
+            .await;
+        assert!(again.contains("fixed already"), "{again}");
+        // An anchor of one's own.
+        let fixed = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training",
+                        "at": { "to": "map_frame", "corner": "top_right", "offset_mm": [3, 4] } }),
+            )
+            .await;
+        assert_eq!(fixed["row"]["at"]["corner"], "top_right", "{fixed}");
     }
 
     #[tokio::test]

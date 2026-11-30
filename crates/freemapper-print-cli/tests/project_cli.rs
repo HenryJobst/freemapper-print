@@ -2361,3 +2361,126 @@ fn masks_restore_the_file_when_it_no_longer_loads() {
     assert!(err.contains("does not load with the new mask"), "{err}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
 }
+
+// ---- descriptions ----
+
+const VIKTORIAPARK: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/fixtures/examples/berlin-viktoriapark-training"
+);
+
+/// A copy of the Viktoriapark example (project, map, `freemapper.toml`, course file) in a temporary folder.
+fn viktoriapark_dir() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [
+        "freemapper-print.toml",
+        "berlin-viktoriapark.omap",
+        "freemapper.toml",
+        "training.ppen",
+    ] {
+        std::fs::copy(Path::new(VIKTORIAPARK).join(name), dir.path().join(name)).unwrap();
+    }
+    dir
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+#[test]
+fn descriptions_set_list_and_accept() {
+    let dir = viktoriapark_dir();
+    let p = dir.path().to_str().unwrap();
+    let file = dir.path().join("freemapper-print.toml");
+    let old = std::fs::read_to_string(&file).unwrap();
+    // A dry run and wrong input write nothing.
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            "set",
+            p,
+            "--course",
+            "Training",
+            "--dry-run",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(stderr(&o).contains("Dry run"), "{}", stderr(&o));
+    let o = run("en", &["descriptions", "set", p, "--course", "Nope"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(stderr(&o).contains("Nope"), "{}", stderr(&o));
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            "set",
+            p,
+            "--course",
+            "Training",
+            "--cell-mm",
+            "11",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(2));
+    assert!(stderr(&o).contains("4 to 10"), "{}", stderr(&o));
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            "set",
+            p,
+            "--course",
+            "Training",
+            "--at",
+            "middle:1,1",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+    // Nothing to accept without a row: exit 1.
+    let o = run("en", &["descriptions", "accept", p, "--course", "Training"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    // Set a row and list it.
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            "set",
+            p,
+            "--course",
+            "Training",
+            "--at",
+            "auto",
+            "--fallback",
+            "back",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let loaded = project::load(&file).unwrap();
+    let row = loaded.project.description_placement("Training").unwrap();
+    assert_eq!(row.fallback, project::DescriptionFallback::Back);
+    let auto = stdout(&run("en", &["descriptions", p]));
+    assert!(
+        auto.contains("Course \"Training\" (automatic, fallback back): box"),
+        "{auto}"
+    );
+    let same = stdout(&run(
+        "en",
+        &["descriptions", "list", p, "--course", "Training"],
+    ));
+    assert_eq!(auto, same);
+    // Accept freezes the spot: same box in the list, now fixed.
+    let o = run("en", &["descriptions", "accept", p, "--course", "Training"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let fixed = stdout(&run("en", &["descriptions", p]));
+    assert!(fixed.contains("(fixed position): box"), "{fixed}");
+    let boxed = |s: &str| s.split("): ").nth(1).unwrap().to_string();
+    assert_eq!(boxed(&auto), boxed(&fixed));
+    let o = run("en", &["descriptions", "accept", p, "--course", "Training"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("fixed already"), "{}", stderr(&o));
+    // German texts.
+    let de = stdout(&run("de", &["descriptions", p]));
+    assert!(de.contains("Bahn „Training“ (feste Lage): Kasten"), "{de}");
+}
