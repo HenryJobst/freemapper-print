@@ -16,8 +16,9 @@ leave the box off, or print it on the back of the map. The box keeps the size th
 2. An automatic position (`auto`): the box goes where it covers no part of the course, no other sheet element and as
    little map detail as possible.
 3. The size is the standard's 6 mm. If it does not fit, the automatic shrinks it in steps within the standard
-   (5 mm); 4 mm only as the last step and only with a warning. A rule profile can raise the lowest allowed size
-   (Berlin/Brandenburg: 5 mm), so the automatic never goes below it.
+   (5 mm); 4 mm only as the last step and only with a warning. The project file sets the lowest size the
+   automatic may use (`[print] min_cell_mm`, default 4; Berlin/Brandenburg: 5), so a person decides whether 4 mm
+   is allowed at all.
 4. A fallback per course when no spot fits at the smallest allowed size: `warn` (keep the box at the best spot and
    warn, as today), `omit` (leave the box off, with a note) or `back` (print it on a second PDF page).
 5. The same through the command line, the MCP tools and the editor, as for every project setting (ADR 0001).
@@ -43,9 +44,9 @@ leave the box off, or print it on the back of the map. The box keeps the size th
 - The sheet already has the obstacles: control circles, start, finish and legs (ADR 0034, 0037), the elements of
   the layout, and the map frame. `numbers.rs` and `placement` score map ink under a number with the weights of the
   rule `placement_weights`. The automatic reuses both.
-- `rule_overlays` in the project file already lets a project change rule values (manual, "Project" table). The
-  lowest allowed size is one more value of the rule `description_box`; the rules live in `freemapper-printrules`
-  of freemapper-core, whose owner is freemapper-print, so the change goes into a core release first (ADR 0042).
+- `rule_overlays` in the project file can only name overlays that are embedded in the program (`load_rule_set`),
+  so a regional minimum cannot be an overlay file of the person. The lowest allowed size is therefore a key of the
+  project file's `[print]` table and needs no change in `freemapper-printrules`.
 - Nothing in the project file changes unless the person sets it (like `numbers accept`).
 - Dependencies, toolchain, bilingual docs and ADR rules as in `CLAUDE.md`.
 
@@ -73,9 +74,10 @@ draws a box, because the row is the instruction. A fixed `at` replaces the eleme
 
 **Size ladder.** Start size `s0` = the row's `cell_mm`, else the element's `cell_mm`, else the profile's 6 mm.
 The automatic tries `s0`, then 5.5, 5, then 4 mm, each only when it is at least the profile's lowest size
-(`min_cell_mm` of the rule `description_box`, default 4; an overlay sets 5 for Berlin/Brandenburg) and below `s0`.
+(`[print] min_cell_mm`, default 4.0) and below `s0`.
 A size under 5 mm gives the note `DescriptionBelowStandard` (warning) with the size, and so does a `cell_mm` by hand
-under 5 mm, or under the profile's lowest size. A fixed position never shrinks the box.
+under 5 mm. A `cell_mm` by hand under `min_cell_mm` also gives the warning (`DescriptionBelowMinimum`, with the
+minimum); it is not refused, because the person set both values. A fixed position never shrinks the box.
 
 **Automatic position.** For each size, in order, candidate positions form a grid (2 mm) over the page inside the
 page margin, anchored so that the box edges touch the grid. A candidate is out when the box
@@ -108,11 +110,12 @@ with a control for `auto`, `fallback` and `cell_mm` next to the sheet's element 
 { course }` (info), `DescriptionOnBackPage { course }` (info). The existing `ElementCoversCourse` and
 `NoDescriptionBox` stay.
 
-**Rule value.** `description_box.min_cell_mm` in `freemapper-printrules`: default 4.0, allowed 4 to 10 and not
-above `cell_mm`. Profile `iof-print` keeps 6.0 and 4.0. An overlay shipped with the program as an example
-(`examples/rules/berlin-brandenburg.toml`) sets 5.0. Core release first, then the pin.
+**Project key.** `[print] min_cell_mm`: the lowest cell size in mm the automatic may use, 4 to 7, default 4.0. A
+value above the starting size is raised to it by the loader's check (an error names both keys). The manual says
+that Berlin and Brandenburg ask for at least 5 mm, so a project there sets `min_cell_mm = 5.0`. The command
+`descriptions` and the MCP tool read it; the editor shows it next to the fallback control. No core change.
 
-**Docs.** ADR (placement per course, size ladder, back page, `min_cell_mm`), glossary rows (Platzierung der
+**Docs.** ADR (placement per course, size ladder, back page, `[print] min_cell_mm`), glossary rows (Platzierung der
 Beschreibung, Rückseite), manual chapter (de/en) with the table keys and an example, AGENTS.md and README tables,
 both changelogs, the manual's check-notes table.
 
@@ -133,6 +136,8 @@ These were open when a reader first saw the design. They are my calls; correct a
   <project> --course <name> [--at …] [--fallback …] [--cell-mm …]`, `descriptions accept <project> --course
   <name>`, and `descriptions <project> [--course <name>]` alone lists the resolved position, size and notes of
   every course (or the one). `--dry-run` belongs to `set` only. The earlier flag spelling `--accept` is dropped.
+- **`min_cell_mm` is a project key, not a rule value** (the person's wish after the first draft). A project without
+  it prints as before; the automatic is the only user of 4 mm, so the default 4.0 changes nothing for old files.
 - **Back page and export:** the per-course PDF has the same two pages as the single file. `export.rs` already
   merges single pages into one file for `--single-file`; the builder uses that for the pair of one course. If the
   page builder cannot emit a second, nearly empty page without a core change, a core release comes first and the
@@ -155,7 +160,7 @@ These were open when a reader first saw the design. They are my calls; correct a
 - A project without the table prints byte-identical PDFs to today's.
 - The automatic result repeats over two runs and over the order of courses.
 - A course whose only free spot needs 5 mm gets 5 mm and no warning; one that needs 4 mm gets the warning; with
-  `min_cell_mm = 5` it takes its fallback.
+  `min_cell_mm = 5.0` in `[print]` it takes its fallback.
 - Fallback `omit` draws no box and no `ElementCoversCourse`; `back` gives a two-page PDF whose page 2 holds the
   box at `s0`; `warn` equals today's.
 - A fixed `at` never shrinks the box; a second row for one course is refused; an unknown course is refused.
