@@ -23,14 +23,71 @@ pub struct SpotQuery<'a> {
     pub hard: &'a [PaperBox],
     /// Course symbols as centre and radius (mm); a candidate must keep the radius away from each centre.
     pub round: &'a [(Pt, f64)],
+    /// Course lines (legs) as two ends and half their width (mm); a candidate must keep the half width away.
+    pub lines: &'a [(Pt, Pt, f64)],
     /// How much map ink a box covers; called only for candidates that survive the hard exclusions.
     pub ink: &'a dyn Fn(PaperBox) -> f64,
 }
 
 fn hits_circle(b: PaperBox, (c, r): (Pt, f64)) -> bool {
-    let dx = (b.min.0 - c.0).max(0.0).max(c.0 - b.max.0);
-    let dy = (b.min.1 - c.1).max(0.0).max(c.1 - b.max.1);
-    dx.hypot(dy) < r
+    point_box_distance(b, c) < r
+}
+
+fn point_box_distance(b: PaperBox, p: Pt) -> f64 {
+    let dx = (b.min.0 - p.0).max(0.0).max(p.0 - b.max.0);
+    let dy = (b.min.1 - p.1).max(0.0).max(p.1 - b.max.1);
+    dx.hypot(dy)
+}
+
+fn point_segment_distance(p: Pt, a: Pt, c: Pt) -> f64 {
+    let (dx, dy) = (c.0 - a.0, c.1 - a.1);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p.0 - (a.0 + t * dx)).hypot(p.1 - (a.1 + t * dy))
+}
+
+/// Whether the segment from `a` to `c` passes through the box (Liang-Barsky clipping).
+fn crosses(b: PaperBox, a: Pt, c: Pt) -> bool {
+    let (dx, dy) = (c.0 - a.0, c.1 - a.1);
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    for (p, q) in [
+        (-dx, a.0 - b.min.0),
+        (dx, b.max.0 - a.0),
+        (-dy, a.1 - b.min.1),
+        (dy, b.max.1 - a.1),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                t0 = t0.max(r);
+            } else {
+                t1 = t1.min(r);
+            }
+        }
+    }
+    t0 <= t1
+}
+
+/// Whether a line from `a` to `c`, `hw` to each side, reaches into the box.
+fn hits_segment(b: PaperBox, (a, c, hw): (Pt, Pt, f64)) -> bool {
+    if crosses(b, a, c) {
+        return true;
+    }
+    let corners = [b.min, (b.max.0, b.min.1), (b.min.0, b.max.1), b.max];
+    let d = corners
+        .iter()
+        .map(|&k| point_segment_distance(k, a, c))
+        .chain([point_box_distance(b, a), point_box_distance(b, c)])
+        .fold(f64::INFINITY, f64::min);
+    d < hw
 }
 
 /// The distance from a box to the nearest frame corner, measuring each box corner to the matching frame corner.
@@ -71,7 +128,10 @@ pub fn find_spot(q: &SpotQuery<'_>, width_mm: f64, height_mm: f64) -> Option<Pap
                 min: (x, y),
                 max: (x + width_mm, y + height_mm),
             };
-            if q.hard.iter().any(|h| overlap(b, *h)) || q.round.iter().any(|c| hits_circle(b, *c)) {
+            if q.hard.iter().any(|h| overlap(b, *h))
+                || q.round.iter().any(|c| hits_circle(b, *c))
+                || q.lines.iter().any(|l| hits_segment(b, *l))
+            {
                 continue;
             }
             let ink = (q.ink)(b);
@@ -136,8 +196,43 @@ mod tests {
             frame: FRAME,
             hard,
             round,
+            lines: &[],
             ink,
         }
+    }
+
+    #[test]
+    fn a_line_keeps_its_half_width_away() {
+        // A leg across the top-left corner: the box moves to the top-right one.
+        let lines = [((0.0, 30.0), (100.0, 30.0), 1.0)];
+        let q = SpotQuery {
+            lines: &lines,
+            ..query(&[], &[], &zero)
+        };
+        let spot = find_spot(&q, 40.0, 60.0).unwrap();
+        assert!(!hits_segment(spot, lines[0]));
+        assert_eq!(spot, bx(162.0, 8.0, 202.0, 68.0));
+    }
+
+    #[test]
+    fn segment_against_a_box() {
+        let b = bx(10.0, 10.0, 20.0, 20.0);
+        // Through the box, both ends outside.
+        assert!(hits_segment(b, ((0.0, 0.0), (30.0, 30.0), 0.1)));
+        // Wholly inside.
+        assert!(hits_segment(b, ((12.0, 12.0), (14.0, 15.0), 0.1)));
+        // Past the corner (20, 20) at a distance of √2 / 2 ≈ 0.707 mm.
+        let past = ((21.0, 20.0), (20.0, 21.0), 0.0);
+        assert!(!hits_segment(b, (past.0, past.1, 0.7)));
+        assert!(hits_segment(b, (past.0, past.1, 0.71)));
+        // Along the top side, 1 mm above it.
+        assert!(!hits_segment(b, ((0.0, 9.0), (30.0, 9.0), 1.0)));
+        assert!(hits_segment(b, ((0.0, 9.0), (30.0, 9.0), 1.01)));
+        // An end near the left side.
+        assert!(hits_segment(b, ((9.5, 15.0), (0.0, 15.0), 0.6)));
+        assert!(!hits_segment(b, ((9.5, 15.0), (0.0, 15.0), 0.4)));
+        // A point (zero length).
+        assert!(hits_segment(b, ((15.0, 15.0), (15.0, 15.0), 0.0)));
     }
 
     #[test]
