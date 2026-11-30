@@ -11,6 +11,7 @@ import * as masks from "./masks.js";
 import * as numbers from "./numbers.js";
 import * as exporter from "./exporter.js";
 import { noteItem } from "./notes.js";
+import * as startView from "./start.js";
 
 const POLL_MS = 2000;
 
@@ -686,6 +687,21 @@ async function start() {
       event.returnValue = "";
     }
   });
+  await begin();
+}
+
+// The project slot answers 409 { start: true } while the program waits for the start view; then the person
+// creates or opens a project there, and the editor starts as usual.
+async function begin() {
+  const answer = await get("api/project");
+  if (answer.status === 409 && answer.data?.start) {
+    startView.show({ onStarted: openEditor });
+    return;
+  }
+  await openEditor();
+}
+
+async function openEditor() {
   if (!(await loadProject())) return;
   const first = state.info.courses[0];
   state.course = first ? first.name : "";
