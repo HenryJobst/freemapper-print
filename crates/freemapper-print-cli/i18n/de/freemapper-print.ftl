@@ -966,4 +966,6 @@ editor-frames-result = { $added ->
        *[other] { $added } Layouts für die { $found } Papierrahmen angelegt: { $layouts }.
     }
 
-start-console-line = Die Startseite öffnet sich im Browser. Strg+C beendet das Programm.
+start-console-line = Die Startseite öffnet sich im Browser unter { $url }. Strg+C beendet das Programm.
+start-error-relative-path = Datei- und Ordnerpfade vollständig angeben, vom Wurzelverzeichnis des Laufwerks an.
+start-error-kind = Die Kartenart muss sprint, schoolyard oder forest sein.

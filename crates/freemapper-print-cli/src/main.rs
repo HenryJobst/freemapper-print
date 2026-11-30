@@ -2972,7 +2972,7 @@ fn main() -> std::process::ExitCode {
             std::io::stdout().is_terminal(),
             forced,
         ) {
-            return match start::run(&texts, fixed_lang) {
+            return match start::run(&texts, fixed_lang, !forced) {
                 Ok(()) => std::process::ExitCode::SUCCESS,
                 Err(err) => {
                     let message = printable(&format!("{:#}", op_error(&texts, err)));

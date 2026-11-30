@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The list of recently opened projects, kept in `recent.json` in the user's config folder.
-// Used from the start page routes only (a later task); that task removes this allow.
-#![allow(dead_code)]
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};

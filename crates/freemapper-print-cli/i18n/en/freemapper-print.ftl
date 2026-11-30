@@ -966,4 +966,6 @@ editor-frames-result = { $added ->
        *[other] Added { $added } layouts for the { $found } paper frames: { $layouts }.
     }
 
-start-console-line = The start page is opening in your browser. Ctrl+C ends the program.
+start-console-line = The start page is opening in your browser at { $url }. Ctrl+C ends the program.
+start-error-relative-path = Give the file and folder paths in full, starting at the root of the drive.
+start-error-kind = The map kind must be sprint, schoolyard or forest.

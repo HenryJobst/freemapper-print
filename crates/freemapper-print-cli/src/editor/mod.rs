@@ -10,6 +10,7 @@ mod api;
 mod edits;
 mod preview;
 mod server;
+mod start_api;
 mod state;
 
 #[cfg(test)]
@@ -72,16 +73,22 @@ pub(crate) fn run_with(
             source: anyhow::Error::new(source),
         });
     }
-    server::serve_until_done(args.port, path.clone(), args.lang.clone(), |url| {
-        let line = texts.get("edit-listening", Some(&args!("url" => url.to_string())));
-        // A closed stdout must not stop the editor.
-        let _ = writeln!(out, "{line}");
-        let _ = out.flush();
-        if !args.no_browser {
-            // Without a browser the person still has the printed address.
-            let _ = open(url);
-        }
-    })?;
+    server::serve_until_done(
+        args.port,
+        Some(path.clone()),
+        args.lang.clone(),
+        None,
+        |url| {
+            let line = texts.get("edit-listening", Some(&args!("url" => url.to_string())));
+            // A closed stdout must not stop the editor.
+            let _ = writeln!(out, "{line}");
+            let _ = out.flush();
+            if !args.no_browser {
+                // Without a browser the person still has the printed address.
+                let _ = open(url);
+            }
+        },
+    )?;
     // The project file is the one the person gave, not anything the page sent.
     let line = texts.get(
         "edit-ended",
@@ -90,4 +97,34 @@ pub(crate) fn run_with(
     let _ = writeln!(out, "{line}");
     let _ = out.flush();
     Ok(())
+}
+
+/// The start page: the editor server without a project, until `POST api/done` or Ctrl+C. It prints the address in
+/// `start-console-line` and opens the browser with `open`. Creating or opening a project fills the server's
+/// slot; the recent list is kept in the config folder.
+pub fn run_start(
+    texts: &Texts,
+    lang: Option<String>,
+    out: &mut dyn Write,
+    open: &dyn Fn(&str) -> std::io::Result<()>,
+) -> Result<(), OpError> {
+    run_start_with(texts, lang, crate::start::recent::recent_dir(), out, open)
+}
+
+/// [`run_start`] with the folder of `recent.json` given, so tests never touch the real one.
+pub(crate) fn run_start_with(
+    texts: &Texts,
+    lang: Option<String>,
+    recent_dir: Option<PathBuf>,
+    out: &mut dyn Write,
+    open: &dyn Fn(&str) -> std::io::Result<()>,
+) -> Result<(), OpError> {
+    server::serve_until_done(0, None, lang, recent_dir, |url| {
+        let line = texts.get("start-console-line", Some(&args!("url" => url.to_string())));
+        // A closed stdout must not stop the server.
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+        // Without a browser the person still has the printed address.
+        let _ = open(url);
+    })
 }

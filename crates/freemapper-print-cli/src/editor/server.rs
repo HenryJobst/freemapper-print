@@ -17,7 +17,8 @@ use freemapper_print::web::{self, LocalServer, ServeOptions, WebError};
 use std::path::PathBuf;
 use tokio::sync::Notify;
 
-use super::api::{self, Api, ExportJob};
+use super::api::{self, ExportJob};
+use super::start_api::{self, Shared};
 use crate::ops::OpError;
 use crate::text::TEXTS;
 
@@ -85,11 +86,30 @@ fn routes(
     prefix: &str,
     shutdown: Arc<Notify>,
     fixed: Option<String>,
-    project: PathBuf,
+    shared: Arc<Shared>,
     job: Arc<ExportJob>,
 ) -> Router {
-    let api = Arc::new(Api::new(project, fixed.clone(), Arc::clone(&job)));
     Router::new()
+        .route(
+            &format!("{prefix}/api/start/recent"),
+            get(start_api::get_recent),
+        )
+        .route(
+            &format!("{prefix}/api/start/browse"),
+            get(start_api::get_browse),
+        )
+        .route(
+            &format!("{prefix}/api/start/defaults"),
+            get(start_api::get_defaults),
+        )
+        .route(
+            &format!("{prefix}/api/start/create"),
+            post(start_api::post_create),
+        )
+        .route(
+            &format!("{prefix}/api/start/open"),
+            post(start_api::post_open),
+        )
         .route(&format!("{prefix}/api/project"), get(api::get_project))
         .route(&format!("{prefix}/api/revision"), get(api::get_revision))
         .route(&format!("{prefix}/api/spec"), get(api::get_spec))
@@ -108,7 +128,7 @@ fn routes(
         )
         .route(&format!("{prefix}/api/undo"), post(api::post_undo))
         .route(&format!("{prefix}/api/redo"), post(api::post_redo))
-        .with_state(api)
+        .with_state(shared)
         .route(&format!("{prefix}/"), get(index))
         .route(
             &format!("{prefix}/api/texts"),
@@ -126,22 +146,24 @@ fn routes(
 /// Starts the server on `port`.
 pub(super) async fn start(
     port: u16,
-    project: PathBuf,
+    shared: Arc<Shared>,
     fixed: Option<String>,
     job: Arc<ExportJob>,
 ) -> Result<LocalServer, WebError> {
     web::serve(
-        move |prefix, shutdown| routes(prefix, shutdown, fixed, project, job),
+        move |prefix, shutdown| routes(prefix, shutdown, fixed, shared, job),
         options(port),
     )
     .await
 }
 
 /// Starts the server, calls `announce` with its address, and waits until `POST api/done` or Ctrl+C ends it.
+/// Without a `project` the server starts in start mode (see `start_api`); `recent_dir` holds `recent.json`.
 pub(super) fn serve_until_done(
     port: u16,
-    project: PathBuf,
+    project: Option<PathBuf>,
     fixed: Option<String>,
+    recent_dir: Option<PathBuf>,
     announce: impl FnOnce(&str),
 ) -> Result<(), OpError> {
     let serve_error = |source: std::io::Error| OpError::Serve {
@@ -153,7 +175,13 @@ pub(super) fn serve_until_done(
         .map_err(serve_error)?;
     runtime.block_on(async {
         let job = Arc::new(ExportJob::default());
-        let server = start(port, project, fixed, Arc::clone(&job))
+        let shared = Arc::new(Shared::new(
+            project,
+            fixed.clone(),
+            Arc::clone(&job),
+            recent_dir,
+        ));
+        let server = start(port, shared, fixed, Arc::clone(&job))
             .await
             .map_err(|e| OpError::Serve {
                 source: anyhow::Error::new(e),
@@ -2403,5 +2431,442 @@ mod tests {
         assert!(
             String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(64)..]).contains("%%EOF")
         );
+    }
+
+    // ---- the start mode ----
+
+    /// A server without a project; `recent` is the folder of its `recent.json`.
+    fn start_mode(recent: &std::path::Path) -> Running {
+        let out = Shared::default();
+        let writer = out.clone();
+        let recent = recent.to_path_buf();
+        let thread = std::thread::spawn(move || {
+            let texts = Texts::new(&Lang::english());
+            let mut writer = writer;
+            super::super::run_start_with(
+                &texts,
+                Some("en".to_owned()),
+                Some(recent),
+                &mut writer,
+                &|_| Ok(()),
+            )
+        });
+        let begin = Instant::now();
+        let url = loop {
+            let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+            if let Some(start) = text.find("http://127.0.0.1:") {
+                let rest = &text[start..];
+                let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                break rest[..end].trim_end_matches('.').to_string();
+            }
+            assert!(begin.elapsed() < Duration::from_secs(10), "no address");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let rest = url.strip_prefix("http://").unwrap();
+        let (host, path) = rest.split_once('/').unwrap();
+        Running {
+            out,
+            opened: Arc::new(AtomicUsize::new(0)),
+            thread,
+            host: host.to_string(),
+            prefix: format!("/{}", path.trim_end_matches('/')),
+        }
+    }
+
+    fn json_text(value: &serde_json::Value) -> String {
+        value.to_string()
+    }
+
+    fn create_body(
+        map: &std::path::Path,
+        courses: Option<&std::path::Path>,
+        folder: &std::path::Path,
+        kind: Option<&str>,
+    ) -> String {
+        json_text(&serde_json::json!({
+            "map": map.to_str().unwrap(),
+            "courses": courses.map(|c| c.to_str().unwrap()),
+            "folder": folder.to_str().unwrap(),
+            "kind": kind,
+        }))
+    }
+
+    #[test]
+    fn the_console_line_carries_the_address() {
+        let recent = tempfile::tempdir().unwrap();
+        let run = start_mode(recent.path());
+        let text = String::from_utf8(run.out.0.lock().unwrap().clone()).unwrap();
+        assert!(text.contains("The start page is opening in your browser at http://127.0.0.1:"));
+        assert!(text.contains(run.prefix.trim_start_matches('/')));
+        finish(run);
+    }
+
+    #[test]
+    fn the_editor_routes_answer_409_before_a_project() {
+        let recent = tempfile::tempdir().unwrap();
+        let run = start_mode(recent.path());
+        for path in [
+            "/api/project",
+            "/api/revision",
+            "/api/check",
+            "/api/export/status",
+        ] {
+            let (code, answer) = get(&run, path);
+            assert_eq!(code, 409, "{path}");
+            assert_eq!(body_json(&answer), serde_json::json!({ "start": true }));
+        }
+        let (code, answer) = post_json(&run, "/api/undo", "{}");
+        assert_eq!(code, 409);
+        assert_eq!(body_json(&answer), serde_json::json!({ "start": true }));
+        // The page and the start routes work without a project.
+        assert_eq!(get(&run, "/").0, 200);
+        assert_eq!(get(&run, "/api/start/recent").0, 200);
+        finish(run);
+    }
+
+    #[test]
+    fn create_makes_the_same_file_as_init() {
+        let recent = tempfile::tempdir().unwrap();
+        let src = crate::ops::testing::viktoriapark_copy();
+        let (map, courses) = (
+            src.path().join("berlin-viktoriapark.omap"),
+            src.path().join("training.ppen"),
+        );
+        let parent = tempfile::tempdir().unwrap();
+        let (by_page, by_init) = (parent.path().join("a"), parent.path().join("b"));
+        let run = start_mode(recent.path());
+        let (code, answer) = post_json(
+            &run,
+            "/api/start/create",
+            &create_body(&map, Some(&courses), &by_page, None),
+        );
+        assert_eq!(code, 200, "{answer}");
+        let got = body_json(&answer);
+        assert_eq!(
+            got["project"].as_str().unwrap(),
+            by_page.join("freemapper-print.toml").to_str().unwrap()
+        );
+        assert!(got["notes"].is_array());
+        let texts = Texts::new(&Lang::english());
+        crate::ops::init::init(
+            &crate::ops::init::InitArgs {
+                folder: by_init.clone(),
+                map,
+                title: None,
+                kind: None,
+                courses: Some(courses),
+                sheet_lang: crate::sheet_lang(&texts),
+            },
+            &|kind, contour, sidecar| crate::init_comments(&texts, kind, contour, sidecar),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(by_page.join("freemapper-print.toml")).unwrap(),
+            std::fs::read(by_init.join("freemapper-print.toml")).unwrap()
+        );
+        // The slot is filled: the editor answers, and the project is on the recent list.
+        assert_eq!(get(&run, "/api/project").0, 200);
+        let (_, answer) = get(&run, "/api/start/recent");
+        let list = body_json(&answer);
+        assert_eq!(list["projects"].as_array().unwrap().len(), 1);
+        assert_eq!(list["projects"][0]["folder"], "a");
+        finish(run);
+    }
+
+    #[test]
+    fn create_refuses_an_existing_project_file() {
+        let recent = tempfile::tempdir().unwrap();
+        let src = crate::ops::testing::viktoriapark_copy();
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("freemapper-print.toml");
+        std::fs::write(&file, "keep").unwrap();
+        let run = start_mode(recent.path());
+        let (code, answer) = post_json(
+            &run,
+            "/api/start/create",
+            &create_body(
+                &src.path().join("berlin-viktoriapark.omap"),
+                None,
+                folder.path(),
+                None,
+            ),
+        );
+        assert_eq!(code, 409, "{answer}");
+        assert_eq!(body_json(&answer)["exists"], file.to_str().unwrap());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
+        // Nothing was started: the editor routes still wait for a project.
+        assert_eq!(get(&run, "/api/project").0, 409);
+        finish(run);
+    }
+
+    /// A copy of the Viktoriapark map the kind cannot be told for: no `freemapper.toml`, another scale.
+    fn uninferable_map(dir: &std::path::Path) -> std::path::PathBuf {
+        let src = crate::ops::testing::viktoriapark_copy();
+        let text = std::fs::read_to_string(src.path().join("berlin-viktoriapark.omap")).unwrap();
+        let map = dir.join("odd.omap");
+        std::fs::write(
+            &map,
+            text.replace(
+                "<georeferencing scale=\"4000\"",
+                "<georeferencing scale=\"25000\"",
+            ),
+        )
+        .unwrap();
+        map
+    }
+
+    #[test]
+    fn create_asks_for_the_kind_when_it_cannot_tell() {
+        let recent = tempfile::tempdir().unwrap();
+        let maps = tempfile::tempdir().unwrap();
+        let map = uninferable_map(maps.path());
+        let folder = maps.path().join("event");
+        let run = start_mode(recent.path());
+        let (code, answer) = post_json(
+            &run,
+            "/api/start/create",
+            &create_body(&map, None, &folder, None),
+        );
+        assert_eq!(code, 422, "{answer}");
+        assert_eq!(body_json(&answer), serde_json::json!({ "need_kind": true }));
+        assert!(!folder.exists());
+        let (code, answer) = post_json(
+            &run,
+            "/api/start/create",
+            &create_body(&map, None, &folder, Some("forest")),
+        );
+        assert_eq!(code, 200, "{answer}");
+        assert!(folder.join("freemapper-print.toml").is_file());
+        finish(run);
+    }
+
+    #[test]
+    fn a_failed_create_writes_nothing() {
+        let recent = tempfile::tempdir().unwrap();
+        let src = crate::ops::testing::viktoriapark_copy();
+        let broken = src.path().join("broken.ppen");
+        std::fs::write(&broken, "this is no course file").unwrap();
+        let parent = tempfile::tempdir().unwrap();
+        let folder = parent.path().join("event");
+        let run = start_mode(recent.path());
+        let (code, answer) = post_json(
+            &run,
+            "/api/start/create",
+            &create_body(
+                &src.path().join("berlin-viktoriapark.omap"),
+                Some(&broken),
+                &folder,
+                None,
+            ),
+        );
+        assert_eq!(code, 400, "{answer}");
+        let sentence = answer.split("\r\n\r\n").nth(1).unwrap();
+        assert!(!sentence.is_empty());
+        assert!(!folder.exists(), "the folder was created");
+        assert!(!recent.path().join("recent.json").exists());
+        assert_eq!(get(&run, "/api/project").0, 409);
+        // A relative path is refused with a sentence, too.
+        let (code, _) = post_json(
+            &run,
+            "/api/start/create",
+            r#"{"map":"map.omap","folder":"event"}"#,
+        );
+        assert_eq!(code, 400);
+        finish(run);
+    }
+
+    #[test]
+    fn a_second_create_for_the_same_folder_is_refused() {
+        let recent = tempfile::tempdir().unwrap();
+        let src = crate::ops::testing::viktoriapark_copy();
+        let parent = tempfile::tempdir().unwrap();
+        let folder = parent.path().join("event");
+        let body = create_body(
+            &src.path().join("berlin-viktoriapark.omap"),
+            None,
+            &folder,
+            None,
+        );
+        let run = start_mode(recent.path());
+        assert_eq!(post_json(&run, "/api/start/create", &body).0, 200);
+        let written = std::fs::read(folder.join("freemapper-print.toml")).unwrap();
+        let (code, answer) = post_json(&run, "/api/start/create", &body);
+        assert_eq!(code, 409, "{answer}");
+        assert_eq!(
+            std::fs::read(folder.join("freemapper-print.toml")).unwrap(),
+            written
+        );
+        finish(run);
+    }
+
+    #[test]
+    fn two_creates_at_once_for_one_folder_make_one_project() {
+        let recent = tempfile::tempdir().unwrap();
+        let src = crate::ops::testing::viktoriapark_copy();
+        let parent = tempfile::tempdir().unwrap();
+        let body = create_body(
+            &src.path().join("berlin-viktoriapark.omap"),
+            None,
+            &parent.path().join("event"),
+            None,
+        );
+        let run = Arc::new(start_mode(recent.path()));
+        let calls: Vec<_> = (0..2)
+            .map(|_| {
+                let (run, body) = (Arc::clone(&run), body.clone());
+                std::thread::spawn(move || post_json(&run, "/api/start/create", &body).0)
+            })
+            .collect();
+        let mut codes: Vec<u16> = calls.into_iter().map(|c| c.join().unwrap()).collect();
+        codes.sort_unstable();
+        assert_eq!(codes, [200, 409]);
+        finish(Arc::try_unwrap(run).ok().unwrap());
+    }
+
+    #[test]
+    fn open_sets_the_slot_and_the_editor_routes_answer() {
+        let recent = tempfile::tempdir().unwrap();
+        let project = crate::ops::testing::viktoriapark_copy();
+        let run = start_mode(recent.path());
+        // The folder is as good as the file.
+        let (code, answer) = post_json(
+            &run,
+            "/api/start/open",
+            &json_text(&serde_json::json!({ "project": project.path().to_str().unwrap() })),
+        );
+        assert_eq!(code, 200, "{answer}");
+        assert_eq!(
+            body_json(&answer)["project"],
+            project
+                .path()
+                .join("freemapper-print.toml")
+                .to_str()
+                .unwrap()
+        );
+        let (code, answer) = get(&run, "/api/project");
+        assert_eq!(code, 200);
+        assert!(body_json(&answer)["revision"].is_string());
+        let (_, answer) = get(&run, "/api/start/recent");
+        assert_eq!(body_json(&answer)["projects"].as_array().unwrap().len(), 1);
+        // One start serves one project.
+        let (code, _) = post_json(
+            &run,
+            "/api/start/open",
+            &json_text(&serde_json::json!({ "project": project.path().to_str().unwrap() })),
+        );
+        assert_eq!(code, 409);
+        finish(run);
+    }
+
+    #[test]
+    fn open_refuses_a_file_that_does_not_load() {
+        let recent = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("freemapper-print.toml");
+        std::fs::write(&file, "this = [is not a project").unwrap();
+        let run = start_mode(recent.path());
+        for project in [
+            file.to_str().unwrap(),
+            dir.path().join("gone").to_str().unwrap(),
+        ] {
+            let (code, answer) = post_json(
+                &run,
+                "/api/start/open",
+                &json_text(&serde_json::json!({ "project": project })),
+            );
+            assert_eq!(code, 400, "{answer}");
+        }
+        assert_eq!(get(&run, "/api/project").0, 409);
+        assert!(!recent.path().join("recent.json").exists());
+        finish(run);
+    }
+
+    #[test]
+    fn recent_lists_only_projects_that_still_exist() {
+        let recent = tempfile::tempdir().unwrap();
+        let keep = crate::ops::testing::viktoriapark_copy();
+        let gone = tempfile::tempdir().unwrap();
+        let gone_file = gone.path().join("freemapper-print.toml");
+        let keep_file = keep.path().join("freemapper-print.toml");
+        std::fs::write(
+            recent.path().join("recent.json"),
+            json_text(&serde_json::json!({
+                "projects": [gone_file.to_str().unwrap(), keep_file.to_str().unwrap()]
+            })),
+        )
+        .unwrap();
+        let run = start_mode(recent.path());
+        let (_, answer) = get(&run, "/api/start/recent");
+        let list = body_json(&answer);
+        assert_eq!(list["projects"].as_array().unwrap().len(), 1);
+        assert_eq!(list["projects"][0]["path"], keep_file.to_str().unwrap());
+        assert_eq!(
+            list["projects"][0]["folder"],
+            keep.path().file_name().unwrap().to_str().unwrap()
+        );
+        finish(run);
+    }
+
+    #[test]
+    fn browse_and_defaults_answer() {
+        let recent = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.omap"), "").unwrap();
+        let run = start_mode(recent.path());
+        let query = format!(
+            "/api/start/browse?kinds=omap&dir={}",
+            dir.path().to_str().unwrap().replace('/', "%2F")
+        );
+        let (code, answer) = get(&run, &query);
+        assert_eq!(code, 200, "{answer}");
+        assert_eq!(body_json(&answer)["files"][0]["name"], "a.omap");
+        assert_eq!(
+            get(&run, "/api/start/browse?kinds=omap&dir=relative").0,
+            400
+        );
+        assert_eq!(get(&run, "/api/start/browse?kinds=what").0, 400);
+        let (code, answer) = get(&run, "/api/start/browse?kinds=folder");
+        assert_eq!(code, 200, "{answer}");
+        assert!(body_json(&answer)["places"].is_array());
+        let (code, answer) = get(&run, "/api/start/defaults?map=%2Ftmp%2Fkarte.omap");
+        assert_eq!(code, 200, "{answer}");
+        let folder = body_json(&answer)["folder"].as_str().unwrap().to_owned();
+        assert!(folder.contains("karte-"), "{folder}");
+        assert_eq!(get(&run, "/api/start/defaults").0, 400);
+        finish(run);
+    }
+
+    #[test]
+    fn done_ends_the_server_in_start_mode() {
+        let recent = tempfile::tempdir().unwrap();
+        finish(start_mode(recent.path()));
+    }
+
+    #[test]
+    fn a_post_without_the_origin_is_refused() {
+        let recent = tempfile::tempdir().unwrap();
+        let src = crate::ops::testing::viktoriapark_copy();
+        let parent = tempfile::tempdir().unwrap();
+        let folder = parent.path().join("event");
+        let run = start_mode(recent.path());
+        for path in ["/api/start/create", "/api/start/open"] {
+            let (code, _) = request_with(
+                &run.host,
+                &run.host,
+                "POST",
+                &format!("{}{path}", run.prefix),
+                "Content-Type: application/json\r\n",
+                &create_body(
+                    &src.path().join("berlin-viktoriapark.omap"),
+                    None,
+                    &folder,
+                    None,
+                ),
+            );
+            assert_eq!(code, 403, "{path}");
+        }
+        assert!(!folder.exists());
+        finish(run);
     }
 }

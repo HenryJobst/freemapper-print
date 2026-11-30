@@ -2,8 +2,6 @@
 
 //! The file browser of the start page: folders and the files of one kind, the start places and the
 //! default folder for a new project.
-// Used from the start page routes only (a later task); that task removes this allow.
-#![allow(dead_code)]
 
 use freemapper_print::project::Date;
 use serde::Serialize;
