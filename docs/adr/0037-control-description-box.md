@@ -1,7 +1,7 @@
 # 0037. Control description box
 
 Date: 2026-11-09
-Status: Accepted
+Status: Accepted, amended by [0081](0081-description-placement-per-course.md) (placement per course)
 
 ## Context
 

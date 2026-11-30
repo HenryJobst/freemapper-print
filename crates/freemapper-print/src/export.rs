@@ -7,7 +7,7 @@
 //! exist, and the bytes once they are on disk, so memory does not grow with the number of sheets; a PDF of
 //! several pages keeps only its bytes. The CLI, the MCP server and the editor share these loops.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +19,8 @@ use crate::project::{LayoutSpec, LoadedProject, SheetLang};
 use crate::render::page::RenderedPage;
 use crate::render::pdf::{MultiPagePdf, PdfError, PdfMeta, write_pdf};
 use crate::sheet::{
-    LogoCache, SheetError, SheetReport, course_file_stem, render_course_sheet, render_sheet,
+    LogoCache, SheetError, SheetReport, course_file_stem, render_course_sheet,
+    render_description_back, render_sheet,
 };
 
 /// A layout id asked for that the project does not have.
@@ -111,7 +112,8 @@ pub struct ExportedCourse<'a> {
     pub layout: &'a LayoutSpec,
     /// The PDF file of the course; for the single file, the file the page goes into.
     pub path: PathBuf,
-    /// The page number in that file, from 1.
+    /// The page number of the course's sheet in that file, from 1. A course with a back page
+    /// ([`SheetReport::back_page`]) has it on the next page, which the single file counts.
     pub page: usize,
     pub report: SheetReport,
 }
@@ -324,6 +326,41 @@ fn course_page<'a>(
     Ok((TrackedPage::new(page), layout, report))
 }
 
+/// The back page of `course` ([`render_description_back`]), counted by [`live_pages`] while it exists, and its
+/// notes merged into `report`, the report of the front sheet, without repeats.
+fn course_back_page(
+    project: &LoadedProject,
+    map: &MapDocument,
+    courses: &LoadedCourses,
+    course: &Course<MapCoord>,
+    layout: &LayoutSpec,
+    report: &mut SheetReport,
+) -> Result<TrackedPage, ExportError> {
+    let (page, back) = render_description_back(project, map, courses, course, layout, report)
+        .map_err(|error| ExportError::CourseSheet {
+            course: course.name.clone(),
+            error,
+        })?;
+    for note in back.notes {
+        if !report.notes.contains(&note) {
+            report.notes.push(note);
+        }
+    }
+    Ok(TrackedPage::new(page))
+}
+
+/// Adds the characters a page's font lacks to the report, once each and in order.
+fn add_missing_glyphs(report: &mut SheetReport, glyphs: BTreeSet<char>) {
+    let all: BTreeSet<char> = report
+        .print
+        .missing_glyphs
+        .iter()
+        .copied()
+        .chain(glyphs)
+        .collect();
+    report.print.missing_glyphs = all.into_iter().collect();
+}
+
 /// The PDF of one course sheet, in memory, with its layout and its report with the characters the font lacks.
 /// The page is dropped before this returns. `check` uses it without writing anything.
 pub fn course_sheet_pdf<'a>(
@@ -360,10 +397,25 @@ fn course_sheet_pdf_at<'a>(
     let (page, layout, mut report) = course_page(project, map, courses, course, logos)?;
     let title = format!("{} ({})", project.project.event.title, course.name);
     let meta = PdfMeta::new(&title).compressed(compression);
-    let (pdf, info) = write_pdf(&page.page, &meta).map_err(|error| ExportError::CoursePdf {
+    let pdf_error = |error| ExportError::CoursePdf {
         course: course.name.clone(),
         error,
-    })?;
+    };
+    if report.back_page {
+        // Front and back in one PDF. `MultiPagePdf` (core) always compresses at level 6, so `compression` does not
+        // apply here: `check` pays the full compression for these courses, and an export of them is a little
+        // slower than the one-page path at `FAST` would be. Accepted (ADR 0081) until the core writer takes a level.
+        let mut pdf = MultiPagePdf::new();
+        let front = pdf.add_page(&page.page).map_err(pdf_error)?;
+        drop(page);
+        add_missing_glyphs(&mut report, front.missing_glyphs);
+        let back = course_back_page(project, map, courses, course, layout, &mut report)?;
+        let info = pdf.add_page(&back.page).map_err(pdf_error)?;
+        drop(back);
+        add_missing_glyphs(&mut report, info.missing_glyphs);
+        return Ok((pdf.finish(&meta), layout, report));
+    }
+    let (pdf, info) = write_pdf(&page.page, &meta).map_err(pdf_error)?;
     drop(page);
     report.print.missing_glyphs = info.missing_glyphs.into_iter().collect();
     Ok((pdf, layout, report))
@@ -444,11 +496,24 @@ pub fn export_courses_single_file<'a, R: Proceed>(
             })?;
         drop(page);
         report.print.missing_glyphs = info.missing_glyphs.into_iter().collect();
+        // The page of the course is its front; a back page follows it.
+        let front_page = pdf.len();
+        if report.back_page {
+            let back = course_back_page(project, map, courses, course, layout, &mut report)?;
+            let info = pdf
+                .add_page(&back.page)
+                .map_err(|error| ExportError::CoursePdf {
+                    course: course.name.clone(),
+                    error,
+                })?;
+            drop(back);
+            add_missing_glyphs(&mut report, info.missing_glyphs);
+        }
         let go_on = on_course(ExportedCourse {
             course,
             layout,
             path: path.clone(),
-            page: pdf.len(),
+            page: front_page,
             report,
         })
         .go_on();
@@ -722,6 +787,75 @@ mod tests {
         assert_eq!(page_count(&pdf), 2);
         assert_eq!(media_boxes(&pdf), [A4_BOX, A3_LANDSCAPE_BOX]);
         assert!(!dir.path().join("Kurz.pdf").exists());
+    }
+
+    /// A tiny layout where the description box of Kurz fits nowhere, so its row sends it to a back page.
+    const BACK_PROJECT: &str = "[[layouts]]\nid = \"small\"\npage_mm = [60.0, 70.0]\norientation = \"landscape\"\n\
+        north_lines = \"never\"\nmap_frame = { margin_mm = 8.0 }\n\
+        [[description_placements]]\ncourse = \"Kurz\"\nat = \"auto\"\nfallback = \"back\"\n";
+
+    fn back_project() -> (tempfile::TempDir, LoadedProject, MapDocument, LoadedCourses) {
+        let (dir, p, map, mut courses) = crate::sheet::course_sheet::course_project(BACK_PROJECT);
+        crate::sheet::course_sheet::tests::as_ppen(&mut courses);
+        (dir, p, map, courses)
+    }
+
+    #[test]
+    fn a_course_with_a_back_page_exports_two_pages() {
+        let (dir, p, map, courses) = back_project();
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let selected = select_courses(&courses, &[]).unwrap();
+        let mut done = Vec::new();
+        export_courses(&p, &map, &courses, &selected, &out, |c| {
+            done.push((c.course.name.clone(), c.page, c.report.back_page));
+        })
+        .unwrap();
+        assert_eq!(
+            done,
+            [
+                ("Kurz".to_string(), 1, true),
+                ("D/H 12".to_string(), 1, false)
+            ]
+        );
+        let kurz = std::fs::read(out.join("Kurz.pdf")).unwrap();
+        assert_eq!(page_count(&kurz), 2);
+        let boxes = media_boxes(&kurz);
+        assert_eq!(boxes.len(), 2);
+        assert_eq!(boxes[0], boxes[1]);
+        // Without a back page the file is as before: one page.
+        let dh = std::fs::read(out.join("D-H 12.pdf")).unwrap();
+        assert_eq!(page_count(&dh), 1);
+    }
+
+    #[test]
+    fn the_single_file_puts_the_back_page_after_its_front() {
+        let (dir, p, map, courses) = back_project();
+        let selected = select_courses(&courses, &[]).unwrap();
+        let mut pages = Vec::new();
+        let path = export_courses_single_file(&p, &map, &courses, &selected, dir.path(), |c| {
+            pages.push((c.page, c.course.name.clone()));
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(pages, [(1, "Kurz".to_string()), (3, "D/H 12".to_string())]);
+        let pdf = std::fs::read(&path).unwrap();
+        assert_eq!(page_count(&pdf), 3);
+    }
+
+    #[test]
+    fn the_check_path_draws_the_back_page_too() {
+        let (_dir, p, map, courses) = back_project();
+        let kurz = &courses.event.courses[0];
+        let (pdf, _, report) =
+            course_sheet_pdf(&p, &map, &courses, kurz, &LogoCache::new()).unwrap();
+        assert_eq!(page_count(&pdf), 2);
+        assert!(report.back_page);
+        let mut once = report.notes.clone();
+        once.dedup();
+        assert_eq!(report.notes, once, "no note twice");
+        let (_, short) = course_sheet_report(&p, &map, &courses, kurz, &LogoCache::new()).unwrap();
+        assert_eq!(short, report);
     }
 
     #[test]

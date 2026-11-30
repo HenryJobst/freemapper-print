@@ -249,6 +249,15 @@ note-no-description-box-iof-xml = Zur Information: Die Bahn „{ $course }“ ko
 note-no-description-box-no-element = Zur Information: Das Layout der Bahn „{ $course }“ hat kein Element control_descriptions, das Blatt hat deshalb keine Postenbeschreibung.
 note-no-description-box-outside-page = Hinweis: Die Postenbeschreibung der Bahn „{ $course }“ würde über den Blattrand reichen und fehlt deshalb. Versetzen Sie sie über ihren Anker oder verkleinern Sie sie mit cell_mm.
 note-no-description-box-no-descriptions = Hinweis: Kein Posten der Bahn „{ $course }“ hat in der Bahndatei eine Beschreibung, das Blatt hat deshalb keine Postenbeschreibung. Tragen Sie die Beschreibungen in Purple Pen ein.
+note-description-below-standard = Hinweis: Die Postenbeschreibung der Bahn „{ $course }“ hat Zellen von { $cell_mm } mm, kleiner als die üblichen 5 mm. Prüfen Sie, ob sie im Druck lesbar bleibt.
+note-description-below-minimum = Hinweis: Die Postenbeschreibung der Bahn „{ $course }“ hat Zellen von { $cell_mm } mm, kleiner als das Minimum von { $min_mm } mm im Projekt. Eine größere Beschreibung passte nicht aufs Blatt.
+note-description-omitted = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, das Blatt lässt sie deshalb weg.
+note-description-on-back-page = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.
+note-description-covers-element = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt die Postenbeschreibung das Element { $id } ab. Verschieben Sie die Beschreibung oder das Element.
+note-description-covers-number = Hinweis: Auf dem Blatt der Bahn „{ $course }“ war kein Platz frei, deshalb deckt die Postenbeschreibung { $count ->
+        [one] die Nummer des Postens { $controls }
+       *[other] die Nummern der Posten { $controls }
+    } ab. Verschieben Sie die Beschreibung, oder setzen Sie ihre Ausweichregel auf back, dann kommt sie auf eine Rückseite.
 note-element-covers-course = Hinweis: Das Element { $id } deckt { $count ->
         [one] den Posten { $controls }
        *[other] die Posten { $controls }
@@ -400,6 +409,56 @@ error-numbers-layout-conflict = der Vorschlag für Posten { $control } (Richtung
 error-numbers-exists = die Projektdatei hat für Posten { $control } schon eine Korrektur für { $scope }. Ändern Sie sie in der Datei; numbers accept legt nur neue an.
 error-numbers-value = --direction braucht eine endliche Zahl, und --gap muss größer als 0 und höchstens { $max } mm sein
 numbers-accepted = Korrektur für die Nummer von Posten { $control } für { $scope } in { $path } eingetragen: Richtung { $direction }° mit einem Abstand von { $gap } mm. Mit check sehen Sie das Ergebnis.
+descriptions-about = Zeigt oder ändert, wo die Postenbeschreibung jeder Bahn gedruckt wird.
+descriptions-after-content = Ohne Unterbefehl listet der Befehl die Bahnen auf, wie descriptions list. Ein Projektordner namens list, set oder accept braucht ./ davor (./set), sonst hält der Befehl ihn für den Unterbefehl. Eine Bahn ohne Platzierungszeile druckt ihre Beschreibung dort, wo das Element control_descriptions des Layouts sie hinsetzt.
+descriptions-list-about = Listet die Bahnen mit ihrer Platzierungszeile auf, mit Lage und Zellgröße ihres Beschreibungskastens und den Hinweisen dazu.
+descriptions-set-about = Schreibt die Platzierungszeile einer Bahn: wohin die Beschreibung kommt, was geschieht, wenn kein Platz frei ist, und mit welcher Zellgröße die Suche beginnt.
+descriptions-set-after-content = Die Zeile ist eine Tabelle [[description_placements]]. Eine neue kommt als Text ans Ende der Datei; eine vorhandene ändert nur die angegebenen Schlüssel. Alles andere bleibt, wie es ist, Kommentare eingeschlossen. Danach lädt das Programm die Datei erneut; schlägt das fehl, stellt es den alten Inhalt wieder her. Die Ausweichregel gilt nur für auto. Eine feste Lage weicht nie aus.
+descriptions-after-exit-codes = Exit-Codes: 0, wenn die Zeile geschrieben ist (mit --dry-run: ermittelt), 1, wenn sich das Projekt oder seine Bahndatei nicht laden oder schreiben lässt, 2, wenn die Befehlszeile falsch ist, die Bahn unbekannt ist oder das Projekt keine Bahndatei hat.
+descriptions-accept-about = Ersetzt die automatische Lage einer Bahn durch eine feste Position an der nächsten Seitenecke. Das Blatt sieht gleich aus, springt aber nicht mehr, wenn sich Karte oder Bahn ändern.
+descriptions-accept-after-content = Die Bahn braucht eine Zeile mit at = "auto", für die die Automatik einen freien Platz gefunden hat. Die Zeile bekommt dann ein festes at (die Seite, die nächste Ecke und den Abstand von ihr) und die Zellgröße, die die Automatik verwendet hat. Ihre Ausweichregel bleibt.
+descriptions-accept-after-exit-codes = Exit-Codes: 0, wenn die Zeile geschrieben ist (mit --dry-run: ermittelt), 1, wenn sich das Projekt oder seine Bahndatei nicht laden oder schreiben lässt, 2, wenn die Befehlszeile falsch ist, die Bahn unbekannt ist, das Projekt keine Bahndatei hat oder es nichts zu übernehmen gibt (keine Zeile, eine feste Zeile oder kein freier Platz).
+help-descriptions-course = Name der Bahn, wie in der Bahndatei.
+help-descriptions-course-list = Nur diese Bahn. Voreinstellung: jede Bahn der Bahndatei.
+help-descriptions-at = Wohin die Beschreibung kommt: auto, oder ECKE[:X,Y][:page|:frame], zum Beispiel top_right:5,5:frame. X und Y sind mm von der Ecke nach innen, 0, wenn sie fehlen. Voreinstellung ist die Seite; frame ist der Kartenrahmen. Ecken: top_left, top, top_right, left, centre, right, bottom_left, bottom, bottom_right. Voreinstellung: auto für eine neue Zeile, sonst der Wert der Zeile.
+help-descriptions-fallback = Was auto tut, wenn kein Platz frei ist: warn druckt den Kasten trotzdem dort, wo er am wenigsten Kartendetail verdeckt, auch über der Bahn oder einem anderen Element, und warnt; omit lässt die Beschreibung weg; back druckt sie auf eine Rückseite.
+help-descriptions-cell-mm = Zellgröße, mit der die Suche beginnt, in mm auf dem Papier, 4 bis 10. Die Automatik geht von da aus herunter, wenn der Kasten nicht passt.
+help-descriptions-dry-run = Die Zeile mit allen Prüfungen des Schreibens ermitteln und ausgeben, aber nichts schreiben.
+descriptions-at-auto = automatisch
+descriptions-at-fixed = { $corner ->
+        [top_left] an der linken oberen Ecke
+        [top] an der oberen Kante
+        [top_right] an der rechten oberen Ecke
+        [left] an der linken Kante
+        [centre] in der Mitte
+        [right] an der rechten Kante
+        [bottom_left] an der linken unteren Ecke
+        [bottom] an der unteren Kante
+       *[bottom_right] an der rechten unteren Ecke
+    } { $to ->
+        [map_frame] des Kartenrahmens
+       *[page] der Seite
+    }, { $x } mm und { $y } mm nach innen
+descriptions-row-cell = , Startzelle { $cell } mm
+descriptions-row = Lage { $at }, Ausweichregel { $fallback }{ $cell }
+descriptions-added = Platzierung der Bahn „{ $course }“ in { $path } eingetragen: { $row }. Mit check sehen Sie das Ergebnis.
+descriptions-changed = Platzierung der Bahn „{ $course }“ in { $path } geändert: { $row }. Mit check sehen Sie das Ergebnis.
+descriptions-unchanged = Die Bahn „{ $course }“ hat in { $path } schon diese Platzierung: { $row }.
+descriptions-dry-run-added = Probelauf, nichts geschrieben. Die Bahn „{ $course }“ bekäme in { $path } eine Platzierungszeile: { $row }.
+descriptions-dry-run-changed = Probelauf, nichts geschrieben. Die Platzierung der Bahn „{ $course }“ in { $path } würde so geändert: { $row }.
+descriptions-dry-run-unchanged = Probelauf, nichts geschrieben. Die Bahn „{ $course }“ hat in { $path } schon diese Platzierung: { $row }.
+descriptions-accepted = Beschreibung der Bahn „{ $course }“ in { $path } dort festgelegt, wo die Automatik sie hingesetzt hat: { $row }. Mit check sehen Sie das Ergebnis.
+descriptions-line-box = Bahn „{ $course }“ ({ $mode }): Kasten { $width } mal { $height } mm bei { $x } mm, { $y } mm von der linken oberen Ecke der Seite, Zellen von { $cell } mm.
+descriptions-line-box-warn = Bahn „{ $course }“ ({ $mode }): Kein Platz war frei, deshalb steht der Kasten trotzdem dort, wo er am wenigsten Kartendetail verdeckt, { $width } mal { $height } mm bei { $x } mm, { $y } mm von der linken oberen Ecke der Seite, Zellen von { $cell } mm.
+descriptions-line-no-row = Bahn „{ $course }“: keine Platzierungszeile, das Element control_descriptions des Layouts setzt den Kasten.
+descriptions-line-no-box = Bahn „{ $course }“ ({ $mode }): kein Kasten auf diesem Blatt.
+error-descriptions-no-course-file = descriptions braucht eine Bahndatei, und das Projekt nennt keine unter [sources] courses
+error-descriptions-no-project = descriptions braucht die Projektdatei oder ihren Ordner oder einen der Unterbefehle list, set und accept
+error-descriptions-cell = --cell-mm muss eine Zahl von { $min } bis { $max } mm sein
+error-descriptions-at = --at nimmt auto oder ECKE[:X,Y][:page|:frame], und „{ $text }“ ist keins von beiden. Die Ecken sind top_left, top, top_right, left, centre, right, bottom_left, bottom und bottom_right.
+error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn „{ $course }“. Rufen Sie zuerst descriptions set mit --at auto auf.
+error-descriptions-fixed = nichts zu übernehmen: Die Lage der Bahn „{ $course }“ ist schon fest
+error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung der Bahn „{ $course }“ keinen freien Platz gefunden. Mit descriptions sehen Sie die Hinweise.
 error-load-changed-project = das Projekt { $path } lässt sich mit der neuen Korrektur nicht laden, deshalb blieb es unverändert
 
 # ---- masks window, masks corridor (M4 Task 4) ----
@@ -512,8 +571,10 @@ error-not-editable-layout = Das Projekt { $path } wurde nicht geändert: Das Lay
 error-not-editable-elements = Das Projekt { $path } wurde nicht geändert: Die Elemente des Layouts „{ $name }“ stehen nicht als eigene Tabellen [[layouts.elements]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-shared = Das Projekt { $path } wurde nicht geändert: Die gemeinsamen Elemente stehen nicht als eigene Tabellen [[shared]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-assignment = Das Projekt { $path } wurde nicht geändert: Die Zuordnung der Bahn „{ $name }“ steht nicht als eigene Tabelle [[assignments]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
+error-not-editable-description-placement = Das Projekt { $path } wurde nicht geändert: Die Zeile, die die Beschreibung der Bahn „{ $name }“ platziert, steht nicht als eigene Tabelle [[description_placements]] in der Datei, etwa weil die Zeilen als Liste in eckigen Klammern stehen. Deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 mcp-error-corridor-assign = assign braucht eine Bahn; course muss die Bahn nennen, auf deren Blatt der Korridor gedruckt wird
 mcp-error-numbers-position = direction und gap gehören zusammen; beide angeben oder beide weglassen, dann gilt der Vorschlag von check_project
+mcp-error-descriptions-accept-alone = accept nimmt kein at, fallback oder cell_mm; schicken Sie diese in einem eigenen Aufruf
 mcp-error-project-link = { $path } ist ein Link, und der Server ändert keine Projektdatei über einen Link; den Pfad der Datei angeben, auf die er zeigt
 mcp-error-cancelled = Der Client hat den Aufruf abgebrochen, bevor er begann; es wurde nichts geschrieben
 
@@ -549,6 +610,14 @@ agent-error-numbers-layout-conflict = der Vorschlag für Posten { $control } (Ri
 agent-error-numbers-exists = die Projektdatei hat für Posten { $control } schon eine Korrektur für { $scope }. Ändern Sie sie in der Datei; numbers_accept legt nur neue an.
 agent-error-numbers-value = direction braucht eine endliche Zahl, und gap muss größer als 0 und höchstens { $max } mm sein
 agent-numbers-accepted = Korrektur für die Nummer von Posten { $control } für { $scope } in { $path } eingetragen: Richtung { $direction }° mit einem Abstand von { $gap } mm. Mit check_project sehen Sie das Ergebnis.
+agent-descriptions-added = Platzierung der Bahn „{ $course }“ in { $path } eingetragen: { $row }. Mit check_project sehen Sie das Ergebnis.
+agent-descriptions-changed = Platzierung der Bahn „{ $course }“ in { $path } geändert: { $row }. Mit check_project sehen Sie das Ergebnis.
+agent-descriptions-accepted = Beschreibung der Bahn „{ $course }“ in { $path } dort festgelegt, wo die Automatik sie hingesetzt hat: { $row }. Mit check_project sehen Sie das Ergebnis.
+agent-error-descriptions-no-course-file = set_description_placement braucht eine Bahndatei, und das Projekt nennt keine unter [sources] courses
+agent-error-descriptions-cell = cell_mm muss eine Zahl von { $min } bis { $max } mm sein
+agent-error-descriptions-at = at nimmt „auto“, den Text ECKE[:X,Y][:page|:frame] oder ein Objekt mit to, corner und offset_mm, und „{ $text }“ ist nichts davon. Die Ecken sind top_left, top, top_right, left, centre, right, bottom_left, bottom und bottom_right.
+agent-error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn „{ $course }“. Rufen Sie zuerst set_description_placement mit at auto auf.
+agent-error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung der Bahn „{ $course }“ keinen freien Platz gefunden. Mit check_project sehen Sie die Hinweise.
 agent-error-masks-no-course-file = masks_window, und masks_corridor mit einer Bahn, brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 agent-error-masks-id-taken = die Projektdatei hat schon eine Abdeckung „{ $id }“. Wählen Sie eine andere id, oder ändern Sie die Abdeckung in der Datei.
 agent-error-masks-course-has-mask = die Bahn „{ $course }“ wird schon mit der Abdeckung „{ $mask }“ gedruckt. assign_mask gibt ihr eine andere; masks_window und masks_corridor ersetzen sie nicht.
@@ -718,6 +787,30 @@ editor-move-shared-body = { $id } gehört zu jedem Layout. Wenn Sie es verschieb
 editor-confirm-move = Verschieben
 editor-cancel = Abbrechen
 editor-pick-footer = Die Fußzeile
+editor-description-heading = Postenbeschreibung der Bahn { $course }
+editor-description-position = Lage
+editor-description-auto = Automatisch
+editor-description-auto-none = Automatisch, kein freier Platz gefunden
+editor-description-fixed = Fest
+editor-description-from-element = Wo das Element des Layouts sie hinsetzt
+editor-description-size = Gedruckte Größe
+editor-description-size-value = Zellen von { $cell } mm, Kasten { $width } × { $height } mm
+editor-description-size-box = Kasten { $width } × { $height } mm
+editor-description-not-shown = Nicht auf diesem Blatt
+editor-description-on-back = Auf einer Rückseite
+editor-description-to-auto = Wieder automatisch
+editor-description-find-spot = Automatisch platzieren
+editor-description-fallback = Wenn kein Platz frei ist
+editor-fallback-warn = Trotzdem drucken und warnen
+editor-fallback-omit = Weglassen
+editor-fallback-back = Auf eine Rückseite drucken
+editor-description-min-cell = Die Automatik verkleinert die Zellen auf nicht weniger als { $mm } mm (min_cell_mm in der Projektdatei).
+editor-description-cell = Startgröße der Zellen (mm)
+editor-description-hint = Ziehen Sie den Kasten oder verschieben Sie ihn mit den Pfeiltasten, um ihm auf dem Blatt dieser Bahn eine feste Lage zu geben. Das Element des Layouts bleibt, wo es ist.
+editor-description-hint-other-layout = Dieses Blatt zeigt die Bahn auf einem anderen Layout. Um ihre Postenbeschreibung zu ziehen, wählen Sie das Layout der Bahn, { $layout }. Die Knöpfe und Felder hier ändern trotzdem die Platzierungszeile der Bahn, und die gilt auf jedem Layout.
+editor-description-hint-no-row = Das Element des Layouts setzt diesen Kasten. Damit die Bahn eine eigene Platzierung bekommt, wählen Sie Automatisch platzieren oder ziehen Sie den Kasten. Danach lassen sich die Ausweichregel und die Startgröße der Zellen einstellen.
+edit-no-description = Das Blatt der Bahn { $id } hat keine Postenbeschreibung zum Verschieben.
+edit-description-other-layout = Die Postenbeschreibung der Bahn { $id } lässt sich nur auf dem Blatt ihres eigenen Layouts verschieben. Wählen Sie zuerst dieses Layout.
 editor-tree-layout-elements = Elemente des Layouts { $id }
 editor-layout-item-free = { $id } ({ $w } × { $h } mm, 1:{ $scale })
 editor-menu-masks = Masken

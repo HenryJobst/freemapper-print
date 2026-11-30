@@ -115,7 +115,7 @@ fn stdout_carries_only_json_rpc_and_eof_ends_the_server() {
         answer(1)["result"]["serverInfo"]["name"],
         "freemapper-print"
     );
-    assert_eq!(answer(2)["result"]["tools"].as_array().unwrap().len(), 14);
+    assert_eq!(answer(2)["result"]["tools"].as_array().unwrap().len(), 16);
     let check = &answer(3)["result"];
     assert_ne!(check["isError"], true, "{check}");
     let text = check["content"][0]["text"].as_str().unwrap();
@@ -861,4 +861,245 @@ mod update {
         assert_eq!(stderr, "");
         assert!(rest.is_empty(), "{rest:?}");
     }
+}
+
+// ---- descriptions and the MCP tools: the same input gives the same answer ----
+
+/// A copy of the Viktoriapark example in a temporary folder.
+fn viktoriapark_copy() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [
+        "freemapper-print.toml",
+        "berlin-viktoriapark.omap",
+        "freemapper.toml",
+        "training.ppen",
+    ] {
+        std::fs::copy(
+            std::path::Path::new(VIKTORIAPARK).join(name),
+            dir.path().join(name),
+        )
+        .unwrap();
+    }
+    dir
+}
+
+/// `freemapper-print descriptions …` in English: the exit code, stdout and stderr.
+fn descriptions_cli(args: &[&str]) -> (i32, String, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_freemapper-print"))
+        .env("FREEMAPPER_LANG", "en")
+        .env("FREEMAPPER_PRINT_UPDATE", "off")
+        .env("LANG", "C")
+        .env_remove("LC_ALL")
+        .env_remove("LC_MESSAGES")
+        .arg("descriptions")
+        .args(args)
+        .output()
+        .expect("run binary");
+    (
+        o.status.code().unwrap(),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+/// The lines `descriptions list` prints, put together from the result of `list_descriptions`: each course's line,
+/// then the messages of its notes.
+fn list_lines(result: &Value) -> String {
+    let mut out = String::new();
+    for (i, course) in result["courses"].as_array().unwrap().iter().enumerate() {
+        out += result["messages"][i].as_str().unwrap();
+        out += "\n";
+        for note in course["notes"].as_array().unwrap() {
+            out += note["message"].as_str().unwrap();
+            out += "\n";
+        }
+    }
+    out
+}
+
+#[test]
+fn descriptions_and_the_mcp_tools_give_the_same_answers() {
+    // The CLI works on one copy, the server on another; the texts differ only in the folder.
+    let (cli_dir, mcp_dir) = (viktoriapark_copy(), viktoriapark_copy());
+    let (c, m) = (
+        cli_dir.path().to_str().unwrap(),
+        mcp_dir.path().to_str().unwrap(),
+    );
+    let file = |dir: &tempfile::TempDir| {
+        std::fs::read_to_string(dir.path().join("freemapper-print.toml")).unwrap()
+    };
+    let mut server = Server::start(&[]);
+    let mut call = |name: &str, mut args: Value| {
+        args["project"] = json!(m);
+        let (error, texts) = server.call_all(name, args);
+        (error, texts[0].replace(m, c))
+    };
+    // The same message, with "Run check" for the tool's "Call check_project".
+    let tool_words = |s: &str| s.replace("Call check_project", "Run check");
+    let list = |call: &mut dyn FnMut(&str, Value) -> (bool, String)| {
+        let (code, out, err) = descriptions_cli(&["list", c]);
+        assert_eq!(code, 0, "{err}");
+        let (error, text) = call("list_descriptions", json!({}));
+        assert!(!error, "{text}");
+        let result: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(out, list_lines(&result));
+        result
+    };
+
+    // Without a row: the layout decides, in both.
+    let result = list(&mut call);
+    assert!(result["courses"][0]["row"].is_null(), "{result}");
+
+    // Wrong input: exit 2 on the command line, a tool error over MCP, and the file stays.
+    let refusals: [(&[&str], Value, Option<&str>); 5] = [
+        (
+            &["set", c, "--course", "Nope"],
+            json!({ "course": "Nope" }),
+            None,
+        ),
+        (
+            &["set", c, "--course", "Training", "--cell-mm", "11"],
+            json!({ "course": "Training", "cell_mm": 11 }),
+            Some("4 to 10"),
+        ),
+        (
+            &["set", c, "--course", "Training", "--at", "middle:1,1"],
+            json!({ "course": "Training", "at": "middle:1,1" }),
+            Some("\"middle:1,1\""),
+        ),
+        (
+            &["accept", c, "--course", "Training"],
+            json!({ "course": "Training", "accept": true }),
+            Some("no placement row for course \"Training\""),
+        ),
+        (
+            &["accept", c, "--course", "Training", "--dry-run"],
+            json!({ "course": "Training", "accept": true, "dry_run": true }),
+            Some("no placement row for course \"Training\""),
+        ),
+    ];
+    for (cli_args, mcp_args, part) in refusals {
+        let (code, _, err) = descriptions_cli(cli_args);
+        let (error, text) = call("set_description_placement", mcp_args.clone());
+        assert_eq!(code, 2, "{cli_args:?}: {err}");
+        assert!(error, "{mcp_args}: {text}");
+        match part {
+            // The tool's wording names its fields; both name the same thing.
+            Some(part) => assert!(err.contains(part) && text.contains(part), "{err} / {text}"),
+            None => assert_eq!(err.trim_end().trim_start_matches("Error: "), text, "{err}"),
+        }
+    }
+    assert_eq!(file(&cli_dir), file(&mcp_dir));
+
+    // A dry run: the same message and row, and nothing written.
+    let before = file(&cli_dir);
+    let (code, _, err) = descriptions_cli(&[
+        "set",
+        c,
+        "--course",
+        "Training",
+        "--at",
+        "top-right:5,5:frame",
+        "--fallback",
+        "omit",
+        "--cell-mm",
+        "5",
+        "--dry-run",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let (error, text) = call(
+        "set_description_placement",
+        json!({ "course": "Training", "at": "top-right:5,5:frame", "fallback": "omit",
+                "cell_mm": 5, "dry_run": true }),
+    );
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(err.trim_end(), result["messages"][0]);
+    assert_eq!(result["change"], "added");
+    assert_eq!(
+        result["row"]["at"],
+        json!({ "to": "map_frame", "corner": "top_right", "offset_mm": [5.0, 5.0] })
+    );
+    assert_eq!((file(&cli_dir), file(&mcp_dir)), (before.clone(), before));
+
+    // A row written: the same file, the same message.
+    let (code, _, err) = descriptions_cli(&[
+        "set",
+        c,
+        "--course",
+        "Training",
+        "--at",
+        "auto",
+        "--fallback",
+        "back",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let (error, text) = call(
+        "set_description_placement",
+        json!({ "course": "Training", "at": "auto", "fallback": "back" }),
+    );
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        err.trim_end(),
+        tool_words(result["messages"][0].as_str().unwrap())
+    );
+    assert_eq!(file(&cli_dir), file(&mcp_dir));
+
+    // The automatic spot: the same list, and the same box as check_project reports.
+    let result = list(&mut call);
+    let placed = &result["courses"][0]["placed"];
+    assert_eq!(placed["auto"], true, "{result}");
+    let (_, text) = call("check_project", json!({}));
+    let check: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(&check["courses"][0]["description"], placed);
+
+    // Accept as a dry run, then for real.
+    let before = file(&cli_dir);
+    let (code, _, err) = descriptions_cli(&["accept", c, "--course", "Training", "--dry-run"]);
+    assert_eq!(code, 0, "{err}");
+    let (error, text) = call(
+        "set_description_placement",
+        json!({ "course": "Training", "accept": true, "dry_run": true }),
+    );
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(err.trim_end(), result["messages"][0]);
+    assert_eq!((file(&cli_dir), file(&mcp_dir)), (before.clone(), before));
+    let (code, _, err) = descriptions_cli(&["accept", c, "--course", "Training"]);
+    assert_eq!(code, 0, "{err}");
+    let (error, text) = call(
+        "set_description_placement",
+        json!({ "course": "Training", "accept": true }),
+    );
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        err.trim_end(),
+        tool_words(result["messages"][0].as_str().unwrap())
+    );
+    assert_eq!(file(&cli_dir), file(&mcp_dir));
+    list(&mut call);
+    // Nothing more to accept: exit 2 and a tool error, in the same words.
+    let (code, _, err) = descriptions_cli(&["accept", c, "--course", "Training"]);
+    let (error, text) = call(
+        "set_description_placement",
+        json!({ "course": "Training", "accept": true }),
+    );
+    assert_eq!(code, 2, "{err}");
+    assert!(error && text.contains("fixed already"), "{text}");
+    assert_eq!(err.trim_end().trim_start_matches("Error: "), text);
+
+    // The anchor object of the tool and the --at text write the same row.
+    let (code, _, err) =
+        descriptions_cli(&["set", c, "--course", "Training", "--at", "bottom_left:3,4"]);
+    assert_eq!(code, 0, "{err}");
+    let (error, text) = call(
+        "set_description_placement",
+        json!({ "course": "Training",
+                "at": { "to": "page", "corner": "bottom_left", "offset_mm": [3, 4] } }),
+    );
+    assert!(!error, "{text}");
+    assert_eq!(file(&cli_dir), file(&mcp_dir));
+    list(&mut call);
 }

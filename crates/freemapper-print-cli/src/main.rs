@@ -47,6 +47,7 @@ enum Commands {
     Frames(FramesArgs),
     Export(ExportArgs),
     Numbers(NumbersArgs),
+    Descriptions(DescriptionsArgs),
     Masks(MasksArgs),
     Edit(editor::EditArgs),
     Mcp,
@@ -182,6 +183,75 @@ struct AcceptArgs {
     direction: Option<f64>,
     #[arg(long, requires = "direction", allow_negative_numbers = true)]
     gap: Option<f64>,
+}
+
+#[derive(Args)]
+#[command(
+    args_conflicts_with_subcommands = true,
+    subcommand_precedence_over_arg = true
+)]
+struct DescriptionsArgs {
+    #[command(subcommand)]
+    command: Option<DescriptionsCommand>,
+    /// Without a subcommand: the project to list.
+    project: Option<PathBuf>,
+    #[arg(long, value_name = "NAME")]
+    course: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum DescriptionsCommand {
+    List(DescriptionsListArgs),
+    Set(DescriptionsSetArgs),
+    Accept(DescriptionsAcceptArgs),
+}
+
+#[derive(Args)]
+struct DescriptionsListArgs {
+    project: PathBuf,
+    #[arg(long, value_name = "NAME")]
+    course: Option<String>,
+}
+
+#[derive(Args)]
+struct DescriptionsSetArgs {
+    project: PathBuf,
+    #[arg(long, value_name = "NAME")]
+    course: String,
+    #[arg(long, value_name = "AT", allow_hyphen_values = true)]
+    at: Option<String>,
+    #[arg(long, value_enum)]
+    fallback: Option<FallbackArg>,
+    #[arg(long = "cell-mm", value_name = "MM", allow_negative_numbers = true)]
+    cell_mm: Option<f64>,
+    #[arg(long)]
+    dry_run: bool,
+}
+
+#[derive(Args)]
+struct DescriptionsAcceptArgs {
+    project: PathBuf,
+    #[arg(long, value_name = "NAME")]
+    course: String,
+    #[arg(long)]
+    dry_run: bool,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum FallbackArg {
+    Warn,
+    Omit,
+    Back,
+}
+
+impl From<FallbackArg> for project::DescriptionFallback {
+    fn from(f: FallbackArg) -> Self {
+        match f {
+            FallbackArg::Warn => project::DescriptionFallback::Warn,
+            FallbackArg::Omit => project::DescriptionFallback::Omit,
+            FallbackArg::Back => project::DescriptionFallback::Back,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -596,6 +666,30 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             )),
         ))
         .into(),
+        E::DescriptionsNeedCourseFile => {
+            UsageError(texts.plain("error-descriptions-no-course-file")).into()
+        }
+        E::DescriptionCellValue => UsageError(texts.get(
+            "error-descriptions-cell",
+            Some(&args!(
+                "min" => project::MIN_DESCRIPTION_CELL_MM.to_string(),
+                "max" => project::MAX_DESCRIPTION_CELL_MM.to_string(),
+            )),
+        ))
+        .into(),
+        // A usage error like `numbers accept` without a proposal: the course has nothing to accept (ADR 0081).
+        E::DescriptionNotAccepted { course, reason } => {
+            use ops::descriptions::Refusal;
+            UsageError(texts.get(
+                match reason {
+                    Refusal::NoRow => "error-descriptions-no-row",
+                    Refusal::Fixed => "error-descriptions-fixed",
+                    Refusal::NoSpot => "error-descriptions-no-spot",
+                },
+                Some(&args!("course" => printable(&course))),
+            ))
+            .into()
+        }
         E::TitleControl => UsageError(texts.plain("error-title-control")).into(),
         E::KindUnknown => anyhow!(texts.plain("error-kind-unknown")),
         E::ProjectExists { path } => anyhow!(texts.get(
@@ -626,6 +720,9 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
                 T::LayoutElements(id) => ("error-not-editable-elements", id.as_str()),
                 T::SharedElements => ("error-not-editable-shared", ""),
                 T::Assignment(course) => ("error-not-editable-assignment", course.as_str()),
+                T::DescriptionPlacement(course) => {
+                    ("error-not-editable-description-placement", course.as_str())
+                }
             };
             anyhow!(texts.get(
                 id,
@@ -898,6 +995,162 @@ fn scope_text(texts: &Texts, scope: &ops::numbers::Scope) -> String {
         ops::numbers::Scope::Layout(name) => texts.get(
             "stale-scope-layout",
             Some(&args!("name" => printable(name))),
+        ),
+    }
+}
+
+/// `descriptions`: lists the description boxes, or sets or accepts a placement row.
+fn descriptions(texts: &Texts, args: DescriptionsArgs) -> anyhow::Result<u8> {
+    match args.command {
+        None => {
+            let project = args
+                .project
+                .ok_or_else(|| UsageError(texts.plain("error-descriptions-no-project")))?;
+            descriptions_list(
+                texts,
+                &DescriptionsListArgs {
+                    project,
+                    course: args.course,
+                },
+            )
+        }
+        Some(DescriptionsCommand::List(list)) => descriptions_list(texts, &list),
+        Some(DescriptionsCommand::Set(set)) => descriptions_set(texts, &set),
+        Some(DescriptionsCommand::Accept(accept)) => {
+            let result = ops::descriptions::accept(&accept.project, &accept.course, accept.dry_run)
+                .map_err(|e| op_error(texts, e))?;
+            eprintln!("{}", description_set_line(texts, &result, true));
+            Ok(0)
+        }
+    }
+}
+
+fn descriptions_list(texts: &Texts, args: &DescriptionsListArgs) -> anyhow::Result<u8> {
+    let lines = ops::descriptions::list(&args.project, args.course.clone())
+        .map_err(|e| op_error(texts, e))?;
+    for line in &lines {
+        println!("{}", description_line(texts, line));
+        for note in &line.notes {
+            println!("{}", note.describe(texts).message);
+        }
+    }
+    Ok(0)
+}
+
+fn descriptions_set(texts: &Texts, args: &DescriptionsSetArgs) -> anyhow::Result<u8> {
+    let at = match &args.at {
+        Some(text) => Some(ops::descriptions::parse_at(text).ok_or_else(|| {
+            UsageError(texts.get(
+                "error-descriptions-at",
+                Some(&args!("text" => printable(text))),
+            ))
+        })?),
+        None => None,
+    };
+    let result = ops::descriptions::set(&ops::descriptions::DescriptionArgs {
+        project: args.project.clone(),
+        course: args.course.clone(),
+        at,
+        fallback: args.fallback.map(Into::into),
+        cell_mm: args.cell_mm,
+        dry_run: args.dry_run,
+    })
+    .map_err(|e| op_error(texts, e))?;
+    eprintln!("{}", description_set_line(texts, &result, false));
+    Ok(0)
+}
+
+/// The words of a serde-named value: `top_left`, `map_frame`, `omit`.
+fn token(value: &impl serde::Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(s)) => s,
+        _ => String::new(),
+    }
+}
+
+/// "automatic, fallback warn, start cell 5 mm": the keys of a placement row.
+fn description_row_text(texts: &Texts, row: &project::DescriptionPlacement) -> String {
+    let at = match &row.at {
+        project::DescriptionAt::Auto => texts.plain("descriptions-at-auto"),
+        project::DescriptionAt::Fixed(a) => texts.get(
+            "descriptions-at-fixed",
+            Some(&args!(
+                "corner" => token(&a.corner),
+                "to" => token(&a.to),
+                "x" => short_decimal(texts, a.offset_mm[0], 3),
+                "y" => short_decimal(texts, a.offset_mm[1], 3),
+            )),
+        ),
+    };
+    let cell = row.cell_mm.map_or_else(String::new, |c| {
+        texts.get(
+            "descriptions-row-cell",
+            Some(&args!("cell" => short_decimal(texts, c, 3))),
+        )
+    });
+    texts.get(
+        "descriptions-row",
+        Some(&args!("at" => at, "fallback" => token(&row.fallback), "cell" => cell)),
+    )
+}
+
+/// What `descriptions set` and `accept` say after the row is written, or would be.
+fn description_set_line(
+    texts: &Texts,
+    result: &ops::descriptions::DescriptionSet,
+    accepted: bool,
+) -> String {
+    use ops::descriptions::Change;
+    let id = match (result.dry_run, accepted, result.change) {
+        (true, _, Change::Added) => "descriptions-dry-run-added",
+        (true, _, Change::Changed) => "descriptions-dry-run-changed",
+        (true, _, Change::Unchanged) => "descriptions-dry-run-unchanged",
+        (false, true, _) => "descriptions-accepted",
+        (false, false, Change::Added) => "descriptions-added",
+        (false, false, Change::Changed) => "descriptions-changed",
+        (false, false, Change::Unchanged) => "descriptions-unchanged",
+    };
+    texts.get(
+        id,
+        Some(&args!(
+            "course" => printable(&result.row.course),
+            "path" => result.path.display().to_string(),
+            "row" => description_row_text(texts, &result.row),
+        )),
+    )
+}
+
+/// The line of `descriptions` for one course: its row (or that the layout decides) and where the box went, with
+/// the facts MCP `list_descriptions` returns.
+fn description_line(texts: &Texts, line: &ops::descriptions::DescriptionLine) -> String {
+    let course = printable(&line.course);
+    let Some(row) = &line.row else {
+        return texts.get("descriptions-line-no-row", Some(&args!("course" => course)));
+    };
+    let mode = description_row_text(texts, row);
+    match &line.placed {
+        Some(p) => {
+            let r = p.rect_mm;
+            texts.get(
+                if p.fallback {
+                    "descriptions-line-box-warn"
+                } else {
+                    "descriptions-line-box"
+                },
+                Some(&args!(
+                    "course" => course,
+                    "mode" => mode,
+                    "x" => short_decimal(texts, r.x, 3),
+                    "y" => short_decimal(texts, r.y, 3),
+                    "width" => short_decimal(texts, r.width, 3),
+                    "height" => short_decimal(texts, r.height, 3),
+                    "cell" => short_decimal(texts, p.cell_mm, 3),
+                )),
+            )
+        }
+        None => texts.get(
+            "descriptions-line-no-box",
+            Some(&args!("course" => course, "mode" => mode)),
         ),
     }
 }
@@ -1835,6 +2088,45 @@ fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             },
             Some(&args!("course" => printable(course))),
         ),
+        SheetNote::DescriptionBelowStandard { course, cell_mm } => texts.get(
+            "note-description-below-standard",
+            Some(&args!(
+                "course" => printable(course),
+                "cell_mm" => short_decimal(texts, *cell_mm, 2),
+            )),
+        ),
+        SheetNote::DescriptionBelowMinimum {
+            course,
+            cell_mm,
+            min_mm,
+        } => texts.get(
+            "note-description-below-minimum",
+            Some(&args!(
+                "course" => printable(course),
+                "cell_mm" => short_decimal(texts, *cell_mm, 2),
+                "min_mm" => short_decimal(texts, *min_mm, 2),
+            )),
+        ),
+        SheetNote::DescriptionOmitted { course } => texts.get(
+            "note-description-omitted",
+            Some(&args!("course" => printable(course))),
+        ),
+        SheetNote::DescriptionOnBackPage { course } => texts.get(
+            "note-description-on-back-page",
+            Some(&args!("course" => printable(course))),
+        ),
+        SheetNote::DescriptionCoversElement { course, id } => texts.get(
+            "note-description-covers-element",
+            Some(&args!("course" => printable(course), "id" => printable(id))),
+        ),
+        SheetNote::DescriptionCoversNumber { course, controls } => texts.get(
+            "note-description-covers-number",
+            Some(&args!(
+                "course" => printable(course),
+                "controls" => printable(&controls.join(", ")),
+                "count" => controls.len(),
+            )),
+        ),
         SheetNote::ElementCoversCourse { element, controls } => texts.get(
             "note-element-covers-course",
             Some(&args!(
@@ -2524,6 +2816,58 @@ fn localised_command(texts: &Texts) -> clap::Command {
                         .mut_arg("gap", |a| a.help(texts.plain("help-numbers-gap")))
                 })
         })
+        .mut_subcommand("descriptions", |c| {
+            c.about(texts.plain("descriptions-about"))
+                .after_long_help(texts.plain("descriptions-after-content"))
+                .mut_arg("project", |a| a.help(texts.plain("help-project")))
+                .mut_arg("course", |a| {
+                    a.help(texts.plain("help-descriptions-course-list"))
+                })
+                .mut_subcommand("list", |c| {
+                    c.about(texts.plain("descriptions-list-about"))
+                        .mut_arg("project", |a| a.help(texts.plain("help-project")))
+                        .mut_arg("course", |a| {
+                            a.help(texts.plain("help-descriptions-course-list"))
+                        })
+                })
+                .mut_subcommand("set", |c| {
+                    c.about(texts.plain("descriptions-set-about"))
+                        .after_long_help(format!(
+                            "{}\n\n{}",
+                            texts.plain("descriptions-set-after-content"),
+                            texts.plain("descriptions-after-exit-codes")
+                        ))
+                        .mut_arg("project", |a| a.help(texts.plain("help-project")))
+                        .mut_arg("course", |a| {
+                            a.help(texts.plain("help-descriptions-course"))
+                        })
+                        .mut_arg("at", |a| a.help(texts.plain("help-descriptions-at")))
+                        .mut_arg("fallback", |a| {
+                            a.help(texts.plain("help-descriptions-fallback"))
+                        })
+                        .mut_arg("cell_mm", |a| {
+                            a.help(texts.plain("help-descriptions-cell-mm"))
+                        })
+                        .mut_arg("dry_run", |a| {
+                            a.help(texts.plain("help-descriptions-dry-run"))
+                        })
+                })
+                .mut_subcommand("accept", |c| {
+                    c.about(texts.plain("descriptions-accept-about"))
+                        .after_long_help(format!(
+                            "{}\n\n{}",
+                            texts.plain("descriptions-accept-after-content"),
+                            texts.plain("descriptions-accept-after-exit-codes")
+                        ))
+                        .mut_arg("project", |a| a.help(texts.plain("help-project")))
+                        .mut_arg("course", |a| {
+                            a.help(texts.plain("help-descriptions-course"))
+                        })
+                        .mut_arg("dry_run", |a| {
+                            a.help(texts.plain("help-descriptions-dry-run"))
+                        })
+                })
+        })
         .mut_subcommand("masks", |c| {
             c.about(texts.plain("masks-about"))
                 .mut_subcommand("window", |c| {
@@ -2638,6 +2982,7 @@ fn main() -> std::process::ExitCode {
         Commands::Numbers(args) => match args.command {
             NumbersCommand::Accept(args) => numbers_accept(&texts, &args),
         },
+        Commands::Descriptions(args) => descriptions(&texts, args),
         Commands::Masks(args) => match args.command {
             MasksCommand::Window(args) => masks_window(&texts, &args),
             MasksCommand::Corridor(args) => masks_corridor(&texts, &args),
@@ -2696,6 +3041,70 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn description_notes_render_with_their_values() {
+        let c = || "Kurz".to_string();
+        let notes = [
+            SheetNote::DescriptionBelowStandard {
+                course: c(),
+                cell_mm: 4.5,
+            },
+            SheetNote::DescriptionBelowMinimum {
+                course: c(),
+                cell_mm: 4.5,
+                min_mm: 5.5,
+            },
+            SheetNote::DescriptionOmitted { course: c() },
+            SheetNote::DescriptionOnBackPage { course: c() },
+            SheetNote::DescriptionCoversElement {
+                course: c(),
+                id: "logo1".to_string(),
+            },
+            SheetNote::DescriptionCoversNumber {
+                course: c(),
+                controls: vec!["31".to_string(), "47".to_string()],
+            },
+        ];
+        let want: [&[&str]; 6] = [
+            &["4#5"],
+            &["4#5", "5#5"],
+            &[],
+            &[],
+            &["logo1", "Element"],
+            &["31, 47", "back"],
+        ];
+        for lang in text::available() {
+            let texts = Texts::new(&lang);
+            let de = lang.code().as_str() == "de";
+            for (note, parts) in notes.iter().zip(want) {
+                let line = sheet_note_line(&texts, note);
+                assert!(line.contains("Kurz"), "{line}");
+                assert!(!line.contains("note-description"), "{line}");
+                for part in parts {
+                    let part = if part.contains('#') {
+                        part.replace('#', if de { "," } else { "." })
+                    } else if *part == "Element" && !de {
+                        "element".to_string()
+                    } else {
+                        part.to_string()
+                    };
+                    assert!(line.contains(&part), "{line} lacks {part}");
+                }
+            }
+            let covers = sheet_note_line(&texts, &notes[4]);
+            let move_hint = if de {
+                "Verschieben Sie die Beschreibung oder das Element."
+            } else {
+                "Move the description or the element."
+            };
+            assert!(covers.contains(move_hint), "{covers}");
+            // Each id maps to its own message: the texts differ from each other.
+            let lines: std::collections::HashSet<_> =
+                notes.iter().map(|n| sheet_note_line(&texts, n)).collect();
+            assert_eq!(lines.len(), 6);
+        }
+    }
 
     #[test]
     fn every_din_paper_has_its_name_and_its_switch() {

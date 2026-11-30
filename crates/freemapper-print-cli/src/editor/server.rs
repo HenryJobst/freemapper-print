@@ -1580,6 +1580,386 @@ mod tests {
         finish(run);
     }
 
+    /// The preview's description of the sheet of `course`.
+    fn description_of(run: &Running, course: &str) -> serde_json::Value {
+        let (code, answer) = get(run, &format!("/api/preview?course={course}"));
+        assert_eq!(code, 200, "{answer}");
+        body_json(&answer)["description"].clone()
+    }
+
+    fn rect_of(description: &serde_json::Value) -> Vec<f64> {
+        description["rect_mm"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no box: {description}"))
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect()
+    }
+
+    fn assert_shifted(before: &[f64], after: &[f64], dx: f64, dy: f64) {
+        for i in 0..4 {
+            let want = if i % 2 == 0 { dx } else { dy };
+            assert!(
+                (after[i] - before[i] - want).abs() < 2e-3,
+                "{before:?} {after:?} by {dx}, {dy}"
+            );
+        }
+    }
+
+    fn rows(dir: &std::path::Path) -> Vec<freemapper_print::project::DescriptionPlacement> {
+        freemapper_print::project::load(&dir.join("freemapper-print.toml"))
+            .unwrap()
+            .project
+            .description_placements
+    }
+
+    fn element_anchor(dir: &std::path::Path, layout: &str) -> freemapper_print::project::Anchor {
+        freemapper_print::project::load(&dir.join("freemapper-print.toml"))
+            .unwrap()
+            .project
+            .layouts
+            .iter()
+            .find(|l| l.id == layout)
+            .unwrap()
+            .elements
+            .iter()
+            .find(|e| e.id == "descriptions")
+            .unwrap()
+            .anchor
+    }
+
+    #[test]
+    fn moving_the_description_on_a_course_sheet_writes_only_that_courses_row() {
+        use freemapper_print::project::{AnchorTarget, DescriptionAt};
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let original = std::fs::read(&file).unwrap();
+        let elements = (
+            element_anchor(dir.path(), "a4-4000"),
+            element_anchor(dir.path(), "a3-3000"),
+        );
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        // Without a row the layout's element puts the box; the preview says so.
+        let a = description_of(&run, "A");
+        assert!(a["row"].is_null() && a["fallback"] == false, "{a}");
+        assert_eq!(
+            (&a["id"], &a["layout"], &a["own_layout"]),
+            (
+                &serde_json::json!("descriptions"),
+                &serde_json::json!("a4-4000"),
+                &serde_json::json!(true)
+            )
+        );
+        assert!(a["min_cell_mm"].as_f64().unwrap() >= 4.0);
+        let (a0, b0) = (rect_of(&a), rect_of(&description_of(&run, "B")));
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"A","dx_mm":-3.0,"dy_mm":2.5}"#,
+        );
+        let first = std::fs::read(&file).unwrap();
+        let a1 = rect_of(&description_of(&run, "A"));
+        assert_shifted(&a0, &a1, -3.0, 2.5);
+        let written = rows(dir.path());
+        assert_eq!(written.len(), 1, "{written:?}");
+        assert_eq!(written[0].course, "A");
+        let DescriptionAt::Fixed(anchor) = written[0].at else {
+            panic!("{written:?}")
+        };
+        assert_eq!(anchor.to, AnchorTarget::Page);
+        // The layout's element and the other course stay as they were.
+        assert_eq!(
+            (
+                element_anchor(dir.path(), "a4-4000"),
+                element_anchor(dir.path(), "a3-3000")
+            ),
+            elements
+        );
+        assert_eq!(rect_of(&description_of(&run, "B")), b0);
+        // A second move (an arrow key) is a second step for undo.
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"A","dx_mm":0.5,"dy_mm":0.0}"#,
+        );
+        assert_shifted(&a1, &rect_of(&description_of(&run, "A")), 0.5, 0.0);
+        let (code, _) = undo_or_redo(&run, "undo", &revision_of(&run));
+        assert_eq!(code, 200);
+        assert_eq!(std::fs::read(&file).unwrap(), first);
+        let (code, _) = undo_or_redo(&run, "undo", &revision_of(&run));
+        assert_eq!(code, 200);
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+        finish(run);
+    }
+
+    #[test]
+    fn moving_an_automatic_description_keeps_its_cell_size() {
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"B","at":"auto"}"#,
+        );
+        let auto = description_of(&run, "B");
+        assert_eq!(auto["row"]["at"], "auto", "{auto}");
+        assert_eq!(
+            auto["fallback"], false,
+            "the example has a free spot: {auto}"
+        );
+        let cell = auto["cell_mm"].as_f64().unwrap();
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"B","dx_mm":1.0,"dy_mm":-1.5}"#,
+        );
+        let fixed = description_of(&run, "B");
+        assert!(fixed["row"]["at"].is_object(), "{fixed}");
+        assert_shifted(&rect_of(&auto), &rect_of(&fixed), 1.0, -1.5);
+        assert_eq!(rows(dir.path())[0].cell_mm, Some(cell));
+        finish(run);
+    }
+
+    #[test]
+    fn moving_an_automatic_box_under_the_minimum_writes_no_cell_size() {
+        // The element asks for 4.5 mm cells, the project for at least 5: the automatic prints 4.5 mm, and the move
+        // pins it without a `cell_mm` (a row's own size under the minimum would not load). The box keeps its size.
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        // Course B prints on a4-4000, whose element has `cell_mm = 5.0`.
+        assert!(text.contains("cell_mm = 5.0\n") && text.contains("[print]\n"));
+        let text = text
+            .replacen("cell_mm = 5.0\n", "cell_mm = 4.5\n", 1)
+            .replacen("[print]\n", "[print]\nmin_cell_mm = 5.0\n", 1);
+        std::fs::write(&file, text).unwrap();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"B","at":"auto"}"#,
+        );
+        let auto = description_of(&run, "B");
+        assert_eq!(auto["cell_mm"], 4.5, "{auto}");
+        assert_eq!(auto["fallback"], false, "{auto}");
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"B","dx_mm":1.0,"dy_mm":-1.5}"#,
+        );
+        let fixed = description_of(&run, "B");
+        assert!(fixed["row"]["at"].is_object(), "{fixed}");
+        assert_eq!(fixed["cell_mm"], 4.5, "{fixed}");
+        assert_shifted(&rect_of(&auto), &rect_of(&fixed), 1.0, -1.5);
+        assert_eq!(rows(dir.path())[0].cell_mm, None);
+        finish(run);
+    }
+
+    #[test]
+    fn the_description_form_sets_position_fallback_and_cell_size() {
+        use freemapper_print::project::{Corner, DescriptionAt, DescriptionFallback};
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"C","at":{"to":"page","corner":"bottom_left","offset_mm":[12.0,14.0]}}"#,
+        );
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"C","fallback":"back","cell_mm":5.5}"#,
+        );
+        let row = rows(dir.path()).remove(0);
+        let DescriptionAt::Fixed(anchor) = row.at else {
+            panic!("{row:?}")
+        };
+        assert_eq!(
+            (anchor.corner, anchor.offset_mm),
+            (Corner::BottomLeft, [12.0, 14.0])
+        );
+        assert_eq!(
+            (row.fallback, row.cell_mm),
+            (DescriptionFallback::Back, Some(5.5))
+        );
+        // Back to automatic keeps the rest of the row.
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"C","at":"auto"}"#,
+        );
+        let row = rows(dir.path()).remove(0);
+        assert_eq!(
+            (row.at, row.fallback, row.cell_mm),
+            (DescriptionAt::Auto, DescriptionFallback::Back, Some(5.5))
+        );
+        let c = description_of(&run, "C");
+        assert!(c["notes"].is_array(), "{c}");
+        // A move past the page edge stops at the edge.
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"C","dx_mm":-5000.0,"dy_mm":-5000.0}"#,
+        );
+        let corner = rect_of(&description_of(&run, "C"));
+        assert!(
+            corner[0].abs() < 2e-3 && corner[1].abs() < 2e-3,
+            "{corner:?}"
+        );
+        // A layout sheet has no description of a course.
+        let (_, answer) = get(&run, "/api/preview?layout=a4-4000");
+        assert!(body_json(&answer)["description"].is_null());
+        finish(run);
+    }
+
+    #[test]
+    fn the_description_op_refuses_an_unknown_course_and_a_form_that_does_not_fit() {
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let before = std::fs::read(&file).unwrap();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let revision = revision_of(&run);
+        for body in [
+            r#"{"course":"Nope","dx_mm":1.0,"dy_mm":1.0}"#,
+            r#"{"course":"Nope","at":"auto"}"#,
+            r#"{"course":"A","cell_mm":3.0}"#,
+        ] {
+            let (code, answer) = write(
+                &run,
+                "/api/op/set_description_placement",
+                Some(&revision),
+                body,
+            );
+            assert_eq!(code, 422, "{body}: {answer}");
+        }
+        for body in [
+            r#"{"course":"A","dx_mm":1.0}"#,
+            r#"{"course":"A","dx_mm":1.0,"dy_mm":1.0,"at":"auto"}"#,
+            r#"{"course":"A","dx_mm":1e5,"dy_mm":1.0}"#,
+            r#"{"course":"A","at":"middle"}"#,
+            r#"{"course":"A","bogus":1}"#,
+            r#"{"course":"A"}"#,
+        ] {
+            let (code, answer) = write(
+                &run,
+                "/api/op/set_description_placement",
+                Some(&revision),
+                body,
+            );
+            assert_eq!(code, 400, "{body}: {answer}");
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        finish(run);
+    }
+
+    /// The Viktoriapark example without its `control_descriptions` element.
+    fn viktoriapark_without_box() -> tempfile::TempDir {
+        let dir = crate::ops::testing::viktoriapark_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let cut = text.find("[[layouts.elements]]").unwrap();
+        let end = cut + text[cut..].find("[[assignments]]").unwrap();
+        std::fs::write(&file, format!("{}{}", &text[..cut], &text[end..])).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_box_a_row_places_without_an_element_can_be_picked_and_moved() {
+        let dir = viktoriapark_without_box();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"Training","at":{"to":"page","corner":"top_left","offset_mm":[20.0,20.0]}}"#,
+        );
+        let (_, answer) = get(&run, "/api/preview?course=Training");
+        let preview = body_json(&answer);
+        let description = &preview["description"];
+        assert_eq!(description["id"], "descriptions", "{description}");
+        // The box is listed as a description box, not as a nameless element.
+        let listed = preview["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == "descriptions")
+            .expect("the box is on the sheet")
+            .clone();
+        assert_eq!(listed["kind"], "control_descriptions");
+        let before = rect_of(description);
+        let (x, y) = ((before[0] + before[2]) / 2.0, (before[1] + before[3]) / 2.0);
+        let (code, answer) = post_json(
+            &run,
+            "/api/hit",
+            &format!(r#"{{"course":"Training","x_mm":{x},"y_mm":{y}}}"#),
+        );
+        assert_eq!(code, 200, "{answer}");
+        let hit = body_json(&answer);
+        assert_eq!(
+            (&hit["kind"], &hit["id"]),
+            (
+                &serde_json::json!("element"),
+                &serde_json::json!("descriptions")
+            )
+        );
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"Training","layout":"a4-4000","dx_mm":5.0,"dy_mm":0.5}"#,
+        );
+        assert_shifted(
+            &before,
+            &rect_of(&description_of(&run, "Training")),
+            5.0,
+            0.5,
+        );
+        finish(run);
+    }
+
+    #[test]
+    fn the_description_moves_only_on_the_courses_own_layout() {
+        let dir = crate::ops::testing::luebeck_courses_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        // Course A shown on the other layout: the preview says so and a move is refused.
+        let (_, answer) = get(&run, "/api/preview?course=A&layout=a3-3000");
+        let other = &body_json(&answer)["description"];
+        assert_eq!(
+            (&other["own_layout"], &other["layout"]),
+            (&serde_json::json!(false), &serde_json::json!("a4-4000"))
+        );
+        let before = std::fs::read(&file).unwrap();
+        let answer = refused_with(
+            &run,
+            "set_description_placement",
+            r#"{"course":"A","layout":"a3-3000","dx_mm":1.0,"dy_mm":1.0}"#,
+        );
+        assert!(answer.contains("own layout"), "{answer}");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        // On its own layout, named or not, the move is made.
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"A","layout":"a4-4000","dx_mm":1.0,"dy_mm":1.0}"#,
+        );
+        assert_eq!(rows(dir.path()).len(), 1);
+        finish(run);
+    }
+
+    #[test]
+    fn a_move_on_a_sheet_without_a_description_box_is_refused() {
+        // Without a `control_descriptions` element and without a row the course sheet has no box to move.
+        let dir = viktoriapark_without_box();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        assert!(description_of(&run, "Training")["rect_mm"].is_null());
+        let answer = refused_with(
+            &run,
+            "set_description_placement",
+            r#"{"course":"Training","dx_mm":1.0,"dy_mm":1.0}"#,
+        );
+        assert!(answer.contains("Training"), "{answer}");
+        finish(run);
+    }
+
     /// The anchor of control 34 on the sheet of Training in the Viktoriapark example.
     fn anchor_of_34(dir: &std::path::Path) -> freemapper_print::numbers::NumberAnchor {
         let drawn = super::super::preview::draw(dir, Some("Training"), None).unwrap();

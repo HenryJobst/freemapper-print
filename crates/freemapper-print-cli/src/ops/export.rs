@@ -332,6 +332,54 @@ mod tests {
         assert_eq!(json["pages"][0]["sheet"]["course"], "Training");
     }
 
+    /// The Viktoriapark project on a page too small for the box next to the course, with a row that sends the box to
+    /// a back page.
+    fn back_page_copy() -> tempfile::TempDir {
+        let dir = viktoriapark_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let text = text.replace(
+            "paper = \"A4\"\norientation = \"landscape\"",
+            "page_mm = [60.0, 70.0]\norientation = \"landscape\"",
+        );
+        assert!(text.contains("page_mm"), "the fixture changed");
+        let rows = "\n[[description_placements]]\ncourse = \"Training\"\nat = \"auto\"\nfallback = \"back\"\n";
+        std::fs::write(&file, format!("{text}{rows}")).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_course_with_a_back_page_is_one_file_of_two_pages() {
+        for single_file in [false, true] {
+            let dir = back_page_copy();
+            let result = export(
+                &ExportArgs {
+                    project: dir.path().to_path_buf(),
+                    single_file,
+                    ..ExportArgs::default()
+                },
+                &mut |_| ControlFlow::Continue(()),
+            )
+            .unwrap();
+            // The course is reported once, by its front page; the back page is no entry of its own.
+            assert_eq!(result.pages.len(), 1);
+            assert_eq!(result.pages[0].page, 1);
+            assert!(
+                result.pages[0]
+                    .sheet
+                    .notes
+                    .iter()
+                    .any(|n| n.kind() == "description_on_back_page")
+            );
+            assert_eq!(result.files.len(), 1);
+            assert_eq!(
+                crate::ops::testing::page_count(&std::fs::read(&result.files[0].path).unwrap()),
+                2,
+                "single_file {single_file}"
+            );
+        }
+    }
+
     #[test]
     fn a_progress_that_stops_ends_the_export_with_what_was_written() {
         let dir = viktoriapark_copy();

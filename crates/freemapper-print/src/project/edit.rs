@@ -19,8 +19,9 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::{
-    Assignment, EditTarget, ElementSpec, LayoutSpec, LoadedProject, MAX_PROJECT_FILE_BYTES,
-    Project, ProjectError, load, load_text, rewrite, validate, with_newlines,
+    Assignment, DescriptionFallback, DescriptionPlacement, EditTarget, ElementSpec, LayoutSpec,
+    LoadedProject, MAX_PROJECT_FILE_BYTES, Project, ProjectError, load, load_text, rewrite,
+    validate, with_newlines,
 };
 
 /// What a change did to the project file.
@@ -273,6 +274,86 @@ pub fn set_assignment(
     finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
 }
 
+/// Sets the placement row of `row.course` to `row`: its position, fallback and start size. A course without a row
+/// gets a new `[[description_placements]]` table. Returns the project as it reads back and what changed.
+pub fn set_description_placement(
+    path: &Path,
+    row: &DescriptionPlacement,
+) -> Result<(LoadedProject, Change), ProjectError> {
+    description_placement(path, row, true)
+}
+
+/// Runs every check of [`set_description_placement`] and returns the project as the file would read back and what
+/// would change, but writes nothing.
+pub fn try_description_placement(
+    path: &Path,
+    row: &DescriptionPlacement,
+) -> Result<(LoadedProject, Change), ProjectError> {
+    description_placement(path, row, false)
+}
+
+fn description_placement(
+    path: &Path,
+    row: &DescriptionPlacement,
+    write: bool,
+) -> Result<(LoadedProject, Change), ProjectError> {
+    let file = path.display().to_string();
+    let (old, before) = read(path)?;
+    let rows = &before.project.description_placements;
+    let at = rows.iter().position(|d| d.course == row.course);
+    if at.is_some_and(|i| rows[i] == *row) {
+        return Ok((before, Change::Unchanged));
+    }
+    let mut expected = before.project.clone();
+    match at {
+        Some(i) => expected.description_placements[i] = row.clone(),
+        None => expected.description_placements.push(row.clone()),
+    }
+    check(&file, &before, &expected)?;
+    let not_editable = || ProjectError::NotEditable {
+        file: file.clone(),
+        target: EditTarget::DescriptionPlacement(row.course.clone()),
+    };
+    let doc = Doc::new(text_of(&old).ok_or_else(not_editable)?);
+    let tables = doc.arrays(&["description_placements"], 0..doc.lines.len());
+    if tables.len() != rows.len() {
+        return Err(not_editable());
+    }
+    let mut edits = Vec::new();
+    let change = match at {
+        Some(i) => {
+            let h = tables[i];
+            doc.edit_keys(
+                h,
+                doc.group_end(h),
+                &placement_keys(&rows[i])?,
+                &placement_keys(row)?,
+                &mut edits,
+            );
+            Change::Changed
+        }
+        None => {
+            let at = match tables.last() {
+                Some(&last) => doc.byte(doc.trimmed(last, doc.group_end(last))),
+                None => doc.text.len(),
+            };
+            edits.push((
+                at..at,
+                format!(
+                    "\n{}",
+                    table_text("description_placements", &placement_keys(row)?)
+                ),
+            ));
+            Change::Added
+        }
+    };
+    if write {
+        finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+    } else {
+        prepare(path, &file, &old, edits, &expected, &not_editable).map(|(_, lp)| (lp, change))
+    }
+}
+
 /// The bytes of the project file and the project they hold.
 fn read(path: &Path) -> Result<(Vec<u8>, LoadedProject), ProjectError> {
     let old = std::fs::read(path).map_err(|source| ProjectError::Io {
@@ -305,7 +386,21 @@ fn finish(
     expected: &Project,
     not_editable: impl Fn() -> ProjectError,
 ) -> Result<LoadedProject, ProjectError> {
-    let text = text_of(old).ok_or_else(&not_editable)?;
+    let (new, _) = prepare(path, file, old, edits, expected, &not_editable)?;
+    rewrite(path, old, new.as_bytes(), |lp| lp.project == *expected)
+}
+
+/// The new text of the file and the project it reads back as: `edits` applied to `old`, no larger than a project
+/// file may be, and reading back as `expected`.
+fn prepare(
+    path: &Path,
+    file: &str,
+    old: &[u8],
+    edits: Vec<Edit>,
+    expected: &Project,
+    not_editable: &impl Fn() -> ProjectError,
+) -> Result<(String, LoadedProject), ProjectError> {
+    let text = text_of(old).ok_or_else(not_editable)?;
     let new = apply(text, edits, old);
     if new.len() as u64 > MAX_PROJECT_FILE_BYTES {
         return Err(ProjectError::TooLarge {
@@ -316,10 +411,9 @@ fn finish(
     // The text must read back as the project that passed the checks; otherwise the file is written in a way the
     // edits do not handle (for example a key that is not on a line of its own), and nothing is written.
     match load_text(path, file, &new) {
-        Ok(lp) if lp.project == *expected => {}
-        _ => return Err(not_editable()),
+        Ok(lp) if lp.project == *expected => Ok((new, lp)),
+        _ => Err(not_editable()),
     }
-    rewrite(path, old, new.as_bytes(), |lp| lp.project == *expected)
 }
 
 /// A replacement of a byte range of the text.
@@ -518,6 +612,26 @@ fn assignment_keys(a: &Assignment) -> Result<Keys, ProjectError> {
         ("course", Some(value(course)?)),
         ("layout", Some(value(layout)?)),
         ("mask", mask.as_ref().map(value).transpose()?),
+    ])
+}
+
+fn placement_keys(d: &DescriptionPlacement) -> Result<Keys, ProjectError> {
+    let DescriptionPlacement {
+        course,
+        at,
+        fallback,
+        cell_mm,
+    } = d;
+    Ok(vec![
+        ("course", Some(value(course)?)),
+        ("at", Some(value(at)?)),
+        (
+            "fallback",
+            (*fallback != DescriptionFallback::default())
+                .then(|| value(fallback))
+                .transpose()?,
+        ),
+        ("cell_mm", cell_mm.map(|v| value(&v)).transpose()?),
     ])
 }
 
@@ -872,7 +986,8 @@ fn key_path(key: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        Anchor, AnchorTarget, Corner, ElementKind, FILE_NAME, MapFrameSpec, NorthLines,
+        Anchor, AnchorTarget, Corner, DescriptionAt, ElementKind, FILE_NAME, MapFrameSpec,
+        NorthLines,
     };
     use super::*;
     use crate::print::{Orientation, Paper};
@@ -1197,6 +1312,214 @@ layout = "a4"
         )
         .unwrap_err();
         assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
+    }
+
+    fn placement(course: &str) -> DescriptionPlacement {
+        DescriptionPlacement {
+            course: course.into(),
+            at: DescriptionAt::Auto,
+            fallback: DescriptionFallback::Omit,
+            cell_mm: None,
+        }
+    }
+
+    #[test]
+    fn a_description_placement_is_added_replaced_and_keeps_the_comments() {
+        let (_d, path) = temp(PROJECT);
+        let a = placement("A");
+        let (lp, change) = set_description_placement(&path, &a).unwrap();
+        assert_eq!(change, Change::Added);
+        assert_eq!(lp.project.description_placements, vec![a.clone()]);
+        let first = text(&path);
+        assert_eq!(
+            first,
+            format!(
+                "{PROJECT}\n[[description_placements]]\ncourse = \"A\"\nat = \"auto\"\nfallback = \"omit\"\n"
+            ),
+        );
+        // A second course follows the first.
+        let fixed = DescriptionPlacement {
+            at: DescriptionAt::Fixed(Anchor {
+                to: AnchorTarget::Page,
+                corner: Corner::TopRight,
+                offset_mm: [3.0, 4.0],
+            }),
+            fallback: DescriptionFallback::Warn,
+            cell_mm: Some(5.5),
+            ..placement("B")
+        };
+        set_description_placement(&path, &fixed).unwrap();
+        // The same course again changes its keys in place; there stays one row.
+        let a2 = DescriptionPlacement {
+            cell_mm: Some(5.0),
+            fallback: DescriptionFallback::Back,
+            ..a
+        };
+        let (lp, change) = set_description_placement(&path, &a2).unwrap();
+        assert_eq!(change, Change::Changed);
+        assert_eq!(lp.project.description_placements, vec![a2.clone(), fixed]);
+        let (_, change) = set_description_placement(&path, &a2).unwrap();
+        assert_eq!(change, Change::Unchanged);
+        let now = text(&path);
+        assert!(now.starts_with(PROJECT), "{now}");
+        assert_eq!(now.matches("[[description_placements]]").count(), 2);
+        assert!(
+            now.contains("fallback = \"back\"\ncell_mm = 5.0\n"),
+            "{now}"
+        );
+        // Back to the defaults: the lines go.
+        let plain = DescriptionPlacement {
+            fallback: DescriptionFallback::Warn,
+            cell_mm: None,
+            ..a2
+        };
+        set_description_placement(&path, &plain).unwrap();
+        assert!(!text(&path).contains("fallback = \"back\""));
+        assert_eq!(
+            load(&path).unwrap().project.description_placements[0],
+            plain
+        );
+    }
+
+    #[test]
+    fn a_description_placement_out_of_range_is_refused_before_anything_is_written() {
+        let (_d, path) = temp(PROJECT);
+        let bad = DescriptionPlacement {
+            cell_mm: Some(3.0),
+            ..placement("A")
+        };
+        let err = set_description_placement(&path, &bad).unwrap_err();
+        assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
+        assert_eq!(text(&path), PROJECT);
+    }
+
+    #[test]
+    fn trying_a_description_placement_checks_everything_and_writes_nothing() {
+        let (_d, path) = temp(PROJECT);
+        let a = placement("A");
+        let (lp, change) = try_description_placement(&path, &a).unwrap();
+        assert_eq!(change, Change::Added);
+        assert_eq!(lp.project.description_placements, vec![a.clone()]);
+        assert_eq!(text(&path), PROJECT);
+        let bad = DescriptionPlacement {
+            cell_mm: Some(3.0),
+            ..placement("A")
+        };
+        let err = try_description_placement(&path, &bad).unwrap_err();
+        assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
+        // The same answers as the write itself.
+        set_description_placement(&path, &a).unwrap();
+        let after = text(&path);
+        let (_, change) = try_description_placement(&path, &a).unwrap();
+        assert_eq!(change, Change::Unchanged);
+        let b = DescriptionPlacement {
+            cell_mm: Some(6.0),
+            ..a
+        };
+        let (lp, change) = try_description_placement(&path, &b).unwrap();
+        assert_eq!(change, Change::Changed);
+        assert_eq!(lp.project.description_placements, vec![b]);
+        assert_eq!(text(&path), after);
+    }
+
+    #[test]
+    fn a_description_anchor_written_as_a_sub_table_is_edited() {
+        // As serde writes a whole project: the anchor as a sub-table, and a row after it.
+        let rows = "[[description_placements]]\ncourse = \"B\"\ncell_mm = 5.5\n\n# where B goes\n\
+                    [description_placements.at]\nto = \"page\"\ncorner = \"top_right\"\noffset_mm = [3.0, 4.0]\n\n\
+                    [[description_placements]]\ncourse = \"C\"\nfallback = \"back\"\n";
+        let other = Anchor {
+            to: AnchorTarget::MapFrame,
+            corner: Corner::BottomLeft,
+            offset_mm: [1.0, 2.0],
+        };
+        type Edit = fn(DescriptionPlacement, Anchor) -> DescriptionPlacement;
+        let cases: [(&str, Edit); 5] = [
+            ("cell", |b, _| DescriptionPlacement {
+                cell_mm: Some(6.0),
+                ..b
+            }),
+            ("fallback", |b, _| DescriptionPlacement {
+                fallback: DescriptionFallback::Omit,
+                ..b
+            }),
+            ("auto", |b, _| DescriptionPlacement {
+                at: DescriptionAt::Auto,
+                ..b
+            }),
+            ("other anchor", |b, a| DescriptionPlacement {
+                at: DescriptionAt::Fixed(a),
+                ..b
+            }),
+            ("new row", |_, _| placement("A")),
+        ];
+        let spellings = [
+            rows.to_string(),
+            rows.replace('\n', "\r\n"),
+            rows.replace("offset_mm = [3.0, 4.0]\n", "# inside\noffset_mm = [3.0, 4.0] # end\n"),
+            rows.replace(
+                "\n# where B goes\n[description_placements.at]\nto = \"page\"\ncorner = \"top_right\"\noffset_mm = [3.0, 4.0]\n",
+                "# where B goes\nat.to = \"page\"\nat.corner = \"top_right\"\nat.offset_mm = [3.0, 4.0]\n",
+            ),
+        ];
+        for ((what, edit), rows) in cases
+            .iter()
+            .flat_map(|c| spellings.iter().map(move |r| (*c, r)))
+        {
+            let (_d, path) = temp(&format!("{PROJECT}\n{rows}"));
+            let before = load(&path).unwrap().project.description_placements;
+            let new = edit(before[0].clone(), other);
+            let (lp, _) = set_description_placement(&path, &new)
+                .unwrap_or_else(|e| panic!("{what}: {e}\n{}", text(&path)));
+            let got = lp.project.description_placements;
+            assert!(got.contains(&new), "{what}: {got:?}");
+            assert!(got.contains(&before[1]), "{what}: {got:?}");
+            let now = text(&path);
+            assert!(now.contains("# where B goes"), "{what}: {now}");
+            // A changed anchor becomes one line; otherwise the sub-table stays as it was.
+            let changed_at = matches!(what, "auto" | "other anchor") || rows.contains("at.to");
+            assert_eq!(
+                now.contains("[description_placements.at]"),
+                !changed_at,
+                "{what}: {now}"
+            );
+        }
+    }
+
+    #[test]
+    fn description_placements_written_as_an_inline_array_are_not_edited() {
+        let body = PROJECT.replacen(
+            "format = 1\n",
+            "format = 1\ndescription_placements = [{ course = \"A\", fallback = \"omit\" }]\n",
+            1,
+        );
+        let (_d, path) = temp(&body);
+        assert_eq!(load(&path).unwrap().project.description_placements.len(), 1);
+        // A change to the row there and a row for another course.
+        let changed = DescriptionPlacement {
+            cell_mm: Some(5.0),
+            ..placement("A")
+        };
+        for row in [changed, placement("B")] {
+            for result in [
+                set_description_placement(&path, &row),
+                try_description_placement(&path, &row),
+            ] {
+                let err = result.unwrap_err();
+                assert!(
+                    matches!(
+                        &err,
+                        ProjectError::NotEditable {
+                            target: EditTarget::DescriptionPlacement(c),
+                            ..
+                        } if *c == row.course
+                    ),
+                    "{err:?}"
+                );
+                assert!(err.to_string().contains("square brackets"), "{err}");
+            }
+        }
+        assert_eq!(text(&path), body);
     }
 
     #[test]

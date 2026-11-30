@@ -412,19 +412,7 @@ pub fn obstacles(
             format!("{ELEMENT}{i}"),
         ));
     }
-    let weight_of: HashMap<i32, f64> = page
-        .colours
-        .iter()
-        .map(|c| {
-            let w = match full_strength(&c.name, c.cmyk) {
-                Some(FullStrength::Black) => weights.black,
-                Some(FullStrength::Brown) => weights.brown,
-                Some(FullStrength::Blue) => weights.blue,
-                None => weights.other,
-            };
-            (c.priority, w)
-        })
-        .collect();
+    let weight_of = colour_weights(page, weights);
     let near = |r: &Rect| regions.iter().any(|g| touches(g, r));
     for p in &page.primitives {
         if p.north_line || p.base {
@@ -462,6 +450,23 @@ pub fn obstacles(
         }
     }
     out
+}
+
+/// The weight of map detail in each colour of `page`, by colour priority: the class of the colour
+/// ([`full_strength`]: black, brown, blue, or other) picks its factor of `weights`.
+pub fn colour_weights(page: &RenderedPage, weights: &PlacementWeights) -> HashMap<i32, f64> {
+    page.colours
+        .iter()
+        .map(|c| {
+            let w = match full_strength(&c.name, c.cmyk) {
+                Some(FullStrength::Black) => weights.black,
+                Some(FullStrength::Brown) => weights.brown,
+                Some(FullStrength::Blue) => weights.blue,
+                None => weights.other,
+            };
+            (c.priority, w)
+        })
+        .collect()
 }
 
 fn touches(a: &Rect, b: &Rect) -> bool {

@@ -87,7 +87,7 @@ A program built from source, and a release built without the signing key, cannot
 ## 3. With an AI agent
 
 freemapper-print comes with an MCP server. Through it an AI agent such as Claude Code can read and check a
-project, write masks, number positions, layouts and sheet elements into the project file, and write the PDFs. You
+project, write masks, number positions, description placements, layouts and sheet elements into the project file, and write the PDFs. You
 tell the agent in your own words what you need, for example "turn the training into window orienteering with
 12 mm windows", and it calls the tools that do it. The server calls no language model itself. It does what the
 command-line commands do and returns their messages.
@@ -112,7 +112,7 @@ put a file `.mcp.json` into the folder you start Claude Code in, for example the
 `command` is the absolute path of the program, wherever you unpacked it (README, section "Installation"). On
 Windows it reads like `C:\\Users\\name\\freemapper-print\\freemapper-print.exe`, with double backslashes because
 the file is JSON. `--lang en` picks English messages; without it the system language applies, as on the command
-line. After the next start of Claude Code, `/mcp` shows the server with its fourteen tools.
+line. After the next start of Claude Code, `/mcp` shows the server with its sixteen tools.
 
 ### Let the agent set it up
 
@@ -131,8 +131,9 @@ project folder or the file `freemapper-print.toml` in it.
 | Tool | Like | Required | Optional | Result |
 |---|---|---|---|---|
 | `project_info` | | `project` | | title, map kind and scale, map and course file, layouts with their elements, courses with layout and masks, the masks and the assignments |
-| `check_project` | `check` | `project` | | the notes of each sheet with `kind`, `severity` (`info`, `warning`, `error`), `course` and `message`; `needs_attention` is true when `check` would end with exit code 1 |
+| `check_project` | `check` | `project` | | the notes of each sheet with `kind`, `severity` (`info`, `warning`, `error`), `course` and `message`; `needs_attention` is true when `check` would end with exit code 1. A course with a `[[description_placements]]` row also gets `description`: the box as `rect_mm` (`x`, `y`, `width`, `height` in mm from the top left of the page), `cell_mm`, `auto` and `fallback` (true when `warn` placed the box) |
 | `list_courses` | | `project` | | the courses of the course file with number of controls, layout and masks |
+| `list_descriptions` | `descriptions` | `project` | `course` | per course its `row` from `[[description_placements]]` (`null` when the layout's element places the box), `placed` (the box as `check_project` reports it under `description`, or `null`) and the notes about the box; `messages` holds the lines `descriptions` prints |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | the layouts written, where the map kind came from, and the messages of `init` |
 | `masks_window` | `masks window` | `project`, `course` | `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | the mask id, the windows and the messages |
 | `masks_corridor` | `masks corridor` | `project`, `points` | `width`, `id`, `assign`, `course` | the mask id and the messages |
@@ -141,6 +142,7 @@ project folder or the file `freemapper-print.toml` in it.
 | `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `hide_parts`, `view`, `hide_shared` | the layout as the file now holds it, and `change` |
 | `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | the element and `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | the assignment and `change` |
+| `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `accept`, `dry_run` | the row as the file now holds it (or would hold it, with `dry_run`), `change` and the message |
 | `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views` | the PDFs written with their size, the notes of the sheets and the reminder to print at actual size |
 | `check_update` | `update --check` | | | whether a newer version exists, with the version numbers and the release notes |
 | `install_update` | `update --yes` | | `confirm` | Installs only with `confirm` set to `true`; without it the tool returns an error. Installs the newest release and says that the running server keeps the old version until it is restarted |
@@ -158,6 +160,15 @@ path, and the project file stores it relative to itself. `assign_mask` sets the 
 one already; without `mask` the course prints without one. `masks_window` and `masks_corridor` with `assign`
 replace no mask.
 
+`set_description_placement` writes the row of one course under `[[description_placements]]` (chapter 8). `at` is
+`"auto"`, an anchor `{ "to": "page", "corner": "top_right", "offset_mm": [5, 5] }`, or the text that `--at` takes,
+such as `"top_right:5,5:frame"`. Keys the call leaves out keep their value; a new row starts with `"auto"`.
+`accept: true` does what `descriptions accept` does and takes no `at`, `fallback` or `cell_mm`. `dry_run` makes
+every check of the write and writes nothing, for `accept` too. `list_descriptions` returns what `descriptions`
+prints. For the description placement the command line and the tools take the same values, check them the same
+way and answer with the same rows, numbers and messages; where `descriptions` ends with exit code 1 or 2, the tool
+returns an error with the same message.
+
 `check_update` and `install_update` need no `project`. `check_update` says whether a newer version exists. `install_update` installs it only with `confirm` set to `true` and returns "Nothing was installed. Ask the person first, then call install_update with confirm: true once they agree." without it. The first result of a server session carries a note when a newer version exists. The agent passes it on and asks you before it installs. A server keeps running the old version after an install until the assistant restarts it.
 
 The results are JSON. The tools that write return in `messages` the sentences the command prints on the command
@@ -169,7 +180,7 @@ result" instead of "Run check to see the result".
 - All paths are absolute. The server does not know the agent's working folder, so it refuses a relative path
   with a message that says so. `~` counts as relative.
 - When something goes wrong, the message is the one the command line would print, and the project file stays as
-  it was. The tools that change layouts, elements and assignments check the changed file before they write it.
+  it was. The tools that change layouts, elements, assignments and description placements check the changed file before they write it.
   An export that fails at one sheet keeps the PDFs it wrote before, and its message names them.
 - An input the tool does not know is an error that names it, so a typo such as `print_scal` does not pass as a
   call that changed nothing.
@@ -324,8 +335,10 @@ print_scale = 4000
 | `[print]` | `copyright` | copyright lines, one per line. Without the key the program takes the map notes. |
 | | `rule_profile` | rule profile with the print rules, default `iof-print`, the only one so far. `crates/freemapper-printrules/rules/README.md` in [freemapper-core](https://github.com/HenryJobst/freemapper-core) describes the profiles. |
 | | `rule_overlays` | overlays on the rule profile, as a list in the order they apply. Default: none. |
+| | `min_cell_mm` | the smallest cell of the description box that the automatic placement may use, 4 to 7 mm. Default: 4. See "Placing the description per course" in chapter 8. |
 | `[[shared]]` | | one shared sheet element; the section may appear many times |
 | `[[layouts]]` | | one layout; at least one, any number |
+| `[[description_placements]]` | | where the control description of one course goes; at most one per course (chapter 8) |
 
 ### Checking: `check`
 
@@ -863,6 +876,126 @@ Not done yet:
 - A long course is not split into several columns.
 - The box has no column for text next to the symbols, and no key for custom symbols.
 
+### Placing the description per course
+
+The element puts the box in the same place on every course sheet of its layout. If the box covers part of one
+course, or map detail the runners need, give that course a row of its own:
+
+```toml
+[print]
+min_cell_mm = 5.0                    # optional, 4 to 7, default 4
+
+[[description_placements]]
+course = "A"
+at = "auto"                          # the program finds a spot
+fallback = "back"                    # warn, omit or back, default warn
+cell_mm = 6.0                        # optional, 4 to 10
+
+[[description_placements]]
+course = "B"
+at = { to = "map_frame", corner = "top_right", offset_mm = [5.0, 5.0] }
+```
+
+| Key | Meaning |
+|---|---|
+| `course` | the course, named as in the course file. One row per course; a second row is an error. |
+| `at` | `"auto"` (default) or an anchor as for elements (chapter 7): `to` (`page` or `map_frame`), `corner` and `offset_mm`. |
+| `fallback` | what `auto` does when no spot is free: `warn` (default), `omit` or `back`. A fixed `at` ignores it. |
+| `cell_mm` | the cell size to start from, 4 to 10 mm. Without it the element's `cell_mm` applies, else the 6 mm of the rule profile. |
+
+A course without a row prints as before. A row also draws a box on a layout that has no `control_descriptions`
+element. For a course from IOF XML, or one without descriptions, the row has no effect. A row for a course the
+course file no longer has stays in the file and does nothing.
+
+**Automatic.** With `at = "auto"` the program places the box after the map and every other element. It tries spots
+on a 2 mm grid over the whole page, 2 mm in from the edge, the passe-partout included. On a page larger than A2
+the grid gets coarser, so that a side has at most 300 spots. A spot is out when the box
+would touch a control circle, the start, the finish, a leg, a control number, another element, the footer or the
+line of the map frame. A box may lie against the frame line; with `border_mm = 0` it can sit flush against the
+frame. Of the spots left it takes the one with the least map ink under the box, weighted by colour
+as for control numbers. Map text such as names counts most, so the box avoids it where it can. North lines and the
+base area of a sprint map do not count. When two spots tie, the one nearer a corner of the map frame wins. The same
+project gives the same spot every time, but the spot moves when the map or the course changes.
+
+Some consequences to know:
+
+- White passe-partout has no ink. If the box fits there, it goes there, even when a spot on the map would also be
+  free.
+- Masks do not count. Map under a mask counts as ink, although it prints white.
+- Because of the 2 mm grid, a box near the right or bottom edge can sit up to 2 mm short of it.
+
+If the box fits nowhere at the start size, the program makes the cells smaller. It tries 7, 6.5, 6, 5.5, 5 and 4 mm,
+only the sizes below the start size and not below `[print] min_cell_mm`. At 5 mm and above there is no note. Below
+5 mm the box is smaller than the standard allows, and `check` warns. A box with a start size below `min_cell_mm`
+prints at that size, with a warning; this happens when the element's `cell_mm` or the 6 mm of the rule profile lies
+below `min_cell_mm`. These size notes come only for a course with a row; without one the element's box prints as
+before, without them.
+
+`min_cell_mm` is where you decide whether 4 mm is acceptable at all. Berlin and Brandenburg, for example, ask for at
+least 5 mm, so a project there sets `min_cell_mm = 5.0`. The program knows no regional rules; the value is your
+choice. A row's `cell_mm` below `min_cell_mm` is an error that names both keys.
+
+**When no spot is free**, even at the smallest size, `fallback` decides:
+
+- `warn` prints the box anyway, at the start size, where it covers the least map ink. Course, control numbers and
+  elements no longer count there, so `check` warns about each element, control and control number it covers.
+- `omit` leaves the box off the sheet. `check` says so as Info.
+- `back` leaves the box off the sheet and prints it on a back page. The PDF of the course then has two pages of the
+  same size: the sheet, then a white page with the box at the top left (inside the layout's `margin_mm`) and the
+  credit line. When the margin is too narrow for the credit line below it, the line sits inside the margin and the
+  box stays above it, with smaller cells if need be. With `export --single-file` the back page follows the course's sheet. `check` says so as Info. Print
+  the PDF double-sided if the description belongs on the back of the map.
+
+**A fixed position** (`at` with an anchor) is your decision. The box keeps its size and never falls back. If it
+reaches past the page edge, the sheet leaves it out, as for the element. If it covers the course or another element,
+`check` warns.
+
+The command `descriptions` shows and writes the rows:
+
+```sh
+freemapper-print descriptions examples/rummelsburg-competition-courses
+freemapper-print descriptions set examples/rummelsburg-competition-courses --course Kurz --at auto --fallback back
+freemapper-print descriptions set examples/rummelsburg-competition-courses --course Mittel --at top_right:5,5:frame
+freemapper-print descriptions accept examples/rummelsburg-competition-courses --course Kurz
+```
+
+`descriptions` alone (or `descriptions list`) prints one line per course with its row, where the box went, its
+cell size and the notes about the box, for example:
+
+```text
+Course "Kurz" (position automatic, fallback back): box 48.3 by 48.3 mm at 360 mm, 12 mm from the top left of the page, cells of 6 mm.
+Course "Mittel" (position at the top right corner of the map frame, 5 mm and 5 mm inward, fallback warn): box 48.3 by 66.3 mm at 356.7 mm, 15 mm from the top left of the page, cells of 6 mm.
+Course "Lang": no placement row, so the layout's control_descriptions element places the box.
+```
+
+These lines come from a copy of the example `rummelsburg-competition-courses` after the two `set` commands above
+(the commands change the project file, so try them on a copy). Both boxes have the 6 mm cells of the rule profile
+and are 48.3 mm wide.
+
+`--course` limits it to one course. The position is the top left corner of the box, in mm from the top left of the
+page, to 0.001 mm. A box that `warn` put down says so in its line. A project folder named `list`, `set` or `accept`
+needs `./` in front (`descriptions ./set`), or the command takes it for the subcommand.
+
+`descriptions set` writes the row of `--course`. `--at` takes `auto` or `CORNER:X,Y`, with `:page` (default) or
+`:frame` for the map frame after it; X and Y are mm inward from the corner, and without them the box sits on the
+corner itself (`top_right`, `top_right:frame`). The corners are `top_left`, `top`,
+`top_right`, `left`, `centre`, `right`, `bottom_left`, `bottom` and `bottom_right`. `--fallback` takes `warn`,
+`omit` or `back`, `--cell-mm` a size from 4 to 10. Options you leave out keep their value; a new row starts with
+`auto`. `--dry-run` prints the row and what would change, with every check of the write, and writes nothing.
+
+`descriptions accept` keeps the spot that `auto` found: the row gets a fixed `at` at the nearest page corner and, as
+`cell_mm`, the size the program used. A size under `min_cell_mm` stays out of the row, because a row's `cell_mm`
+under the minimum is an error; the fixed box takes the same start size from the element or the profile. The sheet looks the same, but the box no longer moves when the map or the
+course changes, and you can move it yourself from there. The fallback stays. The command refuses when the course
+has no row, when its row is fixed already, or when `auto` found no free spot. `--dry-run` prints the row it would
+write.
+
+Like `numbers accept`, both commands change only their row and keep the rest of the file, comments included. A new
+row goes to the end of the file. The exit code is 0 when the row is written (or, with `--dry-run`, worked out), 2
+when the command line is wrong, the course is unknown, the project has no course file or `descriptions accept`
+finds nothing to accept (as `numbers accept` without a proposal), and 1 when the project cannot be loaded or
+written.
+
 ### Number positions
 
 Where a control number sits matters on a crowded sprint map, and several people may want to decide. The program
@@ -955,7 +1088,7 @@ Characters that a file name cannot hold become `-`. Names that differ only in ca
   that lists the courses it does have, with exit code 2.
 - `--single-file` writes all courses into one PDF, one page per course, each on the paper of its layout. The file
   is named after the event title with " - all courses" ("- alle Bahnen" on German sheets). It cannot be combined
-  with `--layout`.
+  with `--layout`. A course whose description goes on a back page takes two pages there, as in its own PDF.
 - `--layout <ID>` exports a layout as before, without any course, the map alone with title and scale check bar.
   With a course file it cannot be combined with `--course` or `--single-file`.
 - `--out-dir` works as before.
@@ -1195,7 +1328,13 @@ Notes about one course sheet:
 | "Info: the map is … for the map frame. A course sheet shows the part around the course …" | For information only. A course sheet cuts the map on purpose. |
 | "Info: course … comes from IOF XML, which has no control descriptions, so its sheet has no description box." | For information only. Use the `.ppen` for descriptions. |
 | "Info: the layout of course … has no control_descriptions element …" | For information only. Add the element to the layout if you want the box. |
-| "the description box of course … would reach past the page edge, so the sheet leaves it out …" | Move the box with its anchor or make it smaller with `cell_mm`. |
+| "the description box of course … would reach past the page edge, so the sheet leaves it out …" | Move the box with its anchor or make it smaller with `cell_mm`. With `at = "auto"` and `fallback = "warn"` the note also means that the box did not fit the page anywhere at its start size. |
+| "the description box of course … has cells of … mm, under the standard 5 mm. …" | The automatic placement found room only for cells under 5 mm, or `cell_mm` asks for them. Look at the print. If it is too small to read, raise `[print] min_cell_mm` to 5 so that the fallback applies instead, or make room on the sheet. |
+| "the description box of course … has cells of … mm, under the minimum of … mm set in the project. …" | The start size of the box is below `[print] min_cell_mm`, for example the element's `cell_mm`. Raise `cell_mm`, or lower `min_cell_mm`. |
+| "Info: no spot on the sheet of course … fits the description box, so the sheet leaves it out." | For information only: the row says `fallback = "omit"`. |
+| "Info: no spot on the sheet of course … fits the description box, so it prints on a back page." | For information only: the row says `fallback = "back"`, and the PDF of the course has a second page. |
+| "on the sheet of course …, the description box covers the element …. Move the description or the element." | A fixed position puts the box over a logo, text, title block, scale check bar or the footer, or `warn` had to put it there. On a back page the element is the credit line: the page is too low for the box even at the smallest size. Move one of them, or set `at = "auto"`. |
+| "no spot on the sheet of course … was free, so the description box covers the number of control … ." | `warn` had to put the box over control numbers. Move the description with a fixed `at`, or set `fallback = "back"` to print it on a back page. |
 | "no control of course … has descriptions in the course file, so its sheet has no description box. Enter them in Purple Pen." | Enter the descriptions in Purple Pen. |
 | "the element … covers control …. Move the element with its anchor so that runners can see the course." | A title block, logo, text, footer line or the box sits on a control, the start or the finish. Move it. |
 | "the descriptions of course … use symbol …, which the course file's description standard does not have. Its cell … stays empty." | The symbol id does not exist in the standard of the file (2004, 2018 or 2024). Pick another symbol in Purple Pen. |
@@ -1251,6 +1390,19 @@ Errors of `export` and `numbers accept` about names:
 - "--direction needs a finite number, and --gap must be above 0 and at most … mm".
 - "the project … does not load with the new correction, so it was left as it was": the program restored the file.
   Report this, as it should not happen.
+
+Errors of `descriptions`:
+
+- "descriptions needs a course file, and the project names none under [sources] courses": add the `courses` key.
+- "--at takes auto or CORNER[:X,Y][:page|:frame], and "…" is neither. …": check the spelling, for example
+  `top_right:5,5`.
+- "--cell-mm must be a number from 4 to 10 mm".
+- "nothing to accept: the project has no placement row for course …" (exit code 2, as the two below): run
+  `descriptions set --at auto` first.
+- "nothing to accept: the position of course … is fixed already": the row has a fixed `at`. Change it with
+  `descriptions set`.
+- "nothing to accept: the automatic found no free spot for the description of course …": the fallback is in use.
+  `descriptions` shows the notes.
 
 ## 11. Masks for window and corridor orienteering
 
@@ -1597,7 +1749,7 @@ stop here. Load it again."); the editor never writes an old state over your outs
 ### What you can do
 
 **Select and move elements.** Click an element on the sheet, or an entry in the tree. Drag an element with the
-mouse; it snaps to 0.5 mm. Or use the arrow keys: 0.5 mm per press, 1 mm with Shift. The editor changes the
+mouse; it snaps to 0.5 mm. Or use the arrow keys: 0.5 mm per press, 5 mm with Shift. The editor changes the
 `offset_mm` of the element's anchor (chapter 7), so a drag stays one small change in the file. A shared element
 belongs to every layout. If you move one, the page asks once per element and session, "Move a shared element?";
 "Move it" moves it in all layouts, because that is where it is stored.
@@ -1608,6 +1760,22 @@ anchor (Page or Map frame), corner or edge, the two distances, and the keys of i
 image file and printed width, cell size, white box). The placeholder buttons insert the placeholders of chapter 7.
 Apply writes the change. A logo file is a path relative to the project file and must lie inside the project
 folder.
+
+**Control description of a course.** On a course sheet, click the description box or its entry in the tree. Drag
+it or move it with the arrow keys, with the same steps as every element. The move writes a fixed position for this
+course into `[[description_placements]]` (nearest page corner and distances) and leaves the layout's element and
+the other courses alone; undo takes it back in one step. The box keeps its size while you move it. The form shows
+the position (Automatic, Fixed, or where the layout's element puts it), the printed size, "If no spot is free"
+(`fallback`), the starting cell size (`cell_mm`) and the smallest size the automatic may use (`[print]
+min_cell_mm`, which only the project file sets). "Back to automatic" sets `at = "auto"` again. For a course without a
+row the form offers only "Place automatically", which writes a row with `auto`; dragging the box writes a fixed
+row. After that the other fields appear. The form
+cannot remove `cell_mm`: an empty field keeps the value, so delete the key in the project file if you want it gone.
+
+You can move the description of a course only on the sheet of the course's own layout. On another layout the form
+says which one to choose, because a position measured on a page of another size would land elsewhere in the
+export. The buttons and fields of the form still work there: they change the course's row, which counts on every
+layout. On a layout sheet without a course, the box is the layout's element and moves as before.
 
 **Window mask.** Masks menu, Window mask. Click the number of a control on the sheet to add or remove its
 control, or type codes (`31,32`) or places (`2-5`) into the field. Empty means every control. Then radius,
@@ -1655,7 +1823,7 @@ reminder to print at actual size (chapter 9). Only one export runs at a time.
 | Tab, Shift+Tab | Move through tree, course and layout choice, sheet, notes, properties and menu, in this order. Menus open with Enter. |
 | N, Shift+N | Select the next, previous element of the sheet. |
 | M, Shift+M | Select the next, previous control number of the sheet and open its form. |
-| Arrow keys | With an element selected: move it 0.5 mm (Shift: 1 mm). Otherwise: pan the sheet. |
+| Arrow keys | With an element selected: move it 0.5 mm (Shift: 5 mm). Otherwise: pan the sheet. |
 | + (also =), - | Zoom in, out. |
 | 0 | Fit the page. |
 | Escape | Ends a drawing: first the line, then the mode. With no mode open it clears the selection, so the arrow keys pan again. |

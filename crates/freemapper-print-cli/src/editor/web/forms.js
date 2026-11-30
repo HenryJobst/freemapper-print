@@ -1,6 +1,8 @@
-// The forms of the properties pane: a layout's keys and a sheet element's keys, as `set_layout` and
-// `set_element` take them (the server checks every value). A form calls `onSubmit(body)` with the keys it holds.
+// The forms of the properties pane: a layout's keys, a sheet element's keys and the description placement of a
+// course, as `set_layout`, `set_element` and `set_description_placement` take them (the server checks every value).
+// A form calls `onSubmit(body)` with the keys it holds.
 import { t } from "../suite/texts.js";
+import { noteItem } from "./notes.js";
 
 const CORNERS = {
   top_left: "editor-corner-top-left",
@@ -248,4 +250,99 @@ export function elementForm(spec, layout, heading, onSubmit) {
     return good ? body : null;
   };
   return finish(heading, rows, fields, build, onSubmit);
+}
+
+// A length in mm as the form shows it: to 0.1 mm.
+const mm = (value) => String(Math.round(value * 10) / 10);
+
+// What the sheet printed of the description: the cell and box size, or where it went instead.
+function printedSize(description) {
+  if (description.back_page) return t("editor-description-on-back");
+  if (!description.rect_mm) return t("editor-description-not-shown");
+  const [x0, y0, x1, y1] = description.rect_mm;
+  const size = { width: mm(x1 - x0), height: mm(y1 - y0) };
+  return description.cell_mm
+    ? t("editor-description-size-value", { cell: mm(description.cell_mm), ...size })
+    : t("editor-description-size-box", size);
+}
+
+// The control description of the course on screen (`description` as the preview gives it): where it sits, its
+// printed size and notes, a button back to the automatic, and the fallback and starting cell size of the course's
+// row. Moving the box on the sheet fixes it; this form does not move it. Without a row the layout's element places
+// the box, so the form offers only "Place automatically" until the course has a row of its own.
+export function descriptionForm(description, onSubmit) {
+  const placement = description.row;
+  const fixed = placement && placement.at !== "auto" ? placement.at : null;
+  const facts = [
+    [t("editor-field-course"), description.course],
+    [
+      t("editor-description-position"),
+      !placement
+        ? t("editor-description-from-element")
+        : fixed
+          ? t("editor-description-fixed")
+          : description.fallback
+            ? t("editor-description-auto-none")
+            : t("editor-description-auto"),
+    ],
+  ];
+  if (fixed) {
+    const [ox, oy] = fixed.offset_mm ?? [0, 0];
+    facts.push(
+      [t("editor-field-anchor-to"), t(fixed.to === "map_frame" ? "editor-anchor-map-frame" : "editor-anchor-page")],
+      [t("editor-field-corner"), t(CORNERS[fixed.corner] ?? "editor-corner-top-left")],
+      [t("editor-field-offset-x"), mm(ox)],
+      [t("editor-field-offset-y"), mm(oy)],
+    );
+  }
+  facts.push([t("editor-description-size"), printedSize(description)]);
+  const list = make("dl");
+  for (const [label, value] of facts) list.append(make("dt", { text: label }), make("dd", { text: value }));
+  const rows = [list];
+  if (!placement || fixed) {
+    const button = make("button", {
+      type: "button",
+      text: t(fixed ? "editor-description-to-auto" : "editor-description-find-spot"),
+    });
+    button.addEventListener("click", () => onSubmit({ course: description.course, at: "auto" }));
+    rows.push(make("div", { class: "dialog-buttons" }, [button]));
+  }
+  const fallbackNow = placement?.fallback ?? "warn";
+  const fallback = row(
+    t("editor-description-fallback"),
+    select(
+      [["warn", t("editor-fallback-warn")], ["omit", t("editor-fallback-omit")], ["back", t("editor-fallback-back")]],
+      fallbackNow,
+    ),
+  );
+  const cellNow = placement?.cell_mm ?? null;
+  const cell = row(t("editor-description-cell"), numberInput(cellNow));
+  // Fallback and cell size are keys of the course's row; without one there is nothing to set yet.
+  fallback.input.disabled = cell.input.disabled = !placement;
+  rows.push(
+    fallback.row,
+    make("p", { class: "hint", text: t("editor-description-min-cell", { mm: mm(description.min_cell_mm) }) }),
+    cell.row,
+  );
+  const build = () => {
+    const body = { course: description.course };
+    if (fallback.input.value !== fallbackNow) body.fallback = fallback.input.value;
+    const value = read(cell.input);
+    if (value !== null && !Number.isFinite(value)) {
+      fail(cell, t("editor-form-number-error"));
+      return null;
+    }
+    if (value !== null && value !== cellNow) body.cell_mm = value;
+    // Nothing changed: nothing to write.
+    return Object.keys(body).length > 1 ? body : null;
+  };
+  const form = finish(t("editor-description-heading", { course: description.course }), rows, [cell], build, onSubmit);
+  form.querySelector("button[type=submit]").disabled = !placement;
+  const hint = !description.own_layout
+    ? t("editor-description-hint-other-layout", { layout: description.layout })
+    : placement
+      ? t("editor-description-hint")
+      : t("editor-description-hint-no-row");
+  const notes = make("ul", { class: "description-notes" }, description.notes.map((note) => noteItem(note)));
+  return make("div", {}, [form, make("p", { class: "hint", text: hint }), notes]);
 }

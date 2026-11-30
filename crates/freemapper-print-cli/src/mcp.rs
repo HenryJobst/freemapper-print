@@ -49,8 +49,9 @@ const INSTRUCTIONS: &str = "freemapper-print prints orienteering maps from OpenO
 files as PDFs at an exact scale, one sheet per course or per layout. A project is a folder with a \
 freemapper-print.toml that names the map, the optional course file (Purple Pen or IOF XML) and the \
 layouts. Start with project_info to see what a project holds, then check_project to see the notes \
-of every sheet. init_project starts a project; masks_window, masks_corridor, numbers_accept, \
-set_layout, set_element and assign_mask change the project file and keep its comments. Run \
+of every sheet, and list_descriptions where each course's control description went. init_project \
+starts a project; masks_window, masks_corridor, numbers_accept, \
+set_layout, set_element, set_description_placement and assign_mask change the project file and keep its comments. Run \
 check_project after a change to see its effect. export_project writes the PDFs. Paths must be \
 absolute because the server does not know your working folder. check_update says whether a newer \
 version exists and install_update installs it, but call install_update with confirm true only after \
@@ -416,6 +417,116 @@ struct ElementIn {
     lang: Option<String>,
 }
 
+/// What `auto` does when no spot is free.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum FallbackIn {
+    /// Print the box anyway where it covers the least map detail, even over the course or another element, and warn.
+    Warn,
+    /// Leave the description out of the sheet.
+    Omit,
+    /// Print the description on a back page.
+    Back,
+}
+
+/// Where a description goes: "auto", the text the CLI's --at takes, or an anchor.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(untagged)]
+enum AtIn {
+    /// "auto" (the program looks for a free spot), or CORNER[:X,Y][:page|:frame] as for descriptions set --at.
+    Word(String),
+    /// A fixed position.
+    Anchor(AnchorIn),
+}
+
+/// The arguments of `set_description_placement`.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DescriptionIn {
+    /// Absolute path of freemapper-print.toml or of the folder that holds it.
+    project: String,
+    /// The course of the course file.
+    course: String,
+    /// "auto", the text CORNER[:X,Y][:page|:frame] (as descriptions set --at), or {to, corner, offset_mm}: page or map_frame, a corner or edge of it, and the offset in mm inward from it. A new row starts with "auto".
+    at: Option<AtIn>,
+    /// What auto does when no spot is free: warn (default), omit or back. A fixed position never falls back.
+    fallback: Option<FallbackIn>,
+    /// The cell size to start from, in mm on paper, 4 to 10.
+    cell_mm: Option<f64>,
+    /// true: turn the spot that auto found into a fixed position (the nearest page corner and the offsets, with the cell size it used). Goes alone, without at, fallback and cell_mm.
+    #[serde(default)]
+    accept: bool,
+    /// true: report the row without writing it.
+    #[serde(default)]
+    dry_run: bool,
+    /// Language of the messages: "de" or "en". Default: the language the server started with.
+    lang: Option<String>,
+}
+
+/// The arguments of `list_descriptions`, as `descriptions list` takes them.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DescriptionsListIn {
+    /// Absolute path of freemapper-print.toml or of the folder that holds it.
+    project: String,
+    /// Only this course of the course file. Default: every course.
+    course: Option<String>,
+    /// Language of the messages: "de" or "en". Default: the language the server started with.
+    lang: Option<String>,
+}
+
+/// One course of `list_descriptions`.
+#[derive(Serialize)]
+struct DescriptionCourseOut {
+    course: String,
+    /// The [[description_placements]] row; null when the layout's control_descriptions element places the box.
+    row: Option<project::DescriptionPlacement>,
+    /// Where the box went, as check_project reports it; null without a row, or when the box is left out or goes on
+    /// a back page.
+    placed: Option<ops::descriptions::DescriptionPlaced>,
+    notes: Vec<Note>,
+}
+
+/// The result of `list_descriptions`: one entry per course, and the lines `descriptions list` prints.
+#[derive(Serialize)]
+struct DescriptionsOut {
+    courses: Vec<DescriptionCourseOut>,
+    #[serde(skip_serializing_if = "is_zero")]
+    more_courses: usize,
+    /// How many notes were left out past [`MAX_NOTES`].
+    #[serde(skip_serializing_if = "is_zero")]
+    more: usize,
+    messages: Vec<String>,
+}
+
+fn descriptions_out(
+    texts: &Texts,
+    mut lines: Vec<ops::descriptions::DescriptionLine>,
+    max: usize,
+) -> DescriptionsOut {
+    let more_courses = cap(&mut lines, max);
+    let mut budget = NoteBudget::new(MAX_NOTES);
+    let messages = lines
+        .iter()
+        .map(|l| crate::description_line(texts, l))
+        .collect();
+    let courses = lines
+        .into_iter()
+        .map(|l| DescriptionCourseOut {
+            notes: budget.describe(texts, &l.notes),
+            course: l.course,
+            row: l.row,
+            placed: l.placed,
+        })
+        .collect();
+    DescriptionsOut {
+        courses,
+        more_courses,
+        more: budget.cut,
+        messages,
+    }
+}
+
 /// The arguments of `assign_mask`.
 #[derive(Deserialize, rmcp::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -606,6 +717,9 @@ struct SheetOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     print: Option<ops::PrintFacts>,
     needs_attention: bool,
+    /// Where the description box went, for a course with a [[description_placements]] row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<ops::descriptions::DescriptionPlaced>,
     notes: Vec<Note>,
 }
 
@@ -738,6 +852,7 @@ fn sheet_out(texts: &Texts, budget: &mut NoteBudget, sheet: &ops::check::SheetCh
             paper: Some(s.paper),
             print: Some(s.print),
             needs_attention,
+            description: s.description,
             notes: budget.describe(texts, &s.notes),
         },
         ops::check::SheetCheck::Failed {
@@ -751,6 +866,7 @@ fn sheet_out(texts: &Texts, budget: &mut NoteBudget, sheet: &ops::check::SheetCh
             paper: None,
             print: None,
             needs_attention,
+            description: None,
             notes: budget.describe(texts, std::slice::from_ref(error)),
         },
     }
@@ -1621,6 +1737,116 @@ impl PrintServer {
     }
 
     #[tool(
+        description = "Set where the control description of a course is printed, as descriptions set \
+                       and descriptions accept do: the row of the course under \
+                       [[description_placements]]. at is \"auto\" (the program searches a free spot; \
+                       list_descriptions and check_project report it), an anchor {to, corner, \
+                       offset_mm}, or the text CORNER[:X,Y][:page|:frame] that --at takes. fallback \
+                       says what auto does when nothing is free: warn, omit or back. cell_mm is the \
+                       cell size to start from, 4 to 10. Keys left out keep their value. accept true \
+                       pins the spot auto found as an anchor at the nearest page corner, with the cell \
+                       size it used; it takes no other key and fails when there is no row, the row is \
+                       fixed already, or auto found no spot. dry_run makes every check of the write \
+                       and writes nothing. Returns the row, change (added, changed or unchanged) and \
+                       the message of the command line."
+    )]
+    async fn set_description_placement(
+        &self,
+        Parameters(args): Parameters<DescriptionIn>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let DescriptionIn {
+            project,
+            course,
+            at,
+            fallback,
+            cell_mm,
+            accept,
+            dry_run,
+            lang,
+        } = args;
+        self.write(&context, lang.as_deref(), &project, move |texts, path| {
+            let result = if accept {
+                if at.is_some() || fallback.is_some() || cell_mm.is_some() {
+                    return Err(texts.plain("mcp-error-descriptions-accept-alone"));
+                }
+                ops::descriptions::accept(path, &course, dry_run)
+            } else {
+                let at = match at {
+                    None => None,
+                    // The same words as the CLI's --at, so both take the same positions.
+                    Some(AtIn::Word(w)) => {
+                        Some(ops::descriptions::parse_at(&w).ok_or_else(|| {
+                            texts.get(
+                                "error-descriptions-at",
+                                Some(&args!("text" => printable(&w))),
+                            )
+                        })?)
+                    }
+                    Some(AtIn::Anchor(a)) => {
+                        Some(ops::descriptions::AtSpec::Fixed(project::Anchor {
+                            to: match a.to {
+                                AnchorTargetIn::Page => AnchorTarget::Page,
+                                AnchorTargetIn::MapFrame => AnchorTarget::MapFrame,
+                            },
+                            corner: a.corner.into(),
+                            offset_mm: a.offset_mm,
+                        }))
+                    }
+                };
+                ops::descriptions::set(&ops::descriptions::DescriptionArgs {
+                    project: path.to_path_buf(),
+                    course,
+                    at,
+                    fallback: fallback.map(|f| match f {
+                        FallbackIn::Warn => project::DescriptionFallback::Warn,
+                        FallbackIn::Omit => project::DescriptionFallback::Omit,
+                        FallbackIn::Back => project::DescriptionFallback::Back,
+                    }),
+                    cell_mm,
+                    dry_run,
+                })
+            }
+            .map_err(|e| op_message(texts, e))?;
+            let messages = vec![crate::description_set_line(texts, &result, accept)];
+            json(
+                texts,
+                &Written {
+                    result: &result,
+                    messages,
+                },
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Where the control description of each course went, as descriptions list \
+                       shows it: per course its [[description_placements]] row (null when the \
+                       layout's control_descriptions element places the box), the box it got \
+                       (rect_mm from the top left of the page, cell_mm, auto, and fallback true \
+                       when no spot was free and warn printed it anyway; null when the box is left \
+                       out or goes on a back page) and the notes about it. messages holds the lines \
+                       of descriptions list. course limits it to one course. At most 200 courses \
+                       come back; more_courses counts the rest."
+    )]
+    async fn list_descriptions(
+        &self,
+        Parameters(args): Parameters<DescriptionsListIn>,
+    ) -> Result<CallToolResult, McpError> {
+        let DescriptionsListIn {
+            project,
+            course,
+            lang,
+        } = args;
+        self.run(ProjectArgs { project, lang }, move |texts, path| {
+            let lines = ops::descriptions::list(path, course).map_err(|e| op_message(texts, e))?;
+            json(texts, &descriptions_out(texts, lines, MAX_ENTRIES))
+        })
+        .await
+    }
+
+    #[tool(
         description = "Set the mask variant a course prints with: a [[masks]] entry of the project file \
                        or a white-out area of the course file (whiteout-<n>); project_info lists them. \
                        Without mask the course prints without one. layout moves the course to another \
@@ -2128,10 +2354,12 @@ mod tests {
                 "init_project",
                 "install_update",
                 "list_courses",
+                "list_descriptions",
                 "masks_corridor",
                 "masks_window",
                 "numbers_accept",
                 "project_info",
+                "set_description_placement",
                 "set_element",
                 "set_layout",
             ]
@@ -2143,6 +2371,7 @@ mod tests {
             "numbers_accept" => json!(["project", "course", "control", "scope"]),
             "set_layout" => json!(["project", "id"]),
             "set_element" => json!(["project", "id", "kind", "anchor"]),
+            "set_description_placement" => json!(["project", "course"]),
             "export_project" => json!(["project", "out_dir"]),
             "check_update" | "install_update" => json!([]),
             _ => json!(["project"]),
@@ -2633,6 +2862,104 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn set_description_placement_sets_accepts_and_check_reports_the_box() {
+        let dir = viktoriapark_copy();
+        let project = folder(&dir);
+        let mut client = Client::start().await;
+        let before = file_text(&dir);
+        // A dry run and a refused call write nothing.
+        let dry = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "dry_run": true }),
+            )
+            .await;
+        assert_eq!(dry["dry_run"], true);
+        assert_eq!(dry["change"], "added");
+        let unknown = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Nope" }),
+            )
+            .await;
+        assert!(unknown.contains("Nope"), "{unknown}");
+        let bad = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "cell_mm": 12 }),
+            )
+            .await;
+        assert!(bad.contains("cell_mm"), "{bad}");
+        let word = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "at": "middle" }),
+            )
+            .await;
+        assert!(word.contains("\"middle\""), "{word}");
+        assert_eq!(file_text(&dir), before);
+        // Nothing to accept without a row.
+        let none = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true }),
+            )
+            .await;
+        assert!(none.contains("no placement row"), "{none}");
+        let set = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "at": "auto", "fallback": "omit" }),
+            )
+            .await;
+        assert_eq!(set["change"], "added");
+        assert_eq!(set["row"]["fallback"], "omit");
+        // `check_project` reports where the box went.
+        let check = client
+            .ok("check_project", json!({ "project": project }))
+            .await;
+        let placed = &check["courses"][0]["description"];
+        assert_eq!(placed["auto"], true, "{check}");
+        assert!(placed["rect_mm"]["width"].as_f64().unwrap() > 10.0);
+        let alone = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true, "cell_mm": 5 }),
+            )
+            .await;
+        assert!(alone.contains("accept"), "{alone}");
+        let accepted = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true }),
+            )
+            .await;
+        assert_eq!(accepted["change"], "changed");
+        assert_eq!(accepted["row"]["at"]["to"], "page", "{accepted}");
+        assert_eq!(accepted["row"]["fallback"], "omit");
+        let check = client
+            .ok("check_project", json!({ "project": project }))
+            .await;
+        assert_eq!(check["courses"][0]["description"]["auto"], false, "{check}");
+        let again = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "accept": true }),
+            )
+            .await;
+        assert!(again.contains("fixed already"), "{again}");
+        // An anchor of one's own.
+        let fixed = client
+            .ok(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training",
+                        "at": { "to": "map_frame", "corner": "top_right", "offset_mm": [3, 4] } }),
+            )
+            .await;
+        assert_eq!(fixed["row"]["at"]["corner"], "top_right", "{fixed}");
+    }
+
+    #[tokio::test]
     async fn assign_mask_takes_known_masks_only() {
         let dir = viktoriapark_copy();
         let project = folder(&dir);
@@ -2851,18 +3178,6 @@ mod tests {
         assert!(!error, "{text}");
     }
 
-    /// The number of pages of a PDF, from its page tree.
-    fn page_count(pdf: &[u8]) -> usize {
-        let text = String::from_utf8_lossy(pdf);
-        let i = text.find("/Count ").unwrap() + 7;
-        text[i..]
-            .split(|c: char| !c.is_ascii_digit())
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap()
-    }
-
     /// The names in `dir`, sorted.
     fn names_in(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)
@@ -3028,7 +3343,7 @@ mod tests {
         );
         let pdf = std::fs::read(&path).unwrap();
         assert_eq!(files[0]["bytes"], pdf.len());
-        assert_eq!(page_count(&pdf), 3);
+        assert_eq!(crate::ops::testing::page_count(&pdf), 3);
         assert_eq!(only_whole_pdfs(out.path()), 1);
         let courses: Vec<&str> = export["notes"]
             .as_array()

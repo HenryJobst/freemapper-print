@@ -17,7 +17,10 @@ use crate::scale::MapKind;
 pub use toml::value::Date;
 
 mod edit;
-pub use edit::{Change, set_assignment, set_element, set_layout};
+pub use edit::{
+    Change, set_assignment, set_description_placement, set_element, set_layout,
+    try_description_placement,
+};
 
 /// The only format version this program reads and writes.
 pub const FORMAT: u32 = 1;
@@ -71,7 +74,118 @@ pub struct Project {
     /// Number placements that differ from the course file, per layout or per course.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub numbers: Vec<NumberCorrection>,
+    /// Where the control description of a course sits on its sheet, and what happens when `auto` finds no spot.
+    /// A course without a row keeps the element's position.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub description_placements: Vec<DescriptionPlacement>,
 }
+
+impl Project {
+    /// The placement row of `course`, if the file has one (also for a course the course file no longer has).
+    pub fn description_placement(&self, course: &str) -> Option<&DescriptionPlacement> {
+        self.description_placements
+            .iter()
+            .find(|d| d.course == course)
+    }
+}
+
+/// Where the control description of one course goes and what happens when no spot is found. The entry stays in the
+/// file when the course file no longer has the course (stale data, ADR 0025).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DescriptionPlacement {
+    pub course: String,
+    #[serde(default)]
+    pub at: DescriptionAt,
+    /// What `auto` does when it finds no free spot; a fixed `at` never falls back.
+    #[serde(default, skip_serializing_if = "DescriptionFallback::is_default")]
+    pub fallback: DescriptionFallback,
+    /// The cell size to start from, in mm on paper (4 to 10); without it the element's, else the profile's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_mm: Option<f64>,
+}
+
+/// The position of a description: found by the program, or an anchor the person chose.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum DescriptionAt {
+    #[default]
+    Auto,
+    Fixed(Anchor),
+}
+
+/// What is written for [`DescriptionAt`]: the word `auto` or an anchor table.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum DescriptionAtRepr {
+    Word(String),
+    Anchor(Anchor),
+}
+
+impl Serialize for DescriptionAt {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            DescriptionAt::Auto => DescriptionAtRepr::Word("auto".into()).serialize(s),
+            DescriptionAt::Fixed(a) => DescriptionAtRepr::Anchor(*a).serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for DescriptionAt {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        /// Reads the word or the table itself, so that a wrong key in the table keeps the anchor's own message.
+        struct AtVisitor;
+        impl<'de> serde::de::Visitor<'de> for AtVisitor {
+            type Value = DescriptionAt;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("\"auto\" or a table with `to`, `corner` and `offset_mm`")
+            }
+            fn visit_str<E: serde::de::Error>(self, w: &str) -> Result<DescriptionAt, E> {
+                if w == "auto" {
+                    Ok(DescriptionAt::Auto)
+                } else {
+                    Err(E::custom(format!(
+                        "`{w}` is no position; write \"auto\" or a table with `to`, `corner` and `offset_mm`"
+                    )))
+                }
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<DescriptionAt, A::Error> {
+                Anchor::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(DescriptionAt::Fixed)
+            }
+        }
+        d.deserialize_any(AtVisitor)
+    }
+}
+
+/// What `auto` does when no free spot exists, even at the smallest allowed cell size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DescriptionFallback {
+    /// Print the box anyway at the spot of the starting cell size that covers the least map detail, ignoring the
+    /// course and the other elements, and warn.
+    #[default]
+    Warn,
+    /// Leave the description out of the sheet.
+    Omit,
+    /// Print the description on a back page.
+    Back,
+}
+
+impl DescriptionFallback {
+    fn is_default(&self) -> bool {
+        *self == DescriptionFallback::default()
+    }
+}
+
+/// The smallest `cell_mm` of a placement row and the smallest `[print] min_cell_mm` (mm on paper).
+pub const MIN_DESCRIPTION_CELL_MM: f64 = 4.0;
+/// The largest `[print] min_cell_mm` (mm on paper).
+pub const MAX_DESCRIPTION_MIN_CELL_MM: f64 = 7.0;
+/// The largest `cell_mm` of a placement row (mm on paper).
+pub const MAX_DESCRIPTION_CELL_MM: f64 = 10.0;
 
 /// One course printed on one layout, optionally with a mask variant. The course name is the course file's; the
 /// entry stays in the file when the course file no longer has the course (stale data, ADR 0025).
@@ -196,6 +310,9 @@ pub struct PrintSettings {
     /// Embedded overlays on the base profile, applied in order. Left out while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rule_overlays: Vec<String>,
+    /// The lowest description cell size in mm the automatic placement may use (4 to 7); 4.0 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_cell_mm: Option<f64>,
 }
 
 fn default_rule_profile() -> String {
@@ -212,11 +329,17 @@ impl Default for PrintSettings {
             copyright: None,
             rule_profile: default_rule_profile(),
             rule_overlays: Vec::new(),
+            min_cell_mm: None,
         }
     }
 }
 
 impl PrintSettings {
+    /// The lowest cell size the automatic description placement may use, in mm.
+    pub fn min_cell_mm(&self) -> f64 {
+        self.min_cell_mm.unwrap_or(MIN_DESCRIPTION_CELL_MM)
+    }
+
     /// Nothing set: the table is left out of a written file.
     pub fn is_empty(&self) -> bool {
         *self == PrintSettings::default()
@@ -549,6 +672,8 @@ pub enum EditTarget {
     SharedElements,
     /// The `[[assignments]]` table of the course with this name.
     Assignment(String),
+    /// The `[[description_placements]]` table of the course with this name.
+    DescriptionPlacement(String),
 }
 
 impl std::fmt::Display for EditTarget {
@@ -573,6 +698,12 @@ impl std::fmt::Display for EditTarget {
                 f,
                 "the assignment of course \"{course}\" is not written as a table [[assignments]] of its own, so \
                  the program cannot change it; change it by hand"
+            ),
+            EditTarget::DescriptionPlacement(course) => write!(
+                f,
+                "the placement row of course \"{course}\" is not written as a table \
+                 [[description_placements]] of its own (the rows may be a list in square brackets), so the \
+                 program cannot change it; change it by hand"
             ),
         }
     }
@@ -1059,6 +1190,72 @@ fn check_courses(
                     return Err(invalid(
                         file,
                         at(&format!("base_seen.{field}")),
+                        "must be a finite number",
+                    ));
+                }
+            }
+        }
+    }
+    check_description_placements(file, p)
+}
+
+/// The rows of `description_placements` and `[print] min_cell_mm`: one row per course, sizes in range, and no
+/// minimum above the size a row starts from.
+fn check_description_placements(file: &str, p: &Project) -> Result<(), ProjectError> {
+    let min = p.print.min_cell_mm;
+    if let Some(m) = min
+        && !(m.is_finite() && (MIN_DESCRIPTION_CELL_MM..=MAX_DESCRIPTION_MIN_CELL_MM).contains(&m))
+    {
+        return Err(invalid(
+            file,
+            "print.min_cell_mm".into(),
+            &format!(
+                "must be a number from {MIN_DESCRIPTION_CELL_MM} to {MAX_DESCRIPTION_MIN_CELL_MM} mm"
+            ),
+        ));
+    }
+    let mut courses = HashSet::new();
+    for (i, d) in p.description_placements.iter().enumerate() {
+        let at = |k: &str| format!("description_placements[{i}].{k}");
+        non_empty(file, at("course"), &d.course)?;
+        if !courses.insert(d.course.as_str()) {
+            return Err(ProjectError::DuplicateId {
+                file: file.to_string(),
+                field: at("course"),
+                id: d.course.clone(),
+            });
+        }
+        if let Some(c) = d.cell_mm {
+            if !(c.is_finite() && (MIN_DESCRIPTION_CELL_MM..=MAX_DESCRIPTION_CELL_MM).contains(&c))
+            {
+                return Err(invalid(
+                    file,
+                    at("cell_mm"),
+                    &format!(
+                        "must be a number from {MIN_DESCRIPTION_CELL_MM} to {MAX_DESCRIPTION_CELL_MM} mm"
+                    ),
+                ));
+            }
+            if let Some(m) = min
+                && m > c
+            {
+                return Err(invalid(
+                    file,
+                    "print.min_cell_mm".into(),
+                    &format!(
+                        "is {m} mm, more than {c} mm, the `cell_mm` of the placement of course `{}`; lower \
+                         `min_cell_mm` or raise `cell_mm`",
+                        d.course
+                    ),
+                ));
+            }
+        }
+        if let DescriptionAt::Fixed(a) = &d.at {
+            for (k, v) in a.offset_mm.iter().enumerate() {
+                if !v.is_finite() {
+                    return Err(invalid(
+                        file,
+                        at(&format!("at.offset_mm[{k}]")),
                         "must be a finite number",
                     ));
                 }
@@ -2004,6 +2201,7 @@ pub fn starter(
         masks: Vec::new(),
         assignments: Vec::new(),
         numbers: Vec::new(),
+        description_placements: Vec::new(),
     }
 }
 
@@ -2570,6 +2768,173 @@ mod tests {
         }
     }
 
+    const PLACEMENT_ROWS: &str = "[[description_placements]]\ncourse = \"A\"\nat = \"auto\"\nfallback = \"omit\"\n\n[[description_placements]]\ncourse = \"B\"\ncell_mm = 5.5\n\n[description_placements.at]\nto = \"page\"\ncorner = \"top_right\"\noffset_mm = [3.0, 4.0]\n";
+
+    /// HEAD, one layout `a` and `rest` after it.
+    fn placement_project(print: &str, rest: &str) -> String {
+        format!("{HEAD}{print}[[layouts]]\nid = \"a\"\n{rest}")
+    }
+
+    fn placement_err(print: &str, rest: &str) -> String {
+        let (_d, path) = temp_project(&placement_project(print, rest));
+        match load(&path) {
+            Ok(_) => panic!("loaded: {print}{rest}"),
+            Err(e) => e.to_string(),
+        }
+    }
+
+    #[test]
+    fn description_placement_rows_load_and_write_back() {
+        let (_d, path) = temp_project(&placement_project("", PLACEMENT_ROWS));
+        let p = load(&path).unwrap().project;
+        assert_eq!(p.description_placements.len(), 2);
+        let a = p.description_placement("A").unwrap();
+        assert_eq!(a.at, DescriptionAt::Auto);
+        assert_eq!(a.fallback, DescriptionFallback::Omit);
+        assert_eq!(a.cell_mm, None);
+        let b = p.description_placement("B").unwrap();
+        assert_eq!(
+            b.at,
+            DescriptionAt::Fixed(Anchor {
+                to: AnchorTarget::Page,
+                corner: Corner::TopRight,
+                offset_mm: [3.0, 4.0],
+            })
+        );
+        assert_eq!(b.fallback, DescriptionFallback::Warn);
+        assert_eq!(b.cell_mm, Some(5.5));
+        assert!(p.description_placement("C").is_none());
+        let written = toml::to_string(&p).unwrap();
+        assert!(written.ends_with(PLACEMENT_ROWS), "{written}");
+        // A row with only a course takes the defaults.
+        let (_d, path) = temp_project(&placement_project(
+            "",
+            "[[description_placements]]\ncourse = \"A\"\n",
+        ));
+        let row = &load(&path).unwrap().project.description_placements[0];
+        assert_eq!(row.at, DescriptionAt::Auto);
+        assert_eq!(row.fallback, DescriptionFallback::Warn);
+    }
+
+    #[test]
+    fn description_placement_keys_left_out_write_nothing() {
+        let (_d, path) = temp_project(&placement_project("", ""));
+        let p = load(&path).unwrap().project;
+        assert!(p.description_placements.is_empty());
+        assert_eq!(p.print.min_cell_mm, None);
+        assert_eq!(PrintSettings::default().min_cell_mm(), 4.0);
+        let written = toml::to_string(&p).unwrap();
+        assert!(
+            !written.contains("description_placements") && !written.contains("min_cell_mm"),
+            "{written}"
+        );
+        assert!(p.print.is_empty());
+        let (_d, path) = temp_project(&placement_project("[print]\nmin_cell_mm = 5.0\n", ""));
+        let print = load(&path).unwrap().project.print;
+        assert_eq!(print.min_cell_mm(), 5.0);
+        assert_eq!(toml::to_string(&print).unwrap(), "min_cell_mm = 5.0\n");
+    }
+
+    #[test]
+    fn description_placement_values_are_checked() {
+        let row = |keys: &str| format!("[[description_placements]]\ncourse = \"A\"\n{keys}");
+        let two = format!("{}{}", row(""), row("fallback = \"back\"\n"));
+        let cases: [(&str, String, &str); 10] = [
+            ("", two, "description_placements[1].course"),
+            (
+                "",
+                row("cell_mm = 3.9\n"),
+                "description_placements[0].cell_mm",
+            ),
+            (
+                "",
+                row("cell_mm = 10.1\n"),
+                "description_placements[0].cell_mm",
+            ),
+            (
+                "",
+                row("cell_mm = nan\n"),
+                "description_placements[0].cell_mm",
+            ),
+            (
+                "[print]\nmin_cell_mm = 3.9\n",
+                String::new(),
+                "print.min_cell_mm",
+            ),
+            (
+                "[print]\nmin_cell_mm = 7.1\n",
+                String::new(),
+                "print.min_cell_mm",
+            ),
+            (
+                "[print]\nmin_cell_mm = 5.0\n",
+                row("cell_mm = 4.5\n"),
+                "print.min_cell_mm",
+            ),
+            (
+                "",
+                row("at = { to = \"page\", corner = \"top\", offset_mm = [1.0, inf] }\n"),
+                "description_placements[0].at.offset_mm[1]",
+            ),
+            (
+                "",
+                row("").replace("\"A\"", "\"\""),
+                "description_placements[0].course",
+            ),
+            (
+                "[print]\nmin_cell_mm = nan\n",
+                String::new(),
+                "print.min_cell_mm",
+            ),
+        ];
+        for (print, rest, field) in &cases {
+            let msg = placement_err(print, rest);
+            assert!(
+                msg.contains(field) && msg.contains(FILE_NAME),
+                "{field}: {msg}"
+            );
+            // The message names a line.
+            assert!(msg.contains(&format!("{FILE_NAME}:")), "{msg}");
+        }
+        // A word that is not `auto` is no position.
+        let msg = placement_err("", &row("at = \"left\"\n"));
+        assert!(msg.contains("auto"), "{msg}");
+        // An anchor table with a corner that does not exist names the key and its line.
+        let msg = placement_err(
+            "",
+            &row("at = { to = \"page\", corner = \"middle\", offset_mm = [1.0, 1.0] }\n"),
+        );
+        assert!(
+            msg.contains("middle")
+                && msg.contains("top_right")
+                && msg.contains(&format!("{FILE_NAME}:12:")),
+            "{msg}"
+        );
+        let msg = placement_err("", &row("at = 3\n"));
+        assert!(msg.contains("\"auto\" or a table"), "{msg}");
+        // The bounds themselves are fine, and so is a minimum equal to the row's size.
+        let (_d, path) = temp_project(&placement_project(
+            "[print]\nmin_cell_mm = 7.0\n",
+            &row("cell_mm = 7.0\n"),
+        ));
+        assert!(load(&path).is_ok());
+        let (_d, path) = temp_project(&placement_project("", &row("cell_mm = 10.0\n")));
+        assert!(load(&path).is_ok());
+    }
+
+    #[test]
+    fn description_placement_of_a_course_nobody_has_is_kept() {
+        let (_d, path) = temp_project(&placement_project(
+            "",
+            "[[description_placements]]\ncourse = \"Gone\"\nfallback = \"back\"\n",
+        ));
+        let p = load(&path).unwrap().project;
+        assert_eq!(
+            p.description_placement("Gone").unwrap().fallback,
+            DescriptionFallback::Back
+        );
+    }
+
     #[test]
     fn print_scale_zero_is_refused() {
         let msg = err_for("", String::new().as_str(), "print_scale = 0");
@@ -2856,6 +3221,7 @@ mod tests {
                     gap_mm: 1.0,
                 }),
             }],
+            description_placements: vec![],
         }
     }
 
@@ -3373,6 +3739,8 @@ mod tests {
             numbers: vec![],
             number_anchors: vec![],
             mask_ids: vec![],
+            description: None,
+            back_page: false,
         }
     }
 

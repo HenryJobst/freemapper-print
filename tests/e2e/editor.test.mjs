@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The editor in a real browser: mouse and keyboard in Chrome against a running `freemapper-print edit` (ADR 0082).
+// Run with scripts/e2e.sh, which starts the editor on a copy of the Lübeck courses example and names:
+//   E2E_URL         the address the editor printed (http://127.0.0.1:<port>/<random part>/)
+//   E2E_PROJECT     the project file the editor writes
+//   E2E_FIXTURE     the folder of the example, whose project file every test starts from
+//   E2E_EDITOR_PID  the editor's process, which the last test ends with Done
+//   E2E_EDITOR_LOG  what the editor printed
+//   CHROME          Chrome or Chromium (playwright-core brings no browser)
+// Every test puts the example's project file back and opens a new browser context. The tests share one editor, so
+// the last one, which clicks Done, ends it.
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test, { after, before } from "node:test";
+import { chromium } from "playwright-core";
+
+const env = (name) => process.env[name] ?? "";
+const URL_ = env("E2E_URL");
+const PROJECT = env("E2E_PROJECT");
+const FIXTURE = env("E2E_FIXTURE");
+const CHROME = env("CHROME");
+const PID = Number(env("E2E_EDITOR_PID"));
+const LOG = env("E2E_EDITOR_LOG");
+const missing = ["E2E_URL", "E2E_PROJECT", "E2E_FIXTURE", "CHROME"].filter((name) => !env(name));
+const skip = missing.length ? `run scripts/e2e.sh (missing ${missing.join(", ")})` : false;
+
+const ORIGINAL = skip ? "" : fs.readFileSync(path.join(FIXTURE, "freemapper-print.toml"), "utf8");
+const TIMEOUT = 60000;
+let browser;
+
+before(async () => {
+  if (!skip) browser = await chromium.launch({ executablePath: CHROME, headless: true });
+});
+
+after(async () => {
+  await browser?.close();
+});
+
+const projectText = () => fs.readFileSync(PROJECT, "utf8");
+const projectBytes = () => fs.readFileSync(PROJECT);
+
+/** Puts the example's project file back, opens the editor in a new context and waits for the first sheet. */
+async function open() {
+  fs.writeFileSync(PROJECT, ORIGINAL);
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto(URL_, { waitUntil: "domcontentloaded" });
+  await said(page, "The sheet is drawn.");
+  await page.locator("#sheet svg").waitFor();
+  return { page, context, errors };
+}
+
+/** Waits until the status bar says exactly `text`. */
+const said = (page, text) =>
+  page.locator("#status-message").filter({ hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).waitFor({ timeout: TIMEOUT });
+
+/**
+ * Runs `action` and waits for the status line `text` it leads to. The line is emptied first, so a second change
+ * that ends with the same words is not mistaken for the first.
+ */
+async function step(page, text, action) {
+  await page.evaluate(() => {
+    document.getElementById("status-message").textContent = "";
+  });
+  await action();
+  await said(page, text);
+}
+
+/** Shows `course` (empty: none) on `layout` through the two selects above the sheet. */
+async function show(page, course, layout) {
+  if ((await page.locator("#course-select").inputValue()) !== course) {
+    await step(page, "The sheet is drawn.", () => page.selectOption("#course-select", course));
+  }
+  if (layout && (await page.locator("#layout-select").inputValue()) !== layout) {
+    await step(page, "The sheet is drawn.", () => page.selectOption("#layout-select", layout));
+  }
+  assert.equal(await page.locator("#course-select").inputValue(), course);
+  if (layout) assert.equal(await page.locator("#layout-select").inputValue(), layout);
+}
+
+/** The preview of a sheet as the server gives it to the page. */
+async function preview(query) {
+  const answer = await fetch(new URL(`api/preview?${new URLSearchParams(query)}`, URL_));
+  assert.equal(answer.status, 200);
+  return answer.json();
+}
+
+/** The screen position (CSS px) of the page point `[x, y]` (mm) of the sheet. */
+const toScreen = (page, at) =>
+  page.evaluate(([x, y]) => {
+    const m = document.querySelector("#sheet svg").getScreenCTM();
+    return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
+  }, at);
+
+/** The outline of the selected element on the sheet, [x0, y0, x1, y1] in page mm. */
+async function outline(page) {
+  const box = page.locator("#sheet svg .pick-rect");
+  await box.waitFor();
+  const [x, y, w, h] = await Promise.all(["x", "y", "width", "height"].map((a) => box.getAttribute(a)));
+  return [Number(x), Number(y), Number(x) + Number(w), Number(y) + Number(h)];
+}
+
+const centre = ([x0, y0, x1, y1]) => [(x0 + x1) / 2, (y0 + y1) / 2];
+
+/** Clicks the page point `at` (mm) with the mouse. */
+async function click(page, at) {
+  const p = await toScreen(page, at);
+  await page.mouse.click(Math.round(p.x), Math.round(p.y));
+}
+
+/** Drags with the mouse from the page point `from` by `by` (mm), in small steps. */
+async function drag(page, from, by) {
+  const a = await toScreen(page, from);
+  const b = await toScreen(page, [from[0] + by[0], from[1] + by[1]]);
+  await page.mouse.move(Math.round(a.x), Math.round(a.y));
+  await page.mouse.down();
+  await page.mouse.move(Math.round(b.x), Math.round(b.y), { steps: 12 });
+  await page.mouse.up();
+}
+
+/** Selects the description box of the course on screen with a click on it; returns its rectangle. */
+async function selectDescription(page, course) {
+  const description = (await preview({ course, layout: await page.locator("#layout-select").inputValue() })).description;
+  assert.ok(description?.rect_mm, `course ${course} has a description box`);
+  await click(page, centre(description.rect_mm));
+  await page.locator("#props h3").filter({ hasText: `Control description of course ${course}` }).waitFor({ timeout: TIMEOUT });
+  const shown = await outline(page);
+  assertClose(shown, description.rect_mm, "the outline is the box");
+  return shown;
+}
+
+function assertClose(actual, expected, message, tolerance = 2e-3) {
+  assert.equal(actual.length, expected.length, message);
+  actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) <= tolerance, `${message}: ${actual} != ${expected}`));
+}
+
+/** The anchor the editor writes for a box moved to `r` on a page `[w, h]`: the nearest page corner (as `page_anchor`). */
+function pageAnchor([x0, y0, x1, y1], [w, h]) {
+  const left = (x0 + x1) / 2 < w / 2;
+  const top = (y0 + y1) / 2 < h / 2;
+  const round = (v) => Math.round(v * 1000) / 1000;
+  return {
+    to: "page",
+    corner: `${top ? "top" : "bottom"}_${left ? "left" : "right"}`,
+    offset_mm: [round(left ? x0 : w - x1), round(top ? y0 : h - y1)],
+  };
+}
+
+/** The `[[description_placements]]` rows of the project file, read with a few patterns (no TOML parser here). */
+function placements(text) {
+  return text
+    .split(/^\[\[description_placements\]\][ \t]*$/m)
+    .slice(1)
+    .map((part) => {
+      // The row ends at the next table header that is not its own `at` sub-table.
+      const body = part.split(/^\[(?!description_placements\.at\])/m)[0];
+      const string = (key) => body.match(new RegExp(`^\\s*${key}\\s*=\\s*"([^"]*)"`, "m"))?.[1];
+      const number = (key) => {
+        const found = body.match(new RegExp(`^\\s*${key}\\s*=\\s*([-0-9.]+)`, "m"));
+        return found ? Number(found[1]) : undefined;
+      };
+      const offset = body.match(/offset_mm\s*=\s*\[\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\]/);
+      const row = { course: string("course"), fallback: string("fallback"), cell_mm: number("cell_mm") };
+      row.at = string("at") ?? (offset ? { to: body.match(/\bto\s*=\s*"([^"]*)"/)[1], corner: body.match(/\bcorner\s*=\s*"([^"]*)"/)[1], offset_mm: offset.slice(1, 3).map(Number) } : undefined);
+      return row;
+    });
+}
+
+/** The anchor offset of the element `id` in the `n`-th block that defines it (layout elements come in file order). */
+function elementOffset(text, header, id) {
+  const block = text
+    .split(/^(?=\[)/m)
+    .filter((part) => part.startsWith(header))
+    .find((part) => new RegExp(`^id = "${id}"$`, "m").test(part));
+  assert.ok(block, `the project file has ${header} ${id}`);
+  const offset = block.match(/offset_mm\s*=\s*\[\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\]/);
+  return offset.slice(1, 3).map(Number);
+}
+
+/** The project file without its description rows: what must stay as the example has it. */
+const withoutPlacements = (text) => text.split(/^\[\[description_placements\]\]/m)[0].trimEnd();
+
+function assertFixedRow(text, course, rect, pageMm) {
+  const rows = placements(text);
+  assert.equal(rows.length, 1, "one row for the one course that moved");
+  assert.equal(rows[0].course, course);
+  const want = pageAnchor(rect, pageMm);
+  assert.equal(rows[0].at.to, want.to);
+  assert.equal(rows[0].at.corner, want.corner);
+  assertClose(rows[0].at.offset_mm, want.offset_mm, "the offset in the file is the box on screen");
+}
+
+const isSnapped = (value) => Math.abs(value * 2 - Math.round(value * 2)) < 1e-6;
+
+/**
+ * Opens the editor, runs `body` and closes the context. No page error may occur; `refused` names the status of an
+ * answer the test expects, whose console line the browser writes as an error.
+ */
+async function withEditor(body, refused = null) {
+  const session = await open();
+  try {
+    await body(session.page);
+    const errors = session.errors.filter((e) => !(refused && e.includes(`status of ${refused}`)));
+    assert.deepEqual(errors, [], "no error on the page");
+  } finally {
+    await session.context.close();
+  }
+}
+
+test("a course sheet: the description box is selected with a click", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    assert.equal(await page.locator("#course-select").inputValue(), "A", "the editor opens on the first course");
+    await show(page, "B", "a4-4000");
+    assert.equal(await page.locator("#status-page").textContent(), "297 × 210 mm");
+    await selectDescription(page, "B");
+    const form = page.locator("#props");
+    await form.getByText("Where the layout's element puts it").waitFor();
+    assert.equal(projectText(), ORIGINAL, "selecting writes nothing");
+  }));
+
+test("dragging the box writes a fixed row for the course and leaves the layout alone", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    const before = await selectDescription(page, "A");
+    await step(page, "Changed.", () => drag(page, centre(before), [-20, 10]));
+    const after = await outline(page);
+    const dx = after[0] - before[0];
+    const dy = after[1] - before[1];
+    assert.ok(isSnapped(dx) && isSnapped(dy), `a drag snaps to 0.5 mm: ${dx}, ${dy}`);
+    assert.ok(Math.abs(dx + 20) <= 0.6 && Math.abs(dy - 10) <= 0.6, `the box went where the mouse went: ${dx}, ${dy}`);
+    assertClose([after[2] - after[0], after[3] - after[1]], [before[2] - before[0], before[3] - before[1]], "the box keeps its size");
+    const text = projectText();
+    assertFixedRow(text, "A", after, [297, 210]);
+    assert.equal(withoutPlacements(text), ORIGINAL.trimEnd(), "the layout's element and everything else stay as they were");
+    await page.locator("#props dd", { hasText: /^Fixed$/ }).waitFor();
+    assertClose((await preview({ course: "A" })).description.rect_mm, after, "the server draws the box where the page shows it");
+    assert.equal((await preview({ course: "B" })).description.row, null, "course B keeps no row");
+  }));
+
+test("arrow keys move 0.5 mm, Shift+arrow 5 mm, on a course sheet and on a layout sheet", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    // The course's description box: each key writes the row again at the shifted spot.
+    const start = await selectDescription(page, "A");
+    let expected = [...start];
+    const keys = [
+      ["ArrowLeft", [-0.5, 0]],
+      ["ArrowLeft", [-0.5, 0]],
+      ["Shift+ArrowDown", [0, 5]],
+      ["ArrowUp", [0, -0.5]],
+      ["Shift+ArrowLeft", [-5, 0]],
+    ];
+    for (const [key, [dx, dy]] of keys) {
+      await step(page, "Changed.", () => page.keyboard.press(key));
+      expected = [expected[0] + dx, expected[1] + dy, expected[2] + dx, expected[3] + dy];
+      const shown = await outline(page);
+      assertClose(shown, expected, `after ${key}`);
+      assertFixedRow(projectText(), "A", expected, [297, 210]);
+    }
+    // In total 6 mm left and 4.5 mm down from where the layout's element put it, at 12 mm from the top right.
+    assert.deepEqual(placements(projectText())[0].at.offset_mm, [18, 16.5]);
+
+    // A layout sheet: the layout's own description element moves its anchor (map frame, top right).
+    await show(page, "", "a4-4000");
+    await page.locator('#pane-tree [role=treeitem][data-key="element:descriptions@a4-4000"]').click();
+    await page.locator("#props h3").filter({ hasText: "Element descriptions" }).waitFor();
+    assert.deepEqual(elementOffset(projectText(), "[[layouts.elements]]", "descriptions"), [2, 2]);
+    await page.locator("#sheet").focus();
+    await step(page, "Changed.", () => page.keyboard.press("ArrowLeft"));
+    assert.deepEqual(elementOffset(projectText(), "[[layouts.elements]]", "descriptions"), [2.5, 2]);
+    await step(page, "Changed.", () => page.keyboard.press("Shift+ArrowDown"));
+    assert.deepEqual(elementOffset(projectText(), "[[layouts.elements]]", "descriptions"), [2.5, 7]);
+    assert.equal(await page.locator("#props label", { hasText: "Distance across (mm)" }).locator("xpath=following-sibling::input").inputValue(), "2.5");
+
+    // A shared element (title, map frame top left): the page asks once, then the same steps apply.
+    await page.locator('#pane-tree [role=treeitem][data-key="element:title"]').click();
+    await page.locator("#props h3").filter({ hasText: "Element title" }).waitFor();
+    await page.locator("#sheet").focus();
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.locator("#confirm").getByText("title belongs to every layout").waitFor();
+    await step(page, "Changed.", () => page.click("#confirm-yes"));
+    assert.deepEqual(elementOffset(projectText(), "[[shared]]", "title"), [7, 2]);
+    await page.locator("#sheet").focus();
+    await step(page, "Changed.", () => page.keyboard.press("ArrowUp"));
+    assert.deepEqual(elementOffset(projectText(), "[[shared]]", "title"), [7, 1.5]);
+    assert.equal(await page.locator("#confirm").evaluate((d) => d.open), false, "asked only once");
+  }));
+
+test("the box stops at the page edge", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    // The box of course A sits 12 mm from the right and the top edge; the mouse goes 40 mm past both.
+    const before = await selectDescription(page, "A");
+    await step(page, "Changed.", () => drag(page, centre(before), [40, -40]));
+    const after = await outline(page);
+    assertClose([after[1], after[2]], [0, 297], "the box touches the top and the right edge");
+    assertClose([after[2] - after[0], after[3] - after[1]], [before[2] - before[0], before[3] - before[1]], "the box keeps its size");
+    assertFixedRow(projectText(), "A", after, [297, 210]);
+    assert.deepEqual(placements(projectText())[0].at, { to: "page", corner: "top_right", offset_mm: [0, 0] });
+    // A key past the edge does not move it further.
+    await step(page, "Changed.", () => page.keyboard.press("Shift+ArrowRight"));
+    assert.deepEqual(placements(projectText())[0].at.offset_mm, [0, 0]);
+    assertClose(await outline(page), after, "the box stays at the edge");
+  }));
+
+test("undo and redo restore the bytes of the project file", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    const original = projectBytes();
+    await selectDescription(page, "A");
+    await step(page, "Changed.", () => page.keyboard.press("ArrowRight"));
+    const first = projectBytes();
+    await step(page, "Changed.", () => page.keyboard.press("Shift+ArrowDown"));
+    const second = projectBytes();
+    assert.notDeepEqual(first, original);
+    assert.notDeepEqual(second, first);
+
+    // Undo from the Edit menu, then with the keyboard; redo both ways.
+    await page.locator("summary", { hasText: "Edit" }).click();
+    await step(page, "Undone.", () => page.click("#menu-undo"));
+    assert.deepEqual(projectBytes(), first);
+    await page.locator("#sheet").focus();
+    await step(page, "Undone.", () => page.keyboard.press("Control+z"));
+    assert.deepEqual(projectBytes(), original);
+    await step(page, "Redone.", () => page.keyboard.press("Control+Shift+z"));
+    assert.deepEqual(projectBytes(), first);
+    await step(page, "Redone.", () => page.keyboard.press("Control+y"));
+    assert.deepEqual(projectBytes(), second);
+    assert.equal(await page.locator("#menu-redo").isDisabled(), true, "nothing left to redo");
+  }));
+
+test("the form: place automatically, fallback, cell size, fixed and back to automatic", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    await show(page, "B", "a4-4000");
+    await selectDescription(page, "B");
+    const props = page.locator("#props");
+    // No row yet: only "Place automatically"; the keys of a row cannot be set.
+    assert.equal(await props.getByRole("button", { name: "Place automatically" }).count(), 1);
+    assert.equal(await props.getByRole("button", { name: "Back to automatic" }).count(), 0);
+    assert.equal(await props.getByLabel("If no spot is free").isDisabled(), true);
+    assert.equal(await props.getByLabel("Starting cell size (mm)").isDisabled(), true);
+    assert.equal(await props.getByRole("button", { name: "Apply" }).isDisabled(), true);
+    await props.getByText("The layout's element places this box.").waitFor();
+
+    await step(page, "Changed.", () => props.getByRole("button", { name: "Place automatically" }).click());
+    assert.deepEqual(placements(projectText()), [{ course: "B", at: "auto", fallback: undefined, cell_mm: undefined }]);
+    await props.locator("dd", { hasText: /^Automatic/ }).waitFor();
+    assert.equal(await props.getByRole("button", { name: "Place automatically" }).count(), 0);
+    assert.equal(await props.getByLabel("If no spot is free").isEnabled(), true);
+
+    // Fallback and starting cell size, with Apply.
+    await props.getByLabel("If no spot is free").selectOption("back");
+    await props.getByLabel("Starting cell size (mm)").fill("5.5");
+    await step(page, "Changed.", () => props.getByRole("button", { name: "Apply" }).click());
+    assert.deepEqual(placements(projectText()), [{ course: "B", at: "auto", fallback: "back", cell_mm: 5.5 }]);
+    assert.equal(await props.getByLabel("If no spot is free").inputValue(), "back");
+    assert.equal(await props.getByLabel("Starting cell size (mm)").inputValue(), "5.5");
+
+    // A move makes it fixed; "Back to automatic" keeps fallback and cell size.
+    await page.locator("#sheet").focus();
+    await step(page, "Changed.", () => page.keyboard.press("ArrowDown"));
+    const fixed = placements(projectText())[0];
+    assert.equal(typeof fixed.at, "object", "fixed after a move");
+    assert.equal(fixed.fallback, "back");
+    assert.equal(fixed.cell_mm, 5.5);
+    await props.locator("dd", { hasText: /^Fixed$/ }).waitFor();
+    await step(page, "Changed.", () => props.getByRole("button", { name: "Back to automatic" }).click());
+    assert.deepEqual(placements(projectText()), [{ course: "B", at: "auto", fallback: "back", cell_mm: 5.5 }]);
+
+    // A value out of range is refused by the server and the file stays.
+    const before = projectBytes();
+    await props.getByLabel("Starting cell size (mm)").fill("3");
+    await step(page, "The change was not made.", () => props.getByRole("button", { name: "Apply" }).click());
+    assert.deepEqual(projectBytes(), before);
+    await page.locator("#banner").filter({ hasText: /\S/ }).waitFor();
+  }, 422));
+
+test("on a layout that is not the course's own, the box cannot be dragged", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    await show(page, "A", "a3-3000");
+    assert.equal(await page.locator("#status-page").textContent(), "420 × 297 mm");
+    const writes = [];
+    page.on("request", (request) => request.url().includes("/api/op/") && writes.push(request.url()));
+    const before = await selectDescription(page, "A");
+    const hint =
+      "This sheet shows the course on another layout. To drag its description, choose the course's own layout " +
+      "a4-4000. The buttons and fields here still change the course's placement row, which counts on every layout.";
+    await page.locator("#props p.hint", { hasText: hint }).waitFor();
+    // A drag selects instead of moving: the page asks the server what lies under the pointer and writes nothing.
+    const asked = page.waitForResponse((response) => response.url().includes("/api/hit"));
+    await drag(page, centre(before), [-20, 10]);
+    await asked;
+    assertClose(await outline(page), before, "the box did not move");
+    // An arrow key says why in the status bar and writes nothing either.
+    await step(page, hint, () => page.keyboard.press("ArrowRight"));
+    assertClose(await outline(page), before, "the box did not move");
+    assert.deepEqual(writes, [], "no change was sent");
+    assert.equal(projectText(), ORIGINAL, "the file is unchanged");
+  }));
+
+test("Done ends the editor", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    await page.locator("summary", { hasText: "File" }).click();
+    await step(page, "The editor has ended. You can close this window.", () => page.click("#menu-done"));
+    // The process ends by itself; Node waits for it, not the browser.
+    if (PID) {
+      const gone = () => {
+        try {
+          process.kill(PID, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      };
+      const until = Date.now() + 15000;
+      while (!gone() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+      assert.ok(gone(), "the editor process ended after Done");
+    }
+    if (LOG) assert.match(fs.readFileSync(LOG, "utf8"), /The editor has ended\. The project file is /);
+    await assert.rejects(fetch(new URL("api/revision", URL_)), "the server no longer answers");
+    assert.equal(projectText(), ORIGINAL, "Done writes nothing");
+  }));

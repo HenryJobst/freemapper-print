@@ -649,6 +649,40 @@ fn choice(params: &HashMap<String, String>, name: &str) -> Option<String> {
     params.get(name).filter(|v| !v.is_empty()).cloned()
 }
 
+/// On a course sheet, its control description for the page's form: the id of the box, the course's placement row
+/// (`null` without one), the box on the page, its cell size, whether no free spot was found (`fallback`), the
+/// course's own layout and whether the sheet is drawn on it (only there can the box be moved), the project's
+/// `min_cell_mm` and the notes about the box. `null` on a layout sheet.
+fn description_body(drawn: &Drawn, texts: &Texts) -> serde_json::Value {
+    let (Some(course), Some(id)) = (&drawn.sheet.course, &drawn.description_id) else {
+        return serde_json::Value::Null;
+    };
+    let result = drawn.report.description.as_ref();
+    let notes: Vec<_> = drawn
+        .sheet
+        .notes
+        .iter()
+        .filter(|notice| {
+            matches!(&notice.value, crate::ops::note::NoteValue::Sheet(note)
+                if crate::ops::descriptions::is_description_note(note, id))
+        })
+        .map(|notice| notice.describe(texts))
+        .collect();
+    serde_json::json!({
+        "id": id,
+        "course": course,
+        "row": drawn.description_row,
+        "rect_mm": drawn.description_box().map(|r| [r.min.0, r.min.1, r.max.0, r.max.1]),
+        "cell_mm": result.map(|d| d.cell_mm),
+        "fallback": result.is_some_and(|d| d.fallback),
+        "layout": drawn.course_layout,
+        "own_layout": drawn.course_layout.as_deref() == Some(drawn.sheet.layout.as_str()),
+        "back_page": drawn.report.back_page,
+        "min_cell_mm": drawn.min_cell_mm,
+        "notes": notes,
+    })
+}
+
 /// What `preview` answers.
 fn preview_body(drawn: &Drawn, lang: &Lang) -> Result<serde_json::Value, PreviewError> {
     let svg = drawn.svg().map_err(PreviewError::Svg)?;
@@ -684,6 +718,7 @@ fn preview_body(drawn: &Drawn, lang: &Lang) -> Result<serde_json::Value, Preview
         .map(|(control, (x, y))| serde_json::json!({ "control": control, "centre_mm": [x, y] }))
         .collect();
     Ok(serde_json::json!({
+        "description": description_body(drawn, &texts),
         "conflicts": conflicts,
         "numbers": numbers,
         "svg": svg,

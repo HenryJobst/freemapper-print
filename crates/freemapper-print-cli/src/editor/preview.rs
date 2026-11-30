@@ -9,7 +9,7 @@ use std::path::Path;
 
 use freemapper_print::courses::layout_for;
 use freemapper_print::export::ExportError;
-use freemapper_print::project::{ElementKind, LayoutSpec, LoadedProject};
+use freemapper_print::project::{DescriptionPlacement, ElementKind, LayoutSpec, LoadedProject};
 use freemapper_print::render::page::{MapClip, PaperBox, RenderedPage};
 use freemapper_print::render::svg::{SvgError, SvgView, write_svg};
 use freemapper_print::sheet::{
@@ -32,6 +32,15 @@ pub struct Drawn {
     pub sheet: Sheet,
     /// The kind of each drawn element, by id (the default footer is `footer`).
     kinds: Vec<(String, &'static str)>,
+    /// On a course sheet, the id of its description box: the layout's first `control_descriptions` element, else
+    /// the id a placement row draws the box under. `None` on a layout sheet.
+    pub description_id: Option<String>,
+    /// On a course sheet, the course's `[[description_placements]]` row, if the file has one.
+    pub description_row: Option<DescriptionPlacement>,
+    /// On a course sheet, the layout the course is assigned to (its row's anchor belongs to that page).
+    pub course_layout: Option<String>,
+    /// The project's `[print] min_cell_mm`, or its default.
+    pub min_cell_mm: f64,
 }
 
 /// A sheet element on the page.
@@ -179,6 +188,13 @@ fn finish(
     let mut kinds: Vec<(String, &'static str)> = layout_elements(loaded, layout)
         .map(|e| (e.id.clone(), kind_name(e.kind)))
         .collect();
+    // A row draws the box under its own id when the layout has no `control_descriptions` element.
+    let description_id = course.map(|_| crate::ops::descriptions::box_id(loaded, layout));
+    if let Some(id) = &description_id
+        && !kinds.iter().any(|(known, _)| known == id)
+    {
+        kinds.push((id.clone(), "control_descriptions"));
+    }
     kinds.push((FOOTER_ID.to_owned(), "footer"));
     let sheet = Sheet::new(
         course,
@@ -192,6 +208,12 @@ fn finish(
         report,
         sheet,
         kinds,
+        description_id,
+        description_row: course
+            .and_then(|c| loaded.project.description_placement(c))
+            .cloned(),
+        course_layout: course.map(|c| layout_for(&loaded.project, c).0.id.clone()),
+        min_cell_mm: loaded.project.print.min_cell_mm(),
     }
 }
 
@@ -225,6 +247,20 @@ impl Drawn {
         let anchor = self.report.number_anchors.get(at)?;
         let placement = anchor.placement_at((x_mm, y_mm));
         Some((placement.direction, placement.gap_mm))
+    }
+
+    /// The control description box of a course sheet on the page: where a placement row put it, else where the
+    /// layout's first `control_descriptions` element put it. `None` on a layout sheet and when the page has no box.
+    pub fn description_box(&self) -> Option<PaperBox> {
+        let id = self.description_id.as_deref()?;
+        if let Some(d) = &self.report.description {
+            return Some(d.rect);
+        }
+        self.report
+            .elements
+            .iter()
+            .find(|(known, _)| known == id)
+            .map(|(_, rect)| *rect)
     }
 
     /// The elements on the page, in paint order.

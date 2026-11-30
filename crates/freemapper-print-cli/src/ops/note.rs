@@ -244,6 +244,12 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::DefaultLayout { course, .. } => ("default_layout", Some(course)),
         N::ElementCoversCourse { .. } => ("element_covers_course", None),
         N::NoDescriptionBox { course, .. } => ("no_description_box", Some(course)),
+        N::DescriptionBelowStandard { course, .. } => ("description_below_standard", Some(course)),
+        N::DescriptionBelowMinimum { course, .. } => ("description_below_minimum", Some(course)),
+        N::DescriptionOmitted { course } => ("description_omitted", Some(course)),
+        N::DescriptionOnBackPage { course } => ("description_on_back_page", Some(course)),
+        N::DescriptionCoversElement { course, .. } => ("description_covers_element", Some(course)),
+        N::DescriptionCoversNumber { course, .. } => ("description_covers_number", Some(course)),
         N::UnknownDescriptionSymbol { course, .. } => ("unknown_description_symbol", Some(course)),
         N::OverprintCut { course } => ("overprint_cut", Some(course)),
         N::MasksCapped { course, .. } => ("masks_capped", Some(course)),
@@ -311,5 +317,70 @@ fn mask_note_kind(note: &MaskNote) -> (&'static str, Option<&str>) {
     match note {
         MaskNote::MaskUnused { .. } => ("mask_unused", None),
         MaskNote::WhiteOutByNumber { course, .. } => ("white_out_by_number", Some(course)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn description_notes_have_their_kind_course_and_severity() {
+        let c = || "Kurz".to_string();
+        let cases = [
+            (
+                SheetNote::DescriptionBelowStandard {
+                    course: c(),
+                    cell_mm: 4.5,
+                },
+                "description_below_standard",
+                Severity::Warning,
+            ),
+            (
+                SheetNote::DescriptionBelowMinimum {
+                    course: c(),
+                    cell_mm: 4.5,
+                    min_mm: 5.0,
+                },
+                "description_below_minimum",
+                Severity::Warning,
+            ),
+            (
+                SheetNote::DescriptionOmitted { course: c() },
+                "description_omitted",
+                Severity::Info,
+            ),
+            (
+                SheetNote::DescriptionOnBackPage { course: c() },
+                "description_on_back_page",
+                Severity::Info,
+            ),
+            (
+                SheetNote::DescriptionCoversElement {
+                    course: c(),
+                    id: "logo".into(),
+                },
+                "description_covers_element",
+                Severity::Warning,
+            ),
+            (
+                SheetNote::DescriptionCoversNumber {
+                    course: c(),
+                    controls: vec!["31".into()],
+                },
+                "description_covers_number",
+                Severity::Warning,
+            ),
+        ];
+        for (note, kind, severity) in cases {
+            // A layout sheet takes the course the note names.
+            let notice = Notice::sheet(None, note);
+            assert_eq!(notice.kind(), kind);
+            assert_eq!(notice.course.as_deref(), Some("Kurz"), "{kind}");
+            assert_eq!(notice.severity(), severity, "{kind}");
+            let json = serde_json::to_value(&notice).unwrap();
+            assert_eq!(json["kind"], kind);
+            assert_eq!(json["course"], "Kurz");
+        }
     }
 }

@@ -8,6 +8,7 @@
 //! makes it.
 
 pub mod check;
+pub mod descriptions;
 pub mod edit;
 pub mod error;
 pub mod export;
@@ -118,6 +119,9 @@ pub struct Sheet {
     /// The scale of the map file.
     pub map_scale: u32,
     pub notes: Vec<Notice>,
+    /// Where the description box of a course sheet with a `[[description_placements]]` row went.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<descriptions::DescriptionPlaced>,
     /// A note asks the user to look (`check` fails on it): any print note, or a sheet note that does more than
     /// inform.
     pub needs_attention: bool,
@@ -134,6 +138,10 @@ impl Sheet {
         map_scale: u32,
     ) -> Self {
         let needs_attention = report.needs_attention();
+        let description = report
+            .description
+            .as_ref()
+            .map(descriptions::DescriptionPlaced::from);
         let explicit_orientation = layout.orientation != Orientation::Auto;
         let mut notes: Vec<Notice> = note::print_notes(
             &report.print,
@@ -153,6 +161,7 @@ impl Sheet {
             print: PrintFacts::from(&report.print),
             map_scale,
             notes,
+            description,
             needs_attention,
         }
     }
@@ -161,6 +170,18 @@ impl Sheet {
 #[cfg(test)]
 pub(crate) mod testing {
     use std::path::PathBuf;
+
+    /// The number of pages of a PDF, from the `/Count` of its page tree.
+    pub fn page_count(pdf: &[u8]) -> usize {
+        let text = String::from_utf8_lossy(pdf);
+        let i = text.find("/Count ").unwrap() + 7;
+        text[i..]
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
 
     /// The folder of the Viktoriapark example project (a course file with one course, one layout).
     pub fn viktoriapark() -> PathBuf {
@@ -249,6 +270,24 @@ pub(crate) mod testing {
             "training.ppen",
         ] {
             std::fs::copy(viktoriapark().join(name), dir.path().join(name)).unwrap();
+        }
+        dir
+    }
+
+    /// A copy of the Lübeck courses example (courses A and B on `a4-4000`, C on `a3-3000`) in a temporary folder.
+    pub fn luebeck_courses_copy() -> tempfile::TempDir {
+        let source = PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/examples/luebeck-competition-courses"
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "freemapper-print.toml",
+            "luebeck.omap",
+            "freemapper.toml",
+            "courses.ppen",
+        ] {
+            std::fs::copy(source.join(name), dir.path().join(name)).unwrap();
         }
         dir
     }
