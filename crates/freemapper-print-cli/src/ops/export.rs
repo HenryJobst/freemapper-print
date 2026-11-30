@@ -348,17 +348,6 @@ mod tests {
         dir
     }
 
-    fn pdf_pages(path: &Path) -> usize {
-        let text = String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
-        let i = text.find("/Count ").unwrap() + 7;
-        text[i..]
-            .split(|c: char| !c.is_ascii_digit())
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap()
-    }
-
     #[test]
     fn a_course_with_a_back_page_is_one_file_of_two_pages() {
         for single_file in [false, true] {
@@ -384,7 +373,7 @@ mod tests {
             );
             assert_eq!(result.files.len(), 1);
             assert_eq!(
-                pdf_pages(&result.files[0].path),
+                crate::ops::testing::page_count(&std::fs::read(&result.files[0].path).unwrap()),
                 2,
                 "single_file {single_file}"
             );

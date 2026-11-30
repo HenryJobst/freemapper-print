@@ -402,7 +402,9 @@ fn course_sheet_pdf_at<'a>(
         error,
     };
     if report.back_page {
-        // Front and back in one PDF; the multi-page writer has one compression level, 6.
+        // Front and back in one PDF. `MultiPagePdf` (core) always compresses at level 6, so `compression` does not
+        // apply here: `check` pays the full compression for these courses, and an export of them is a little
+        // slower than the one-page path at `FAST` would be. Accepted (ADR 0081) until the core writer takes a level.
         let mut pdf = MultiPagePdf::new();
         let front = pdf.add_page(&page.page).map_err(pdf_error)?;
         drop(page);

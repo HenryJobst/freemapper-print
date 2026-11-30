@@ -171,6 +171,18 @@ impl Sheet {
 pub(crate) mod testing {
     use std::path::PathBuf;
 
+    /// The number of pages of a PDF, from the `/Count` of its page tree.
+    pub fn page_count(pdf: &[u8]) -> usize {
+        let text = String::from_utf8_lossy(pdf);
+        let i = text.find("/Count ").unwrap() + 7;
+        text[i..]
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
     /// The folder of the Viktoriapark example project (a course file with one course, one layout).
     pub fn viktoriapark() -> PathBuf {
         PathBuf::from(concat!(

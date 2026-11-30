@@ -3081,18 +3081,6 @@ mod tests {
         assert!(!error, "{text}");
     }
 
-    /// The number of pages of a PDF, from its page tree.
-    fn page_count(pdf: &[u8]) -> usize {
-        let text = String::from_utf8_lossy(pdf);
-        let i = text.find("/Count ").unwrap() + 7;
-        text[i..]
-            .split(|c: char| !c.is_ascii_digit())
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap()
-    }
-
     /// The names in `dir`, sorted.
     fn names_in(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)
@@ -3258,7 +3246,7 @@ mod tests {
         );
         let pdf = std::fs::read(&path).unwrap();
         assert_eq!(files[0]["bytes"], pdf.len());
-        assert_eq!(page_count(&pdf), 3);
+        assert_eq!(crate::ops::testing::page_count(&pdf), 3);
         assert_eq!(only_whole_pdfs(out.path()), 1);
         let courses: Vec<&str> = export["notes"]
             .as_array()
