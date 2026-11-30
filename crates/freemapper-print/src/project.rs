@@ -3703,6 +3703,8 @@ mod tests {
             numbers: vec![],
             number_anchors: vec![],
             mask_ids: vec![],
+            description: None,
+            back_page: false,
         }
     }
 

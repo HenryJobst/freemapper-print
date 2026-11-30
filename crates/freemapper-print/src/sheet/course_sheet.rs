@@ -4,26 +4,32 @@
 //! on the course unless the layout sets `centre_map_mm`, the course placeholders filled, the course overprint
 //! on the map (ADR 0034) and the control description box (ADR 0037).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use crate::course::{Course, CourseKind, FittedEvent, SourceFormat, Special};
 use crate::courses::{LoadedCourses, MaskRef, layout_for, mask_for};
 use crate::describe::{DescriptionHeader, description_box, has_descriptions, moved};
 use crate::mask::{Mask, to_internal};
-use crate::numbers::{place_on_sheet, resolve};
+use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
 use crate::overprint::{applies, control_count, on_map, overprint};
 use crate::print::Orientation;
-use crate::project::{ElementKind, ElementSpec, LayoutSpec, LoadedProject};
+use crate::project::{
+    Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec, LoadedProject,
+};
 use crate::render::page::{MapClip, PaperBox, Pt, RenderedPage};
 use crate::scale::geometry_factor;
 
-use super::layout::{anchor_point, inside};
+use super::description_ink::map_ink;
+use super::description_size::{size_ladder, size_notes};
+use super::description_spot::{SpotQuery, find_spot, find_with_ladder};
+use super::layout::{anchor_point, inside, overlap};
 use super::mask_check::Applied;
 use super::placeholders::CourseValues;
 use super::{
-    LogoCache, NoBoxReason, PlacedElement, SheetContext, SheetError, SheetNote, SheetReport,
-    layout_elements, render_body,
+    DescriptionResult, LogoCache, NoBoxReason, PlacedElement, SheetContext, SheetError, SheetNote,
+    SheetReport, layout_elements, render_body,
 };
 
 /// Most masks one course sheet applies, in the order of [`mask_for`]. Each is a clip of the map; a course file
@@ -31,12 +37,127 @@ use super::{
 /// out with [`SheetNote::MasksCapped`].
 pub const MAX_APPLIED_MASKS: usize = 1000;
 
+/// The id of a description box that a row of `[[description_placements]]` places on a layout without a
+/// `control_descriptions` element. With such an element the box keeps the element's id.
+pub const DESCRIPTION_ID: &str = "descriptions";
+
 /// What the description box of a course sheet is drawn from.
 #[derive(Debug, Clone)]
 pub struct DescriptionSource<'a> {
     pub course: &'a Course<MapCoord>,
     pub event: &'a FittedEvent,
     pub header: DescriptionHeader,
+    /// How the box is placed: by the layout's element, or by the course's row of `[[description_placements]]`.
+    pub plan: BoxPlan,
+}
+
+/// How the description box of a course sheet is placed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BoxPlan {
+    /// No row for the course, or a course whose box cannot be drawn: the layout's `control_descriptions` elements
+    /// decide, as before the rows existed.
+    Element,
+    /// A row with a fixed `at`: one box hung on `anchor` with cells of `cell_mm`, in the place of the layout's
+    /// first `control_descriptions` element (or after the other elements without one). It is never shrunk.
+    Fixed { anchor: Anchor, cell_mm: f64 },
+    /// A row with `at = "auto"`: the box is placed after everything else, where it covers no part of the course
+    /// and no other element, starting at cells of `start_mm` and going down the size ladder.
+    Auto {
+        start_mm: f64,
+        fallback: DescriptionFallback,
+    },
+}
+
+/// The plan for the description box of `course` on `layout`. A row's size is its `cell_mm`, else that of the
+/// layout's first `control_descriptions` element, else the rule profile's. A course from IOF XML or without any
+/// descriptions keeps [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
+fn box_plan(
+    project: &LoadedProject,
+    layout: &LayoutSpec,
+    course: &Course<MapCoord>,
+    event: &FittedEvent,
+) -> BoxPlan {
+    let Some(row) = project.project.description_placement(&course.name) else {
+        return BoxPlan::Element;
+    };
+    if event.source.format == SourceFormat::IofXml || !has_descriptions(course, event) {
+        return BoxPlan::Element;
+    }
+    let cell_mm = row
+        .cell_mm
+        .or_else(|| description_element(project, layout).and_then(|e| e.cell_mm))
+        .unwrap_or_else(|| project.rules.description_cell_mm(project.project.map.kind));
+    match row.at {
+        DescriptionAt::Fixed(anchor) => BoxPlan::Fixed { anchor, cell_mm },
+        DescriptionAt::Auto => BoxPlan::Auto {
+            start_mm: cell_mm,
+            fallback: row.fallback,
+        },
+    }
+}
+
+/// The first `control_descriptions` element `layout` shows.
+fn description_element<'a>(
+    project: &'a LoadedProject,
+    layout: &'a LayoutSpec,
+) -> Option<&'a ElementSpec> {
+    layout_elements(project, layout).find(|e| e.kind == ElementKind::ControlDescriptions)
+}
+
+/// The elements a sheet draws in paint order: those of the layout ([`layout_elements`]), with the description
+/// elements as `plan` says. [`BoxPlan::Auto`] leaves them out (the box comes last); [`BoxPlan::Fixed`] draws one
+/// box in the place of the first, with the row's anchor and size, or after the others without one.
+pub(super) fn sheet_elements<'a>(
+    project: &'a LoadedProject,
+    layout: &'a LayoutSpec,
+    plan: Option<BoxPlan>,
+) -> Vec<Cow<'a, ElementSpec>> {
+    let all = layout_elements(project, layout);
+    let is_box = |e: &ElementSpec| e.kind == ElementKind::ControlDescriptions;
+    match plan {
+        None | Some(BoxPlan::Element) => all.map(Cow::Borrowed).collect(),
+        Some(BoxPlan::Auto { .. }) => all.filter(|e| !is_box(e)).map(Cow::Borrowed).collect(),
+        Some(BoxPlan::Fixed { anchor, cell_mm }) => {
+            let fixed = |e: &ElementSpec| ElementSpec {
+                anchor,
+                cell_mm: Some(cell_mm),
+                ..e.clone()
+            };
+            let mut out: Vec<Cow<'a, ElementSpec>> = Vec::new();
+            let mut drawn = false;
+            for e in all {
+                if !is_box(e) {
+                    out.push(Cow::Borrowed(e));
+                } else if !drawn {
+                    out.push(Cow::Owned(fixed(e)));
+                    drawn = true;
+                }
+            }
+            if !drawn {
+                out.push(Cow::Owned(fixed(&box_spec(DESCRIPTION_ID))));
+            }
+            out
+        }
+    }
+}
+
+/// A `control_descriptions` element `id` that only a row places.
+fn box_spec(id: &str) -> ElementSpec {
+    ElementSpec {
+        id: id.to_string(),
+        kind: ElementKind::ControlDescriptions,
+        anchor: Anchor {
+            to: crate::project::AnchorTarget::Page,
+            corner: crate::project::Corner::TopLeft,
+            offset_mm: [0.0, 0.0],
+        },
+        lines: Vec::new(),
+        size_pt: None,
+        box_white: None,
+        file: None,
+        width_mm: None,
+        cell_mm: None,
+    }
 }
 
 /// The sheet of `course` (one of `courses`) on `layout`: the map as [`super::render_sheet`] draws it, centred on
@@ -70,8 +191,9 @@ pub fn render_course_sheet(
         control_count(course, event),
         lang,
     );
-    let map_scale = map.georef.scale_denominator;
-    let centre = course_centre(course, event, |w, h| fits_frame(layout, map_scale, w, h));
+    let centre = course_centre(course, event, |w, h| {
+        fits_frame(layout, map.georef.scale_denominator, w, h)
+    });
     let source = DescriptionSource {
         course,
         event,
@@ -86,8 +208,9 @@ pub fn render_course_sheet(
                 .map(|m| format!("{}", ((m / 5.0).round() * 5.0).max(0.0) as u64))
                 .unwrap_or_default(),
         },
+        plan: box_plan(project, layout, course, event),
     };
-    let (mut page, mut report, rects) = render_body(
+    let (mut page, mut report, mut rects) = render_body(
         project,
         map,
         layout,
@@ -162,6 +285,55 @@ pub fn render_course_sheet(
             MaskRef::WhiteOut(m) => m.id.clone(),
         })
         .collect();
+    let map_scale = map.georef.scale_denominator;
+    let box_id = description_element(project, layout).map_or(DESCRIPTION_ID, |e| e.id.as_str());
+    match source.plan {
+        BoxPlan::Element => {}
+        BoxPlan::Fixed { .. } => fixed_box_notes(project, course, box_id, &rects, &mut report),
+        BoxPlan::Auto { start_mm, fallback } => {
+            let obstacles = Obstacles {
+                hard: rects
+                    .iter()
+                    .map(|(_, r)| *r)
+                    .chain(placed.numbers.iter().map(|n| {
+                        let (c, (w, h)) = (n.centre, n.anchor.size);
+                        PaperBox {
+                            min: (c.0 - w / 2.0, c.1 - h / 2.0),
+                            max: (c.0 + w / 2.0, c.1 + h / 2.0),
+                        }
+                    }))
+                    .collect(),
+                round: course_circles(course, event, &to_page, &sizes, cf)
+                    .into_iter()
+                    .map(|(_, c, r)| (c, r))
+                    .collect(),
+                lines: {
+                    let shapes = CourseShapes::new(course, event, to_page, &sizes, cf);
+                    let half = shapes.half_line;
+                    shapes
+                        .legs
+                        .iter()
+                        .flat_map(|(_, line)| line.windows(2).map(move |w| (w[0], w[1], half)))
+                        .collect()
+                },
+            };
+            let sheet = AutoSheet {
+                project,
+                source: &source,
+                map_scale,
+                layout,
+                id: box_id,
+            };
+            sheet.place(
+                &obstacles,
+                start_mm,
+                fallback,
+                &mut page,
+                &mut report,
+                &mut rects,
+            );
+        }
+    }
     let notes = &mut report.notes;
     notes.extend(placed.conflicts.into_iter().map(SheetNote::NumberConflict));
     if placed.search_limited {
@@ -256,8 +428,8 @@ pub fn render_course_sheet(
             course: course.name.clone(),
         });
     }
-    // A box element that could not draw has noted why already.
-    if !layout_elements(project, layout).any(|e| e.kind == ElementKind::ControlDescriptions) {
+    // A box element that could not draw has noted why already; a row draws a box without an element.
+    if source.plan == BoxPlan::Element && description_element(project, layout).is_none() {
         notes.push(SheetNote::NoDescriptionBox {
             course: course.name.clone(),
             reason: if event.source.format == SourceFormat::IofXml {
@@ -293,14 +465,14 @@ pub(crate) fn map_clip(mask: &Mask, frame: PaperBox, to_page: impl Fn(Pt) -> Pt)
     )
 }
 
-/// The description box a `control_descriptions` element draws on a course sheet, hung on its anchor; `None`
-/// on a layout sheet (silently), and with a [`SheetNote::NoDescriptionBox`] for a course from IOF XML, a
-/// course without any descriptions, or a box that would reach past the page edge. The cell size is the
-/// element's `cell_mm`, else the rule profile's for the map kind; it does not follow the print scale. Each
-/// symbol id the standard does not know gives a [`SheetNote::UnknownDescriptionSymbol`].
+/// The description box a `control_descriptions` element draws on a course sheet, hung on `anchor` with cells of
+/// `cell_mm`; `None` on a layout sheet (silently), and with a [`SheetNote::NoDescriptionBox`] for a course from IOF
+/// XML, a course without any descriptions, or a box that would reach past the page edge. The cell size does not
+/// follow the print scale. Each symbol id the standard does not know gives a [`SheetNote::UnknownDescriptionSymbol`].
 pub(super) fn place_descriptions(
     ctx: &SheetContext<'_>,
-    spec: &ElementSpec,
+    anchor: &Anchor,
+    cell_mm: f64,
     notes: &mut Vec<SheetNote>,
 ) -> Option<PlacedElement> {
     let source = ctx.descriptions?;
@@ -322,17 +494,39 @@ pub(super) fn place_descriptions(
         note(notes, NoBoxReason::NoDescriptions);
         return None;
     }
-    let project = ctx.project;
-    let cell = spec
-        .cell_mm
-        .unwrap_or_else(|| project.rules.description_cell_mm(project.project.map.kind));
+    let drawn = draw_box(
+        ctx.project,
+        source,
+        ctx.map.georef.scale_denominator,
+        cell_mm,
+        notes,
+    );
+    let at = anchor_point(anchor, ctx.page, ctx.frame, drawn.rect.max);
+    let placed = moved(drawn, at);
+    if !inside(placed.rect, ctx.page) {
+        note(notes, NoBoxReason::OutsidePage);
+        return None;
+    }
+    Some(placed)
+}
+
+/// The description box of `source` with cells of `cell_mm`, its top-left corner at (0, 0). Each symbol id the
+/// standard does not know gives a [`SheetNote::UnknownDescriptionSymbol`], once.
+fn draw_box(
+    project: &LoadedProject,
+    source: &DescriptionSource<'_>,
+    map_scale: u32,
+    cell_mm: f64,
+    notes: &mut Vec<SheetNote>,
+) -> PlacedElement {
+    let course = source.course;
     let drawn = description_box(
         course,
         source.event,
-        cell,
+        cell_mm,
         project.project.event.lang,
         &source.header,
-        ctx.map.georef.scale_denominator,
+        map_scale,
     );
     for id in drawn.unknown_symbols {
         let n = SheetNote::UnknownDescriptionSymbol {
@@ -343,33 +537,188 @@ pub(super) fn place_descriptions(
             notes.push(n);
         }
     }
-    let size = drawn.element.rect.max;
-    let at = anchor_point(&spec.anchor, ctx.page, ctx.frame, size);
-    let placed = moved(drawn.element, at);
-    if !inside(placed.rect, ctx.page) {
-        note(notes, NoBoxReason::OutsidePage);
-        return None;
-    }
-    Some(placed)
+    drawn.element
 }
 
-/// [`SheetNote::ElementCoversCourse`] for each element in `rects` (id and page box) that intersects the control
-/// circle, start triangle or finish circles of a stop of `course` (ruling R27). A symbol counts as the circle
-/// around it out to the outer edge of its line at the size factor `sf`: the control circle, the outer finish
-/// circle, and the circle through the corners of the start (or map exchange) triangle, so a box may count just
-/// before it touches a triangle's side. Crossing points and ends of marked routes do not count. `sf` is the course
-/// factor ([`crate::rules::RuleSet::course_factor`]).
-fn elements_over_course(
-    rects: &[(String, crate::render::page::PaperBox)],
+/// The notes of a box a fixed row placed ([`SheetReport::description`]): [`SheetNote::DescriptionCoversElement`]
+/// for each other element in `rects` (the footer included) it intersects, and the notes of its size.
+fn fixed_box_notes(
+    project: &LoadedProject,
     course: &Course<MapCoord>,
+    box_id: &str,
+    rects: &[(String, PaperBox)],
+    report: &mut SheetReport,
+) {
+    let Some(d) = &report.description else {
+        return;
+    };
+    let notes = covered_elements(&course.name, d.rect, rects, |id, r| {
+        id == box_id && r == d.rect
+    })
+    .chain(size_notes(
+        &course.name,
+        d.cell_mm,
+        project.project.print.min_cell_mm(),
+    ))
+    .collect::<Vec<_>>();
+    report.notes.extend(notes);
+}
+
+/// [`SheetNote::DescriptionCoversElement`] for each element of `rects` that `rect` intersects, except those `skip`
+/// names.
+fn covered_elements<'a>(
+    course: &'a str,
+    rect: PaperBox,
+    rects: &'a [(String, PaperBox)],
+    skip: impl Fn(&str, PaperBox) -> bool + 'a,
+) -> impl Iterator<Item = SheetNote> + 'a {
+    rects
+        .iter()
+        .filter(move |(id, r)| !skip(id, *r) && overlap(rect, *r))
+        .map(move |(id, _)| SheetNote::DescriptionCoversElement {
+            course: course.to_string(),
+            id: id.clone(),
+        })
+}
+
+/// What the automatic must not cover on a course sheet: the boxes of the other elements and of the control
+/// numbers, the course symbols as centre and radius, and the legs as two ends and half their width (page mm).
+struct Obstacles {
+    hard: Vec<PaperBox>,
+    round: Vec<(Pt, f64)>,
+    lines: Vec<(Pt, Pt, f64)>,
+}
+
+/// A course sheet whose row says `at = "auto"`.
+struct AutoSheet<'a> {
+    project: &'a LoadedProject,
+    source: &'a DescriptionSource<'a>,
+    map_scale: u32,
+    layout: &'a LayoutSpec,
+    /// The id the box takes in [`SheetReport::elements`].
+    id: &'a str,
+}
+
+impl AutoSheet<'_> {
+    /// Places the box after everything else (spec "Automatic position"): the first size of the ladder from
+    /// `start_mm` down to `[print] min_cell_mm` that has a free spot inside the map frame, at the spot with the
+    /// least map ink ([`map_ink`]). Without one, `fallback` decides: `warn` puts the box of the start size at the
+    /// spot with the least ink ignoring `obstacles`, with [`SheetNote::DescriptionCoversElement`] for each element
+    /// it covers (and [`SheetNote::ElementCoversCourse`] from the course check later); `omit` leaves it out with
+    /// [`SheetNote::DescriptionOmitted`]; `back` sets [`SheetReport::back_page`] with
+    /// [`SheetNote::DescriptionOnBackPage`]. The box items go at the end of the sheet layer, its box into `rects`
+    /// and [`SheetReport::elements`].
+    fn place(
+        &self,
+        obstacles: &Obstacles,
+        start_mm: f64,
+        fallback: DescriptionFallback,
+        page: &mut RenderedPage,
+        report: &mut SheetReport,
+        rects: &mut Vec<(String, PaperBox)>,
+    ) {
+        let course = &self.source.course.name;
+        let min = self.project.project.print.min_cell_mm();
+        let ladder = size_ladder(start_mm, min);
+        let drawn: Vec<(f64, PlacedElement)> = ladder
+            .iter()
+            .map(|&cell| {
+                let element = draw_box(
+                    self.project,
+                    self.source,
+                    self.map_scale,
+                    cell,
+                    &mut report.notes,
+                );
+                (cell, element)
+            })
+            .collect();
+        let element_of = |cell: f64| drawn.iter().find(|(c, _)| *c == cell).map(|(_, e)| e);
+        let size_of =
+            |cell: f64| element_of(cell).map_or((f64::INFINITY, f64::INFINITY), |e| e.rect.max);
+        let frame = page.clip;
+        let ink = map_ink(page, frame, &self.project.rules.placement_weights());
+        let ink_of = |b: PaperBox| ink.ink(b);
+        let query = SpotQuery {
+            page: frame,
+            margin_mm: self.layout.map_frame.border_mm / 2.0,
+            frame,
+            hard: &obstacles.hard,
+            round: &obstacles.round,
+            lines: &obstacles.lines,
+            ink: &ink_of,
+        };
+        let found = find_with_ladder(&query, &ladder, &size_of)
+            .map(|(cell, rect)| (cell, rect, false))
+            .or_else(|| {
+                (fallback == DescriptionFallback::Warn)
+                    .then(|| {
+                        let free = SpotQuery {
+                            hard: &[],
+                            round: &[],
+                            lines: &[],
+                            ..query
+                        };
+                        let (w, h) = size_of(start_mm);
+                        find_spot(&free, w, h)
+                    })
+                    .flatten()
+                    .map(|rect| (start_mm, rect, true))
+            });
+        let Some((cell, rect, warned)) = found else {
+            report.notes.push(match fallback {
+                DescriptionFallback::Warn => SheetNote::NoDescriptionBox {
+                    course: course.clone(),
+                    reason: NoBoxReason::OutsidePage,
+                },
+                DescriptionFallback::Omit => SheetNote::DescriptionOmitted {
+                    course: course.clone(),
+                },
+                DescriptionFallback::Back => {
+                    report.back_page = true;
+                    SheetNote::DescriptionOnBackPage {
+                        course: course.clone(),
+                    }
+                }
+            });
+            return;
+        };
+        let Some(element) = element_of(cell) else {
+            return;
+        };
+        let placed = moved(element.clone(), rect.min);
+        if warned {
+            let covered: Vec<SheetNote> =
+                covered_elements(course, placed.rect, rects, |_, _| false).collect();
+            report.notes.extend(covered);
+        }
+        report.notes.extend(size_notes(course, cell, min));
+        page.sheet.extend(placed.items);
+        rects.push((self.id.to_string(), placed.rect));
+        report.elements.push((self.id.to_string(), placed.rect));
+        report.description = Some(DescriptionResult {
+            course: course.clone(),
+            rect: placed.rect,
+            cell_mm: cell,
+            auto: true,
+            fallback: warned,
+        });
+    }
+}
+
+/// The control circles, start (or map exchange) triangles and finish circles of `course` on the page: the code of
+/// the stop, the centre and the radius out to the outer edge of the line at the size factor `sf`. A triangle
+/// counts as the circle through its corners; crossing points and ends of marked routes are left out.
+fn course_circles<'a>(
+    course: &'a Course<MapCoord>,
     event: &FittedEvent,
     to_page: &impl Fn(MapCoord) -> Pt,
     sizes: &crate::rules::CourseSymbolSizes,
     sf: f64,
-) -> Vec<SheetNote> {
+) -> Vec<(&'a str, Pt, f64)> {
     use crate::course::ControlKind;
     let half_line = sizes.line_width_mm / 2.0;
-    let symbols: Vec<(&str, Pt, f64)> = course
+    course
         .stops
         .iter()
         .filter_map(|stop| {
@@ -387,7 +736,24 @@ fn elements_over_course(
             };
             Some((stop.control.as_str(), at, (r + half_line) * sf))
         })
-        .collect();
+        .collect()
+}
+
+/// [`SheetNote::ElementCoversCourse`] for each element in `rects` (id and page box) that intersects the control
+/// circle, start triangle or finish circles of a stop of `course` (ruling R27). A symbol counts as the circle
+/// around it out to the outer edge of its line at the size factor `sf`: the control circle, the outer finish
+/// circle, and the circle through the corners of the start (or map exchange) triangle, so a box may count just
+/// before it touches a triangle's side. Crossing points and ends of marked routes do not count. `sf` is the course
+/// factor ([`crate::rules::RuleSet::course_factor`]).
+fn elements_over_course(
+    rects: &[(String, crate::render::page::PaperBox)],
+    course: &Course<MapCoord>,
+    event: &FittedEvent,
+    to_page: &impl Fn(MapCoord) -> Pt,
+    sizes: &crate::rules::CourseSymbolSizes,
+    sf: f64,
+) -> Vec<SheetNote> {
+    let symbols = course_circles(course, event, to_page, sizes, sf);
     let mut notes = Vec::new();
     for (id, rect) in rects {
         let mut controls: Vec<String> = Vec::new();
@@ -716,6 +1082,8 @@ pub(crate) fn course_project(
 mod tests {
     use super::*;
     use crate::render::page::{Shape, SheetItem};
+
+    mod placement;
 
     #[test]
     fn page_and_map_points_round_trip() {

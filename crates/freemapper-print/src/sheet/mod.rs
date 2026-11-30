@@ -7,6 +7,7 @@
 //! elements, each hung on an [`Anchor`](crate::project::Anchor) of the page or of the map frame.
 
 pub(crate) mod course_sheet;
+mod description_ink;
 pub mod description_size;
 pub mod description_spot;
 pub mod layout;
@@ -34,8 +35,8 @@ use crate::render::page::{DirectColour, PaperBox, RenderedPage, Shape, SheetItem
 use crate::render::symbols::{Cap, Join};
 
 pub use course_sheet::{
-    MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem, course_length_m,
-    map_to_page_mm, page_to_map_mm, render_course_sheet,
+    DESCRIPTION_ID, MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem,
+    course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
 };
 pub use layout::anchor_point;
 pub use logo::{LogoBudget, LogoCache, MAX_PAGE_LOGO_PIXELS, MAX_PAGE_SVG_UNITS};
@@ -60,6 +61,26 @@ pub struct SheetReport {
     pub number_anchors: Vec<crate::numbers::NumberAnchor>,
     /// The ids of the masks a course sheet applies, in the order of [`RenderedPage::map_clips`]. Empty without.
     pub mask_ids: Vec<String>,
+    /// The description box a row of `[[description_placements]]` placed on a course sheet; `None` without a row
+    /// (the layout's element decides, as before) and when the box is left out.
+    pub description: Option<DescriptionResult>,
+    /// The course's description goes on a back page: its row says `fallback = "back"` and no spot fitted.
+    pub back_page: bool,
+}
+
+/// Where a row of `[[description_placements]]` put the description box of a course sheet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DescriptionResult {
+    pub course: String,
+    /// The box on the page (mm, y down).
+    pub rect: PaperBox,
+    /// The side of one cell (mm on paper).
+    pub cell_mm: f64,
+    /// The automatic found the spot (`at = "auto"`); `false` for a fixed `at`.
+    pub auto: bool,
+    /// No spot was free, and the `warn` fallback put the box at the best spot ignoring the course and the other
+    /// elements. Only with [`Self::auto`]; `descriptions accept` does not take such a spot.
+    pub fallback: bool,
 }
 
 impl SheetReport {
@@ -482,10 +503,19 @@ fn render_body(
     let mut credit_lines = Vec::new();
     // Where each element lies, for the footer's overlap check.
     let mut placed_rects: Vec<(&str, PaperBox)> = Vec::new();
-    for spec in layout_elements(project, layout) {
+    let plan = descriptions.map(|d| d.plan);
+    let specs = course_sheet::sheet_elements(project, layout, plan);
+    // The box of a fixed `[[description_placements]]` row, for the report.
+    let mut fixed_box = None;
+    for spec in specs.iter().map(AsRef::as_ref) {
         let Some(placed) = place_element(&ctx, spec, &mut notes) else {
             continue;
         };
+        if spec.kind == ElementKind::ControlDescriptions
+            && let Some(course_sheet::BoxPlan::Fixed { cell_mm, .. }) = plan
+        {
+            fixed_box = Some((placed.rect, cell_mm));
+        }
         if spec.kind == ElementKind::CreditLine {
             if layout::inside(placed.rect, page_box) {
                 placed_rects.push((&spec.id, placed.rect));
@@ -570,6 +600,16 @@ fn render_body(
             numbers: Vec::new(),
             number_anchors: Vec::new(),
             mask_ids: Vec::new(),
+            description: descriptions.zip(fixed_box).map(|(d, (rect, cell_mm))| {
+                DescriptionResult {
+                    course: d.course.name.clone(),
+                    rect,
+                    cell_mm,
+                    auto: false,
+                    fallback: false,
+                }
+            }),
+            back_page: false,
         },
         rects,
     ))
@@ -637,7 +677,14 @@ fn place_element(
         | ElementKind::CopyrightLine => text::place_text_element(ctx, spec, notes),
         ElementKind::ScaleCheckBar => Some(scale_bar::place_scale_bar(ctx, spec)),
         ElementKind::Logo => logo::place_logo(ctx, spec, notes),
-        ElementKind::ControlDescriptions => course_sheet::place_descriptions(ctx, spec, notes),
+        ElementKind::ControlDescriptions => {
+            let cell = spec.cell_mm.unwrap_or_else(|| {
+                ctx.project
+                    .rules
+                    .description_cell_mm(ctx.project.project.map.kind)
+            });
+            course_sheet::place_descriptions(ctx, &spec.anchor, cell, notes)
+        }
     }
 }
 
