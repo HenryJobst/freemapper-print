@@ -942,7 +942,8 @@ für eine Bahn, die die Bahndatei nicht mehr hat, bleibt in der Datei und tut ni
 **Automatisch.** Mit `at = "auto"` setzt das Programm den Kasten nach der Karte und nach allen anderen Elementen. Es
 probiert Stellen auf einem Raster von 2 mm über die ganze Seite, 2 mm vom Rand entfernt, das Passepartout
 eingeschlossen. Auf einer Seite größer als A2 wird das Raster gröber, sodass eine Seite höchstens 300 Stellen hat. Eine Stelle scheidet aus, wenn der Kasten einen Postenkreis, den Start, das Ziel, eine Strecke, eine
-Postennummer, ein anderes Element, die Fußzeile oder die Linie des Kartenrahmens berühren würde. Von den übrigen
+Postennummer, ein anderes Element, die Fußzeile oder die Linie des Kartenrahmens berühren würde. An der
+Rahmenlinie darf der Kasten anliegen; mit `border_mm = 0` sitzt er bündig am Rahmen. Von den übrigen
 nimmt es die mit der wenigsten Kartenfarbe unter dem Kasten, nach Farbklasse gewichtet wie bei den Postennummern.
 Kartentext wie Namen zählt am meisten, deshalb weicht der Kasten ihm aus, wo er kann. Nordlinien und die
 Grundfläche einer Sprintkarte zählen nicht. Bei Gleichstand gewinnt die Stelle näher an einer Ecke des
@@ -959,7 +960,8 @@ Passt der Kasten in der Startgröße nirgends hin, verkleinert das Programm die 
 und 4 mm, nur die Größen unter der Startgröße und nicht unter `[print] min_cell_mm`. Ab 5 mm gibt es keinen
 Hinweis. Unter 5 mm ist der Kasten kleiner, als die Norm erlaubt, und `check` warnt. Liegt schon die Startgröße unter
 `min_cell_mm`, druckt der Kasten in dieser Größe, mit einer Warnung; das geschieht, wenn `cell_mm` des Elements oder
-die 6 mm des Regelprofils unter `min_cell_mm` liegen.
+die 6 mm des Regelprofils unter `min_cell_mm` liegen. Diese Hinweise zur Größe gibt es nur für eine Bahn mit Zeile;
+ohne Zeile druckt der Kasten des Elements wie bisher, ohne sie.
 
 Mit `min_cell_mm` entscheiden Sie, ob 4 mm überhaupt in Frage kommen. Berlin und Brandenburg zum Beispiel verlangen
 mindestens 5 mm, ein Projekt dort setzt also `min_cell_mm = 5.0`. Das Programm kennt keine Regeln einzelner
@@ -986,20 +988,24 @@ warnt `check`.
 Der Befehl `descriptions` zeigt und schreibt die Zeilen:
 
 ```sh
-freemapper-print descriptions citysprint
-freemapper-print descriptions set citysprint --course A --at auto --fallback back
-freemapper-print descriptions set citysprint --course B --at top_right:5,5:frame
-freemapper-print descriptions accept citysprint --course A
+freemapper-print descriptions examples/rummelsburg-competition-courses
+freemapper-print descriptions set examples/rummelsburg-competition-courses --course Kurz --at auto --fallback back
+freemapper-print descriptions set examples/rummelsburg-competition-courses --course Mittel --at top_right:5,5:frame
+freemapper-print descriptions accept examples/rummelsburg-competition-courses --course Kurz
 ```
 
 `descriptions` allein (oder `descriptions list`) gibt je Bahn eine Zeile mit ihrer Zeile, der Lage des Kastens,
 seiner Zellgröße und den Hinweisen zum Kasten aus, etwa:
 
 ```text
-Bahn „A“ (Lage automatisch, Ausweichregel warn): Kasten 40,25 mal 95,25 mm bei 246 mm, 24 mm von der linken oberen Ecke der Seite, Zellen von 5 mm.
-Bahn „B“ (Lage an der rechten oberen Ecke des Kartenrahmens, 5 mm und 5 mm nach innen, Ausweichregel warn): Kasten 40,25 mal 70,25 mm bei 241,75 mm, 15 mm von der linken oberen Ecke der Seite, Zellen von 5 mm.
-Bahn „C“: keine Platzierungszeile, das Element control_descriptions des Layouts setzt den Kasten.
+Bahn „Kurz“ (Lage automatisch, Ausweichregel back): Kasten 48,3 mal 48,3 mm bei 360 mm, 12 mm von der linken oberen Ecke der Seite, Zellen von 6 mm.
+Bahn „Mittel“ (Lage an der rechten oberen Ecke des Kartenrahmens, 5 mm und 5 mm nach innen, Ausweichregel warn): Kasten 48,3 mal 66,3 mm bei 356,7 mm, 15 mm von der linken oberen Ecke der Seite, Zellen von 6 mm.
+Bahn „Lang“: keine Platzierungszeile, das Element control_descriptions des Layouts setzt den Kasten.
 ```
+
+Diese Zeilen gibt eine Kopie des Beispiels `rummelsburg-competition-courses` nach den beiden `set`-Befehlen oben aus
+(die Befehle ändern die Projektdatei, probieren Sie sie also an einer Kopie). Beide Kästen haben die 6 mm des
+Regelprofils und sind 48,3 mm breit.
 
 `--course` beschränkt das auf eine Bahn. Die Lage ist die linke obere Ecke des Kastens, in mm von der linken oberen
 Ecke der Seite, auf 0,001 mm. Einen Kasten, den `warn` gesetzt hat, nennt seine Zeile so. Ein Projektordner namens
@@ -1015,7 +1021,9 @@ ihren Wert; eine neue Zeile beginnt mit `auto`. `--dry-run` gibt die Zeile und d
 mit allen Prüfungen des Schreibens, und schreibt nichts.
 
 `descriptions accept` behält die Stelle, die `auto` gefunden hat: Die Zeile bekommt ein festes `at` an der nächsten
-Seitenecke und als `cell_mm` die Größe, die das Programm genommen hat. Das Blatt sieht gleich aus, aber der Kasten
+Seitenecke und als `cell_mm` die Größe, die das Programm genommen hat. Eine Größe unter `min_cell_mm` bleibt aus der
+Zeile heraus, weil `cell_mm` einer Zeile unter dem Minimum ein Fehler ist; der feste Kasten nimmt dieselbe
+Startgröße vom Element oder vom Regelprofil. Das Blatt sieht gleich aus, aber der Kasten
 wandert nicht mehr, wenn sich Karte oder Bahn ändern, und Sie können ihn von dort aus selbst verschieben. Die
 Ausweichregel bleibt. Der Befehl lehnt ab, wenn die Bahn keine Zeile hat, wenn ihre Zeile schon fest ist oder wenn
 `auto` keinen freien Platz gefunden hat. `--dry-run` gibt die Zeile aus, die er schreiben würde.

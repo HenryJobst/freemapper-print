@@ -75,14 +75,17 @@ draws a box, because the row is the instruction. A fixed `at` replaces the eleme
 **Size ladder.** Start size `s0` = the row's `cell_mm`, else the element's `cell_mm`, else the profile's 6 mm.
 The automatic tries `s0`, then 5.5, 5, then 4 mm, each only when it is at least the profile's lowest size
 (`[print] min_cell_mm`, default 4.0) and below `s0`.
-A size under 5 mm gives the note `DescriptionBelowStandard` (warning) with the size, and so does a `cell_mm` by hand
-under 5 mm. A row's `cell_mm` under `min_cell_mm` is refused when the project loads, with an error that names both
-keys. An element's `cell_mm` (or the profile's size) under `min_cell_mm` is not refused: the box prints at that
-start size with the warning `DescriptionBelowMinimum`, with the minimum. A fixed position never shrinks the box.
+For a course with a row, a box under 5 mm gives the note `DescriptionBelowStandard` (warning) with the size, also
+when the size comes from a `cell_mm` by hand. A row's `cell_mm` under `min_cell_mm` is refused when the project
+loads, with an error that names both keys. An element's `cell_mm` (or the profile's size) under `min_cell_mm` is
+not refused: a course with a row prints the box at that start size with the warning `DescriptionBelowMinimum`, with
+the minimum. A course without a row gets neither size note; the element's box prints as before. A fixed position
+never shrinks the box.
 
 **Automatic position.** For each size, in order, candidate positions form a grid (2 mm; on a page larger than A2
 coarser, at most 300 positions per side) over the page inside a 2 mm page edge, the passe-partout included,
-starting at the top left of that area. A candidate is out when the box
+starting at the top left of that area. The map frame line is an obstacle of half its width; a box may touch it, so
+with `border_mm = 0` a box can sit flush against the frame. A candidate is out when the box
 intersects a control circle, the start, the finish, a leg symbol or a control number of the course, the box of any
 other sheet element (logo, title block, text, scale check bar, credit and copyright line, the default footer),
 or the page edge. The description never covers a logo or a lettering of the sheet; a sheet element is never moved
@@ -104,7 +107,8 @@ covers; `omit` draws nothing and gives the note
 upper left at the passe-partout of the layout, with the course name and event title above as the box already
 carries them, and the credit line. A box that covers the credit line even at the smallest size gets
 `DescriptionCoversElement`.
-`export --single-file` appends it after the course's front page. Check lists it as "back page" in the summary.
+`export --single-file` appends it after the course's front page. `check` shows it through the Info note
+`DescriptionOnBackPage` of the course; it has no summary line of its own.
 
 **Accept.** `descriptions accept --course <name>` writes the automatic result of that course as a fixed `at`
 (`to = "page"`, corner and offset of the resolved position) and the size that was used into `cell_mm`, so the

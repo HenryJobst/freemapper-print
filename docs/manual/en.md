@@ -911,7 +911,8 @@ course file no longer has stays in the file and does nothing.
 on a 2 mm grid over the whole page, 2 mm in from the edge, the passe-partout included. On a page larger than A2
 the grid gets coarser, so that a side has at most 300 spots. A spot is out when the box
 would touch a control circle, the start, the finish, a leg, a control number, another element, the footer or the
-line of the map frame. Of the spots left it takes the one with the least map ink under the box, weighted by colour
+line of the map frame. A box may lie against the frame line; with `border_mm = 0` it can sit flush against the
+frame. Of the spots left it takes the one with the least map ink under the box, weighted by colour
 as for control numbers. Map text such as names counts most, so the box avoids it where it can. North lines and the
 base area of a sprint map do not count. When two spots tie, the one nearer a corner of the map frame wins. The same
 project gives the same spot every time, but the spot moves when the map or the course changes.
@@ -927,7 +928,8 @@ If the box fits nowhere at the start size, the program makes the cells smaller. 
 only the sizes below the start size and not below `[print] min_cell_mm`. At 5 mm and above there is no note. Below
 5 mm the box is smaller than the standard allows, and `check` warns. A box with a start size below `min_cell_mm`
 prints at that size, with a warning; this happens when the element's `cell_mm` or the 6 mm of the rule profile lies
-below `min_cell_mm`.
+below `min_cell_mm`. These size notes come only for a course with a row; without one the element's box prints as
+before, without them.
 
 `min_cell_mm` is where you decide whether 4 mm is acceptable at all. Berlin and Brandenburg, for example, ask for at
 least 5 mm, so a project there sets `min_cell_mm = 5.0`. The program knows no regional rules; the value is your
@@ -951,20 +953,24 @@ reaches past the page edge, the sheet leaves it out, as for the element. If it c
 The command `descriptions` shows and writes the rows:
 
 ```sh
-freemapper-print descriptions citysprint
-freemapper-print descriptions set citysprint --course A --at auto --fallback back
-freemapper-print descriptions set citysprint --course B --at top_right:5,5:frame
-freemapper-print descriptions accept citysprint --course A
+freemapper-print descriptions examples/rummelsburg-competition-courses
+freemapper-print descriptions set examples/rummelsburg-competition-courses --course Kurz --at auto --fallback back
+freemapper-print descriptions set examples/rummelsburg-competition-courses --course Mittel --at top_right:5,5:frame
+freemapper-print descriptions accept examples/rummelsburg-competition-courses --course Kurz
 ```
 
 `descriptions` alone (or `descriptions list`) prints one line per course with its row, where the box went, its
 cell size and the notes about the box, for example:
 
 ```text
-Course "A" (position automatic, fallback warn): box 40.25 by 95.25 mm at 246 mm, 24 mm from the top left of the page, cells of 5 mm.
-Course "B" (position at the top right corner of the map frame, 5 mm and 5 mm inward, fallback warn): box 40.25 by 70.25 mm at 241.75 mm, 15 mm from the top left of the page, cells of 5 mm.
-Course "C": no placement row, so the layout's control_descriptions element places the box.
+Course "Kurz" (position automatic, fallback back): box 48.3 by 48.3 mm at 360 mm, 12 mm from the top left of the page, cells of 6 mm.
+Course "Mittel" (position at the top right corner of the map frame, 5 mm and 5 mm inward, fallback warn): box 48.3 by 66.3 mm at 356.7 mm, 15 mm from the top left of the page, cells of 6 mm.
+Course "Lang": no placement row, so the layout's control_descriptions element places the box.
 ```
+
+These lines come from a copy of the example `rummelsburg-competition-courses` after the two `set` commands above
+(the commands change the project file, so try them on a copy). Both boxes have the 6 mm cells of the rule profile
+and are 48.3 mm wide.
 
 `--course` limits it to one course. The position is the top left corner of the box, in mm from the top left of the
 page, to 0.001 mm. A box that `warn` put down says so in its line. A project folder named `list`, `set` or `accept`
@@ -978,7 +984,8 @@ corner itself (`top_right`, `top_right:frame`). The corners are `top_left`, `top
 `auto`. `--dry-run` prints the row and what would change, with every check of the write, and writes nothing.
 
 `descriptions accept` keeps the spot that `auto` found: the row gets a fixed `at` at the nearest page corner and, as
-`cell_mm`, the size the program used. The sheet looks the same, but the box no longer moves when the map or the
+`cell_mm`, the size the program used. A size under `min_cell_mm` stays out of the row, because a row's `cell_mm`
+under the minimum is an error; the fixed box takes the same start size from the element or the profile. The sheet looks the same, but the box no longer moves when the map or the
 course changes, and you can move it yourself from there. The fallback stays. The command refuses when the course
 has no row, when its row is fixed already, or when `auto` found no free spot. `--dry-run` prints the row it would
 write.

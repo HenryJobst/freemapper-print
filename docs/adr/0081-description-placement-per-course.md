@@ -27,8 +27,9 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
   applies no regional rule of its own.
 - The start size is the row's `cell_mm`, else the element's, else the profile's. The automatic tries the start
   size, then each of 7, 6.5, 6, 5.5, 5 and 4 mm that is smaller than the start and not under `min_cell_mm`. A start
-  under `min_cell_mm` is tried alone. A box under 5 mm gets the note `description_below_standard` (warning), and one
-  under `min_cell_mm` gets `description_below_minimum` (warning).
+  under `min_cell_mm` is tried alone. For a course with a row, a box under 5 mm gets the note
+  `description_below_standard` (warning), and one under `min_cell_mm` gets `description_below_minimum` (warning). A
+  course without a row gets neither; its element's box prints as before.
 - The automatic searches a 2 mm grid over the page inside a 2 mm page edge, the passe-partout included. On a page
   larger than A2 the step grows so that a side has at most 300 grid positions. A
   candidate is out when it touches a control circle, the start, the finish, a leg, a control number, another
@@ -56,7 +57,9 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
   with `--at auto|CORNER[:X,Y][:page|:frame]`, `--fallback`, `--cell-mm` and `--dry-run`; keys left out keep
   their value. `descriptions accept <project> --course <name> [--dry-run]` turns the spot `auto` found into a
   fixed `at` (`to = "page"`, the nearest of the four page corners, the offset) and writes the cell size used into
-  `cell_mm`; the fallback stays. It refuses a missing row, a fixed row and a course where no spot was free (`warn`,
+  `cell_mm` (left out when it lies under `min_cell_mm`: that size came from the element or the profile, which a
+  fixed row without `cell_mm` takes as well, while a row's own `cell_mm` under the minimum would not load); the
+  fallback stays. It refuses a missing row, a fixed row and a course where no spot was free (`warn`,
   `omit` or `back` came into play) with exit code 2. A dry run makes every check of the write and writes nothing.
 - The MCP tools and the command line are one-to-one. `list_descriptions` returns what `descriptions` lists (the
   row, `placed` with `rect_mm`, `cell_mm`, `auto` and `fallback`, the notes, and the CLI lines in `messages`).
@@ -79,6 +82,15 @@ the person. The design is `docs/superpowers/specs/2026-11-30-description-placeme
 - The automatic searches the whole page inside the page edge, the white passe-partout included, and the four edges
   of the map frame are obstacles of half the frame line width. Cost: on a layout with a wide passe-partout the box
   goes there whenever it fits, because white paper has no ink. A person who wants it on the map sets a fixed `at`.
+- A line only touching the box is no hit, so a box may lie against a frame line: flush with the frame when
+  `border_mm = 0`, half the line width away otherwise (final fix wave; before, touching counted and a box never
+  reached a frame without a line). Cost: none known.
+- An automatic box goes into the sheet layer under the default footer and the credit lines, so a box that `warn`
+  puts over them never hides the credit line (final fix wave); `description_covers_element` still names the
+  footer. Cost: the footer may hide part of such a box.
+- `descriptions accept`, the MCP `accept` and an editor move of an automatic box leave `cell_mm` out when the size
+  used lies under `min_cell_mm` (final fix wave; before, the row did not load). Cost: the row does not show that
+  size; it comes from the element or the profile.
 - `DescriptionResult.fallback` marks a box that `warn` put down; `descriptions accept` refuses it. A fixed row is
   sized by the element's `cell_mm` when it has none of its own and gets the size notes. Several
   `control_descriptions` elements on a layout give one box under the first element's id. Cost: a second element
