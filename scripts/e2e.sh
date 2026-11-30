@@ -42,7 +42,11 @@ if [ ! -d tests/e2e/node_modules/playwright-core ]; then
 fi
 
 cargo build -p freemapper-print-cli
-bin="$root/target/debug/freemapper-print"
+# The target folder as cargo sees it: CARGO_TARGET_DIR, a .cargo/config.toml, or target/ in the workspace.
+target=$(cargo metadata --format-version 1 --no-deps |
+  node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => console.log(JSON.parse(s).target_directory))')
+bin="$target/debug/freemapper-print"
+[ -x "$bin" ] || fail "no program at $bin after the build"
 
 fixture="$root/tests/fixtures/examples/luebeck-competition-courses"
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/freemapper-print-e2e.XXXXXX")
