@@ -10,7 +10,8 @@ Purple Pen (`.ppen`) or from any program that writes IOF XML 3.0 into exact-scal
 exact map distance at the print scale. One project file per event, `freemapper-print.toml`, holds the layouts
 (paper, frame, passe-partout), the sheet elements (title block, texts, logos, scale check bar, credit line), the
 mask variants for window and corridor orienteering and the assignment of each course to a layout. It also puts
-the course overprint on the map, one sheet per course, with the control description from Purple Pen files.
+the course overprint on the map, one sheet per course, with the control description from Purple Pen files. Per
+course the description can go where the layout puts it, to a fixed spot, or to a free spot the program finds.
 
 Tell the person before you start:
 
@@ -121,6 +122,9 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 | `masks corridor <project> --points "x,y;x,y"` | `--width`, `--id`, `--course`, `--assign`. |
 | `frames <project>` | Adds a layout for each paper frame of the map (`templates/paper-frame.omap`, A6 to A2) that no layout prints yet; `init` does it for a new project. `--dry-run` only reports. It never changes a layout. |
 | `numbers accept <project> --course <name> --control <code> --layout-wide\|--sheet` | With `--direction` and `--gap`, or the proposal of `check`. |
+| `descriptions <project>` | Lists where the control description box of each course went, its cell size and its notes. `--course` for one. |
+| `descriptions set <project> --course <name>` | Writes the course's `[[description_placements]]` row: `--at auto\|CORNER:X,Y[:page\|:frame]`, `--fallback warn\|omit\|back`, `--cell-mm` (4 to 10), `--dry-run`. Keys left out keep their value. |
+| `descriptions accept <project> --course <name>` | Turns the spot `auto` found into a fixed position at the nearest page corner, with the cell size used. Exits 1 when there is nothing to accept (no row, a fixed row, no free spot). |
 | `edit <project>` | The browser editor, for people. `--port <n>`, `--no-browser`. |
 | `update` | From 0.8.0 on: installs the newest signed release over this program. `--check` (exit 10 when a newer version exists), `--yes`, `--version <X.Y.Z>`, `--rollback`, `--mode notify\|install\|off`. |
 | `mcp` | The MCP server. |
@@ -157,8 +161,8 @@ controls are listed by `check` and `export`, or read them from the course file.
 3. `check`. Read every note to the person in plain words; do not paste the list. Warnings about a number that
    sits badly, a control under a mask or a map that does not fit the courses are worth a decision. Do not
    export yet if `check` exits 1, unless the person says so.
-4. Adjust: `masks window`, `masks corridor` (with `--assign`), `numbers accept`, or edit the project file for
-   layouts and elements. Run `check` again.
+4. Adjust: `masks window`, `masks corridor` (with `--assign`), `numbers accept`, `descriptions set`, or edit the
+   project file for layouts and elements. Run `check` again.
 5. `export` into a folder the person names (it must exist). Tell them where the PDFs are.
 
 An export of many courses can take a while. A command that runs longer than your default command timeout needs
@@ -196,13 +200,14 @@ the `more_*` fields count the rest.
 | Tool | Parameters (besides `project`, `lang`) | What it does |
 |---|---|---|
 | `project_info` | none | Title, map kind and scale, the map and course file, layouts with their elements, courses with layout and masks, mask variants, assignments. |
-| `check_project` | none | Draws every sheet in memory and returns the notes (`kind`, `severity` `info`/`warning`/`error`, `course`, `message`) and `needs_attention`. |
+| `check_project` | none | Draws every sheet in memory and returns the notes (`kind`, `severity` `info`/`warning`/`error`, `course`, `message`) and `needs_attention`. A course with a `[[description_placements]]` row also gets `description`: `rect_mm` (`x`, `y`, `width`, `height`, mm from the top left of the page), `cell_mm`, `auto`, and `fallback` (true when `warn` placed it). |
 | `list_courses` | none | The courses in file order with number of controls, layout and masks. |
 | `init_project` | `folder`, `map`; optional `courses`, `kind` (`sprint`, `schoolyard`, `forest`), `title` | Writes a new `freemapper-print.toml`. Refuses a folder that has one. With a course file: one layout per print scale and an assignment per course. |
 | `masks_window` | `course`; optional `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | Round windows around the controls of a course. `controls`: codes `"31,32"` or places `"2-5"`. `radius` in mm on paper (1 to 100, default 15), `radius_for`: `["35=20"]`. `gap` in mm on paper between the edges of two windows (1 to 100, default 3); `reduced` in the result lists the windows that got smaller to keep it. Two controls too close even for 5 mm windows are refused with a message that says what to leave out. |
 | `masks_corridor` | `points` (`"x,y;x,y;…"`, map mm, y up, at least 2); optional `width` (mm on paper, 1 to 100, default 10), `course`, `id`, `assign` | A corridor along a line. `course` gives the print scale for the width; `assign` needs it. |
 | `assign_mask` | `course`; optional `mask`, `layout` | Sets the mask a course prints with (a `[[masks]]` id or `whiteout-<n>`); without `mask` the course prints without one. |
 | `numbers_accept` | `course`, `control`, `scope` (`sheet` or `layout_wide`); optional `direction` (degrees, 0 = east, counter-clockwise) with `gap` (mm on paper, above 0 up to 10) | Fixes where a control number is printed. Without `direction` and `gap` it takes the proposal of `check_project`. |
+| `set_description_placement` | `course`; optional `at` (`"auto"` or `{to, corner, offset_mm}`), `fallback` (`warn`, `omit`, `back`), `cell_mm` (4 to 10), `accept`, `dry_run` | Where the course's control description goes. `auto` searches a free spot; `fallback` says what happens when there is none (print anyway and warn, leave it out, or print it on a back page). `accept: true` alone fixes the spot `auto` found. Keys left out keep their value. |
 | `add_frame_layouts` | optional `dry_run` | Like the `frames` command: adds a layout per paper frame that no layout prints yet, never changes one. |
 | `set_layout` | `id`; optional `paper` (`A6`, `A5`, `A4`, `A3`, `A2`), `page_mm` (`[width, height]` in portrait, 10 to 5080 mm each, instead of `paper`; `null` goes back), `orientation` (`auto`, `portrait`, `landscape`), `print_scale`, `margin_mm`, `border_mm`, `centre_map_mm`, `north_lines` (`auto`, `never`), `crop`, `hide_parts`, `view` (training view words, as for `--view`; `[]` prints the whole map), `hide_shared` | Adds a layout or changes the one with this id; keys left out keep their value. |
 | `set_element` | `id`, `kind`, `anchor`; optional `layout`, `lines`, `size_pt`, `file`, `width_mm`, `cell_mm`, `box_white` | Adds or replaces a sheet element. `kind`: `title_block`, `text`, `logo`, `scale_check_bar`, `credit_line`, `copyright_line`, `control_descriptions`. Without `layout` it is shared by all layouts. `anchor`: `to` (`page` or `map_frame`), `corner`, `offset_mm`. |
@@ -219,7 +224,8 @@ The same steps as over the command line, with the tools:
 3. `check_project`. Read every note to the person in plain words; do not paste the list. Warnings about a number
    that sits badly, a control under a mask or a map that does not fit the courses are worth a decision. When
    `needs_attention` is true, do not export yet unless the person says so.
-4. Adjust: `set_layout`, `set_element`, `masks_window` or `masks_corridor` (with `assign`), `numbers_accept`.
+4. Adjust: `set_layout`, `set_element`, `masks_window` or `masks_corridor` (with `assign`), `numbers_accept`,
+   `set_description_placement`.
    Run `check_project` again after changes.
 5. `export_project` into a folder the person names (it must exist). Tell them where the PDFs are.
 
@@ -256,6 +262,8 @@ Rules:
 - Colour printing is best; the base area of sprint maps and the purple overprint rely on it.
 - For window and corridor orienteering, say which controls got a window and how large it is on paper, and which
   windows came out smaller to keep the gap.
+- A course whose description went to a back page has a PDF of two pages. Tell them to print it double-sided if the
+  description belongs on the back of the map. A description with cells under 5 mm is below the standard; say so.
 
 ## Troubleshooting
 

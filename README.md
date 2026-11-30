@@ -42,6 +42,10 @@ Das kann es schon:
 - Postennummern dort, wo die Bahndatei sie hinsetzt, oder vom Programm so platziert, dass sie Strecken, Kreise und
   die Punkt- und Liniensymbole der Karte frei lassen; `check` schlägt einen besseren Platz vor, `numbers accept`
   schreibt ihn ins Projekt;
+- die Postenbeschreibung je Bahn platzieren: an eine feste Stelle oder an einen freien Platz, den das Programm sucht,
+  wo der Kasten nichts von der Bahn, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt er nicht,
+  werden die Zellen kleiner, höchstens bis `[print] min_cell_mm`; findet sich gar kein Platz, druckt das Programm ihn
+  trotzdem mit Warnung, lässt ihn weg oder setzt ihn auf eine Rückseite (`descriptions`);
 - `init --courses` legt ein Projekt aus einer Bahndatei an; `export` schreibt ein PDF je Bahn, mit `--course` nur
   gewählte Bahnen, mit `--single-file` ein PDF mit allen Bahnen;
 - `init` und `frames` machen aus den Papierrahmen, die freemapper zu einer Karte führt (A6 bis A2), Layouts, eines je
@@ -63,8 +67,8 @@ Das kann es schon:
   Abdeckung der Bahnen, für die es gilt;
 - `check` warnt vor Posten, Pflichtstrecken, Sperrgebieten und anderem Bahnaufdruck, die unter einer Abdeckung
   liegen;
-- einen MCP-Server (`freemapper-print mcp`) mit vierzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
-  liest, prüft, Abdeckungen, Postennummern, Layouts und Blattelemente einträgt und die PDFs schreibt;
+- einen MCP-Server (`freemapper-print mcp`) mit fünfzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
+  liest, prüft, Abdeckungen, Postennummern, die Lage der Postenbeschreibung, Layouts und Blattelemente einträgt und die PDFs schreibt;
 - Meldungen und Hilfe auf Deutsch und Englisch; ein volles Laufwerk hinterlässt kein halbes PDF, und das Programm
   schreibt nie durch einen Link am Ziel.
 - einen Editor im Browser (`freemapper-print edit`, ab Version 0.7.0): Blattvorschau, genau so gezeichnet wie im PDF, Elemente und Postennummern
@@ -229,6 +233,7 @@ beschreibt die Projektdatei Schlüssel für Schlüssel.
 freemapper-print init stadtsprint --map rummelsburg.omap --title "Stadtsprint Rummelsburg" --courses courses.ppen
 freemapper-print check stadtsprint
 freemapper-print numbers accept stadtsprint --course A --control 49 --sheet
+freemapper-print descriptions set stadtsprint --course A --at auto --fallback back
 freemapper-print export stadtsprint
 ```
 
@@ -244,6 +249,10 @@ Kartensymbol und so weiter. Bei einer Nummer im Konflikt schlägt der Hinweis ei
 übernimmt den Vorschlag für eine Bahn (`--sheet`) oder für alle Bahnen auf ihrem Layout (`--layout-wide`) und hängt
 ihn als Tabelle `[[numbers]]` an die Projektdatei an; alles davor bleibt unverändert. Mit `--direction` und `--gap`
 setzen Sie einen eigenen Platz.
+
+`descriptions set` gibt einer Bahn eine eigene Lage für die Postenbeschreibung, hier einen freien Platz, den das
+Programm sucht, und eine Rückseite, wenn keiner frei ist. `descriptions` zeigt, wohin der Kasten jeder Bahn kam, und
+`descriptions accept` hält die gefundene Stelle fest.
 
 `export` schreibt je Bahn ein PDF in den Ordner `out`, benannt nach der Bahn. `--course <NAME>` (wiederholbar)
 exportiert nur diese Bahnen, `--single-file` schreibt alle Bahnen in ein PDF mit einer Seite je Bahn, und
@@ -319,7 +328,7 @@ alles im Kapitel [Der Editor im Browser](docs/manual/de.md#12-der-editor-im-brow
 
 `freemapper-print mcp` startet einen MCP-Server auf Standardein- und -ausgabe. Ein KI-Agent wie Claude Code ruft
 darüber dieselben Schritte auf wie die Kommandozeile: `project_info`, `check_project` und `list_courses` lesen,
-`init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element` und `assign_mask`
+`init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` und `assign_mask`
 schreiben in die Projektdatei, `export_project` schreibt die PDFs. Für Claude Code genügt eine Datei `.mcp.json`
 im Ordner, in dem Sie Claude Code starten:
 

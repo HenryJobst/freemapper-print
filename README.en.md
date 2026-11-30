@@ -42,6 +42,10 @@ What it does already:
 - control numbers where the course file puts them, or placed by the program so that they leave legs, circles and
   the map's point and line symbols free; `check` suggests a better place, `numbers accept` writes it into the
   project;
+- place the control description per course: at a fixed spot, or at a free spot the program finds, where the box
+  covers no part of the course, no other element and as little map as possible. If it does not fit, the cells get
+  smaller, down to `[print] min_cell_mm`; if no spot is free at all, the program prints it anyway with a warning,
+  leaves it out or puts it on a back page (`descriptions`);
 - `init --courses` creates a project from a course file; `export` writes one PDF per course, with `--course`
   only chosen courses, with `--single-file` one PDF with all courses;
 - `init` and `frames` turn the paper frames freemapper keeps for a map (A6 to A2) into layouts, one per frame, centred on
@@ -61,8 +65,8 @@ What it does already:
   of the courses it applies to;
 - `check` warns about controls, mandatory legs, out-of-bounds areas and other course overprint that lie under a
   mask;
-- an MCP server (`freemapper-print mcp`) with fourteen tools, through which an AI agent such as Claude Code reads
-  and checks a project, enters masks, number positions, layouts and sheet elements, and writes the PDFs;
+- an MCP server (`freemapper-print mcp`) with fifteen tools, through which an AI agent such as Claude Code reads
+  and checks a project, enters masks, number positions, description placements, layouts and sheet elements, and writes the PDFs;
 - messages and help in German and English; a full disk leaves no half-written PDF, and the program never writes
   through a link at the target.
 - an editor in the browser (`freemapper-print edit`, from version 0.7.0 on): a sheet preview drawn exactly as in the PDF, dragging elements and control
@@ -224,6 +228,7 @@ The [manual](docs/manual/en.md#5-setting-up-an-event) describes the project file
 freemapper-print init citysprint --map rummelsburg.omap --title "Stadtsprint Rummelsburg" --courses courses.ppen
 freemapper-print check citysprint
 freemapper-print numbers accept citysprint --course A --control 49 --sheet
+freemapper-print descriptions set citysprint --course A --at auto --fallback back
 freemapper-print export citysprint
 ```
 
@@ -237,6 +242,10 @@ frame, a sheet element covers a control, a control number lies on a leg or a map
 conflict the note proposes a place. `numbers accept` takes that proposal for one course (`--sheet`) or for every
 course on its layout (`--layout-wide`) and appends it to the project file as a `[[numbers]]` table, with
 everything before it left unchanged. `--direction` and `--gap` set your own place.
+
+`descriptions set` gives one course a placement of its own for the control description, here a free spot the
+program searches, and a back page when none is free. `descriptions` shows where the box of each course went, and
+`descriptions accept` keeps the spot it found.
 
 `export` writes one PDF per course into the folder `out`, named after the course. `--course <NAME>` (repeatable)
 exports only those courses, `--single-file` writes all courses into one PDF with a page per course, and `--layout`
@@ -311,7 +320,7 @@ the project file at once. Ctrl+C ends the editor. The manual explains all of it 
 
 `freemapper-print mcp` starts an MCP server on standard input and output. Through it an AI agent such as Claude
 Code runs the same steps as the command line: `project_info`, `check_project` and `list_courses` read,
-`init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element` and `assign_mask`
+`init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` and `assign_mask`
 write into the project file, and `export_project` writes the PDFs. For Claude Code a file `.mcp.json` in the
 folder you start Claude Code in is enough:
 

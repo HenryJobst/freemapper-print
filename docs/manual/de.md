@@ -87,7 +87,7 @@ Ein aus dem Quellcode gebautes Programm und ein Release, das ohne den Signiersch
 ## 3. Mit einem KI-Agenten
 
 freemapper-print bringt einen MCP-Server mit. Ein KI-Agent wie Claude Code kann darüber ein Projekt lesen und
-prüfen, Abdeckungen, Postennummern, Layouts und Blattelemente in die Projektdatei schreiben und die PDFs
+prüfen, Abdeckungen, Postennummern, die Lage der Postenbeschreibung, Layouts und Blattelemente in die Projektdatei schreiben und die PDFs
 erzeugen. Sie sagen dem Agenten in eigenen Worten, was Sie brauchen, etwa „Mach aus dem Training einen
 Fenster-OL mit 12-mm-Fenstern“, und er ruft die passenden Werkzeuge auf. Der Server ruft selbst kein Sprachmodell
 auf. Er tut dasselbe wie die Befehle der Kommandozeile und liefert dieselben Meldungen.
@@ -113,7 +113,7 @@ starten, zum Beispiel den Ordner mit Ihren Veranstaltungen:
 Bei `command` steht der absolute Pfad zum Programm, dort, wohin Sie es entpackt haben (README, Abschnitt „Installation“). Unter Windows
 lautet er etwa `C:\\Users\\name\\freemapper-print\\freemapper-print.exe`, mit doppelten Backslashes, weil die
 Datei JSON ist. `--lang de` wählt deutsche Meldungen; ohne die Option gilt die Sprache des Systems wie bei der
-Kommandozeile. Nach dem nächsten Start von Claude Code zeigt `/mcp` den Server mit seinen vierzehn Werkzeugen.
+Kommandozeile. Nach dem nächsten Start von Claude Code zeigt `/mcp` den Server mit seinen fünfzehn Werkzeugen.
 
 ### Einrichten lassen
 
@@ -132,7 +132,7 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | Werkzeug | Entspricht | Pflichtangaben | Weitere Angaben | Ergebnis |
 |---|---|---|---|---|
 | `project_info` | | `project` | | Titel, Kartenart und -maßstab, Karte und Bahndatei, Layouts mit ihren Elementen, Bahnen mit Layout und Abdeckungen, die Abdeckungen und die Zuordnungen |
-| `check_project` | `check` | `project` | | die Hinweise jedes Blatts mit `kind`, `severity` (`info`, `warning`, `error`), `course` und `message`; `needs_attention` ist wahr, wenn `check` mit Exit-Code 1 enden würde |
+| `check_project` | `check` | `project` | | die Hinweise jedes Blatts mit `kind`, `severity` (`info`, `warning`, `error`), `course` und `message`; `needs_attention` ist wahr, wenn `check` mit Exit-Code 1 enden würde. Eine Bahn mit einer Zeile `[[description_placements]]` bekommt dazu `description`: den Kasten als `rect_mm` (`x`, `y`, `width`, `height` in mm von der linken oberen Ecke der Seite), `cell_mm`, `auto` und `fallback` (wahr, wenn `warn` den Kasten gesetzt hat) |
 | `list_courses` | | `project` | | die Bahnen der Bahndatei mit Postenzahl, Layout und Abdeckungen |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | die geschriebenen Layouts, woher die Kartenart stammt, und die Meldungen von `init` |
 | `masks_window` | `masks window` | `project`, `course` | `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | die ID der Abdeckung, die Fenster und die Meldungen |
@@ -142,6 +142,7 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `hide_parts`, `view`, `hide_shared` | das Layout, wie es jetzt in der Datei steht, und `change` |
 | `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | das Element und `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | die Zuordnung und `change` |
+| `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `accept`, `dry_run` | die Zeile, wie sie jetzt in der Datei steht (mit `dry_run`: stehen würde), `change` und die Meldung |
 | `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views` | die geschriebenen PDFs mit Größe, die Hinweise der Blätter und die Erinnerung, in Originalgröße zu drucken |
 | `check_update` | `update --check` | | | ob es eine neuere Version gibt, mit den Versionsnummern und den Versionshinweisen |
 | `install_update` | `update --yes` | | `confirm` | Installiert nur mit `confirm` auf `true`; ohne gibt das Werkzeug einen Fehler zurück. Installiert das neueste Release und sagt, dass der laufende Server die alte Version behält, bis er neu gestartet wird |
@@ -159,6 +160,11 @@ absolutem Pfad, die Projektdatei speichert ihn relativ zu sich. `assign_mask` se
 auch wenn sie schon eine hat; ohne `mask` druckt die Bahn ohne Abdeckung. `masks_window` und `masks_corridor`
 mit `assign` ersetzen dagegen keine Abdeckung.
 
+`set_description_placement` schreibt die Zeile einer Bahn unter `[[description_placements]]` (Kapitel 8). `at` ist
+`"auto"` oder ein Anker `{ "to": "page", "corner": "top_right", "offset_mm": [5, 5] }`. Schlüssel, die der Aufruf
+nicht nennt, behalten ihren Wert; eine neue Zeile beginnt mit `"auto"`. `accept: true` tut, was
+`descriptions accept` tut, und nimmt dann kein `at`, `fallback` oder `cell_mm`.
+
 `check_update` und `install_update` brauchen kein `project`. `check_update` sagt, ob es eine neuere Version gibt. `install_update` installiert sie nur mit `confirm` auf `true`; ohne liefert es „Es wurde nichts installiert. Fragen Sie zuerst die Person und rufen Sie install_update erst nach ihrer Zustimmung mit confirm: true auf.“ Das erste Ergebnis einer Server-Sitzung trägt einen Hinweis, wenn es eine neuere Version gibt. Der Agent gibt ihn weiter und fragt Sie, bevor er installiert. Ein Server läuft nach einer Installation mit der alten Version weiter, bis der Assistent ihn neu startet.
 
 Die Ergebnisse sind JSON. Die Werkzeuge, die schreiben, geben in `messages` dieselben Sätze zurück, die der
@@ -170,7 +176,7 @@ Eingabe: „Mit check_project sehen Sie das Ergebnis“ statt „Mit check sehen
 - Alle Pfade sind absolut. Der Server kennt den Arbeitsordner des Agenten nicht, deshalb lehnt er einen
   relativen Pfad mit einer Meldung ab, die genau das sagt. `~` zählt als relativ.
 - Geht etwas schief, kommt die Meldung zurück, die auch die Kommandozeile ausgeben würde, und die Projektdatei
-  bleibt, wie sie war. Die Werkzeuge, die Layouts, Elemente und Zuordnungen ändern, prüfen die geänderte Datei,
+  bleibt, wie sie war. Die Werkzeuge, die Layouts, Elemente, Zuordnungen und Platzierungen der Beschreibung ändern, prüfen die geänderte Datei,
   bevor sie sie schreiben. Scheitert ein Export an einem Blatt, bleiben die PDFs davor stehen, und die Meldung
   nennt sie.
 - Eine Eingabe, die das Werkzeug nicht kennt, ist ein Fehler, der sie nennt. Ein Tippfehler wie `print_scal`
@@ -331,8 +337,10 @@ print_scale = 4000
 | `[print]` | `copyright` | Quellenangaben, eine je Zeile. Ohne den Schlüssel nimmt das Programm die Kartennotizen. |
 | | `rule_profile` | Regelprofil mit den Druckregeln, Vorgabe `iof-print`, zurzeit das einzige. Die Profile beschreibt `crates/freemapper-printrules/rules/README.md` in [freemapper-core](https://github.com/HenryJobst/freemapper-core). |
 | | `rule_overlays` | Aufsätze auf das Regelprofil, als Liste in der Reihenfolge, in der sie gelten. Vorgabe: keine. |
+| | `min_cell_mm` | die kleinste Zelle der Postenbeschreibung, die die automatische Platzierung nehmen darf, 4 bis 7 mm. Vorgabe: 4. Siehe „Die Beschreibung je Bahn platzieren“ in Kapitel 8. |
 | `[[shared]]` | | ein gemeinsames Blattelement; der Abschnitt darf mehrfach vorkommen |
 | `[[layouts]]` | | ein Layout; mindestens eines, beliebig viele |
+| `[[description_placements]]` | | wohin die Postenbeschreibung einer Bahn kommt; höchstens eine je Bahn (Kapitel 8) |
 
 ### Prüfen: `check`
 
@@ -895,6 +903,116 @@ Noch nicht gemacht:
 - Eine lange Bahn wird nicht auf mehrere Spalten verteilt.
 - Der Kasten hat keine Textspalte neben den Symbolen und keine Legende für eigene Symbole.
 
+### Die Beschreibung je Bahn platzieren
+
+Das Element setzt den Kasten auf jedem Bahnblatt seines Layouts an dieselbe Stelle. Verdeckt er auf einer Bahn
+einen Teil der Bahn oder Kartenbild, das die Läufer brauchen, bekommt diese Bahn eine eigene Zeile:
+
+```toml
+[print]
+min_cell_mm = 5.0                    # optional, 4 bis 7, Vorgabe 4
+
+[[description_placements]]
+course = "A"
+at = "auto"                          # das Programm sucht einen Platz
+fallback = "back"                    # warn, omit oder back, Vorgabe warn
+cell_mm = 6.0                        # optional, 4 bis 10
+
+[[description_placements]]
+course = "B"
+at = { to = "map_frame", corner = "top_right", offset_mm = [5.0, 5.0] }
+```
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `course` | die Bahn, so benannt wie in der Bahndatei. Eine Zeile je Bahn; eine zweite ist ein Fehler. |
+| `at` | `"auto"` (Vorgabe) oder ein Anker wie bei den Elementen (Kapitel 7): `to` (`page` oder `map_frame`), `corner` und `offset_mm`. |
+| `fallback` | die Ausweichregel: was `auto` tut, wenn kein Platz frei ist, `warn` (Vorgabe), `omit` oder `back`. Eine feste Lage beachtet sie nicht. |
+| `cell_mm` | die Zellgröße, mit der die Suche beginnt, 4 bis 10 mm. Ohne sie gilt `cell_mm` des Elements, sonst die 6 mm des Regelprofils. |
+
+Eine Bahn ohne Zeile druckt wie bisher. Eine Zeile zeichnet den Kasten auch auf einem Layout ohne Element
+`control_descriptions`. Für eine Bahn aus IOF-XML oder eine ohne Beschreibungen wirkt die Zeile nicht. Eine Zeile
+für eine Bahn, die die Bahndatei nicht mehr hat, bleibt in der Datei und tut nichts.
+
+**Automatisch.** Mit `at = "auto"` setzt das Programm den Kasten nach der Karte und nach allen anderen Elementen. Es
+probiert Stellen auf einem Raster von 2 mm über die ganze Seite, 2 mm vom Rand entfernt, das Passepartout
+eingeschlossen. Eine Stelle scheidet aus, wenn der Kasten einen Postenkreis, den Start, das Ziel, eine Strecke, eine
+Postennummer, ein anderes Element, die Fußzeile oder die Linie des Kartenrahmens berühren würde. Von den übrigen
+nimmt es die mit der wenigsten Kartenfarbe unter dem Kasten, nach Farbklasse gewichtet wie bei den Postennummern.
+Kartentext wie Namen zählt am meisten, deshalb weicht der Kasten ihm aus, wo er kann. Nordlinien und die
+Grundfläche einer Sprintkarte zählen nicht. Bei Gleichstand gewinnt die Stelle näher an einer Ecke des
+Kartenrahmens. Dasselbe Projekt ergibt jedes Mal dieselbe Stelle; ändern sich Karte oder Bahn, wandert sie mit.
+
+Was daraus folgt:
+
+- Weißes Passepartout hat keine Farbe. Passt der Kasten dorthin, kommt er dorthin, auch wenn auf der Karte ebenfalls
+  Platz wäre.
+- Abdeckungen zählen nicht. Karte unter einer Abdeckung zählt als Farbe, obwohl sie weiß gedruckt wird.
+- Wegen des Rasters von 2 mm kann ein Kasten am rechten oder unteren Rand bis zu 2 mm vor ihm enden.
+
+Passt der Kasten in der Startgröße nirgends hin, verkleinert das Programm die Zellen. Es probiert 7, 6,5, 6, 5,5, 5
+und 4 mm, nur die Größen unter der Startgröße und nicht unter `[print] min_cell_mm`. Ab 5 mm gibt es keinen
+Hinweis. Unter 5 mm ist der Kasten kleiner, als die Norm erlaubt, und `check` warnt. Liegt schon die Startgröße unter
+`min_cell_mm`, druckt der Kasten in dieser Größe, mit einer Warnung.
+
+Mit `min_cell_mm` entscheiden Sie, ob 4 mm überhaupt in Frage kommen. Berlin und Brandenburg zum Beispiel verlangen
+mindestens 5 mm, ein Projekt dort setzt also `min_cell_mm = 5.0`. Das Programm kennt keine Regeln einzelner
+Bundesländer; der Wert ist Ihre Wahl. Ein `cell_mm` einer Zeile unter `min_cell_mm` ist ein Fehler, der beide
+Schlüssel nennt.
+
+**Wenn kein Platz frei ist**, auch nicht in der kleinsten Größe, entscheidet `fallback`:
+
+- `warn` druckt den Kasten trotzdem, in der Startgröße, dort, wo er am wenigsten Kartenfarbe verdeckt. Bahn und
+  Elemente zählen dabei nicht mehr, deshalb warnt `check` vor jedem Element und Posten, den er verdeckt.
+- `omit` lässt den Kasten auf dem Blatt weg. `check` sagt das als Information.
+- `back` lässt den Kasten auf dem Blatt weg und druckt ihn auf eine Rückseite. Das PDF der Bahn hat dann zwei
+  gleich große Seiten: das Blatt und eine weiße Seite mit dem Kasten oben links (innerhalb von `margin_mm` des
+  Layouts) und der Namensnennung. Mit `export --single-file` folgt die Rückseite auf das Blatt der Bahn. `check`
+  sagt das als Information. Drucken Sie das PDF beidseitig, wenn die Beschreibung auf die Rückseite der Karte
+  gehört.
+
+**Eine feste Lage** (`at` mit Anker) ist Ihre Entscheidung. Der Kasten behält seine Größe und weicht nie aus. Reicht
+er über den Blattrand, lässt das Blatt ihn weg wie beim Element. Verdeckt er die Bahn oder ein anderes Element,
+warnt `check`.
+
+Der Befehl `descriptions` zeigt und schreibt die Zeilen:
+
+```sh
+freemapper-print descriptions citysprint
+freemapper-print descriptions set citysprint --course A --at auto --fallback back
+freemapper-print descriptions set citysprint --course B --at top_right:5,5:frame
+freemapper-print descriptions accept citysprint --course A
+```
+
+`descriptions` allein (oder `descriptions list`) gibt je Bahn eine Zeile mit Lage, Größe und den Hinweisen zum
+Kasten aus, etwa:
+
+```text
+Bahn „A“ (automatisch, Ausweichregel warn): Kasten 40,2 mal 95,2 mm bei 246 mm, 24 mm, Zelle 5 mm.
+Bahn „C“ (keine Platzierungszeile, das Layout entscheidet): kein Kasten auf dem Blatt.
+```
+
+`--course` beschränkt das auf eine Bahn. Die Lage ist die linke obere Ecke des Kastens, in mm von der linken oberen
+Ecke der Seite.
+
+`descriptions set` schreibt die Zeile der Bahn `--course`. `--at` nimmt `auto` oder `ECKE:X,Y`, dahinter `:page`
+(Vorgabe) oder `:frame` für den Kartenrahmen; X und Y sind mm von der Ecke nach innen. Die Ecken heißen
+`top_left`, `top`, `top_right`, `left`, `centre`, `right`, `bottom_left`, `bottom` und `bottom_right`.
+`--fallback` nimmt `warn`, `omit` oder `back`, `--cell-mm` eine Größe von 4 bis 10. Weggelassene Optionen behalten
+ihren Wert; eine neue Zeile beginnt mit `auto`. `--dry-run` gibt die Zeile aus, ohne sie zu schreiben.
+
+`descriptions accept` behält die Stelle, die `auto` gefunden hat: Die Zeile bekommt ein festes `at` an der nächsten
+Seitenecke und als `cell_mm` die Größe, die das Programm genommen hat. Das Blatt sieht gleich aus, aber der Kasten
+wandert nicht mehr, wenn sich Karte oder Bahn ändern, und Sie können ihn von dort aus selbst verschieben. Die
+Ausweichregel bleibt. Der Befehl lehnt ab, wenn die Bahn keine Zeile hat, wenn ihre Zeile schon fest ist oder wenn
+`auto` keinen freien Platz gefunden hat.
+
+Wie `numbers accept` ändern beide Befehle nur ihre Zeile und lassen den Rest der Datei stehen, Kommentare
+eingeschlossen. Eine neue Zeile kommt ans Ende der Datei. Der Exit-Code ist 0, wenn die Zeile geschrieben ist, 2,
+wenn die Befehlszeile falsch ist, die Bahn unbekannt ist oder das Projekt keine Bahndatei hat, und 1, wenn sich das
+Projekt nicht laden oder schreiben lässt. Lehnt `descriptions accept` ab, endet es ebenfalls mit 1, anders als
+`numbers accept`, das ohne Vorschlag mit 2 endet.
+
 ### Lage der Nummern
 
 Wo eine Postennummer steht, zählt auf einer vollen Sprintkarte, und mehrere Beteiligte wollen mitreden. Das
@@ -995,7 +1113,8 @@ unterscheiden, bekommen „ (2)“.
   nicht hat, ist ein Fehler, der die vorhandenen Bahnen nennt, mit Exit-Code 2.
 - `--single-file` schreibt alle Bahnen in ein PDF, eine Seite je Bahn, jede auf dem Papier ihres Layouts. Die Datei
   heißt nach dem Titel der Veranstaltung mit „ - alle Bahnen“ („ - all courses“ auf englischen Blättern). Mit
-  `--layout` lässt sie sich nicht verbinden.
+  `--layout` lässt sie sich nicht verbinden. Eine Bahn, deren Beschreibung auf eine Rückseite kommt, hat dort zwei
+  Seiten, wie in ihrem eigenen PDF.
 - `--layout <ID>` exportiert ein Layout wie bisher ohne Bahn, die Karte allein mit Titel und Kontrollstrecke. Mit
   einer Bahndatei lässt sich die Option nicht mit `--course` oder `--single-file` verbinden.
 - `--out-dir` wirkt wie bisher.
@@ -1239,7 +1358,12 @@ Hinweise zum Blatt einer Bahn:
 | „Zur Information: Die Karte ist … für den Kartenausschnitt. Ein Bahnblatt zeigt den Teil um die Bahn …“ | Nur zur Information. Ein Bahnblatt schneidet die Karte mit Absicht. |
 | „Zur Information: Die Bahn … kommt aus IOF-XML. Das Format kennt keine Postenbeschreibungen, das Blatt hat deshalb keine.“ | Nur zur Information. Für Beschreibungen nehmen Sie die `.ppen`. |
 | „Zur Information: Das Layout der Bahn … hat kein Element control_descriptions …“ | Nur zur Information. Fügen Sie dem Layout das Element hinzu, wenn Sie den Kasten wollen. |
-| „Die Postenbeschreibung der Bahn … würde über den Blattrand reichen und fehlt deshalb …“ | Versetzen Sie sie über ihren Anker oder verkleinern Sie sie mit `cell_mm`. |
+| „Die Postenbeschreibung der Bahn … würde über den Blattrand reichen und fehlt deshalb …“ | Versetzen Sie sie über ihren Anker oder verkleinern Sie sie mit `cell_mm`. Bei `at = "auto"` und `fallback = "warn"` heißt der Hinweis auch, dass der Kasten in seiner Startgröße nirgends aufs Blatt passte. |
+| „Die Postenbeschreibung der Bahn … hat Zellen von … mm, kleiner als die üblichen 5 mm. …“ | Die automatische Platzierung fand nur Platz für Zellen unter 5 mm, oder `cell_mm` verlangt sie. Sehen Sie sich den Druck an. Ist er zu klein zum Lesen, setzen Sie `[print] min_cell_mm` auf 5, dann greift stattdessen die Ausweichregel, oder schaffen Sie Platz auf dem Blatt. |
+| „Die Postenbeschreibung der Bahn … hat Zellen von … mm, kleiner als das Minimum von … mm im Projekt. …“ | Die Startgröße des Kastens liegt unter `[print] min_cell_mm`, etwa durch `cell_mm` des Elements. Erhöhen Sie `cell_mm` oder senken Sie `min_cell_mm`. |
+| „Zur Information: Auf dem Blatt der Bahn … findet die Postenbeschreibung keinen Platz, das Blatt lässt sie deshalb weg.“ | Nur zur Information: Die Zeile sagt `fallback = "omit"`. |
+| „Zur Information: Auf dem Blatt der Bahn … findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.“ | Nur zur Information: Die Zeile sagt `fallback = "back"`, und das PDF der Bahn hat eine zweite Seite. |
+| „Auf dem Blatt der Bahn … deckt die Postenbeschreibung das Element … ab. Verschieben Sie die Beschreibung oder das Element.“ | Eine feste Lage setzt den Kasten über ein Logo, einen Text, den Titelblock, die Kontrollstrecke oder die Fußzeile, oder `warn` musste ihn dorthin setzen. Versetzen Sie eines von beiden, oder setzen Sie `at = "auto"`. |
 | „Kein Posten der Bahn … hat in der Bahndatei eine Beschreibung … Tragen Sie die Beschreibungen in Purple Pen ein.“ | Tragen Sie die Beschreibungen in Purple Pen ein. |
 | „Das Element … deckt den Posten … der Bahn ab. Versetzen Sie das Element über seinen Anker …“ | Ein Titelblock, Logo, Text, eine Fußzeile oder der Kasten liegt auf einem Posten, dem Start oder dem Ziel. Versetzen Sie das Element. |
 | „Die Postenbeschreibung der Bahn … nutzt das Symbol …, das der Beschreibungsstandard der Bahndatei nicht kennt. Sein Kästchen bleibt leer.“ | Die Symbol-ID gibt es im Standard der Datei (2004, 2018 oder 2024) nicht. Wählen Sie in Purple Pen ein anderes Symbol. |
@@ -1298,6 +1422,20 @@ Fehler von `export` und `numbers accept` zu Namen:
 - „--direction braucht eine endliche Zahl, und --gap muss größer als 0 und höchstens … mm sein“.
 - „das Projekt … lässt sich mit der neuen Korrektur nicht laden, deshalb blieb es unverändert“: Das Programm hat die
   Datei wiederhergestellt. Melden Sie das, denn es sollte nicht vorkommen.
+
+Fehler von `descriptions`:
+
+- „descriptions braucht eine Bahndatei, und das Projekt nennt keine unter [sources] courses“: Ergänzen Sie den
+  Schlüssel `courses`.
+- „--at nimmt auto oder eine Ecke mit Abstand als ECKE:X,Y oder ECKE:X,Y:frame, und „…“ ist keins von beiden. …“:
+  Prüfen Sie die Schreibweise, etwa `top_right:5,5`.
+- „--cell-mm muss eine Zahl von 4 bis 10 mm sein“.
+- „nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn …“: Rufen Sie zuerst
+  `descriptions set --at auto` auf.
+- „nichts zu übernehmen: Die Lage der Bahn … ist schon fest“: Die Zeile hat ein festes `at`. Ändern Sie es mit
+  `descriptions set`.
+- „nichts zu übernehmen: Die Automatik hat für die Beschreibung der Bahn … keinen freien Platz gefunden“: Die
+  Ausweichregel greift. `descriptions` zeigt die Hinweise.
 
 ## 11. Abdeckungen für Fenster- und Korridor-OL
 
@@ -1664,7 +1802,7 @@ Rückgängig und Wiederholen Schluss. Laden Sie sie neu.“); der Editor schreib
 
 **Elemente wählen und verschieben.** Klicken Sie ein Element im Blatt oder einen Eintrag im Baum an. Ziehen Sie
 ein Element mit der Maus; es rastet auf 0,5 mm ein. Oder nehmen Sie die Pfeiltasten: 0,5 mm pro Druck, mit der
-Umschalttaste 1 mm. Der Editor ändert den `offset_mm` des Ankers (Kapitel 7), ein Ziehen bleibt also eine kleine
+Umschalttaste 5 mm. Der Editor ändert den `offset_mm` des Ankers (Kapitel 7), ein Ziehen bleibt also eine kleine
 Änderung in der Datei. Ein gemeinsames Element gehört zu jedem Layout. Verschieben Sie eines, fragt die Seite
 einmal je Element und Sitzung „Gemeinsames Element verschieben?“; „Verschieben“ verschiebt es in allen Layouts,
 denn dort ist es gespeichert.
@@ -1675,6 +1813,22 @@ sein eigenes Formular: Bezug (Seite oder Kartenrahmen), Ecke oder Rand, die beid
 Art (Zeilen und Schriftgröße, Bilddatei und gedruckte Breite, Zellengröße, weißer Kasten). Die Platzhalter-Knöpfe
 setzen die Platzhalter aus Kapitel 7 ein. „Anwenden“ schreibt die Änderung. Eine Logodatei ist ein Pfad relativ zur
 Projektdatei und muss im Projektordner liegen.
+
+**Postenbeschreibung einer Bahn.** Klicken Sie auf einem Bahnblatt den Beschreibungskasten oder seinen Eintrag im
+Baum an. Ziehen Sie ihn oder verschieben Sie ihn mit den Pfeiltasten, in denselben Schritten wie jedes Element. Das
+schreibt für diese Bahn eine feste Lage in `[[description_placements]]` (nächste Seitenecke und Abstände) und lässt
+das Element des Layouts und die anderen Bahnen in Ruhe; Rückgängig nimmt es in einem Schritt zurück. Der Kasten
+behält beim Verschieben seine Größe. Das Formular zeigt die Lage („Automatisch“, „Fest“ oder dort, wo das Element des
+Layouts sie hinsetzt), die gedruckte Größe, „Wenn kein Platz frei ist“ (`fallback`), die Startgröße der Zellen
+(`cell_mm`) und die kleinste Größe, die die Automatik nehmen darf (`[print] min_cell_mm`, das nur die Projektdatei
+setzt). „Wieder automatisch“ setzt `at = "auto"` zurück. Für eine Bahn ohne Zeile bietet das Formular nur
+„Automatisch platzieren“, das eine Zeile mit `auto` schreibt; Ziehen schreibt eine feste Zeile. Danach erscheinen
+die übrigen Felder. Entfernen kann das Formular `cell_mm` nicht: Ein leeres Feld behält den Wert. Soll der Schlüssel
+weg, löschen Sie ihn in der Projektdatei.
+
+Die Beschreibung einer Bahn verschieben Sie nur auf dem Blatt ihres eigenen Layouts. Auf einem anderen Layout sagt
+das Formular, welches Sie wählen sollen, denn eine Lage, auf einer Seite anderer Größe gemessen, landete im Export
+woanders. Auf einem Layoutblatt ohne Bahn ist der Kasten das Element des Layouts und verschiebt sich wie bisher.
 
 **Fenstermaske.** Menü „Masken“, „Fenstermaske“. Klicken Sie im Blatt die Nummer eines Postens an, um ihn
 aufzunehmen oder zu entfernen, oder tippen Sie Codes (`31,32`) oder Plätze (`2-5`) ins Feld. Leer heißt alle
@@ -1723,7 +1877,7 @@ drucken (Kapitel 9). Es läuft immer nur ein Export.
 | Tab, Umschalt+Tab | Durch Baum, Bahn- und Layoutwahl, Blatt, Hinweise, Eigenschaften und Menü gehen, in dieser Reihenfolge. Menüs öffnen mit der Eingabetaste. |
 | N, Umschalt+N | Das nächste, vorige Element des Blatts wählen. |
 | M, Umschalt+M | Die nächste, vorige Postennummer des Blatts wählen und ihr Formular öffnen. |
-| Pfeiltasten | Bei gewähltem Element: 0,5 mm verschieben (Umschalt: 1 mm). Sonst: das Blatt verschieben. |
+| Pfeiltasten | Bei gewähltem Element: 0,5 mm verschieben (Umschalt: 5 mm). Sonst: das Blatt verschieben. |
 | + (auch =), - | Vergrößern, verkleinern. |
 | 0 | Ganze Seite. |
 | Escape | Beendet das Zeichnen: erst die Linie, dann den Modus. Ohne offenen Modus hebt es die Auswahl auf, sodass die Pfeiltasten wieder verschieben. |

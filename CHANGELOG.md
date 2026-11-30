@@ -7,6 +7,16 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Die Postenbeschreibung lässt sich je Bahn platzieren (Entscheidung 0081). Eine Zeile `[[description_placements]]` in der Projektdatei gibt einer Bahn eine feste Lage (`at` mit Anker) oder `at = "auto"`: Dann sucht das Programm eine Stelle, an der der Kasten nichts von der Bahn, keine Postennummer, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt der Kasten nicht, werden seine Zellen schrittweise kleiner (7; 6,5; 6; 5,5; 5; 4 mm), nie unter `[print] min_cell_mm` (Vorgabe 4; Berlin und Brandenburg zum Beispiel verlangen 5). Ist kein Platz frei, entscheidet `fallback`: den Kasten trotzdem mit Warnung drucken (`warn`), weglassen (`omit`) oder auf eine zweite Seite im PDF der Bahn setzen (`back`). Ein Projekt ohne die Tabelle druckt wie bisher.
+- Der Befehl `descriptions` listet, wohin jeder Kasten kam; `descriptions set` schreibt eine Zeile, und `descriptions accept` macht aus der gefundenen Stelle eine feste Lage. Das MCP-Werkzeug `set_description_placement` tut dasselbe, und `check_project` meldet jeden Kasten im Feld `description`. Der Editor verschiebt die Beschreibung einer Bahn auf ihrem eigenen Blatt und hat ein Formular für Lage, Ausweichregel und Zellgröße.
+- Fünf neue Hinweise: Zellen unter den üblichen 5 mm, Zellen unter `min_cell_mm`, Beschreibung weggelassen, Beschreibung auf der Rückseite und Beschreibung über einem anderen Element.
+
+### Geändert
+
+- Im Editor verschiebt Umschalt mit einer Pfeiltaste das gewählte Element um 5 mm statt um 1 mm. Ohne Umschalt bleibt der Schritt 0,5 mm.
+
 ## [0.15.0] - 2026-11-28
 
 ### Geändert

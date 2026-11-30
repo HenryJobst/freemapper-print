@@ -77,7 +77,7 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0034](0034-overprint-layers-and-blending.md) | Overprint layers and blending | Accepted | 2026-11-09 |
 | [0035](0035-course-sheets-and-export-per-course.md) | Course sheets and export per course | Accepted | 2026-11-09 |
 | [0036](0036-control-description-symbols-from-purple-pen.md) | Control description symbols from Purple Pen | Accepted | 2026-11-09 |
-| [0037](0037-control-description-box.md) | Control description box | Accepted | 2026-11-09 |
+| [0037](0037-control-description-box.md) | Control description box | Accepted, amended by [0081](0081-description-placement-per-course.md) | 2026-11-09 |
 | [0038](0038-number-positions-and-the-placement-module.md) | Number positions and the placement module | Accepted | 2026-11-09 |
 | [0039](0039-module-boundaries-for-freemapper-core.md) | Module boundaries for freemapper-core | Accepted, amended by [0043](0043-omap-course-and-placement-come-from-freemapper-core.md) | 2026-11-09 |
 | [0040](0040-m3-closing-rulings.md) | M3 closing rulings: German state names and the slow probe | Accepted | 2026-11-09 |
@@ -121,3 +121,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0078](0078-issues-of-users-are-labelled.md) | Issues of users are labelled | Accepted | 2026-11-22 |
 | [0079](0079-layouts-from-paper-frames.md) | Layouts from paper frames | Accepted | 2026-11-27 |
 | [0080](0080-paper-sizes-a6-to-a2.md) | Paper sizes A6 to A2 | Accepted, amends [0079](0079-layouts-from-paper-frames.md) | 2026-11-28 |
+| [0081](0081-description-placement-per-course.md) | Description placement per course | Accepted, amends [0037](0037-control-description-box.md) | 2026-11-30 |

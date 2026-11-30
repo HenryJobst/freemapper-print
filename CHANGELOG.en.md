@@ -7,6 +7,16 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Added
+
+- The control description can be placed per course (ADR 0081). A row `[[description_placements]]` in the project file gives a course a fixed position (`at` with an anchor) or `at = "auto"`: the program then looks for a spot where the box covers no part of the course, no control number, no other element and as little map as possible. If the box does not fit, its cells get smaller in steps (7, 6.5, 6, 5.5, 5, 4 mm), never below `[print] min_cell_mm` (default 4; Berlin and Brandenburg, for example, ask for 5). If no spot is free, `fallback` decides: print the box anyway with a warning (`warn`), leave it out (`omit`) or put it on a second page of the course's PDF (`back`). A project without the table prints as before.
+- The command `descriptions` lists where each box went; `descriptions set` writes a row, and `descriptions accept` turns the spot the program found into a fixed position. The MCP tool `set_description_placement` does the same, and `check_project` reports each box in the field `description`. The editor moves the description of a course on its own sheet and has a form for position, fallback and cell size.
+- Five new notes: cells under the standard 5 mm, cells under `min_cell_mm`, description left out, description on a back page, and description over another element.
+
+### Changed
+
+- In the editor, Shift with an arrow key moves the selected element by 5 mm instead of 1 mm. Without Shift the step stays 0.5 mm.
+
 ## [0.15.0] - 2026-11-28
 
 ### Changed
