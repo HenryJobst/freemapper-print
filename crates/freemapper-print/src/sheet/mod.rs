@@ -35,8 +35,8 @@ use crate::render::page::{DirectColour, PaperBox, RenderedPage, Shape, SheetItem
 use crate::render::symbols::{Cap, Join};
 
 pub use course_sheet::{
-    DESCRIPTION_ID, MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem,
-    course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
+    DESCRIPTION_ID, DESCRIPTION_PAGE_EDGE_MM, MAX_APPLIED_MASKS, course_centre, course_event_notes,
+    course_file_stem, course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
 };
 pub use layout::anchor_point;
 pub use logo::{LogoBudget, LogoCache, MAX_PAGE_LOGO_PIXELS, MAX_PAGE_SVG_UNITS};

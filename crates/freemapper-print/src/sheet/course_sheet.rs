@@ -428,12 +428,19 @@ pub fn render_course_sheet(
             course: course.name.clone(),
         });
     }
-    // A box element that could not draw has noted why already; a row draws a box without an element.
+    // A box element that could not draw has noted why already; a row draws a box without an element, so a row
+    // for a course without descriptions says that instead of the missing element.
     if source.plan == BoxPlan::Element && description_element(project, layout).is_none() {
+        let row = project
+            .project
+            .description_placement(&course.name)
+            .is_some();
         notes.push(SheetNote::NoDescriptionBox {
             course: course.name.clone(),
             reason: if event.source.format == SourceFormat::IofXml {
                 NoBoxReason::IofXml
+            } else if row && !has_descriptions(course, event) {
+                NoBoxReason::NoDescriptions
             } else {
                 NoBoxReason::NoElement
             },
@@ -589,6 +596,10 @@ struct Obstacles {
     lines: Vec<(Pt, Pt, f64)>,
 }
 
+/// How close (mm) the automatic lets the description box come to the page edge: the smallest strip a printer
+/// leaves white anyway. The passe-partout inside it is free paper for the box.
+pub const DESCRIPTION_PAGE_EDGE_MM: f64 = 2.0;
+
 /// A course sheet whose row says `at = "auto"`.
 struct AutoSheet<'a> {
     project: &'a LoadedProject,
@@ -601,9 +612,11 @@ struct AutoSheet<'a> {
 
 impl AutoSheet<'_> {
     /// Places the box after everything else (spec "Automatic position"): the first size of the ladder from
-    /// `start_mm` down to `[print] min_cell_mm` that has a free spot inside the map frame, at the spot with the
-    /// least map ink ([`map_ink`]). Without one, `fallback` decides: `warn` puts the box of the start size at the
-    /// spot with the least ink ignoring `obstacles`, with [`SheetNote::DescriptionCoversElement`] for each element
+    /// `start_mm` down to `[print] min_cell_mm` that has a free spot on the page, [`DESCRIPTION_PAGE_EDGE_MM`] inside
+    /// its edge, at the spot with the least map ink ([`map_ink`]). The passe-partout counts as free paper. The four
+    /// sides of the map frame line are obstacles, so the box lies wholly inside the frame or wholly outside it.
+    /// Without a spot, `fallback` decides: `warn` puts the box of the start size at the spot with the least ink
+    /// ignoring `obstacles` (the frame line still applies), with [`SheetNote::DescriptionCoversElement`] for each element
     /// it covers (and [`SheetNote::ElementCoversCourse`] from the course check later); `omit` leaves it out with
     /// [`SheetNote::DescriptionOmitted`]; `back` sets [`SheetReport::back_page`] with
     /// [`SheetNote::DescriptionOnBackPage`]. The box items go at the end of the sheet layer, its box into `rects`
@@ -639,13 +652,25 @@ impl AutoSheet<'_> {
         let frame = page.clip;
         let ink = map_ink(page, frame, &self.project.rules.placement_weights());
         let ink_of = |b: PaperBox| ink.ink(b);
+        let edge = self.layout.map_frame.border_mm / 2.0;
+        let (a, b) = (frame.min, frame.max);
+        let frame_line = [
+            (a, (b.0, a.1), edge),
+            ((b.0, a.1), b, edge),
+            (b, (a.0, b.1), edge),
+            ((a.0, b.1), a, edge),
+        ];
+        let lines: Vec<(Pt, Pt, f64)> = obstacles.lines.iter().copied().chain(frame_line).collect();
         let query = SpotQuery {
-            page: frame,
-            margin_mm: self.layout.map_frame.border_mm / 2.0,
+            page: PaperBox {
+                min: (0.0, 0.0),
+                max: page.page_mm,
+            },
+            margin_mm: DESCRIPTION_PAGE_EDGE_MM,
             frame,
             hard: &obstacles.hard,
             round: &obstacles.round,
-            lines: &obstacles.lines,
+            lines: &lines,
             ink: &ink_of,
         };
         let found = find_with_ladder(&query, &ladder, &size_of)
@@ -656,7 +681,7 @@ impl AutoSheet<'_> {
                         let free = SpotQuery {
                             hard: &[],
                             round: &[],
-                            lines: &[],
+                            lines: &frame_line,
                             ..query
                         };
                         let (w, h) = size_of(start_mm);

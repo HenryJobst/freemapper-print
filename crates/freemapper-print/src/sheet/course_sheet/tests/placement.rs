@@ -49,11 +49,29 @@ fn has(report: &SheetReport, f: impl Fn(&SheetNote) -> bool) -> bool {
     report.notes.iter().any(f)
 }
 
+/// Whether `b` lies wholly inside the map frame line of `page` (`border_mm` wide) or wholly outside it.
+fn clear_of_the_frame_line(page: &RenderedPage, b: PaperBox, border_mm: f64) -> bool {
+    let f = page.clip;
+    let h = border_mm / 2.0;
+    let inner = PaperBox {
+        min: (f.min.0 + h, f.min.1 + h),
+        max: (f.max.0 - h, f.max.1 - h),
+    };
+    let outer = PaperBox {
+        min: (f.min.0 - h, f.min.1 - h),
+        max: (f.max.0 + h, f.max.1 + h),
+    };
+    inside(b, inner) || !overlap(b, outer)
+}
+
 /// A change of the course file before the sheet is drawn.
 type Change = fn(&mut LoadedCourses);
 
 #[test]
 fn a_course_without_a_row_prints_as_before() {
+    // The byte-identical baseline for a project without rows is twofold: the existing description tests of this
+    // module (`box_respects_anchor_and_stays_on_page` and the others), which pass unchanged, and this comparison of
+    // the same project with and without rows for other courses.
     let boxed = with_box(TOP_RIGHT, "");
     let cases: [(&str, Change); 3] = [(&boxed, as_ppen), (A4, as_ppen), (&boxed, |_| {})];
     for (base, change) in cases {
@@ -81,7 +99,14 @@ fn auto_finds_a_free_spot_at_the_standard_size() {
     assert_eq!(d.cell_mm, 6.0);
     assert!(d.auto && !d.fallback);
     assert!(close_to(size(d.rect), (48.3, 36.3)), "{:?}", d.rect);
-    assert!(inside(d.rect, page.clip), "{:?}", d.rect);
+    // On the page inside its edge, and on one side of the frame line (0.25 mm by default).
+    let edge = DESCRIPTION_PAGE_EDGE_MM;
+    let paper = PaperBox {
+        min: (edge, edge),
+        max: (page.page_mm.0 - edge, page.page_mm.1 - edge),
+    };
+    assert!(inside(d.rect, paper), "{:?}", d.rect);
+    assert!(clear_of_the_frame_line(&page, d.rect, 0.25), "{:?}", d.rect);
     // Drawn there, once, as the element of the layout.
     assert!(
         white_boxes(&page)
@@ -269,7 +294,9 @@ fn fixed_row_sizes_and_edges() {
 }
 
 /// A4 with the map far from the course, so that nothing but the logos takes room: the frame is free except a
-/// slot `w` × `h` mm in its top-left corner. `extra` goes before the layout.
+/// slot `w` × `h` mm in its top-left corner. The passe-partout is the default 8 mm, too narrow for any size of the
+/// ladder. The grid starts 2 mm from the page edge, so inside the frame the first spot is (10, 10): a box fits the
+/// slot when its side is at most `w - 2` and `h - 2`. `extra` goes before the layout.
 fn slot_body(w: f64, h: f64, extra: &str, rows: &str) -> (Vec<tempfile::TempDir>, String) {
     let (wide_dir, wide) = black_svg(10, 20);
     let (tall_dir, tall) = black_svg(10, 100);
@@ -296,7 +323,7 @@ fn slot_body(w: f64, h: f64, extra: &str, rows: &str) -> (Vec<tempfile::TempDir>
 #[test]
 fn tight_space_steps_down_the_ladder() {
     // Room for 5 mm cells (40.25 × 30.25 mm), not for 5.5 mm (44.275 × 33.275 mm): 5 mm, no warning.
-    let (_dirs, body) = slot_body(42.0, 32.0, "", KURZ_AUTO);
+    let (_dirs, body) = slot_body(44.0, 34.0, "", KURZ_AUTO);
     let (_, report) = ppen_sheet(&body, "Kurz", as_ppen);
     let d = result(&report);
     assert_eq!(d.cell_mm, 5.0);
@@ -306,7 +333,7 @@ fn tight_space_steps_down_the_ladder() {
         SheetNote::DescriptionBelowStandard { .. } | SheetNote::DescriptionBelowMinimum { .. }
     )));
     // Room for 4 mm only (32.2 × 24.2 mm): 4 mm with the warning.
-    let (_dirs, body) = slot_body(34.0, 26.0, "", KURZ_AUTO);
+    let (_dirs, body) = slot_body(36.0, 28.0, "", KURZ_AUTO);
     let (_, report) = ppen_sheet(&body, "Kurz", as_ppen);
     assert_eq!(result(&report).cell_mm, 4.0);
     assert!(report.notes.contains(&SheetNote::DescriptionBelowStandard {
@@ -315,7 +342,7 @@ fn tight_space_steps_down_the_ladder() {
     }));
     // With a minimum of 5 mm the ladder stops there and the fallback decides.
     let rows = format!("{KURZ_AUTO}fallback = \"omit\"\n");
-    let (_dirs, body) = slot_body(34.0, 26.0, "[print]\nmin_cell_mm = 5.0\n", &rows);
+    let (_dirs, body) = slot_body(36.0, 28.0, "[print]\nmin_cell_mm = 5.0\n", &rows);
     let (page, report) = ppen_sheet(&body, "Kurz", as_ppen);
     assert_eq!(report.description, None);
     assert!(report.notes.contains(&SheetNote::DescriptionOmitted {
@@ -325,10 +352,12 @@ fn tight_space_steps_down_the_ladder() {
 }
 
 /// A page of 70 × 60 mm around the middle of Kurz: control 31 sits at the centre of the frame, so a box of any
-/// size of the ladder covers it.
+/// size of the ladder inside the frame covers it. The passe-partout is 8 mm, less the 2 mm page edge 6 mm: too
+/// narrow for the smallest box (24.2 mm high at 4 mm), so the white paper outside the frame offers no room either.
 fn crowded(rows: &str) -> String {
     format!(
-        "[[layouts]]\nid = \"small\"\npage_mm = [60.0, 70.0]\norientation = \"landscape\"\nnorth_lines = \"never\"\n{rows}"
+        "[[layouts]]\nid = \"small\"\npage_mm = [60.0, 70.0]\norientation = \"landscape\"\nnorth_lines = \"never\"\n\
+         map_frame = {{ margin_mm = 8.0 }}\n{rows}"
     )
 }
 
@@ -339,7 +368,9 @@ fn warn_keeps_the_box_and_warns() {
     let d = result(&report);
     assert!(d.auto && d.fallback);
     assert_eq!(d.cell_mm, 6.0);
+    // The frame line still applies: the box lies inside the frame, the only place it fits.
     assert!(inside(d.rect, page.clip));
+    assert!(clear_of_the_frame_line(&page, d.rect, 0.25));
     assert!(sheet_texts(&page).contains(&"580 m".to_string()));
     assert!(
         has(&report, |n| matches!(
@@ -394,6 +425,18 @@ fn two_courses_on_one_layout_get_their_own_spots() {
     );
     let (_, kurz) = ppen_sheet(&both, "Kurz", as_ppen);
     let (page, dh) = ppen_sheet(&both, "D/H 12", as_ppen);
+    // Kurz's automatic spot is the same without D/H 12's row: the other course's box does not move it.
+    let (_, alone) = ppen_sheet(&format!("{element_only}{KURZ_AUTO}"), "Kurz", as_ppen);
+    assert_eq!(result(&kurz).rect, result(&alone).rect);
+    // And D/H 12 without a row of its own still prints at the element's corner: Kurz's row leaves the layout's
+    // element where it is.
+    let (dh_page, dh_alone) = ppen_sheet(&format!("{element_only}{KURZ_AUTO}"), "D/H 12", as_ppen);
+    assert_eq!(dh_alone.description, None);
+    let element_box = white_boxes(&dh_page)
+        .into_iter()
+        .find(|b| (b.max.0 - (dh_page.clip.max.0 - 2.0)).abs() < 1e-9)
+        .unwrap_or_else(|| panic!("{:?}", white_boxes(&dh_page)));
+    assert!((element_box.min.1 - (dh_page.clip.min.1 + 2.0)).abs() < 1e-9);
     let (kurz, dh) = (result(&kurz), result(&dh));
     assert!(kurz.auto && !dh.auto);
     assert_ne!(kurz.rect, dh.rect);
@@ -484,4 +527,90 @@ fn auto_prefers_less_map_ink() {
         n,
         SheetNote::ElementCoversCourse { .. } | SheetNote::DescriptionCoversElement { .. }
     )));
+}
+
+#[test]
+fn a_row_without_an_element_for_a_course_without_descriptions_says_so() {
+    // The row asks for a box; the layout has no element, and the course has nothing to put in it. The note names
+    // the missing descriptions, not the missing element.
+    let (page, report) = ppen_sheet(&format!("{A4}{KURZ_AUTO}"), "Kurz", |c| {
+        as_ppen(c);
+        for control in &mut c.event.controls {
+            control.description = None;
+        }
+    });
+    assert_eq!(
+        box_notes(&report),
+        vec![&SheetNote::NoDescriptionBox {
+            course: "Kurz".into(),
+            reason: NoBoxReason::NoDescriptions,
+        }]
+    );
+    assert_eq!(report.description, None);
+    assert!(!sheet_texts(&page).iter().any(|t| t == "580 m"));
+    // Without the row the layout's missing element is the reason, as before.
+    let (_, report) = ppen_sheet(A4, "Kurz", |c| {
+        as_ppen(c);
+        for control in &mut c.event.controls {
+            control.description = None;
+        }
+    });
+    assert_eq!(
+        box_notes(&report),
+        vec![&SheetNote::NoDescriptionBox {
+            course: "Kurz".into(),
+            reason: NoBoxReason::NoElement,
+        }]
+    );
+}
+
+#[test]
+fn a_wide_passe_partout_takes_the_box() {
+    // A 40 mm passe-partout around a frame full of map (A4 landscape, centred on the middle of the Lübeck map,
+    // which reaches past the frame on all sides): the white paper beside the map has no ink, so the box goes there
+    // at the standard size, without a fallback.
+    let body = "[[layouts]]\nid = \"a4\"\norientation = \"landscape\"\nnorth_lines = \"never\"\n\
+                map_frame = { margin_mm = 40.0, centre_map_mm = [0.0, 0.0] }\n";
+    let (page, report) = ppen_sheet(&format!("{body}{KURZ_AUTO}"), "Kurz", as_ppen);
+    let d = result(&report);
+    assert_eq!(d.cell_mm, 6.0);
+    assert!(d.auto && !d.fallback);
+    assert!(!overlap(d.rect, page.clip), "{:?} {:?}", d.rect, page.clip);
+    assert!(clear_of_the_frame_line(&page, d.rect, 0.25));
+    let edge = DESCRIPTION_PAGE_EDGE_MM;
+    assert!(d.rect.min.0 >= edge && d.rect.min.1 >= edge, "{d:?}");
+    assert!(d.rect.max.0 <= page.page_mm.0 - edge && d.rect.max.1 <= page.page_mm.1 - edge);
+    for (id, r) in &report.elements {
+        assert!(id == DESCRIPTION_ID || !overlap(d.rect, *r), "{id} {r:?}");
+    }
+    assert!(!has(&report, |n| matches!(
+        n,
+        SheetNote::DescriptionOmitted { .. }
+            | SheetNote::DescriptionOnBackPage { .. }
+            | SheetNote::DescriptionBelowStandard { .. }
+            | SheetNote::DescriptionCoversElement { .. }
+            | SheetNote::ElementCoversCourse { .. }
+    )));
+    // The frame is full of map: every spot of the box's size inside it holds ink.
+    let (_dir, project, _, _) = course_project(A4);
+    let ink = super::super::super::description_ink::map_ink(
+        &page,
+        page.clip,
+        &project.rules.placement_weights(),
+    );
+    let (w, h) = size(d.rect);
+    let f = page.clip;
+    let mut y = f.min.1 + 0.125;
+    while y + h <= f.max.1 - 0.125 {
+        let mut x = f.min.0 + 0.125;
+        while x + w <= f.max.0 - 0.125 {
+            let b = PaperBox {
+                min: (x, y),
+                max: (x + w, y + h),
+            };
+            assert!(ink.ink(b) > 0.0, "{b:?}");
+            x += 2.0;
+        }
+        y += 2.0;
+    }
 }
