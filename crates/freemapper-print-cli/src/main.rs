@@ -2982,7 +2982,7 @@ fn main() -> std::process::ExitCode {
     };
     let texts = Texts::new(&lang);
     {
-        let forced = env("FREEMAPPER_PRINT_FORCE_START").as_deref() == Some("1");
+        let forced = start::forced(env("FREEMAPPER_PRINT_FORCE_START").as_deref());
         if start::is_bare_start(
             cfg!(windows),
             args.len(),
@@ -2990,7 +2990,7 @@ fn main() -> std::process::ExitCode {
             std::io::stdout().is_terminal(),
             forced,
         ) {
-            return match start::run(&texts, fixed_lang, !forced) {
+            return match start::run(&texts, fixed_lang, start::opens_browser(forced)) {
                 Ok(()) => std::process::ExitCode::SUCCESS,
                 Err(err) => {
                     let message = printable(&format!("{:#}", op_error(&texts, err)));

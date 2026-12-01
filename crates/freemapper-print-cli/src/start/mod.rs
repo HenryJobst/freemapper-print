@@ -71,6 +71,16 @@ pub fn run(texts: &Texts, lang: Option<String>, open_browser: bool) -> Result<()
     crate::editor::run_start(texts, lang, &mut std::io::stdout(), &open)
 }
 
+/// Whether the test switch `FREEMAPPER_PRINT_FORCE_START` (its value) forces a bare start: only the value `1` does.
+pub fn forced(value: Option<&str>) -> bool {
+    value == Some("1")
+}
+
+/// Whether the start opens the browser: a forced start (tests, scripts) prints the address and opens none.
+pub fn opens_browser(forced: bool) -> bool {
+    !forced
+}
+
 /// Today's date for the default folder name. The CLI crate has no local-time facility and takes no new
 /// dependency for one, so this is the date in UTC: it differs from the local date only in the hours around
 /// midnight.
@@ -78,6 +88,11 @@ pub fn today() -> Date {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
+    date_at(seconds)
+}
+
+/// The UTC date of the instant `seconds` after 1970-01-01 00:00:00 UTC.
+pub fn date_at(seconds: u64) -> Date {
     civil_date(i64::try_from(seconds / 86_400).unwrap_or(0))
 }
 
@@ -145,6 +160,46 @@ mod tests {
         ));
         assert!(out.is_empty());
         assert_eq!(input.position(), 0, "nothing was read");
+    }
+
+    #[test]
+    fn only_the_value_one_forces_a_start() {
+        assert!(forced(Some("1")));
+        assert!(!forced(Some("0")));
+        assert!(!forced(Some("")));
+        assert!(!forced(Some("true")));
+        assert!(!forced(None));
+    }
+
+    #[test]
+    fn a_forced_start_opens_no_browser() {
+        assert!(!opens_browser(true));
+        assert!(opens_browser(false));
+    }
+
+    #[test]
+    fn the_date_follows_the_utc_day() {
+        let date = |y, m, d| Date {
+            year: y,
+            month: m,
+            day: d,
+        };
+        for (seconds, expected) in [
+            (0, date(1970, 1, 1)),
+            (86_399, date(1970, 1, 1)),
+            (86_400, date(1970, 1, 2)),
+            (172_800 + 5, date(1970, 1, 3)),
+            (1_700_000_000, date(2023, 11, 14)),
+            // 2024-02-29 00:00:00 and 23:59:59 UTC, a leap day.
+            (1_709_164_800, date(2024, 2, 29)),
+            (1_709_251_199, date(2024, 2, 29)),
+            (1_709_251_200, date(2024, 3, 1)),
+            // 2026-12-01 00:00:00 UTC.
+            (1_796_083_200, date(2026, 12, 1)),
+            (1_796_083_199, date(2026, 11, 30)),
+        ] {
+            assert_eq!(date_at(seconds), expected, "{seconds}");
+        }
     }
 
     #[test]
