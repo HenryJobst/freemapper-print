@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=Version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-859-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-925-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-82-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-83-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -323,6 +323,17 @@ auf dem Bildschirm ist genau so gezeichnet wie im PDF. Sie verschieben Elemente 
 ziehen Postennummern oder setzen sie in einem Formular, ändern Layouts und Elemente in Formularen, legen Fenster- und Korridormasken an, prüfen und exportieren. Es gibt keinen
 Speichern-Knopf: Jede Änderung steht sofort in der Projektdatei. Strg+C beendet den Editor. Das Handbuch erklärt
 alles im Kapitel [Der Editor im Browser](docs/manual/de.md#12-der-editor-im-browser).
+
+### Start ohne Argumente (Windows)
+
+Unter Windows öffnet ein Doppelklick auf `freemapper-print.exe` (oder ein einfaches `freemapper-print` in der
+Konsole) eine Startseite in Ihrem Browser. Karte und, wenn Sie möchten, Bahndatei wählen Sie in einer Liste auf
+der Seite, das Programm legt das Projekt wie `init` an und zeigt den Editor. Die Seite listet auch Ihre letzten
+Projekte und öffnet eines mit einem Klick. „Fertig“ beendet das Programm. Unter macOS und Linux zeigt ein Start
+ohne Argumente die Hilfe. Der Windows-Build übersetzt den Start
+und prüft die Regel, die ihn erkennt; den Doppelklick hat noch niemand von Hand ausprobiert. Das ist noch
+nicht veröffentlicht und kommt mit der nächsten Version. Das Handbuch beschreibt es unter
+[Start ohne Argumente](docs/manual/de.md#start-ohne-argumente).
 
 ## Mit einem KI-Agenten
 

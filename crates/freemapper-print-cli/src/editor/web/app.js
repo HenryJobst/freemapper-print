@@ -11,6 +11,7 @@ import * as masks from "./masks.js";
 import * as numbers from "./numbers.js";
 import * as exporter from "./exporter.js";
 import { noteItem } from "./notes.js";
+import * as startView from "./start.js";
 
 const POLL_MS = 2000;
 
@@ -686,6 +687,21 @@ async function start() {
       event.returnValue = "";
     }
   });
+  await begin();
+}
+
+// The project slot answers 409 { start: true } while the program waits for the start view; then the person
+// creates or opens a project there, and the editor starts as usual.
+async function begin() {
+  const answer = await get("api/project");
+  if (answer.status === 409 && answer.data?.start) {
+    startView.show({ onStarted: openEditor });
+    return;
+  }
+  await openEditor();
+}
+
+async function openEditor() {
   if (!(await loadProject())) return;
   const first = state.info.courses[0];
   state.course = first ? first.name : "";
@@ -836,6 +852,8 @@ async function write(name, body) {
 
 // Undo or redo of the last change.
 async function step(which) {
+  // No project is open while the start view shows.
+  if (document.body.classList.contains("starting")) return;
   if (state.writing) return;
   // The sheet changes under a half-drawn line, so it is thrown away, after asking.
   if (!(await leaveOk())) return;
@@ -895,6 +913,7 @@ const zoomBy = (factor) => zoomTo(state.zoom * factor);
 
 // Keys everywhere on the page: undo and redo, except where a field takes them for its own text.
 function onKey(event) {
+  if (document.body.classList.contains("starting")) return;
   if (event.key === "Escape" && masks.active() && !$("leave").open && !$("scope").open) {
     event.preventDefault();
     masks.cancel();
@@ -949,6 +968,7 @@ function nextNumber(direction) {
 // else they pan; N and Shift+N select the next and previous element, M and Shift+M the next and previous control
 // number; + and - zoom, 0 fits the page. Drawing on the map is mouse only.
 function onSheetKey(event) {
+  if (document.body.classList.contains("starting")) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const arrow = arrows[event.key];

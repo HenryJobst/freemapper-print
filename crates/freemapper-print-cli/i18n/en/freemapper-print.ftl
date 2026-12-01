@@ -965,3 +965,49 @@ editor-frames-result = { $added ->
         [one] Added 1 layout for the { $found } paper frames: { $layouts }.
        *[other] Added { $added } layouts for the { $found } paper frames: { $layouts }.
     }
+
+start-console-line = The start page is opening in your browser at { $url }. Ctrl+C ends the program.
+start-press-enter = Press Enter to close this window.
+start-error-relative-path = Give the file and folder paths in full, starting at the root of the drive.
+start-error-kind = The map kind must be sprint, schoolyard or forest.
+start-error-browse-kinds = The kind of files to list must be omap, courses or folder.
+start-error-map-missing = Name the map.
+start-browse-not-absolute = The folder path must be absolute.
+start-browse-dotted = The folder path must not contain "..".
+start-browse-not-folder = This path is not a folder.
+start-browse-unreadable = The folder cannot be read.
+start-browse-unreadable-why = The folder cannot be read: { $why }.
+start-browse-denied = permission denied
+start-browse-missing = it does not exist
+start-place-documents = Documents
+start-place-home = Home
+start-recent-write-failed = The list of recent projects could not be saved: { $reason }
+
+# The start view of the editor page (the program started without arguments).
+editor-start-heading = Start
+editor-start-recent-heading = Recent projects
+editor-start-recent-empty = No recent projects yet.
+editor-start-open-heading = Open a project
+editor-start-open-button = Choose a project folder…
+editor-start-create-heading = Create a project
+editor-start-map = Map (.omap)
+editor-start-courses = Courses (optional)
+editor-start-folder = Project folder
+editor-start-none = Nothing chosen
+editor-start-choose = Choose…
+editor-start-clear = Remove
+editor-start-create = Create project
+editor-start-done = Done
+editor-start-kind-question = Which kind of map is this?
+editor-start-kind-sprint = Sprint
+editor-start-kind-schoolyard = Schoolyard
+editor-start-kind-forest = Forest
+editor-start-exists = This folder holds a project already.
+editor-start-open-existing = Open that project
+editor-start-picker-omap = Choose a map
+editor-start-picker-courses = Choose a course file
+editor-start-picker-folder = Choose a folder
+editor-start-picker-places = Places
+editor-start-picker-up = Up one folder
+editor-start-picker-use = Use this folder
+editor-start-picker-empty = Nothing to choose here.

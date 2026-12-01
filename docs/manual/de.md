@@ -1781,6 +1781,42 @@ Editor ist beendet. Die Projektdatei ist …“. Nach „Fertig“ meldet auch d
 können. Nach Strg+C kann man ihr das nicht sagen; sie meldet nach wenigen Sekunden, solange der Tab sichtbar ist, „Die Verbindung zum Editor ist
 abgebrochen.“ und bietet „Neu laden“ an.
 
+### Start ohne Argumente
+
+Unter Windows starten Sie das Programm ohne Befehl: Doppelklick auf `freemapper-print.exe`, oder `freemapper-print`
+in eine Konsole tippen und Enter drücken. Es öffnet sich ein Konsolenfenster, das eine Zeile mit der Adresse der
+Startseite ausgibt. Die Seite öffnet sich in Ihrem Browser. Die Konsole muss offen bleiben, solange Sie arbeiten.
+Strg+C oder „Fertig“ beendet das Programm.
+
+Die Startseite hat drei Teile:
+
+- **Zuletzt geöffnet.** Die letzten zehn Projekte, die Sie hier angelegt oder geöffnet haben, das neueste zuerst,
+  mit Ordnername und Pfad. Ein Klick öffnet das Projekt im Editor. Ein Projekt, dessen Datei fehlt, steht nicht
+  in der Liste.
+- **Projekt öffnen.** Wählen Sie den Ordner, in dem `freemapper-print.toml` liegt.
+- **Projekt anlegen.** Wählen Sie die Karte (`.omap`), wenn Sie möchten eine Bahndatei (`.ppen` oder IOF-XML 3.0,
+  `.xml`) und den Projektordner. Die Seite schlägt `Dokumente\freemapper\<Kartenname>-<Datum>` vor, den Ordner,
+  in dem auch freemapper seine Karten ablegt. Sie können ihn ändern. Das Datum ist das UTC-Datum; kurz nach
+  Mitternacht Ortszeit kann der Ordner daher den Vortag tragen. Gibt es den Ordner schon, hängt das Programm eine
+  Zahl an (`-2`, `-3`). Liegt dort schon ein Projekt, überschreibt die Seite es nicht und bietet an, es zu
+  öffnen. Kann das Programm die Art der Karte nicht erkennen, fragt die Seite danach. „Projekt anlegen“ tut, was
+  `init` bei denselben Angaben tut, und zeigt dann den Editor.
+
+Die Seite hat keinen Datei-Dialog des Systems. Karten, Bahndateien und Ordner wählen Sie in einer Liste der Seite
+selbst, die bei Ihrem Dokumentenordner, Ihrem Home-Ordner und den Laufwerken beginnt. Versteckte Einträge stehen
+nicht darin.
+
+Ein Start bedient ein Projekt. „Fertig“ beendet das Programm, auf der Startseite wie im Editor; für ein anderes
+Projekt starten Sie das Programm neu und klicken es in der Liste an. Die Liste ist die Datei `recent.json` im
+Ordner `freemapper-print` Ihres Konfigurationsordners (unter Windows unterhalb von `%APPDATA%`). Sie enthält nur
+die Pfade der Projektdateien.
+
+Unter macOS und Linux zeigt ein Start ohne Argumente weiter die Hilfe, damit Skripte und Agenten nie versehentlich
+einen Server starten. Endet das Programm nach einem Doppelklick mit einem Fehler (zum Beispiel einer unbekannten Sprache in
+`FREEMAPPER_LANG`), gibt es die Meldung aus und wartet auf die Eingabetaste, damit das Fenster lesbar bleibt. Der
+Windows-Build übersetzt den Start und prüft die Regel, die einen Doppelklick erkennt; den Doppelklick selbst hat
+noch niemand von Hand auf einem echten Rechner ausprobiert.
+
 ### Die Seite
 
 - **Projekt** (Baum, links): Quellen (Karte und Bahndatei), Layouts, Masken, Gemeinsame Elemente, Zuordnungen und

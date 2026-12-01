@@ -10,6 +10,10 @@
   <script type="module" src="assets/app.js"></script>
 </head>
 <body class="frame">
+  <section id="start-view" hidden>
+    <h1 data-text="editor-start-heading"></h1>
+    <div id="start-body"></div>
+  </section>
   <main class="panes">
     <nav class="pane" id="pane-tree" data-label="editor-pane-tree" data-tree-label=""></nav>
     <section class="pane" id="pane-sheet" data-label="editor-pane-sheet">
@@ -75,6 +79,20 @@
       </ul>
     </details>
   </header>
+  <dialog id="picker" aria-labelledby="picker-title">
+    <h2 id="picker-title" tabindex="-1"></h2>
+    <h3 data-text="editor-start-picker-places"></h3>
+    <ul id="picker-places"></ul>
+    <p id="picker-dir"></p>
+    <p id="picker-error" role="alert" hidden></p>
+    <ul id="picker-list"></ul>
+    <p class="hint" id="picker-empty" data-text="editor-start-picker-empty" hidden></p>
+    <div class="dialog-buttons">
+      <button type="button" id="picker-up" data-text="editor-start-picker-up" hidden></button>
+      <button type="button" class="primary" id="picker-use" data-text="editor-start-picker-use" hidden></button>
+      <button type="button" id="picker-cancel" data-text="editor-cancel"></button>
+    </div>
+  </dialog>
   <dialog id="confirm" aria-labelledby="confirm-title">
     <h2 id="confirm-title" data-text="editor-move-shared-title"></h2>
     <p id="confirm-body"></p>

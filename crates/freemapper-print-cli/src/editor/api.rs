@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Path as UrlPath, Request, State};
+use axum::extract::{Path as UrlPath, Request};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use fluent_bundle::FluentArgs;
@@ -22,6 +22,7 @@ use serde::Deserialize;
 
 use super::edits::{self, EditError};
 use super::preview::{self, Drawn, PreviewError};
+use super::start_api::Current;
 use super::state::{History, Refusal};
 use crate::ops::{self, OpError};
 use crate::text::{Lang, TEXTS, Texts};
@@ -90,6 +91,17 @@ pub(super) static DRAWS: std::sync::LazyLock<Mutex<HashMap<PathBuf, usize>>> =
 /// How many pages the server remembers a preview counter for.
 const PAGES_KEPT: usize = 32;
 
+/// The language of a request: the person's setting, else the browser's, else English.
+pub(super) fn request_lang(fixed: Option<&str>, headers: &HeaderMap) -> Lang {
+    let accept = headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|value| value.to_str().ok());
+    let code = texts_language(fixed, accept);
+    TEXTS
+        .parse_lang_arg(code)
+        .unwrap_or_else(|_| Lang::english())
+}
+
 /// What the handlers share.
 pub(super) struct Api {
     /// The export in progress.
@@ -131,13 +143,7 @@ impl Api {
 
     /// The language of this request: the person's setting, else the browser's, else English.
     pub(super) fn lang(&self, headers: &HeaderMap) -> Lang {
-        let accept = headers
-            .get(header::ACCEPT_LANGUAGE)
-            .and_then(|value| value.to_str().ok());
-        let code = texts_language(self.fixed.as_deref(), accept);
-        TEXTS
-            .parse_lang_arg(code)
-            .unwrap_or_else(|_| Lang::english())
+        request_lang(self.fixed.as_deref(), headers)
     }
 
     /// The revision of the project file as it is on disk now.
@@ -468,7 +474,7 @@ fn scrub_tokens(text: &str, spare_quoted_unix: bool) -> String {
         .collect()
 }
 
-fn json(value: &serde_json::Value) -> Response {
+pub(super) fn json(value: &serde_json::Value) -> Response {
     (
         [(header::CONTENT_TYPE, "application/json")],
         value.to_string(),
@@ -478,7 +484,7 @@ fn json(value: &serde_json::Value) -> Response {
 
 /// `GET api/revision`: `{ revision, sources, can_undo, can_redo }`: the revision of the project file and the signature of the map and
 /// course file it names, as they are now. The page reads the project again when either changes.
-pub(super) async fn get_revision(State(api): State<Arc<Api>>, headers: HeaderMap) -> Response {
+pub(super) async fn get_revision(Current(api): Current, headers: HeaderMap) -> Response {
     let lang = api.lang(&headers);
     let project = api.project.clone();
     match tokio::task::spawn_blocking(move || api.stamp().map(|stamp| (stamp, api.history_flags())))
@@ -496,7 +502,7 @@ pub(super) async fn get_revision(State(api): State<Arc<Api>>, headers: HeaderMap
 }
 
 /// `GET api/project`: `{ lang, revision, ...ProjectInfo }`, without the file's path.
-pub(super) async fn get_project(State(api): State<Arc<Api>>, headers: HeaderMap) -> Response {
+pub(super) async fn get_project(Current(api): Current, headers: HeaderMap) -> Response {
     let lang = api.lang(&headers);
     let project = api.project.clone();
     let answer = tokio::task::spawn_blocking(move || -> Result<serde_json::Value, OpError> {
@@ -571,7 +577,7 @@ fn looks_absolute(path: &str) -> bool {
 
 /// `GET api/spec`: `{ revision, layouts, shared }`, the layouts and shared elements as the project file has them,
 /// for the page's forms. Like the rest it names no file.
-pub(super) async fn get_spec(State(api): State<Arc<Api>>, headers: HeaderMap) -> Response {
+pub(super) async fn get_spec(Current(api): Current, headers: HeaderMap) -> Response {
     let lang = api.lang(&headers);
     let project = api.project.clone();
     let answer = tokio::task::spawn_blocking(move || -> Result<serde_json::Value, OpError> {
@@ -594,7 +600,7 @@ pub(super) async fn get_spec(State(api): State<Arc<Api>>, headers: HeaderMap) ->
 }
 
 /// The query string as `name -> value`, percent-decoded; `+` is a space.
-fn query(request_query: Option<&str>) -> HashMap<String, String> {
+pub(super) fn query(request_query: Option<&str>) -> HashMap<String, String> {
     request_query
         .unwrap_or_default()
         .split('&')
@@ -739,7 +745,7 @@ fn preview_body(drawn: &Drawn, lang: &Lang) -> Result<serde_json::Value, Preview
 /// its sheet is done, answers 409 `superseded`: the page shows its newest answer only. Pages do not outdate each
 /// other.
 pub(super) async fn get_preview(
-    State(api): State<Arc<Api>>,
+    Current(api): Current,
     headers: HeaderMap,
     request: Request,
 ) -> Response {
@@ -810,7 +816,7 @@ struct HitRequest {
 /// `POST api/hit { course, layout, x_mm, y_mm }`: `{ kind, id }` of what lies at the point of the page (mm, y
 /// down), or `{ kind: null, id: null }` where nothing does.
 pub(super) async fn post_hit(
-    State(api): State<Arc<Api>>,
+    Current(api): Current,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
@@ -882,7 +888,7 @@ fn answer(done: Done, lang: &Lang) -> Response {
 /// can_redo, result }`, 400 for a missing revision or a form that does not fit, 404 for a name that is no op, 409
 /// when the file is no longer the one the page saw, 422 for a change that is refused (the file stays as it was).
 pub(super) async fn post_op(
-    State(api): State<Arc<Api>>,
+    Current(api): Current,
     UrlPath(name): UrlPath<String>,
     headers: HeaderMap,
     body: axum::body::Bytes,
@@ -919,7 +925,7 @@ async fn step(api: Arc<Api>, headers: HeaderMap, undo: bool) -> Response {
 /// `POST api/undo` with `X-Freemapper-Revision`: puts the file back as it was before the last edit; the answer is
 /// that of `post_op` with a `null` result. 422 when there is nothing to undo or the file changed outside.
 pub(super) async fn post_undo(
-    State(api): State<Arc<Api>>,
+    Current(api): Current,
     headers: HeaderMap,
     _body: axum::body::Bytes,
 ) -> Response {
@@ -928,7 +934,7 @@ pub(super) async fn post_undo(
 
 /// `POST api/redo`: the edit undo took back.
 pub(super) async fn post_redo(
-    State(api): State<Arc<Api>>,
+    Current(api): Current,
     headers: HeaderMap,
     _body: axum::body::Bytes,
 ) -> Response {
@@ -1058,7 +1064,7 @@ fn export_answer(
 /// Stopped by `POST api/export/cancel`, it answers 200 with `stopped: true` and a sentence that counts the PDFs
 /// written. One export runs at a time.
 pub(super) async fn post_export(
-    State(api): State<Arc<Api>>,
+    Current(api): Current,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
@@ -1163,7 +1169,7 @@ pub(super) async fn post_export(
 }
 
 /// `GET api/export/status`: `{ running, pages, last }`, the progress the page shows in its status bar.
-pub(super) async fn get_export_status(State(api): State<Arc<Api>>) -> Response {
+pub(super) async fn get_export_status(Current(api): Current) -> Response {
     let job = &api.export;
     let last = job.last.lock().unwrap_or_else(|e| e.into_inner()).clone();
     json(&serde_json::json!({
@@ -1175,7 +1181,7 @@ pub(super) async fn get_export_status(State(api): State<Arc<Api>>) -> Response {
 
 /// `POST api/export/cancel`: the running export stops after the sheet in hand; `{ running }` says whether there was one.
 pub(super) async fn post_export_cancel(
-    State(api): State<Arc<Api>>,
+    Current(api): Current,
     _body: axum::body::Bytes,
 ) -> Response {
     let running = api.export.running.load(Ordering::SeqCst);
@@ -1187,7 +1193,7 @@ pub(super) async fn post_export_cancel(
 
 /// `GET api/check`: what `check_project` returns (`map_scale`, `needs_attention`, `course_file`, `courses`,
 /// `layouts`, each note with `kind`, `severity`, `course` and `message`), for the page's notices.
-pub(super) async fn get_check(State(api): State<Arc<Api>>, headers: HeaderMap) -> Response {
+pub(super) async fn get_check(Current(api): Current, headers: HeaderMap) -> Response {
     let lang = api.lang(&headers);
     let project = api.project.clone();
     let for_check = lang.clone();

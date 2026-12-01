@@ -123,3 +123,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0080](0080-paper-sizes-a6-to-a2.md) | Paper sizes A6 to A2 | Accepted, amends [0079](0079-layouts-from-paper-frames.md) | 2026-11-28 |
 | [0081](0081-description-placement-per-course.md) | Description placement per course | Accepted, amends [0037](0037-control-description-box.md) | 2026-11-30 |
 | [0082](0082-browser-e2e-tests.md) | Browser tests of the editor | Accepted | 2026-11-30 |
+| [0083](0083-start-page-without-arguments.md) | Start page without arguments | Accepted | 2026-11-30 |

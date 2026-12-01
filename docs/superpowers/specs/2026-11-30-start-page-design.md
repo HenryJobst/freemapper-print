@@ -1,7 +1,7 @@
 # Start without arguments: a start page in the browser, design
 
 Date: 2026-11-30
-Status: Draft for approval
+Status: Accepted
 Issue: #23
 
 ## Intent

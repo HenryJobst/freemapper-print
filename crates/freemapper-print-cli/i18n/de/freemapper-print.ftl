@@ -965,3 +965,49 @@ editor-frames-result = { $added ->
         [one] 1 Layout für die { $found } Papierrahmen angelegt: { $layouts }.
        *[other] { $added } Layouts für die { $found } Papierrahmen angelegt: { $layouts }.
     }
+
+start-console-line = Die Startseite öffnet sich im Browser unter { $url }. Strg+C beendet das Programm.
+start-press-enter = Drücken Sie die Eingabetaste, um dieses Fenster zu schließen.
+start-error-relative-path = Datei- und Ordnerpfade vollständig angeben, vom Wurzelverzeichnis des Laufwerks an.
+start-error-kind = Die Kartenart muss sprint, schoolyard oder forest sein.
+start-error-browse-kinds = Die Art der Dateien muss omap, courses oder folder sein.
+start-error-map-missing = Geben Sie die Karte an.
+start-browse-not-absolute = Der Ordnerpfad muss absolut sein.
+start-browse-dotted = Der Ordnerpfad darf kein „..“ enthalten.
+start-browse-not-folder = Dieser Pfad ist kein Ordner.
+start-browse-unreadable = Der Ordner lässt sich nicht lesen.
+start-browse-unreadable-why = Der Ordner lässt sich nicht lesen: { $why }.
+start-browse-denied = Zugriff verweigert
+start-browse-missing = er existiert nicht
+start-place-documents = Dokumente
+start-place-home = Persönlicher Ordner
+start-recent-write-failed = Die Liste der zuletzt geöffneten Projekte konnte nicht gespeichert werden: { $reason }
+
+# The start view of the editor page (the program started without arguments).
+editor-start-heading = Start
+editor-start-recent-heading = Zuletzt geöffnet
+editor-start-recent-empty = Noch keine zuletzt geöffneten Projekte.
+editor-start-open-heading = Projekt öffnen
+editor-start-open-button = Projektordner wählen…
+editor-start-create-heading = Projekt anlegen
+editor-start-map = Karte (.omap)
+editor-start-courses = Bahnen (optional)
+editor-start-folder = Projektordner
+editor-start-none = Nichts gewählt
+editor-start-choose = Wählen…
+editor-start-clear = Entfernen
+editor-start-create = Projekt anlegen
+editor-start-done = Fertig
+editor-start-kind-question = Welche Art Karte ist das?
+editor-start-kind-sprint = Sprint
+editor-start-kind-schoolyard = Schulhof
+editor-start-kind-forest = Wald
+editor-start-exists = In diesem Ordner liegt schon ein Projekt.
+editor-start-open-existing = Dieses Projekt öffnen
+editor-start-picker-omap = Karte wählen
+editor-start-picker-courses = Bahndatei wählen
+editor-start-picker-folder = Ordner wählen
+editor-start-picker-places = Orte
+editor-start-picker-up = Eine Ebene hoch
+editor-start-picker-use = Diesen Ordner nehmen
+editor-start-picker-empty = Hier gibt es nichts zu wählen.

@@ -15,6 +15,7 @@ const FORMS_JS: &str = include_str!("web/forms.js");
 const MASKS_JS: &str = include_str!("web/masks.js");
 const NUMBERS_JS: &str = include_str!("web/numbers.js");
 const NOTES_JS: &str = include_str!("web/notes.js");
+const START_JS: &str = include_str!("web/start.js");
 const EXPORTER_JS: &str = include_str!("web/exporter.js");
 const APP_CSS: &str = include_str!("web/app.css");
 
@@ -57,6 +58,7 @@ fn every_text_the_page_names_exists() {
         MASKS_JS,
         NUMBERS_JS,
         EXPORTER_JS,
+        START_JS,
     ] {
         for (at, _) in source.match_indices("\"editor-") {
             let rest = &source[at + 1..];
@@ -90,6 +92,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
         ("numbers.js", NUMBERS_JS.as_bytes()),
         ("exporter.js", EXPORTER_JS.as_bytes()),
         ("notes.js", NOTES_JS.as_bytes()),
+        ("start.js", START_JS.as_bytes()),
         ("app.css", APP_CSS.as_bytes()),
     ]);
     if let Err(problems) = check_page_rules(&files, BUDGET) {
@@ -318,4 +321,161 @@ fn the_description_of_a_course_sheet_moves_its_own_row() {
     assert!(form.contains(r#"at: "auto""#));
     assert!(form.contains("noteItem(note)"));
     assert!(form.contains("disabled = !placement"));
+}
+
+/// The `editor-start-*` ids a source names in double quotes.
+fn start_ids(source: &str) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    for (at, _) in source.match_indices("\"editor-start-") {
+        let rest = &source[at + 1..];
+        ids.insert(rest[..rest.find('"').unwrap()].to_owned());
+    }
+    ids
+}
+
+#[test]
+fn the_start_view_uses_exactly_the_start_texts_of_both_catalogs() {
+    let mut used = start_ids(START_JS);
+    used.extend(start_ids(INDEX));
+    for attribute in ["data-text", "data-label"] {
+        let needle = format!("{attribute}=\"editor-start-");
+        for (at, _) in INDEX.match_indices(&needle) {
+            let rest = &INDEX[at + attribute.len() + 2..];
+            used.insert(rest[..rest.find('"').unwrap()].to_owned());
+        }
+    }
+    assert!(used.len() > 10, "{used:?}");
+    for code in ["en", "de"] {
+        let known: BTreeSet<String> = family(code)
+            .into_iter()
+            .filter(|id| id.starts_with("editor-start-"))
+            .collect();
+        assert_eq!(used, known, "{code}");
+    }
+}
+
+#[test]
+fn the_page_loads_the_start_view_and_asks_the_project_first() {
+    assert!(APP_JS.contains(r#"import * as startView from "./start.js";"#));
+    let begin = function_body(APP_JS, "begin");
+    let ask = begin
+        .find(r#"get("api/project")"#)
+        .expect("asks api/project");
+    assert!(begin.contains("409") && begin.contains("start"));
+    assert!(begin.contains("startView.show("));
+    assert!(ask < begin.find("startView.show(").unwrap());
+    // After create or open the page runs the editor's own start.
+    assert!(begin.contains("openEditor"));
+    assert!(START_JS.contains("onStarted"));
+}
+
+#[test]
+fn the_start_view_ends_the_program_like_the_editor_does() {
+    assert!(START_JS.contains(r#"post("api/done")"#));
+    assert!(START_JS.contains(r#"say("editor-status-closed")"#));
+}
+
+#[test]
+fn the_picker_asks_three_kinds_and_builds_paths_only_from_browse_answers() {
+    assert!(START_JS.contains(r#"const KINDS = ["omap", "courses", "folder"];"#));
+    assert!(START_JS.contains("KINDS.includes(kind)"));
+    assert!(!START_JS.contains("kinds=project"));
+    // The address of a listing comes from an answer (`dir` of a listing, an entry, a place or `parent`).
+    assert!(START_JS.contains("api/start/browse?kinds="));
+    assert!(START_JS.contains("encodeURIComponent("));
+    // No path is joined from pieces on the page.
+    for needle in [r#"+ "/""#, r#"+ "\\""#, r#"`${"#, ".join("] {
+        let hits = START_JS.matches(needle).count();
+        if needle == r#"`${"# {
+            // Template strings may only build the urls of the routes, never a path.
+            for line in START_JS.lines().filter(|l| l.contains(needle)) {
+                assert!(line.contains("api/start/"), "{line}");
+            }
+        } else {
+            assert_eq!(hits, 0, "{needle}");
+        }
+    }
+    // The picker offers the way back to the start places when a folder has no parent.
+    assert!(START_JS.contains("listing.parent"));
+    assert!(START_JS.contains("listing.places"));
+}
+
+#[test]
+fn the_start_view_puts_data_in_as_text_only() {
+    for needle in [
+        "innerHTML",
+        "insertAdjacentHTML",
+        "outerHTML",
+        "document.write",
+    ] {
+        assert!(!START_JS.contains(needle), "{needle}");
+    }
+    assert!(START_JS.contains("textContent") || START_JS.contains("text:"));
+}
+
+#[test]
+fn the_start_calls_cover_the_routes_and_the_three_answers_of_create() {
+    for route in [
+        "api/start/recent",
+        "api/start/browse",
+        "api/start/defaults?map=",
+        "api/start/create",
+        "api/start/open",
+    ] {
+        assert!(START_JS.contains(route), "{route}");
+    }
+    assert!(START_JS.contains("need_kind"));
+    assert!(START_JS.contains("exists"));
+    for kind in ["sprint", "schoolyard", "forest"] {
+        assert!(START_JS.contains(&format!("\"{kind}\"")), "{kind}");
+    }
+}
+
+#[test]
+fn the_start_view_sends_one_request_at_a_time_and_starts_the_editor_once() {
+    // Every action goes through `run`, which turns the buttons off; `started` runs once.
+    assert!(START_JS.contains("if (busy) return;"));
+    assert!(START_JS.contains("if (begun) return;"));
+    assert!(START_JS.contains("button.disabled = true"));
+    for call in [
+        "run(() => open(project.path))",
+        "run(() => open(folder))",
+        "run(createProject)",
+        "run(() => open(answer.data.exists))",
+    ] {
+        assert!(START_JS.contains(call), "{call}");
+    }
+    // Only `run`'s callers post to open and create.
+    assert_eq!(START_JS.matches(r#"post("api/start/create""#).count(), 1);
+    assert_eq!(START_JS.matches(r#"post("api/start/open""#).count(), 1);
+}
+
+#[test]
+fn the_picker_moves_focus_after_each_listing_and_the_kind_question_follows_the_inputs() {
+    assert!(START_JS.contains(r#"?? $("picker-title")).focus()"#));
+    assert!(INDEX.contains(r#"id="picker-title" tabindex="-1""#));
+    assert!(START_JS.contains("const changed = () => {"));
+    assert!(START_JS.matches("changed();").count() >= 4);
+}
+
+#[test]
+fn keys_and_undo_do_nothing_while_the_start_view_shows() {
+    // `starting` is the body class the start view sets; no project is open then.
+    let guard = r#"document.body.classList.contains("starting")"#;
+    let key = APP_JS.split("function onKey(event) {").nth(1).unwrap();
+    assert!(
+        key.trim_start()
+            .starts_with(&format!("if ({guard}) return;"))
+    );
+    let step = APP_JS.split("async function step(which) {").nth(1).unwrap();
+    assert!(step[..120].contains(&format!("if ({guard}) return;")));
+    let sheet_key = APP_JS.split("function onSheetKey(event) {").nth(1).unwrap();
+    assert!(sheet_key.trim_start().starts_with(&format!("if ({guard}")));
+}
+
+#[test]
+fn a_started_answer_to_create_or_open_switches_to_the_editor() {
+    // 409 { started: true }: another tab or an earlier click already filled the slot.
+    assert!(START_JS.contains("answer.status === 409 && answer.data?.started"));
+    assert_eq!(START_JS.matches("answer.data?.started").count(), 2);
 }
