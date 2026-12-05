@@ -32,15 +32,15 @@
   </control>
   <control id="7" kind="normal">
     <code>35</code>
-    <location x="150" y="-60" />
+    <location x="90" y="-40" />
   </control>
   <control id="8" kind="normal">
     <code>36</code>
-    <location x="140" y="-170" />
+    <location x="-60" y="-40" />
   </control>
   <control id="9" kind="normal">
     <code>37</code>
-    <location x="40" y="-150" />
+    <location x="40" y="-110" />
   </control>
   <course id="1" kind="normal" order="1">
     <name>Kurz</name>
