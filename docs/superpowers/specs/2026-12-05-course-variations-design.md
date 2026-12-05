@@ -1,7 +1,7 @@
 # Course variations: printing forks and loops from the `.ppen`, design
 
 Date: 2026-12-05
-Status: Accepted
+Status: Implemented
 Issue: #22
 
 ## Intent
