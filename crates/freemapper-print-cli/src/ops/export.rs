@@ -104,6 +104,12 @@ pub fn export(
     args: &ExportArgs,
     progress: &mut dyn FnMut(ExportProgress<'_>) -> ControlFlow<()>,
 ) -> Result<ExportResult, OpError> {
+    // Variants belong to the one course they choose for; without it they would go unused.
+    if !args.variants.is_empty() && args.courses.is_empty() {
+        return Err(OpError::Selection(
+            freemapper_print::variations::SelectionError::VariantNeedsOneCourse,
+        ));
+    }
     let mut loaded = load_project(&args.project)?;
     let view_dir = apply_views(&mut loaded, &args.views)?;
     let layouts =

@@ -60,6 +60,9 @@ pub enum OpError {
         course: String,
         first_codes: Vec<String>,
     },
+    /// `set_variations` was given codes that cannot be written for the course: a course without forks or loops, one
+    /// the reader refused, a code the course lacks, an empty code or too many (usage).
+    SetVariations(freemapper_print::variations::SelectionError),
     /// The project file chooses variations that cannot print (an unknown code, too many, a name taken); nothing
     /// was exported. The notes say which.
     VariationChoice(Vec<freemapper_print::variations::VariationNote>),

@@ -115,7 +115,7 @@ fn stdout_carries_only_json_rpc_and_eof_ends_the_server() {
         answer(1)["result"]["serverInfo"]["name"],
         "freemapper-print"
     );
-    assert_eq!(answer(2)["result"]["tools"].as_array().unwrap().len(), 17);
+    assert_eq!(answer(2)["result"]["tools"].as_array().unwrap().len(), 18);
     let check = &answer(3)["result"];
     assert_ne!(check["isError"], true, "{check}");
     let text = check["content"][0]["text"].as_str().unwrap();
@@ -1508,4 +1508,104 @@ fn check_project_has_variations_and_error_notes() {
     let message = unchosen["message"].as_str().unwrap();
     assert!(message.contains("export_project"), "{message}");
     assert!(!message.contains("--variant"), "{message}");
+}
+
+#[test]
+fn set_variations_writes_the_choice_that_check_project_reads() {
+    let dir = variation_project("");
+    let mut server = Server::start(&[]);
+    let (error, texts) = server.call_all(
+        "set_variations",
+        json!({ "project": dir.path(), "course": "Gabel", "codes": ["B", "A"] }),
+    );
+    assert!(!error, "{texts:?}");
+    let result = json_text(&texts);
+    assert_eq!(result["change"], "added");
+    assert_eq!(result["assignment"]["variations"], json!(["B", "A"]));
+    let (error, texts) = server.call_all(
+        "set_variations",
+        json!({ "project": dir.path(), "course": "Schleife", "codes": ["CAB"] }),
+    );
+    assert!(!error, "{texts:?}");
+    let (error, texts) = server.call_all("check_project", json!({ "project": dir.path() }));
+    assert!(!error, "{texts:?}");
+    let doc = json_text(&texts);
+    assert_eq!(doc["variations"][0]["chosen"], json!(["B", "A"]));
+    assert_eq!(doc["variations"][1]["chosen"], json!(["CAB"]));
+    let kinds: Vec<&str> = doc["course_file"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["kind"].as_str().unwrap())
+        .collect();
+    assert!(!kinds.contains(&"course_variations"), "{doc}");
+}
+
+#[test]
+fn set_variations_refuses_codes_the_course_cannot_print() {
+    let dir = variation_project("");
+    let before = std::fs::read_to_string(dir.path().join("freemapper-print.toml")).unwrap();
+    let mut server = Server::start(&[]);
+    let mut call = |course: &str, codes: Value| {
+        let (error, texts) = server.call_all(
+            "set_variations",
+            json!({ "project": dir.path(), "course": course, "codes": codes }),
+        );
+        assert!(error, "{texts:?}");
+        texts.join(" ")
+    };
+    let plain = call("Kurz", json!(["A"]));
+    assert!(
+        plain.contains("course \"Kurz\" has no forks or loops, so it has no variations to choose"),
+        "{plain}"
+    );
+    let unknown = call("Gabel", json!(["C"]));
+    assert!(unknown.contains("has no variation C"), "{unknown}");
+    let empty = call("Gabel", json!([""]));
+    assert!(empty.contains("a variation code is empty"), "{empty}");
+    for message in [plain, unknown, empty] {
+        assert!(
+            !message.contains("--") && !message.contains("for variants"),
+            "{message}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("freemapper-print.toml")).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn export_project_refuses_too_many_variants_and_variants_with_layouts() {
+    let dir = variation_project("");
+    let out = dir.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let mut server = Server::start(&[]);
+    let codes: Vec<String> = (0..501).map(|i| format!("A{i}")).collect();
+    let (error, texts) = server.call_all(
+        "export_project",
+        json!({
+            "project": dir.path(), "out_dir": out,
+            "courses": ["Schleife"], "variants": codes
+        }),
+    );
+    assert!(error, "{texts:?}");
+    let message = texts.join(" ");
+    assert!(
+        message.contains("variants asks for 501 variations of course \"Schleife\""),
+        "{message}"
+    );
+    assert!(!message.contains("--variant"), "{message}");
+    // variants with layouts and no courses would export the layouts and drop the variants.
+    let (error, texts) = server.call_all(
+        "export_project",
+        json!({
+            "project": dir.path(), "out_dir": out,
+            "layouts": ["a4"], "variants": ["A"]
+        }),
+    );
+    assert!(error, "{texts:?}");
+    let message = texts.join(" ");
+    assert!(message.contains("variants"), "{message}");
+    assert!(names_in(&out).is_empty(), "{:?}", names_in(&out));
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The edits behind the MCP tools `set_layout`, `set_element` and `assign_mask`: each changes one table of the
-//! project file through [`project::set_layout`], [`project::set_element`] or [`project::set_assignment`], which
-//! keep the rest of the file as it was. The CLI has no commands for them.
+//! The edits behind the MCP tools `set_layout`, `set_element`, `assign_mask` and `set_variations`: each changes
+//! one table of the project file through [`project::set_layout`], [`project::set_element`] or
+//! [`project::set_assignment`], which keep the rest of the file as it was. The CLI has no commands for them.
 
 use std::path::PathBuf;
 
@@ -256,6 +256,101 @@ pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
     })
 }
 
+/// What `set_variations` takes.
+#[derive(Debug, Clone, Default)]
+pub struct VariationsArgs {
+    /// The project file or its folder.
+    pub project: PathBuf,
+    /// A course with forks or loops of the course file.
+    pub course: String,
+    /// The codes that print, in order; they replace the row's. Empty: the row chooses none.
+    pub codes: Vec<String>,
+    /// The layout; `None` keeps the course's layout.
+    pub layout: Option<String>,
+}
+
+/// Writes `variations` on the assignment row of a course with forks or loops: the codes that print, checked
+/// against the course file (each once, in the order given, at most
+/// [`freemapper_print::variations::MAX_CHOSEN_VARIATIONS`]). The row keeps its mask and, unless `layout` is given,
+/// its layout; a new row takes the layout the course prints on now. The team table still adds its codes.
+pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
+    use freemapper_print::variations::{SelectionError, resolve_selection};
+    let loaded = load_project(&args.project)?;
+    let Some(file) = freemapper_print::courses::read_course_file(&loaded)
+        .map_err(|err| OpError::Courses(anyhow::Error::new(err)))?
+    else {
+        return Err(OpError::AssignNeedsCourseFile);
+    };
+    let course = args.course.clone();
+    if !file.variations.courses.iter().any(|c| c.name == course) {
+        let refused = file.variations.refused.iter().any(|r| r.name == course);
+        if refused || file.raw.courses.iter().any(|c| c.name == course) {
+            return Err(OpError::SetVariations(if refused {
+                SelectionError::VariantOnRefusedCourse { course }
+            } else {
+                SelectionError::VariantOnPlainCourse { course }
+            }));
+        }
+        return Err(OpError::UnknownCourse {
+            name: course,
+            known: file
+                .variations
+                .courses
+                .iter()
+                .map(|c| c.name.clone())
+                .collect(),
+        });
+    }
+    // The checks of `--variant`: no empty code, at most the cap, every code in the course, each once.
+    let codes = if args.codes.is_empty() {
+        Vec::new()
+    } else {
+        resolve_selection(&file, std::slice::from_ref(&course), &args.codes)
+            .map_err(OpError::SetVariations)?
+            .request
+            .replace
+            .into_iter()
+            .next()
+            .map(|(_, codes)| codes)
+            .unwrap_or_default()
+    };
+    let row = loaded
+        .project
+        .assignments
+        .iter()
+        .find(|a| a.course == course);
+    let layout = match &args.layout {
+        Some(id) => {
+            if !loaded.project.layouts.iter().any(|l| &l.id == id) {
+                return Err(OpError::UnknownLayout {
+                    id: id.clone(),
+                    known: loaded
+                        .project
+                        .layouts
+                        .iter()
+                        .map(|l| l.id.clone())
+                        .collect(),
+                });
+            }
+            id.clone()
+        }
+        None => layout_for(&loaded.project, &course).0.id.clone(),
+    };
+    let assignment = Assignment {
+        mask: row.and_then(|a| a.mask.clone()),
+        course,
+        layout,
+        variations: codes,
+    };
+    let (_, change) = project::set_assignment(&loaded.path, &assignment)
+        .map_err(|source| edit_error(&loaded.path, source))?;
+    Ok(AssignResult {
+        path: loaded.path,
+        change,
+        assignment,
+    })
+}
+
 /// A refusal of the project file as an [`OpError`]: a failed write, or a change that was not made.
 pub(super) fn edit_error(path: &std::path::Path, source: ProjectError) -> OpError {
     match source {
@@ -315,6 +410,62 @@ mod tests {
         })
         .unwrap();
         assert_eq!(result.assignment.course, "Gabel");
+    }
+
+    #[test]
+    fn set_variations_writes_the_codes_and_keeps_layout_and_mask() {
+        use crate::ops::testing::variations_copy;
+        use freemapper_print::variations::SelectionError as S;
+        let dir = variations_copy(
+            "luebeck-variations.ppen",
+            false,
+            "[[masks]]\nid = \"w\"\npolygons = [[[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]]]\n\
+             [[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nmask = \"w\"\n",
+        );
+        let set = |course: &str, codes: &[&str]| {
+            set_variations(&VariationsArgs {
+                project: dir.path().to_path_buf(),
+                course: course.into(),
+                codes: codes.iter().map(|c| c.to_string()).collect(),
+                layout: None,
+            })
+        };
+        let result = set("Gabel", &["B", "A", "B"]).unwrap();
+        assert_eq!(result.change, Change::Changed);
+        assert_eq!(result.assignment.variations, ["B", "A"]);
+        assert_eq!(result.assignment.mask.as_deref(), Some("w"));
+        assert_eq!(result.assignment.layout, "a4");
+        // A course without a row gets one on the layout it prints on now.
+        let result = set("Schleife", &["CAB"]).unwrap();
+        assert_eq!(result.change, Change::Added);
+        assert_eq!(result.assignment.layout, "a4");
+        let loaded = crate::ops::load_project(dir.path()).unwrap();
+        assert_eq!(loaded.project.assignments[0].variations, ["B", "A"]);
+        assert_eq!(loaded.project.assignments[1].variations, ["CAB"]);
+        // An empty list takes the choice back.
+        assert!(set("Gabel", &[]).unwrap().assignment.variations.is_empty());
+        let refused = |course: &str, codes: &[&str]| match set(course, codes) {
+            Err(OpError::SetVariations(e)) => e,
+            other => panic!("{other:?}"),
+        };
+        assert!(matches!(
+            refused("Kurz", &["A"]),
+            S::VariantOnPlainCourse { .. }
+        ));
+        assert!(matches!(refused("Gabel", &["C"]), S::UnknownVariant { .. }));
+        assert!(matches!(refused("Gabel", &[""]), S::EmptyCode));
+        let many: Vec<String> = (0..=freemapper_print::variations::MAX_CHOSEN_VARIATIONS)
+            .map(|i| format!("A{i}"))
+            .collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert!(matches!(refused("Gabel", &many), S::TooManyVariants { .. }));
+        assert!(matches!(
+            set("Gabel A", &["A"]),
+            Err(OpError::UnknownCourse { .. })
+        ));
+        // Nothing of the refusals reached the file.
+        let after = crate::ops::load_project(dir.path()).unwrap();
+        assert_eq!(after.project.assignments.len(), 2);
     }
 
     #[test]

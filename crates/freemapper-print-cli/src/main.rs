@@ -578,6 +578,7 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             )),
         ))
         .into(),
+        E::SetVariations(err) => UsageError(set_variations_error(texts, &err)).into(),
         E::NothingChosen {
             course,
             count,
@@ -2791,6 +2792,26 @@ fn selection_error(texts: &Texts, error: &freemapper_print::variations::Selectio
             "error-variant-too-many",
             Some(&args!("course" => printable(course), "count" => *given, "max" => *max)),
         ),
+    }
+}
+
+/// The message for codes that `set_variations` cannot write: the selection's messages, except where those name
+/// `--variant` or `variants`.
+fn set_variations_error(
+    texts: &Texts,
+    error: &freemapper_print::variations::SelectionError,
+) -> String {
+    use freemapper_print::variations::SelectionError as S;
+    match error {
+        S::VariantOnPlainCourse { course } => texts.get(
+            "error-variations-plain-course",
+            Some(&args!("course" => printable(course))),
+        ),
+        S::TooManyVariants { course, given, max } => texts.get(
+            "error-variations-too-many",
+            Some(&args!("course" => printable(course), "count" => *given, "max" => *max)),
+        ),
+        other => selection_error(texts, other),
     }
 }
 
