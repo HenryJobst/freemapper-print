@@ -78,8 +78,8 @@ pub enum VariationNote {
     AssignmentsUnmatched { course: String, codes: Vec<String> },
     /// The team table names a course family that is no variation course of the course file.
     FamilyUnknown { family: String },
-    /// The variation `name` of `course` has the name of a plain course; the plain course prints, the variation
-    /// does not.
+    /// The variation `name` of `course` has the name of a course already in the event: a plain course, or the same
+    /// variation of an earlier variation course of the same name. That one prints, this variation does not.
     NameTaken { course: String, name: String },
     /// A number correction of the base course names a control that the printed variation `course` does not
     /// visit; it has no effect there.
@@ -141,6 +141,10 @@ pub enum SelectionError {
     VariantNeedsOneCourse,
     #[error("course {course} has no forks or loops, so it has no variants")]
     VariantOnPlainCourse { course: String },
+    #[error(
+        "course {course} has forks or loops that cannot be read, so none of its variants can print"
+    )]
+    VariantOnRefusedCourse { course: String },
     #[error("course {course} has no variant {code}; valid ones include {}", valid.join(", "))]
     UnknownVariant {
         course: String,
@@ -169,7 +173,9 @@ pub fn has_code(course: &VariationCourse, code: &str) -> bool {
 }
 
 /// The variation course and code that `name` (`<course> <code>`) stands for: the longest course name that
-/// `name` starts with, followed by a space and a code that is not empty. The code is not checked.
+/// `name` starts with, followed by a space and a code that is not empty. The code is not checked. A shorter
+/// course name that also matches would leave a code with a space in it (the one after the longer name), and
+/// codes are letters only, so trying it when the code is wrong for the longer one could never find a variation.
 pub fn split_variation_name<'a>(
     courses: &'a [VariationCourse],
     name: &'a str,
@@ -195,7 +201,9 @@ fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
 ///
 /// With `variants`, `courses` must hold exactly one name, of a variation course, and each code must exist; the
 /// codes replace the choice of the project file and the team table for that course, and `names` are the
-/// variation names in the order given (each once). Without `variants`, every name stays as given: a plain
+/// variation names in the order given (each once). A plain course is [`SelectionError::VariantOnPlainCourse`], a
+/// course with forks or loops the reader refused [`SelectionError::VariantOnRefusedCourse`], and a name the file
+/// does not have stays as given, without variants, for the selection to report as unknown. Without `variants`, every name stays as given: a plain
 /// course's name selects it (also when it looks like `<course> <code>`), a variation course's name selects its
 /// chosen variations, and `<course> <code>` of a variation course adds `code` to its choice after checking it.
 /// Any other name is left for the selection to report as unknown.
@@ -210,8 +218,20 @@ pub fn resolve_selection(
             return Err(SelectionError::VariantNeedsOneCourse);
         };
         let Some(vc) = variation(course) else {
-            return Err(SelectionError::VariantOnPlainCourse {
-                course: course.clone(),
+            if file.variations.refused.iter().any(|r| &r.name == course) {
+                return Err(SelectionError::VariantOnRefusedCourse {
+                    course: course.clone(),
+                });
+            }
+            if file.raw.courses.iter().any(|c| &c.name == course) {
+                return Err(SelectionError::VariantOnPlainCourse {
+                    course: course.clone(),
+                });
+            }
+            // A course the file does not have: the selection reports it as unknown.
+            return Ok(Selection {
+                names: courses.to_vec(),
+                request: VariantRequest::default(),
             });
         };
         if variants.len() > MAX_CHOSEN_VARIATIONS {
@@ -330,8 +350,10 @@ pub(crate) fn choose(
         .iter()
         .map(|vc| choose_one(vc, rows, &teams, request, &mut notes))
         .collect();
+    // A refused course has its `Unreadable` note already.
     for (family, _) in &teams {
-        if !courses.iter().any(|c| &c.name == family) {
+        let refused = file.variations.refused.iter().any(|r| &r.name == family);
+        if !refused && !courses.iter().any(|c| &c.name == family) {
             notes.push(VariationNote::FamilyUnknown {
                 family: family.clone(),
             });

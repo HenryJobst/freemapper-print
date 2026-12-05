@@ -213,7 +213,7 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
 /// changed course file placement included ([`crate::numbers::changed_bases`]).
 ///
 /// Each variation is inserted where its course would stand, in the order chosen, and the special objects of the
-/// course apply to it. A variation whose name a plain course has is left out ([`VariationNote::NameTaken`]).
+/// course apply to it. A variation whose name a course of the event has is left out ([`VariationNote::NameTaken`]).
 /// The copies are paid from the point budget of a read: more than `MAX_TOTAL_POINTS` points in all is
 /// [`CourseError::Limit`]. The reader's [`CourseNote::Variations`] is dropped for every course the variation
 /// notes speak of or that prints a variation.
@@ -231,45 +231,17 @@ pub fn fit_course_file(
         variations: read,
         ..
     } = file;
-    let limit = |what: String| CourseLoadError::Read {
+    let variations = expand_chosen(
+        &mut raw,
+        &read,
+        choice,
+        &mut variation_notes,
+        MAX_TOTAL_POINTS,
+    )
+    .map_err(|what| CourseLoadError::Read {
         file: file.clone(),
         source: CourseError::Limit(what),
-    };
-    let mut budget = MAX_TOTAL_POINTS.saturating_sub(raw.points());
-    let mut inserted = 0;
-    let mut variations = Vec::with_capacity(read.courses.len());
-    for (vc, codes) in read.courses.iter().zip(choice) {
-        let mut printed = Vec::new();
-        for code in codes {
-            let name = variation_name(&vc.name, &code);
-            if raw.courses.iter().any(|c| c.name == name) {
-                variation_notes.push(VariationNote::NameTaken {
-                    course: vc.name.clone(),
-                    name,
-                });
-                continue;
-            }
-            let course = vc.expand(&code).map_err(|err| limit(err.to_string()))?;
-            budget = budget.checked_sub(course.points()).ok_or_else(|| {
-                limit(format!(
-                    "more than {MAX_TOTAL_POINTS} points, gaps and special points in all courses and the chosen variations together"
-                ))
-            })?;
-            let at = (vc.index + inserted).min(raw.courses.len());
-            raw.courses.insert(at, course);
-            inserted += 1;
-            share_specials(&mut raw.specials, &vc.name, &name);
-            printed.push(code);
-        }
-        variations.push(CourseVariations {
-            course: vc.name.clone(),
-            count: vc.count(),
-            first_codes: vc.first_codes(FIRST_CODES),
-            chosen: printed,
-            controls: vc.controls(),
-            print_scale_hint: vc.print_scale_hint,
-        });
-    }
+    })?;
     // The reader names every variation course as left out; the variation notes say more now.
     raw.notes.retain(|n| match n {
         CourseNote::Variations(course) => {
@@ -322,8 +294,59 @@ pub fn load_courses(
         .transpose()
 }
 
+/// Expands the codes of `choice` (one list per course of `read`, in course order) into `raw` and returns what
+/// prints of each course. Each variation goes where its course would stand, in the order chosen, and the special
+/// objects of the course apply to it. A variation whose name a course of the event already has is left out with
+/// [`VariationNote::NameTaken`]: a plain course, or, when two variation courses share a name, the same variation
+/// of the earlier one (the first wins). The copies are paid from `max_points` minus the points already in `raw`;
+/// an overrun is the message of a `CourseError::Limit`.
+fn expand_chosen(
+    raw: &mut RawEvent,
+    read: &Variations,
+    choice: Vec<Vec<String>>,
+    notes: &mut Vec<VariationNote>,
+    max_points: usize,
+) -> Result<Vec<CourseVariations>, String> {
+    let mut budget = max_points.saturating_sub(raw.points());
+    let mut inserted = 0;
+    let mut variations = Vec::with_capacity(read.courses.len());
+    for (vc, codes) in read.courses.iter().zip(choice) {
+        let mut printed = Vec::new();
+        for code in codes {
+            let name = variation_name(&vc.name, &code);
+            if raw.courses.iter().any(|c| c.name == name) {
+                notes.push(VariationNote::NameTaken {
+                    course: vc.name.clone(),
+                    name,
+                });
+                continue;
+            }
+            let course = vc.expand(&code).map_err(|err| err.to_string())?;
+            budget = budget.checked_sub(course.points()).ok_or_else(|| {
+                format!(
+                    "more than {max_points} points, gaps and special points in all courses and the chosen variations together"
+                )
+            })?;
+            let at = (vc.index + inserted).min(raw.courses.len());
+            raw.courses.insert(at, course);
+            inserted += 1;
+            share_specials(&mut raw.specials, &vc.name, &name);
+            printed.push(code);
+        }
+        variations.push(CourseVariations {
+            course: vc.name.clone(),
+            count: vc.count(),
+            first_codes: vc.first_codes(FIRST_CODES),
+            chosen: printed,
+            controls: vc.controls(),
+            print_scale_hint: vc.print_scale_hint,
+        });
+    }
+    Ok(variations)
+}
+
 /// A [`VariationNote::ControlNotVisited`] for each printed variation and each number correction of its base
-/// course whose control the variation does not visit.
+/// course whose control the variation does not visit, once per variation and control.
 fn not_visited(
     project: &Project,
     event: &FittedEvent,
@@ -342,11 +365,12 @@ fn not_visited(
                 .iter()
                 .find(|c| c.name == name)
                 .is_some_and(|c| c.stops.iter().any(|s| s.control == n.control));
-            if !visits {
-                out.push(VariationNote::ControlNotVisited {
-                    course: name,
-                    control: n.control.clone(),
-                });
+            let note = VariationNote::ControlNotVisited {
+                course: name,
+                control: n.control.clone(),
+            };
+            if !visits && !out.contains(&note) {
+                out.push(note);
             }
         }
     }
@@ -759,4 +783,122 @@ fn box_centre(mask: &Mask) -> [f64; 2] {
         return [0.0, 0.0];
     }
     [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The variation fixture with a bend on the leg 31 to 32, which `Kurz` and the A path of `Gabel` run.
+    fn with_a_bend() -> (RawEvent, Variations) {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/courses/luebeck-variations.ppen"
+        );
+        let text = std::fs::read_to_string(path).unwrap().replace(
+            "</course-scribe-event>",
+            "  <leg id=\"1\" start-control=\"2\" end-control=\"3\">\n    <bends>\n      \
+             <location x=\"50\" y=\"-60\" />\n    </bends>\n  </leg>\n</course-scribe-event>",
+        );
+        read_ppen_with_variations(text.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn an_expansion_past_the_point_budget_is_a_limit() {
+        let (raw, read) = with_a_bend();
+        assert_eq!(raw.points(), 1);
+        let choice = vec![vec!["A".to_string()], Vec::new()];
+        // Room for the point of the file and the one of `Gabel A`: it expands.
+        let mut ok = raw.clone();
+        let printed = expand_chosen(&mut ok, &read, choice.clone(), &mut Vec::new(), 2).unwrap();
+        assert_eq!(printed[0].chosen, ["A"]);
+        assert_eq!(ok.points(), 2);
+        // Room for the file only.
+        let mut full = raw.clone();
+        let err = expand_chosen(&mut full, &read, choice, &mut Vec::new(), 1).unwrap_err();
+        assert!(err.contains("more than 1 points"), "{err}");
+    }
+
+    #[test]
+    fn control_not_visited_comes_once_per_course_and_control() {
+        // The project loader refuses two corrections of one control and course; the notes do not rely on it.
+        let (mut raw, read) = with_a_bend();
+        let choice = vec![vec!["A".to_string(), "B".to_string()], Vec::new()];
+        let variations =
+            expand_chosen(&mut raw, &read, choice, &mut Vec::new(), usize::MAX).unwrap();
+        let map = crate::omap::read::read_map_file(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/maps/luebeck.omap"
+        )))
+        .unwrap();
+        let options = FitOptions {
+            y_axis: None,
+            check_georef: true,
+        };
+        let event = fit(raw, &map, &options).unwrap().event;
+        let mut project = crate::project::starter(
+            "T",
+            "m.omap".into(),
+            crate::scale::MapKind::Sprint,
+            4000,
+            crate::project::SheetLang::En,
+        );
+        for direction in [90.0, 180.0] {
+            project.numbers.push(NumberCorrection {
+                control: "32".into(),
+                layout: None,
+                course: Some("Gabel".into()),
+                direction,
+                gap_mm: None,
+                base_seen: None,
+            });
+        }
+        assert_eq!(
+            not_visited(&project, &event, &variations),
+            [VariationNote::ControlNotVisited {
+                course: "Gabel B".into(),
+                control: "32".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn two_variation_courses_of_one_name_print_the_first() {
+        // A second course `Gabel` on the same course-controls.
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/courses/luebeck-variations.ppen"
+        );
+        let text = std::fs::read_to_string(path).unwrap().replace(
+            "  <course-control id=\"1\" control=\"1\">",
+            "  <course id=\"4\" kind=\"normal\" order=\"4\">\n    <name>Gabel</name>\n    \
+             <first course-control=\"11\" />\n  </course>\n  <course-control id=\"1\" control=\"1\">",
+        );
+        let (mut raw, read) = read_ppen_with_variations(text.as_bytes()).unwrap();
+        let names: Vec<&str> = read.courses.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Gabel", "Schleife", "Gabel"]);
+        let a = || vec!["A".to_string()];
+        let mut notes = Vec::new();
+        let printed = expand_chosen(
+            &mut raw,
+            &read,
+            vec![a(), Vec::new(), a()],
+            &mut notes,
+            usize::MAX,
+        )
+        .unwrap();
+        assert_eq!(printed[0].chosen, ["A"]);
+        assert!(printed[2].chosen.is_empty());
+        assert_eq!(
+            notes,
+            [VariationNote::NameTaken {
+                course: "Gabel".into(),
+                name: "Gabel A".into(),
+            }]
+        );
+        assert_eq!(
+            raw.courses.iter().filter(|c| c.name == "Gabel A").count(),
+            1
+        );
+    }
 }

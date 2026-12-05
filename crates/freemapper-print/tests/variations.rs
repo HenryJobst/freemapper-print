@@ -461,9 +461,9 @@ fn stale_entries_know_variation_courses() {
     }));
 }
 
-#[test]
-fn rows_of_a_refused_course_are_not_stale() {
-    // Member 13 loses its list: the fork's members disagree, so Gabel is refused.
+/// The variation fixture with `Gabel` broken: member 13 loses its list, so the fork's members disagree and the
+/// reader refuses the course.
+fn refused_gabel() -> String {
     let body = fixture_text("luebeck-variations.ppen").replacen(
         "<course-control id=\"13\" control=\"2\" variation=\"fork\" variation-end=\"17\">\n    \
          <next course-control=\"16\" />\n    <variation course-control=\"12\" />\n    \
@@ -472,6 +472,73 @@ fn rows_of_a_refused_course_are_not_stale() {
          <next course-control=\"16\" />\n    <variation course-control=\"12\" />",
         1,
     );
+    assert_ne!(body, fixture_text("luebeck-variations.ppen"));
+    body
+}
+
+/// The variation fixture with a second variation course `Gabel A` on the course-controls of `Gabel`.
+fn with_gabel_a_course() -> String {
+    fixture_text("luebeck-variations.ppen").replace(
+        "  <course-control id=\"1\" control=\"1\">",
+        "  <course id=\"4\" kind=\"normal\" order=\"4\">\n    <name>Gabel A</name>\n    \
+         <first course-control=\"11\" />\n  </course>\n  <course-control id=\"1\" control=\"1\">",
+    )
+}
+
+#[test]
+fn team_family_of_a_refused_course_is_not_unknown() {
+    let (_d, path) = project_with(&refused_gabel(), true, "");
+    let loaded = load(&path);
+    assert!(
+        loaded
+            .variation_notes
+            .iter()
+            .any(|n| matches!(n, VariationNote::Unreadable { course, .. } if course == "Gabel"))
+    );
+    assert!(
+        !loaded
+            .variation_notes
+            .contains(&VariationNote::FamilyUnknown {
+                family: "Gabel".into()
+            })
+    );
+    assert!(
+        loaded
+            .variation_notes
+            .contains(&VariationNote::FamilyUnknown {
+                family: "Staffel".into()
+            })
+    );
+}
+
+#[test]
+fn team_family_of_a_plain_course_is_unknown() {
+    let teams = fixture_text("luebeck-teams.xml")
+        .replace(
+            "<CourseName>Staffel A</CourseName>",
+            "<CourseName>Kurz A</CourseName>",
+        )
+        .replace(
+            "<CourseFamily>Staffel</CourseFamily>",
+            "<CourseFamily>Kurz</CourseFamily>",
+        );
+    let (dir, path) = project_with(&fixture_text("luebeck-variations.ppen"), true, "");
+    std::fs::write(dir.path().join("t.xml"), teams).unwrap();
+    let loaded = load(&path);
+    assert!(
+        loaded
+            .variation_notes
+            .contains(&VariationNote::FamilyUnknown {
+                family: "Kurz".into()
+            })
+    );
+    assert_eq!(names(&loaded).iter().filter(|n| **n == "Kurz").count(), 1);
+    assert!(!names(&loaded).contains(&"Kurz A"));
+}
+
+#[test]
+fn rows_of_a_refused_course_are_not_stale() {
+    let body = refused_gabel();
     let rows = format!(
         "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\n{}",
         correction("Gabel", "99")
@@ -649,6 +716,57 @@ fn resolve_selection_unknown_variant_lists_valid_codes() {
         panic!("not unknown");
     };
     assert!(code.chars().count() <= 65, "{code}");
+}
+
+#[test]
+fn resolve_selection_variant_on_refused_course() {
+    let (dir, path) = project_with(&refused_gabel(), false, "");
+    let file = course_file(&path);
+    drop(dir);
+    assert_eq!(
+        resolve_selection(&file, &strings(&["Gabel"]), &strings(&["A"])),
+        Err(SelectionError::VariantOnRefusedCourse {
+            course: "Gabel".into()
+        })
+    );
+}
+
+#[test]
+fn resolve_selection_variant_on_unknown_course_is_left_to_the_selection() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    let s = resolve_selection(&file, &strings(&["Gabl"]), &strings(&["A"])).unwrap();
+    assert_eq!(s.names, strings(&["Gabl"]));
+    assert_eq!(s.request, VariantRequest::default());
+}
+
+#[test]
+fn resolve_selection_shorthand_takes_the_longest_course_name() {
+    let (_d, path) = project_with(&with_gabel_a_course(), false, "");
+    let file = course_file(&path);
+    let names: Vec<&str> = file
+        .variations
+        .courses
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(names, ["Gabel", "Schleife", "Gabel A"]);
+    let s = resolve_selection(&file, &strings(&["Gabel A B"]), &[]).unwrap();
+    assert_eq!(
+        s.request.add,
+        vec![("Gabel A".to_string(), strings(&["B"]))]
+    );
+    // `Gabel A` is a variation course itself, so its name selects it; `Gabel` + `A` needs the variant.
+    let s = resolve_selection(&file, &strings(&["Gabel A"]), &[]).unwrap();
+    assert_eq!(s.request, VariantRequest::default());
+    // A wrong code is wrong for the longest name; for `Gabel` the code would be `A C`, which no course has.
+    assert_eq!(
+        resolve_selection(&file, &strings(&["Gabel A C"]), &[]),
+        Err(SelectionError::UnknownVariant {
+            course: "Gabel A".into(),
+            code: "C".into(),
+            valid: strings(&["A", "B"]),
+        })
+    );
 }
 
 #[test]
