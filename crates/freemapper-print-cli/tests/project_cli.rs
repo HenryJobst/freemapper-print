@@ -1149,6 +1149,21 @@ fn nothing_to_export_writes_no_pdf() {
         );
         assert_eq!(files_in(&ws.event().join("out")), Vec::<String>::new());
     }
+    // --json: the same case as one document with the message and no files.
+    let o = run("en", &["export", path.to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert_eq!(doc["version"], 1, "{doc}");
+    assert_eq!(doc["files"].as_array().unwrap().len(), 0, "{doc}");
+    assert!(
+        doc["message"]
+            .as_str()
+            .unwrap()
+            .contains("no PDF was written"),
+        "{doc}"
+    );
+    assert!(doc.get("reminder").is_none(), "{doc}");
+    assert_eq!(stderr(&o), "", "{}", stderr(&o));
 }
 
 // ---- courses in init, numbers accept ----

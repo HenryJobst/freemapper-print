@@ -102,7 +102,7 @@ pub(crate) struct FileOut {
 #[derive(Serialize)]
 pub(crate) struct ExportOut {
     out_dir: PathBuf,
-    /// The first the limit files written, in the order written.
+    /// The files written, at most the limit, in the order written.
     files: Vec<FileOut>,
     /// How many files were written past the limit.
     #[serde(skip_serializing_if = "is_zero")]
@@ -341,5 +341,48 @@ mod tests {
         assert_eq!(capped["course_file"].as_array().unwrap().len(), 200);
         assert_eq!(capped["more"], 50, "{capped}");
         assert!(capped.get("version").is_none(), "{capped}");
+    }
+
+    #[test]
+    fn export_notes_are_cut_at_200_for_mcp_and_whole_on_the_command_line() {
+        let texts = Texts::for_agent(&Lang::english());
+        let notices = |count: usize| -> Vec<Notice> {
+            (0..count)
+                .map(|_| {
+                    Notice::sheet(
+                        None,
+                        SheetNote::DescriptionOmitted {
+                            course: "A".to_string(),
+                        },
+                    )
+                })
+                .collect()
+        };
+        let result = ops::export::ExportResult {
+            mode: ops::export::ExportMode::Courses,
+            out_dir: PathBuf::from("out"),
+            course_file: Some(notices(250)),
+            pages: Vec::new(),
+            files: Vec::new(),
+        };
+        let capped = serde_json::to_value(export_out(&texts, &result, 200, 200)).unwrap();
+        assert_eq!(capped["notes"].as_array().unwrap().len(), 200, "{capped}");
+        assert_eq!(capped["more"], 50, "{capped}");
+        let all = serde_json::to_value(Versioned::new(export_out(
+            &texts,
+            &result,
+            usize::MAX,
+            usize::MAX,
+        )))
+        .unwrap();
+        assert_eq!(all["notes"].as_array().unwrap().len(), 250, "{all}");
+        for field in ["more", "more_files"] {
+            assert!(all.get(field).is_none(), "{field}: {all}");
+        }
+        // Nothing written: no reminder, and the message says why.
+        assert!(
+            all.get("reminder").is_none() && all["message"].is_string(),
+            "{all}"
+        );
     }
 }

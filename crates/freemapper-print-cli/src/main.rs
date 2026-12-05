@@ -3211,11 +3211,15 @@ fn main() -> std::process::ExitCode {
     if !matches!(cli.command, Commands::Mcp) {
         update::background::remove_stale_files();
     }
+    // `--json` owns stdout: the update report then goes to stderr.
+    let json = matches!(&cli.command, Commands::Check(a) if a.json)
+        || matches!(&cli.command, Commands::Export(a) if a.json);
     let daily = cli
         .command
         .update_check()
         .then(update::background::CheckContext::of_process)
-        .and_then(|ctx| update::background::start_background_check(&ctx));
+        .and_then(|ctx| update::background::start_background_check(&ctx))
+        .map(|daily| daily.stdout_is_data(json));
     let result = match cli.command {
         Commands::Render(args) => render(&texts, &args),
         Commands::Init(args) => init(&texts, &args),
@@ -3276,7 +3280,7 @@ fn main() -> std::process::ExitCode {
     };
     // After the command's own output, its error included.
     if let Some(report) = daily.and_then(|daily| daily.finish(&texts, command_ok)) {
-        report.print();
+        report.print(json);
     }
     code
 }
