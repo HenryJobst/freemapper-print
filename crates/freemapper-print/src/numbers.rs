@@ -581,8 +581,9 @@ fn target(
 pub const MAX_EVALUATIONS_PER_SHEET: usize = 2_000_000;
 
 /// Most candidate evaluations the sheets of one course file may take together: each course sheet gets an equal
-/// share, at most [`MAX_EVALUATIONS_PER_SHEET`] (ruling R38). The share depends only on the course file, so a
-/// sheet comes out the same in `check`, `export` and `numbers accept`, whatever else the run draws.
+/// share, at most [`MAX_EVALUATIONS_PER_SHEET`] (ruling R38). The share depends only on the course file and the
+/// variations chosen for it, so a sheet comes out the same in `check`, `export` and `numbers accept`, whatever else
+/// the run draws; `--variant` changes the choice, and with more than 100 printed courses the share with it.
 pub const MAX_EVALUATIONS_PER_FILE: usize = 200_000_000;
 
 /// The search budget of one course sheet of a file with `courses` courses.

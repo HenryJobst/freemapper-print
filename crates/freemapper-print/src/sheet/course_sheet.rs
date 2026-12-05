@@ -460,8 +460,17 @@ pub fn render_course_sheet(
             },
         });
     }
+    // The note is about the assignment row of `settings`, so of the variations of a course with forks or loops only
+    // the first chosen one says it; the others would repeat the same line.
+    let first_of_its_course = courses
+        .variations
+        .iter()
+        .find(|v| v.course == settings)
+        .and_then(|v| v.chosen.first())
+        .is_none_or(|code| crate::course::variation_name(settings, code) == course.name);
     if let (default, Some(_)) = layout_for(&project.project, settings)
         && default.id == layout.id
+        && first_of_its_course
     {
         notes.push(SheetNote::DefaultLayout {
             course: settings.to_string(),

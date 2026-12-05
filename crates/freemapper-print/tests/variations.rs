@@ -967,6 +967,35 @@ fn base_rows(course: &str) -> String {
 }
 
 #[test]
+fn default_layout_note_comes_once_per_variation_course() {
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, "");
+    let lp = project::load(&path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let request = VariantRequest {
+        replace: vec![("Gabel".into(), strings(&["B", "A"]))],
+        add: Vec::new(),
+    };
+    let courses = load_with(&path, &request);
+    let logos = LogoCache::new();
+    let defaults = |name: &str| -> Vec<String> {
+        let (_, report) =
+            course_sheet_report(&lp, &map, &courses, event_course(&courses, name), &logos).unwrap();
+        report
+            .notes
+            .iter()
+            .filter_map(|n| match n {
+                SheetNote::DefaultLayout { course, .. } => Some(course.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    // The first variation chosen says it for the course with forks or loops; the others do not repeat it.
+    assert_eq!(defaults("Gabel B"), ["Gabel"]);
+    assert!(defaults("Gabel A").is_empty());
+    assert_eq!(defaults("Kurz"), ["Kurz"]);
+}
+
+#[test]
 fn variation_sheet_takes_the_base_rows() {
     let (_a, varied) = project_with(
         &described("luebeck-variations.ppen"),
