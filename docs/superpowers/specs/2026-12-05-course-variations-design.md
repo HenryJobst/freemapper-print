@@ -117,3 +117,30 @@ CLI spelling details, how `--single-file` and `--course` interact.
 
 Whether `freemapper-course`'s `Course` model can hold a variation graph without breaking its users (print,
 courseplan), or whether variations belong in a separate type next to it.
+
+## Calls made after the builder check
+
+- **Where the person gets the codes:** the user chose "only selected" (and the IOF XML table when there is one), so
+  there is no "all". The codes come from three places that need no typing from memory: the note of an unchosen
+  course lists them (up to 50), `list_courses` and `check` show a course's variation count and the first codes, and
+  the IOF XML team table names the assigned ones. If this proves too clumsy in practice, `--variant all` with the
+  cap is a small addition later.
+- **Per-course settings:** layout, mask, description placement and number corrections stay keyed by the base course
+  name and apply to every variation of it. A variation has no rows of its own. A mask or correction that names a
+  control the variation does not visit has no effect on it and says so with an info note.
+- **Selectors:** `--course "Course 1"` selects the base course; `--course "Course 1 ABC"` selects that variation
+  as shorthand (a plain course with exactly that name wins). `--variant` on the command line (and `variants` over
+  MCP) replaces the project's choice for that export; without it the project's choice (and the team table) applies.
+- **Stale or unknown codes:** a code in the project's `variations` that the course does not have is an error (the
+  export stops, the message lists valid codes). A code from the IOF XML team table that the course does not have is
+  the warning `variation_assignments_unmatched`: the export goes on, `check` exits 1, because a team may be running
+  a variation that is not printed. A family in the team table that the `.ppen` does not have is an info note.
+- **Core model:** a separate type next to `Course` expands a chosen code into an ordinary course (name
+  `<course> <code>`, family the course, stops and legs along that path); print's sheet code stays unchanged and
+  plain courses print byte-identical PDFs. The change to core is additive where possible; if a public type must
+  change, the owners of courseplan are told over SendMessage before the core tag.
+- **Oracle:** Purple Pen's published sample files and their expected strings are used as fixtures with the licence
+  text and a README (source, commit, licence). A structure the oracle does not cover (fork inside a fork if
+  unverified) is refused with a note until a real sample shows its letters; a wrong letter is worse than none.
+- **Bad structure:** a course the reader cannot walk is left out with a note and the other courses print, as variation
+  courses are today.
