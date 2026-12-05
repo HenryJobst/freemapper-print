@@ -16,6 +16,9 @@ use freemapper_print::print::Paper;
 /// The version of the JSON documents of the command line. It rises with every incompatible change.
 pub(crate) const JSON_VERSION: u32 = 1;
 
+/// The limit of the command line: nothing is cut.
+pub(crate) const NO_LIMIT: usize = usize::MAX;
+
 /// A result with the `version` of its document in front, as `--json` prints it.
 #[derive(Serialize)]
 pub(crate) struct Versioned<T> {
@@ -120,6 +123,11 @@ pub(crate) struct ExportOut {
     message: Option<String>,
 }
 
+/// `path` as an absolute path, joined with the working folder when it is relative. The path need not exist.
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 pub(crate) fn export_out(
     texts: &Texts,
     result: &ops::export::ExportResult,
@@ -139,7 +147,7 @@ pub(crate) fn export_out(
             .files
             .iter()
             .map(|f| FileOut {
-                path: f.path.clone(),
+                path: absolute(&f.path),
                 bytes: f.bytes,
                 course: None,
                 layout: None,
@@ -152,11 +160,11 @@ pub(crate) fn export_out(
             .pages
             .iter()
             .map(|p| FileOut {
-                path: p.path.clone(),
+                path: absolute(&p.path),
                 bytes: bytes(&p.path),
                 course: p.sheet.course.clone(),
                 layout: Some(p.sheet.layout.clone()),
-                paper: Some(p.sheet.paper),
+                paper: p.sheet.paper,
                 print: Some(p.sheet.print),
                 pages: None,
             })
@@ -175,7 +183,7 @@ pub(crate) fn export_out(
     }
     let written = !result.files.is_empty();
     ExportOut {
-        out_dir: result.out_dir.clone(),
+        out_dir: absolute(&result.out_dir),
         files,
         more_files: file_budget.cut,
         notes,
@@ -225,7 +233,7 @@ pub(crate) fn sheet_out(
             outcome: "drawn",
             course: s.course.clone(),
             layout: s.layout.clone(),
-            paper: Some(s.paper),
+            paper: s.paper,
             print: Some(s.print),
             needs_attention,
             description: s.description,

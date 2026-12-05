@@ -677,7 +677,6 @@ mod tests {
         }
     }
 
-    /// Spec 3.4 and P5: mode `install` does not install after a command that failed.
     #[test]
     fn installed_text_goes_to_stderr_when_stdout_is_data() {
         let report = Report::Installed("updated".to_string());
@@ -692,6 +691,7 @@ mod tests {
         assert!(out.is_empty());
     }
 
+    /// Spec 3.4 and P5: mode `install` does not install after a command that failed.
     #[test]
     fn install_mode_skips_after_failed_command() {
         let dir = tempfile::tempdir().unwrap();

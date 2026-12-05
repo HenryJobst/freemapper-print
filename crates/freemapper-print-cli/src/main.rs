@@ -1775,6 +1775,39 @@ fn frames(texts: &Texts, args: &FramesArgs) -> anyhow::Result<u8> {
     Ok(0)
 }
 
+/// The document of `check --json`: the whole result, with no limit on the lists (the MCP server cuts at 200).
+fn check_document(
+    texts: &Texts,
+    result: &ops::check::CheckResult,
+) -> report::Versioned<report::CheckOut> {
+    report::Versioned::new(report::check_out(
+        texts,
+        result,
+        report::NO_LIMIT,
+        report::NO_LIMIT,
+    ))
+}
+
+/// The document of `export --json`, without limits.
+fn export_document(
+    texts: &Texts,
+    result: &ops::export::ExportResult,
+) -> report::Versioned<report::ExportOut> {
+    report::Versioned::new(report::export_out(
+        texts,
+        result,
+        report::NO_LIMIT,
+        report::NO_LIMIT,
+    ))
+}
+
+/// Whether the command writes a JSON document to stdout. Then nothing else may go there, the update report
+/// included.
+fn owns_stdout(command: &Commands) -> bool {
+    matches!(command, Commands::Check(a) if a.json)
+        || matches!(command, Commands::Export(a) if a.json)
+}
+
 /// `check`: without a course file every layout; with one, the notes of the file once, then every course on its
 /// layout, then every layout sheet without a course, as `export --layout` writes it (ruling R40). Exit code 1
 /// when the file, a course or a layout sheet has notes that count.
@@ -1784,9 +1817,9 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
     })
     .map_err(|e| op_error(texts, e))?;
     if args.json {
-        let out = report::check_out(texts, &result, usize::MAX, usize::MAX);
-        let needs_attention = out.needs_attention;
-        print_json(&report::Versioned::new(out))?;
+        let doc = check_document(texts, &result);
+        let needs_attention = doc.body.needs_attention;
+        print_json(&doc)?;
         return Ok(u8::from(needs_attention));
     }
     let Some(file_notes) = &result.course_file else {
@@ -1921,8 +1954,7 @@ fn export(texts: &Texts, args: &ExportArgs) -> anyhow::Result<u8> {
     )
     .map_err(|e| op_error(texts, e))?;
     if args.json {
-        let out = report::export_out(texts, &result, usize::MAX, usize::MAX);
-        print_json(&report::Versioned::new(out))?;
+        print_json(&export_document(texts, &result))?;
         return Ok(0);
     }
     if result.mode != ops::export::ExportMode::Layouts && result.pages.is_empty() {
@@ -3212,8 +3244,7 @@ fn main() -> std::process::ExitCode {
         update::background::remove_stale_files();
     }
     // `--json` owns stdout: the update report then goes to stderr.
-    let json = matches!(&cli.command, Commands::Check(a) if a.json)
-        || matches!(&cli.command, Commands::Export(a) if a.json);
+    let json = owns_stdout(&cli.command);
     let daily = cli
         .command
         .update_check()
@@ -3288,6 +3319,64 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_commands_own_stdout() {
+        let texts = Texts::new(&text::available()[0]);
+        let parse = |args: &[&str]| {
+            let m = localised_command(&texts).get_matches_from(args.iter().copied());
+            Cli::from_arg_matches(&m).unwrap()
+        };
+        for (args, owns) in [
+            (&["freemapper-print", "check", "p", "--json"][..], true),
+            (&["freemapper-print", "export", "p", "--json"][..], true),
+            (&["freemapper-print", "check", "p"][..], false),
+            (&["freemapper-print", "export", "p"][..], false),
+            (
+                &["freemapper-print", "init", "p", "--map", "m.omap"][..],
+                false,
+            ),
+        ] {
+            assert_eq!(owns_stdout(&parse(args).command), owns, "{args:?}");
+        }
+    }
+
+    /// The command line passes no limit: 250 notes stay 250 (the MCP server would cut at 200).
+    #[test]
+    fn json_documents_are_not_cut_at_200() {
+        let texts = Texts::new(&text::available()[0]);
+        let notices = || -> Vec<ops::note::Notice> {
+            (0..250)
+                .map(|_| {
+                    ops::note::Notice::sheet(
+                        None,
+                        SheetNote::DescriptionOmitted {
+                            course: "A".to_string(),
+                        },
+                    )
+                })
+                .collect()
+        };
+        let checked = ops::check::CheckResult {
+            map_scale: 15000,
+            course_file: Some(notices()),
+            courses: Vec::new(),
+            layouts: Vec::new(),
+        };
+        let doc = serde_json::to_value(check_document(&texts, &checked)).unwrap();
+        assert_eq!(doc["course_file"].as_array().unwrap().len(), 250);
+        assert!(doc.get("more").is_none(), "{doc}");
+        let exported = ops::export::ExportResult {
+            mode: ops::export::ExportMode::Courses,
+            out_dir: PathBuf::from("out"),
+            course_file: Some(notices()),
+            pages: Vec::new(),
+            files: Vec::new(),
+        };
+        let doc = serde_json::to_value(export_document(&texts, &exported)).unwrap();
+        assert_eq!(doc["notes"].as_array().unwrap().len(), 250);
+        assert!(doc.get("more").is_none(), "{doc}");
+    }
 
     #[test]
     fn description_notes_render_with_their_values() {

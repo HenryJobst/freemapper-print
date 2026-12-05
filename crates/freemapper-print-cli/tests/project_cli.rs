@@ -2880,3 +2880,70 @@ fn json_escapes_odd_course_names() {
         "{doc}"
     );
 }
+
+/// A layout with its own `page_mm` has no `paper` key (a nominal paper would name the wrong size); a layout with
+/// a paper has one. `print.page_mm` has the real size in both. Layout sheets carry `course: null` notes.
+#[test]
+fn json_leaves_out_paper_for_a_custom_page_size() {
+    let ws = Workspace::new(FOREST);
+    let rest = format!(
+        "{}[[layouts]]\nid = \"custom\"\npage_mm = [250.0, 300.0]\norientation = \"portrait\"\n",
+        layouts(&[("a4", "A4", "auto")])
+    );
+    let path = ws.write_project("forest", "contour_interval_m = 5.0", &rest);
+    let p = path.to_str().unwrap();
+    let doc = json_of(&run("en", &["check", p, "--json"]));
+    let sheets = doc["layouts"].as_array().unwrap();
+    assert_eq!(sheets[0]["paper"], "A4", "{doc}");
+    assert!(sheets[1].get("paper").is_none(), "{doc}");
+    assert_eq!(
+        sheets[1]["print"]["page_mm"],
+        serde_json::json!([250.0, 300.0])
+    );
+    let out = ws.dir.path().join("pdfs");
+    std::fs::create_dir(&out).unwrap();
+    let o = run(
+        "en",
+        &["export", p, "--out-dir", out.to_str().unwrap(), "--json"],
+    );
+    let doc = json_of(&o);
+    let files = doc["files"].as_array().unwrap();
+    assert_eq!(files[0]["paper"], "A4", "{doc}");
+    assert!(files[1].get("paper").is_none(), "{doc}");
+    assert_eq!(
+        files[1]["print"]["page_mm"],
+        serde_json::json!([250.0, 300.0])
+    );
+    for note in doc["notes"].as_array().unwrap() {
+        assert!(note["course"].is_null(), "{doc}");
+    }
+}
+
+/// `out_dir` and the file paths are absolute, also for a relative `--out-dir`.
+#[test]
+fn export_json_paths_are_absolute() {
+    let ws = Workspace::new(FOREST);
+    let path = ws.write_project(
+        "forest",
+        "contour_interval_m = 5.0",
+        &layouts(&[("a4", "A4", "auto")]),
+    );
+    std::fs::create_dir(ws.dir.path().join("rel")).unwrap();
+    let o = command("en")
+        .current_dir(ws.dir.path())
+        .args([
+            "export",
+            path.to_str().unwrap(),
+            "--out-dir",
+            "rel",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json_of(&o);
+    let out_dir = Path::new(doc["out_dir"].as_str().unwrap());
+    assert!(out_dir.is_absolute() && out_dir.ends_with("rel"), "{doc}");
+    let file = Path::new(doc["files"][0]["path"].as_str().unwrap());
+    assert!(file.is_absolute() && file.exists(), "{doc}");
+}
