@@ -1593,7 +1593,7 @@ mod tests {
         // One print scale, so one layout takes all three.
         assert_eq!(result.layouts.len(), 1);
         let layout = result.layouts[0].id.as_str();
-        assert_eq!(layout, format!("{}-4000", &layout[..2]));
+        assert_eq!(layout, "a3-4000");
         assert_eq!(
             rows,
             [("Kurz", layout), ("Gabel", layout), ("Schleife", layout)]
