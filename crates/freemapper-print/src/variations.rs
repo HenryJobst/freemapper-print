@@ -9,7 +9,7 @@
 //! `[sources] assignments` names, and the selection of the run. [`crate::courses::fit_course_file`] expands them
 //! into ordinary courses before the fit. Codes compare case-sensitively, as Purple Pen's do.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -26,6 +26,12 @@ pub const FIRST_CODES: usize = 10;
 /// Longest code, in characters, that is looked up in a course. A typed code that is longer cannot exist (a
 /// course has at most 52 branch starts) and is unknown without a walk; messages show it cut to this length.
 pub const MAX_CODE_CHARS: usize = 64;
+/// Most variations that print in one run, over all courses together. More are [`VariationNote::TooManyInAll`]
+/// and none prints, so that the expansion and the sheets stay bounded whatever the project file and the team table
+/// choose.
+pub const MAX_PRINTED_VARIATIONS: usize = 2_000;
+/// Most names a note about the team table lists; it counts the rest.
+pub const LISTED_TEAM_NAMES: usize = 10;
 
 /// A variation course of the course file and what of it prints, in course order.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -34,6 +40,8 @@ pub struct CourseVariations {
     pub course: String,
     /// How many variations it has (saturated at `u64::MAX`).
     pub count: u64,
+    /// The count reached `u64::MAX`, so it stands for more variations than can be counted.
+    pub count_saturated: bool,
     /// The first codes in letter order, at most [`FIRST_CODES`].
     pub first_codes: Vec<String>,
     /// The codes that print, in the order chosen; each is an event course `<course> <code>`.
@@ -76,8 +84,15 @@ pub enum VariationNote {
     },
     /// The team table assigns codes the course does not have; the other variations print.
     AssignmentsUnmatched { course: String, codes: Vec<String> },
-    /// The team table names a course family that is no variation course of the course file.
-    FamilyUnknown { family: String },
+    /// The team table names course families that are no variation course of the course file: the first
+    /// [`LISTED_TEAM_NAMES`] in file order, and how many more there are. One note per run.
+    FamilyUnknown { families: Vec<String>, more: usize },
+    /// `rows` rows of the team table give no variation code: the course name does not start with its family and a
+    /// space, or a row without a family names no plain course and no `<course> <code>` of a variation course.
+    /// `courses` are the first [`LISTED_TEAM_NAMES`] distinct course names of those rows.
+    TeamRowsUnmatched { rows: usize, courses: Vec<String> },
+    /// More than `max` variations are chosen over all courses together (`chosen`); none of them prints.
+    TooManyInAll { chosen: usize, max: usize },
     /// The variation `name` of `course` has the name of a course already in the event: a plain course, or the same
     /// variation of an earlier variation course of the same name. That one prints, this variation does not.
     NameTaken { course: String, name: String },
@@ -91,7 +106,10 @@ impl VariationNote {
     pub fn is_error(&self) -> bool {
         matches!(
             self,
-            Self::Unknown { .. } | Self::TooMany { .. } | Self::NameTaken { .. }
+            Self::Unknown { .. }
+                | Self::TooMany { .. }
+                | Self::NameTaken { .. }
+                | Self::TooManyInAll { .. }
         )
     }
 
@@ -103,7 +121,7 @@ impl VariationNote {
         )
     }
 
-    /// The course the note is about; `None` for a team family the course file lacks.
+    /// The course the note is about; `None` for the notes about the team table as a whole and the total cap.
     pub fn course(&self) -> Option<&str> {
         match self {
             Self::Unchosen { course, .. }
@@ -113,7 +131,9 @@ impl VariationNote {
             | Self::AssignmentsUnmatched { course, .. }
             | Self::NameTaken { course, .. }
             | Self::ControlNotVisited { course, .. } => Some(course),
-            Self::FamilyUnknown { .. } => None,
+            Self::FamilyUnknown { .. }
+            | Self::TeamRowsUnmatched { .. }
+            | Self::TooManyInAll { .. } => None,
         }
     }
 }
@@ -139,6 +159,8 @@ pub struct Selection {
 pub enum SelectionError {
     #[error("variants need exactly one course")]
     VariantNeedsOneCourse,
+    #[error("a variation code is empty")]
+    EmptyCode,
     #[error("course {course} has no forks or loops, so it has no variants")]
     VariantOnPlainCourse { course: String },
     #[error(
@@ -217,6 +239,9 @@ pub fn resolve_selection(
         let [course] = courses else {
             return Err(SelectionError::VariantNeedsOneCourse);
         };
+        if variants.iter().any(String::is_empty) {
+            return Err(SelectionError::EmptyCode);
+        }
         let Some(vc) = variation(course) else {
             if file.variations.refused.iter().any(|r| &r.name == course) {
                 return Err(SelectionError::VariantOnRefusedCourse {
@@ -289,11 +314,44 @@ pub fn resolve_selection(
 }
 
 /// The codes the team table assigns, per course family, families and codes in the order of their first row,
-/// each once. A row with a family takes the part of its course name after `<family> `, as
-/// [`TeamAssignments::codes_by_family`] does; a row without one is matched against `<course> <code>` of the
-/// variation courses, the longest course name first. A row that gives no code adds nothing.
-fn team_codes(teams: &TeamAssignments, courses: &[VariationCourse]) -> Vec<(String, Vec<String>)> {
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+/// each once, and the rows that give no code. A row with a family takes the part of its course name after
+/// `<family> `, as [`TeamAssignments::codes_by_family`] does; a row without one is matched against `<course> <code>`
+/// of the variation courses, the longest course name first. A row that gives no code adds nothing; it counts in
+/// [`TeamCodes::unmatched`] unless its course name is a course of `known` (a plain course or one the reader
+/// refused). One pass over the rows, with families and course names looked up in hash maps, so a table of
+/// `MAX_TEAM_LEGS` rows takes linear time.
+struct TeamCodes {
+    /// Per family its codes, in the order of the first row.
+    families: Vec<(String, Vec<String>)>,
+    /// The position of each family in `families`.
+    index: HashMap<String, usize>,
+    /// How many rows gave no code.
+    unmatched: usize,
+    /// The first [`LISTED_TEAM_NAMES`] distinct course names of those rows.
+    unmatched_names: Vec<String>,
+}
+
+impl TeamCodes {
+    /// The codes of `family`, empty when the table assigns none.
+    fn of(&self, family: &str) -> &[String] {
+        self.index
+            .get(family)
+            .map_or(&[], |&i| self.families[i].1.as_slice())
+    }
+}
+
+fn team_codes(
+    teams: &TeamAssignments,
+    courses: &[VariationCourse],
+    known: &HashSet<&str>,
+) -> TeamCodes {
+    let by_name: HashSet<&str> = courses.iter().map(|c| c.name.as_str()).collect();
+    let mut out = TeamCodes {
+        families: Vec::new(),
+        index: HashMap::new(),
+        unmatched: 0,
+        unmatched_names: Vec::new(),
+    };
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
     for leg in &teams.legs {
         let found = match leg.family.as_deref() {
@@ -302,21 +360,45 @@ fn team_codes(teams: &TeamAssignments, courses: &[VariationCourse]) -> Vec<(Stri
                 .strip_prefix(family)
                 .and_then(|rest| rest.strip_prefix(' '))
                 .map(|code| (family, code.trim())),
-            None => split_variation_name(courses, &leg.course)
-                .map(|(c, code)| (c.name.as_str(), code.trim())),
+            None => split_known_name(&by_name, &leg.course),
         };
         let Some((family, code)) = found.filter(|(_, code)| !code.is_empty()) else {
+            if !known.contains(leg.course.as_str()) {
+                out.unmatched += 1;
+                if out.unmatched_names.len() < LISTED_TEAM_NAMES
+                    && !out.unmatched_names.contains(&leg.course)
+                {
+                    out.unmatched_names.push(leg.course.clone());
+                }
+            }
             continue;
         };
         if !seen.insert((family, code)) {
             continue;
         }
-        match out.iter_mut().find(|(f, _)| f == family) {
-            Some((_, codes)) => codes.push(code.to_string()),
-            None => out.push((family.to_string(), vec![code.to_string()])),
+        match out.index.get(family) {
+            Some(&i) => out.families[i].1.push(code.to_string()),
+            None => {
+                out.index.insert(family.to_string(), out.families.len());
+                out.families
+                    .push((family.to_string(), vec![code.to_string()]));
+            }
         }
     }
     out
+}
+
+/// [`split_variation_name`] over a set of course names: the longest name in `names` that `name` starts with,
+/// followed by a space and a code that is not empty. It tries each space of `name` from the right, so it takes
+/// time in the length of `name`, not in the number of courses.
+fn split_known_name<'a>(names: &HashSet<&str>, name: &'a str) -> Option<(&'a str, &'a str)> {
+    name.char_indices()
+        .rev()
+        .filter(|(_, c)| *c == ' ')
+        .find_map(|(at, _)| {
+            let (course, code) = (&name[..at], &name[at + 1..]);
+            (!code.is_empty() && names.contains(course)).then_some((course, code))
+        })
 }
 
 /// Where a chosen code came from.
@@ -330,7 +412,8 @@ enum Origin {
 
 /// The codes that print for each variation course of `file`, in course order, each list in the order chosen and
 /// checked against its course, with the notes about the choice: the codes the course lacks, too many, nothing
-/// chosen, families of the team table the course file lacks and the courses the reader refused.
+/// chosen, families of the team table the course file lacks, team rows without a code, the courses the reader
+/// refused, and more than [`MAX_PRINTED_VARIATIONS`] in all.
 ///
 /// A course that `request.replace` names takes those codes only. Any other takes the codes of its assignment row
 /// in `rows`, then the team table's of its family, then `request.add`'s, each once, the first one winning.
@@ -339,23 +422,66 @@ pub(crate) fn choose(
     file: &CourseFile,
     request: &VariantRequest,
 ) -> (Vec<Vec<String>>, Vec<VariationNote>) {
+    choose_capped(rows, file, request, MAX_PRINTED_VARIATIONS)
+}
+
+/// [`choose`] with `max_total` in place of [`MAX_PRINTED_VARIATIONS`]. Past it no variation prints, and the one
+/// note [`VariationNote::TooManyInAll`] says why; the courses that had a choice get no `Unchosen` note.
+fn choose_capped(
+    rows: &[Assignment],
+    file: &CourseFile,
+    request: &VariantRequest,
+    max_total: usize,
+) -> (Vec<Vec<String>>, Vec<VariationNote>) {
     let courses = &file.variations.courses;
-    let teams = file
-        .teams
-        .as_ref()
-        .map(|t| team_codes(t, courses))
-        .unwrap_or_default();
-    let mut notes = Vec::new();
-    let choice = courses
+    let refused: HashSet<&str> = file
+        .variations
+        .refused
         .iter()
-        .map(|vc| choose_one(vc, rows, &teams, request, &mut notes))
+        .map(|r| r.name.as_str())
         .collect();
-    // A refused course has its `Unreadable` note already.
-    for (family, _) in &teams {
-        let refused = file.variations.refused.iter().any(|r| &r.name == family);
-        if !refused && !courses.iter().any(|c| &c.name == family) {
+    let known: HashSet<&str> = file
+        .raw
+        .courses
+        .iter()
+        .map(|c| c.name.as_str())
+        .chain(refused.iter().copied())
+        .collect();
+    let teams = file.teams.as_ref().map(|t| team_codes(t, courses, &known));
+    let rows_by_course: HashMap<&str, &Assignment> =
+        rows.iter().rev().map(|a| (a.course.as_str(), a)).collect();
+    let mut notes = Vec::new();
+    let mut choice: Vec<Vec<String>> = courses
+        .iter()
+        .map(|vc| {
+            choose_one(
+                vc,
+                rows_by_course.get(vc.name.as_str()).copied(),
+                teams.as_ref(),
+                request,
+                &mut notes,
+            )
+        })
+        .collect();
+    if let Some(teams) = &teams {
+        // A refused course has its `Unreadable` note already.
+        let names: HashSet<&str> = courses.iter().map(|c| c.name.as_str()).collect();
+        let mut unknown = teams
+            .families
+            .iter()
+            .map(|(family, _)| family)
+            .filter(|f| !refused.contains(f.as_str()) && !names.contains(f.as_str()));
+        let families: Vec<String> = unknown.by_ref().take(LISTED_TEAM_NAMES).cloned().collect();
+        if !families.is_empty() {
             notes.push(VariationNote::FamilyUnknown {
-                family: family.clone(),
+                families,
+                more: unknown.count(),
+            });
+        }
+        if teams.unmatched > 0 {
+            notes.push(VariationNote::TeamRowsUnmatched {
+                rows: teams.unmatched,
+                courses: teams.unmatched_names.clone(),
             });
         }
     }
@@ -365,13 +491,21 @@ pub(crate) fn choose(
             reason: refused.error.clone(),
         });
     }
+    let total: usize = choice.iter().map(Vec::len).sum();
+    if total > max_total {
+        choice.iter_mut().for_each(Vec::clear);
+        notes.push(VariationNote::TooManyInAll {
+            chosen: total,
+            max: max_total,
+        });
+    }
     (choice, notes)
 }
 
 fn choose_one(
     vc: &VariationCourse,
-    rows: &[Assignment],
-    teams: &[(String, Vec<String>)],
+    row: Option<&Assignment>,
+    teams: Option<&TeamCodes>,
     request: &VariantRequest,
     notes: &mut Vec<VariationNote>,
 ) -> Vec<String> {
@@ -389,10 +523,12 @@ fn choose_one(
                 .map(|c| (c, Origin::Asked)),
         );
     } else {
-        if let Some(row) = rows.iter().find(|a| a.course == vc.name) {
+        if let Some(row) = row {
             asked.extend(row.variations.iter().map(|c| (c.clone(), Origin::Asked)));
         }
-        asked.extend(codes_of(teams).into_iter().map(|c| (c, Origin::Team)));
+        if let Some(teams) = teams {
+            asked.extend(teams.of(&vc.name).iter().map(|c| (c.clone(), Origin::Team)));
+        }
         asked.extend(
             codes_of(&request.add)
                 .into_iter()
@@ -444,4 +580,126 @@ fn choose_one(
         });
     }
     chosen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::course::TeamLeg;
+
+    /// The variation fixture (`Kurz`, `Gabel` with A and B, `Schleife` with six codes) read, with `teams`.
+    fn file_with(teams: Option<TeamAssignments>) -> CourseFile {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/courses/luebeck-variations.ppen"
+        );
+        let (raw, variations) =
+            crate::course::read_ppen_with_variations(&std::fs::read(path).unwrap()).unwrap();
+        CourseFile {
+            file: "c.ppen".into(),
+            raw,
+            variations,
+            teams,
+        }
+    }
+
+    fn row(course: &str, codes: &[&str]) -> Assignment {
+        Assignment {
+            course: course.into(),
+            layout: "a4".into(),
+            mask: None,
+            variations: codes.iter().map(|c| c.to_string()).collect(),
+        }
+    }
+
+    fn leg(family: Option<&str>, course: &str) -> TeamLeg {
+        TeamLeg {
+            team: None,
+            leg: None,
+            course: course.into(),
+            family: family.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn more_than_the_total_cap_prints_no_variation() {
+        let rows = [row("Gabel", &["A", "B"]), row("Schleife", &["ABC"])];
+        let file = file_with(None);
+        let request = VariantRequest::default();
+        let (choice, notes) = choose_capped(&rows, &file, &request, 3);
+        assert_eq!(choice, [vec!["A", "B"], vec!["ABC"]]);
+        assert!(notes.is_empty(), "{notes:?}");
+        let (choice, notes) = choose_capped(&rows, &file, &request, 2);
+        assert!(choice.iter().all(Vec::is_empty), "{choice:?}");
+        let note = VariationNote::TooManyInAll { chosen: 3, max: 2 };
+        assert!(note.is_error() && note.course().is_none());
+        // The one note; the courses that had a choice are not reported as unchosen.
+        assert_eq!(notes, [note]);
+    }
+
+    #[test]
+    fn a_large_team_table_is_walked_in_linear_time_with_one_family_note() {
+        const ROWS: usize = 20_000;
+        let mut legs: Vec<TeamLeg> = (0..ROWS)
+            .map(|i| leg(Some(&format!("F{i:06}")), &format!("F{i:06} A")))
+            .collect();
+        legs.push(leg(Some("Gabel"), "Gabel B"));
+        let file = file_with(Some(TeamAssignments { legs }));
+        let started = std::time::Instant::now();
+        let (choice, notes) = choose(&[], &file, &VariantRequest::default());
+        let elapsed = started.elapsed();
+        assert_eq!(choice[0], ["B"]);
+        let families: Vec<&VariationNote> = notes
+            .iter()
+            .filter(|n| matches!(n, VariationNote::FamilyUnknown { .. }))
+            .collect();
+        assert_eq!(families.len(), 1, "{:?}", &notes[..notes.len().min(3)]);
+        let VariationNote::FamilyUnknown { families, more } = families[0] else {
+            unreachable!()
+        };
+        assert_eq!(families.len(), LISTED_TEAM_NAMES);
+        assert_eq!(families[0], "F000000");
+        assert_eq!(*more, ROWS - LISTED_TEAM_NAMES);
+        // Quadratic, this took seconds in a debug build; linear, it takes milliseconds.
+        assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    }
+
+    #[test]
+    fn team_rows_without_a_code_are_counted_unless_they_name_a_plain_course() {
+        let legs = vec![
+            leg(Some("Gabel"), "Gabel"),
+            leg(Some("Gabel"), "Kurz"),
+            leg(None, "Unbekannt X"),
+            leg(None, "Unbekannt X"),
+            leg(None, "Kurz"),
+            leg(None, "Gabel A"),
+        ];
+        let file = file_with(Some(TeamAssignments { legs }));
+        let (choice, notes) = choose(&[], &file, &VariantRequest::default());
+        assert_eq!(choice[0], ["A"]);
+        let note = VariationNote::TeamRowsUnmatched {
+            rows: 3,
+            courses: vec!["Gabel".into(), "Unbekannt X".into()],
+        };
+        assert!(!note.is_error() && !note.is_info() && note.course().is_none());
+        assert!(notes.contains(&note), "{notes:?}");
+    }
+
+    #[test]
+    fn split_known_name_takes_the_longest_course_name() {
+        let names: HashSet<&str> = ["C", "C X"].into_iter().collect();
+        assert_eq!(split_known_name(&names, "C X AB"), Some(("C X", "AB")));
+        assert_eq!(split_known_name(&names, "C AB"), Some(("C", "AB")));
+        assert_eq!(split_known_name(&names, "C "), None);
+        assert_eq!(split_known_name(&names, "D AB"), None);
+    }
+
+    #[test]
+    fn an_empty_variant_is_refused() {
+        let file = file_with(None);
+        assert_eq!(
+            resolve_selection(&file, &["Gabel".into()], &["A".into(), String::new()]),
+            Err(SelectionError::EmptyCode)
+        );
+    }
 }

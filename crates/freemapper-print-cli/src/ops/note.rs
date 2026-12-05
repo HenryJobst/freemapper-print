@@ -283,6 +283,8 @@ fn variation_note_kind(note: &VariationNote) -> (&'static str, Option<&str>) {
         VariationNote::TooMany { .. } => "variation_too_many",
         VariationNote::AssignmentsUnmatched { .. } => "variation_assignments_unmatched",
         VariationNote::FamilyUnknown { .. } => "variation_family_unknown",
+        VariationNote::TeamRowsUnmatched { .. } => "variation_team_rows_unmatched",
+        VariationNote::TooManyInAll { .. } => "variation_too_many_in_all",
         VariationNote::NameTaken { .. } => "variation_name_taken",
         VariationNote::ControlNotVisited { .. } => "variation_control_not_visited",
     };
@@ -327,6 +329,8 @@ fn stale_kind(stale: &Stale) -> (&'static str, Option<&str>) {
         ),
         Stale::CorrectionOverridesChangedBase { .. } => ("stale_changed_base", None),
         Stale::Mask { course, .. } => ("stale_mask", Some(course)),
+        Stale::VariationRow { course, .. } => ("stale_variation_row", Some(course)),
+        Stale::VariationsOnPlainCourse { course } => ("stale_variations", Some(course)),
     }
 }
 
@@ -396,11 +400,30 @@ mod tests {
             ),
             (
                 VariationNote::FamilyUnknown {
-                    family: "Staffel".into(),
+                    families: vec!["Staffel".into()],
+                    more: 0,
                 },
                 "variation_family_unknown",
                 None,
                 Severity::Info,
+            ),
+            (
+                VariationNote::TeamRowsUnmatched {
+                    rows: 2,
+                    courses: vec!["Gabel".into()],
+                },
+                "variation_team_rows_unmatched",
+                None,
+                Severity::Warning,
+            ),
+            (
+                VariationNote::TooManyInAll {
+                    chosen: 2001,
+                    max: 2000,
+                },
+                "variation_too_many_in_all",
+                None,
+                Severity::Error,
             ),
             (
                 VariationNote::NameTaken {
@@ -429,6 +452,35 @@ mod tests {
             let json = serde_json::to_value(&notice).unwrap();
             assert_eq!(json["kind"], kind);
             assert_eq!(json["severity"], serde_json::to_value(severity).unwrap());
+        }
+    }
+
+    #[test]
+    fn stale_variation_rows_have_their_kind_course_and_severity() {
+        use freemapper_print::courses::RowTable;
+        let cases = [
+            (
+                Stale::VariationRow {
+                    table: RowTable::Correction,
+                    course: "Gabel A".into(),
+                    base: "Gabel".into(),
+                },
+                "stale_variation_row",
+                "Gabel A",
+            ),
+            (
+                Stale::VariationsOnPlainCourse {
+                    course: "Kurz".into(),
+                },
+                "stale_variations",
+                "Kurz",
+            ),
+        ];
+        for (stale, kind, course) in cases {
+            let notice = Notice::sheet(None, SheetNote::Stale(stale));
+            assert_eq!(notice.kind(), kind);
+            assert_eq!(notice.course.as_deref(), Some(course));
+            assert_eq!(notice.severity(), Severity::Warning);
         }
     }
 

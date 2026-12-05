@@ -1091,6 +1091,24 @@ fn reserved_on_windows(stem: &str) -> bool {
 ///    device name Windows reserves (the part before the first dot, without trailing spaces) gets a `-`;
 /// 4. ` (2)`, ` (3)` … added until no stem in `taken` matches it ignoring case.
 pub fn course_file_stem(name: &str, taken: &mut HashSet<String>) -> String {
+    file_stem(name, "", taken)
+}
+
+/// The file stem of the course variation `<course> <code>`, as [`course_file_stem`] makes it, except that a name
+/// over the length limit loses the end of the course name and keeps ` <code>`, so that the variations of a long
+/// course name keep apart. A code too long for that (half the limit or more) is cut with the rest.
+pub fn variation_file_stem(course: &str, code: &str, taken: &mut HashSet<String>) -> String {
+    let suffix = format!(" {code}");
+    let keep = if suffix.len() * 2 < MAX_STEM_BYTES {
+        suffix.as_str()
+    } else {
+        ""
+    };
+    file_stem(&format!("{course}{suffix}"), keep, taken)
+}
+
+/// [`course_file_stem`] for `name`; when `name` ends with `keep` and is cut, the cut goes before `keep`.
+fn file_stem(name: &str, keep: &str, taken: &mut HashSet<String>) -> String {
     let replaced: String = nfc_latin1(name)
         .chars()
         .map(|c| {
@@ -1102,7 +1120,17 @@ pub fn course_file_stem(name: &str, taken: &mut HashSet<String>) -> String {
         })
         .collect();
     let mut stem = replaced.trim_matches(['.', ' ']).to_string();
-    if stem.len() > MAX_STEM_BYTES {
+    if stem.len() > MAX_STEM_BYTES && !keep.is_empty() && stem.ends_with(keep) {
+        let mut head = stem[..stem.len() - keep.len()].to_string();
+        let mut end = MAX_STEM_BYTES - keep.len();
+        while !head.is_char_boundary(end) {
+            end -= 1;
+        }
+        head.truncate(end);
+        stem = format!("{}{keep}", head.trim_end_matches(['.', ' ']))
+            .trim_start_matches(['.', ' '])
+            .to_string();
+    } else if stem.len() > MAX_STEM_BYTES {
         let mut end = MAX_STEM_BYTES;
         while !stem.is_char_boundary(end) {
             end -= 1;
@@ -1599,6 +1627,24 @@ pub(crate) mod tests {
             nfc_latin1("A\u{30A}c\u{327}y\u{308}x\u{308}"),
             "Åçÿx\u{308}"
         );
+    }
+
+    #[test]
+    fn a_variation_file_name_cuts_the_course_and_keeps_the_code() {
+        let mut taken = HashSet::new();
+        // Short: the same stem as the whole name.
+        assert_eq!(variation_file_stem("Gabel", "AB", &mut taken), "Gabel AB");
+        assert_eq!(variation_file_stem("Gabel.", "A", &mut taken), "Gabel. A");
+        assert_eq!(variation_file_stem("..", "A", &mut taken), "A");
+        let long = variation_file_stem(&"ü".repeat(200), "CAB", &mut taken);
+        assert!(long.ends_with("ü CAB"), "{long}");
+        assert!(long.len() <= MAX_STEM_BYTES, "{long}");
+        let other = variation_file_stem(&"ü".repeat(200), "CBA", &mut taken);
+        assert!(other.ends_with("ü CBA"), "{other}");
+        // A code too long to keep is cut with the rest, as before.
+        let code = "A".repeat(200);
+        let cut = variation_file_stem("Gabel", &code, &mut taken);
+        assert_eq!(cut.len(), MAX_STEM_BYTES);
     }
 
     /// The layout `a4` with a description box hung on `anchor` (TOML inline table) and `extra` fields.

@@ -1133,6 +1133,9 @@ fn check_courses(
     let mut courses = HashSet::new();
     for (i, a) in p.assignments.iter().enumerate() {
         non_empty(file, format!("assignments[{i}].course"), &a.course)?;
+        for (j, code) in a.variations.iter().enumerate() {
+            non_empty(file, format!("assignments[{i}].variations[{j}]"), code)?;
+        }
         if !layout_ids.contains(a.layout.as_str()) {
             return Err(invalid(
                 file,
@@ -2637,6 +2640,18 @@ mod tests {
         assert_eq!(lp.project.assignments[0].variations, ["B", "A"]);
         let text = toml::to_string(&lp.project).unwrap();
         assert!(text.contains("variations = [\"B\", \"A\"]"), "{text}");
+    }
+
+    #[test]
+    fn an_empty_variation_code_is_refused() {
+        let (_d, path) = temp_project(&format!(
+            "{HEAD}\n[[layouts]]\nid = \"a\"\n\n[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a\"\nvariations = [\"A\", \"\"]\n"
+        ));
+        let msg = load(&path).unwrap_err().to_string();
+        assert!(
+            msg.contains("assignments[0].variations[1]") && msg.contains("must not be empty"),
+            "{msg}"
+        );
     }
 
     #[test]

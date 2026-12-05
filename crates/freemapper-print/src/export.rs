@@ -20,7 +20,7 @@ use crate::render::page::RenderedPage;
 use crate::render::pdf::{MultiPagePdf, PdfError, PdfMeta, write_pdf};
 use crate::sheet::{
     LogoCache, SheetError, SheetReport, course_file_stem, render_course_sheet,
-    render_description_back, render_sheet,
+    render_description_back, render_sheet, variation_file_stem,
 };
 
 /// A layout id asked for that the project does not have.
@@ -270,8 +270,9 @@ pub fn select_courses<'a>(
         return Ok(all.iter().collect());
     }
     let mut selected: Vec<&Course<MapCoord>> = Vec::new();
+    let mut seen: HashSet<*const Course<MapCoord>> = HashSet::new();
     let mut add = |course: &'a Course<MapCoord>| {
-        if !selected.iter().any(|c| std::ptr::eq(*c, course)) {
+        if seen.insert(std::ptr::from_ref(course)) {
             selected.push(course);
         }
     };
@@ -329,7 +330,14 @@ fn course_stems(courses: &LoadedCourses) -> (Vec<String>, HashSet<String>) {
         .event
         .courses
         .iter()
-        .map(|c| course_file_stem(&c.name, &mut taken))
+        .map(|c| {
+            let base = courses.settings_name(&c.name);
+            match c.name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
+                // A printed variation keeps its code when the name is cut.
+                Some(code) if base != c.name => variation_file_stem(base, code, &mut taken),
+                _ => course_file_stem(&c.name, &mut taken),
+            }
+        })
         .collect();
     (stems, taken)
 }
@@ -793,6 +801,7 @@ mod tests {
             .push(crate::variations::CourseVariations {
                 course: "X".into(),
                 count: 52 * 52,
+                count_saturated: false,
                 first_codes: Vec::new(),
                 chosen: vec!["Ab".into(), "AB".into()],
                 controls: Vec::new(),

@@ -38,7 +38,7 @@ use crate::variations::VariationNote;
 
 pub use course_sheet::{
     DESCRIPTION_ID, MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem,
-    course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
+    course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet, variation_file_stem,
 };
 pub use description_back::render_description_back;
 pub use layout::anchor_point;

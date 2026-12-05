@@ -3262,7 +3262,7 @@ fn stale_team_table_warns_and_export_goes_on() {
     let err = stderr(&o);
     assert!(err.contains("the team table assigns \"Gabel C\""), "{err}");
     assert!(
-        err.contains("Info: the team table names course \"Staffel\""),
+        err.contains("Info: the team table names \"Staffel\" as courses with forks or loops"),
         "{err}"
     );
     let o = export_variations("en", dir.path(), &[]);
@@ -3394,4 +3394,34 @@ fn check_json_has_variations_and_note_kinds() {
     assert_eq!(find("variation_unknown")["severity"], "error");
     assert_eq!(find("variation_unknown")["course"], "Gabel");
     assert_eq!(find("course_variations")["severity"], "warning");
+}
+
+#[test]
+fn check_warns_about_rows_of_a_variation() {
+    let rows = format!(
+        "{}[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\n{}",
+        variation_row("Gabel", &["A"]),
+        variation_row("Kurz", &["A"]),
+    );
+    let dir = variation_project("luebeck-variations.ppen", false, &rows);
+    let o = run("en", &["check", dir.path().to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let doc = json_of(&o);
+    let notes = doc["course_file"].as_array().unwrap();
+    let find = |kind: &str| {
+        notes
+            .iter()
+            .find(|n| n["kind"] == kind)
+            .unwrap_or_else(|| panic!("no {kind} in {doc}"))
+    };
+    let row = find("stale_variation_row");
+    assert_eq!(row["severity"], "warning");
+    assert_eq!(row["course"], "Gabel A");
+    let message = row["message"].as_str().unwrap();
+    assert!(
+        message.contains("[[assignments]]") && message.contains("course \"Gabel\""),
+        "{message}"
+    );
+    assert_eq!(find("stale_variations")["course"], "Kurz");
+    assert_eq!(doc["variations"][0]["count_saturated"], false);
 }

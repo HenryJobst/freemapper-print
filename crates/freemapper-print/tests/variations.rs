@@ -10,8 +10,8 @@ use freemapper_print::course::{
     Course, CourseFilter, CourseNote, fit, read_ppen, read_ppen_with_variations,
 };
 use freemapper_print::courses::{
-    CorrectionScope, CourseFile, LoadedCourses, MaskNote, Stale, fit_course_file, load_courses,
-    read_course_file,
+    CorrectionScope, CourseFile, LoadedCourses, MaskNote, RowTable, Stale, fit_course_file,
+    load_courses, read_course_file,
 };
 use freemapper_print::export::{
     SelectError, course_pdf_paths, course_sheet_pdf, course_sheet_report,
@@ -277,7 +277,8 @@ fn team_table_unites_with_the_project_choice() {
         .expect("the unmatched team code");
     assert!(!n.is_error() && !n.is_info());
     let family = VariationNote::FamilyUnknown {
-        family: "Staffel".into(),
+        families: vec!["Staffel".into()],
+        more: 0,
     };
     let n = loaded
         .variation_notes
@@ -472,6 +473,54 @@ fn stale_entries_know_variation_courses() {
     }));
 }
 
+#[test]
+fn rows_named_after_a_variation_are_stale_and_name_the_base_course() {
+    let rows = format!(
+        "{}[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\n\
+         [[assignments]]\ncourse = \"Gabel B\"\nlayout = \"a4\"\n{}\
+         [[description_placements]]\ncourse = \"Gabel A\"\n",
+        row("Gabel", &["A"]),
+        correction("Gabel A", "32"),
+    );
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, &rows);
+    let loaded = load(&path);
+    let row_of = |table, course: &str| Stale::VariationRow {
+        table,
+        course: course.into(),
+        base: "Gabel".into(),
+    };
+    // A printed variation (`Gabel A`) and one that does not print (`Gabel B`) alike.
+    for stale in [
+        row_of(RowTable::Assignment, "Gabel A"),
+        row_of(RowTable::Assignment, "Gabel B"),
+        row_of(RowTable::Correction, "Gabel A"),
+        row_of(RowTable::DescriptionPlacement, "Gabel A"),
+    ] {
+        assert!(stale.is_warning());
+        assert!(
+            loaded.stale.contains(&stale),
+            "{stale:?} in {:?}",
+            loaded.stale
+        );
+    }
+    // One note per row: not also "no such course" or "no such control".
+    assert_eq!(loaded.stale.len(), 4, "{:?}", loaded.stale);
+}
+
+#[test]
+fn variations_on_a_course_without_forks_or_loops_are_stale() {
+    let rows = format!("{}{}", row("Kurz", &["A"]), row("Gabel", &["A"]));
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, &rows);
+    let loaded = load(&path);
+    assert_eq!(
+        loaded.stale,
+        [Stale::VariationsOnPlainCourse {
+            course: "Kurz".into()
+        }]
+    );
+    assert!(loaded.stale[0].is_warning());
+}
+
 /// The variation fixture with `Gabel` broken: member 13 loses its list, so the fork's members disagree and the
 /// reader refuses the course.
 fn refused_gabel() -> String {
@@ -510,14 +559,16 @@ fn team_family_of_a_refused_course_is_not_unknown() {
         !loaded
             .variation_notes
             .contains(&VariationNote::FamilyUnknown {
-                family: "Gabel".into()
+                families: vec!["Gabel".into()],
+                more: 0,
             })
     );
     assert!(
         loaded
             .variation_notes
             .contains(&VariationNote::FamilyUnknown {
-                family: "Staffel".into()
+                families: vec!["Staffel".into()],
+                more: 0,
             })
     );
 }
@@ -540,7 +591,8 @@ fn team_family_of_a_plain_course_is_unknown() {
         loaded
             .variation_notes
             .contains(&VariationNote::FamilyUnknown {
-                family: "Kurz".into()
+                families: vec!["Kurz".into()],
+                more: 0,
             })
     );
     assert_eq!(names(&loaded).iter().filter(|n| **n == "Kurz").count(), 1);
@@ -699,7 +751,8 @@ fn resolve_selection_variant_on_plain_course() {
 #[test]
 fn resolve_selection_unknown_variant_lists_valid_codes() {
     let (_d, file) = selection_file("luebeck-variations.ppen");
-    for code in ["C", "a", "AB", ""] {
+    // An empty code is `EmptyCode` (unit test in `variations`).
+    for code in ["C", "a", "AB"] {
         assert_eq!(
             resolve_selection(&file, &strings(&["Gabel"]), &strings(&[code])),
             Err(SelectionError::UnknownVariant {
@@ -1115,6 +1168,23 @@ fn variation_files_and_title() {
 }
 
 #[test]
+fn a_long_course_name_keeps_the_code_in_the_file_name() {
+    let long = "G".repeat(200);
+    let body = fixture_text("luebeck-variations.ppen")
+        .replace("<name>Gabel</name>", &format!("<name>{long}</name>"));
+    let (_d, path) = project_with(&body, false, &row(&long, &["A", "B"]));
+    let (_lp, _map, courses) = load_all(&path);
+    let names: Vec<String> = course_pdf_paths(&courses, Path::new("/out"))
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names.len(), 3, "{names:?}");
+    assert!(names[1].ends_with("G A.pdf"), "{names:?}");
+    assert!(names[2].ends_with("G B.pdf"), "{names:?}");
+    assert!(names[1].len() <= 150 + ".pdf".len(), "{names:?}");
+}
+
+#[test]
 fn select_base_name_gives_chosen_variations_in_order() {
     let (_d, path) = project_with(
         &fixture_text("luebeck-variations.ppen"),
@@ -1190,7 +1260,8 @@ fn variation_notes_have_their_severity() {
     });
     assert!(unknown.is_error() && !unknown.is_info());
     let family = SheetNote::Variation(VariationNote::FamilyUnknown {
-        family: "Staffel".into(),
+        families: vec!["Staffel".into()],
+        more: 0,
     });
     assert!(family.is_info() && !family.is_error());
     let unchosen = SheetNote::Variation(VariationNote::Unchosen {

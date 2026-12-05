@@ -2648,9 +2648,21 @@ fn variation_note_line(texts: &Texts, note: &VariationNote) -> String {
                 )),
             )
         }
-        VariationNote::FamilyUnknown { family } => texts.get(
+        VariationNote::FamilyUnknown { families, more } => texts.get(
             "note-variation-family-unknown",
-            Some(&args!("family" => printable(family))),
+            Some(&args!(
+                "families" => quoted_list(texts, families),
+                "count" => families.len() + more,
+                "more" => *more,
+            )),
+        ),
+        VariationNote::TeamRowsUnmatched { rows, courses } => texts.get(
+            "note-variation-team-rows-unmatched",
+            Some(&args!("rows" => *rows, "names" => quoted_list(texts, courses))),
+        ),
+        VariationNote::TooManyInAll { chosen, max } => texts.get(
+            "note-variation-too-many-in-all",
+            Some(&args!("count" => *chosen, "max" => *max)),
         ),
         VariationNote::NameTaken { course, name } => texts.get(
             "note-variation-name-taken",
@@ -2742,6 +2754,7 @@ fn selection_error(texts: &Texts, error: &freemapper_print::variations::Selectio
     use freemapper_print::variations::SelectionError as S;
     match error {
         S::VariantNeedsOneCourse => texts.plain("error-variant-needs-one-course"),
+        S::EmptyCode => texts.plain("error-variant-empty"),
         S::VariantOnPlainCourse { course } => texts.get(
             "error-variant-plain-course",
             Some(&args!("course" => printable(course))),
@@ -2987,6 +3000,22 @@ fn stale_line(texts: &Texts, stale: &Stale) -> String {
         Stale::Mask { course, mask } => texts.get(
             "note-stale-mask",
             Some(&args!("course" => printable(course), "mask" => printable(mask))),
+        ),
+        Stale::VariationRow {
+            table,
+            course,
+            base,
+        } => texts.get(
+            "note-stale-variation-row",
+            Some(&args!(
+                "table" => table.to_string(),
+                "course" => printable(course),
+                "base" => printable(base),
+            )),
+        ),
+        Stale::VariationsOnPlainCourse { course } => texts.get(
+            "note-stale-variations",
+            Some(&args!("course" => printable(course))),
         ),
     }
 }
@@ -4196,6 +4225,34 @@ mod tests {
                 vec!["Kurz", "whiteout-9"],
             ),
             (
+                SheetNote::Stale(Stale::VariationRow {
+                    table: freemapper_print::courses::RowTable::Assignment,
+                    course: s("Gabel A"),
+                    base: s("Gabel"),
+                }),
+                vec!["Gabel A", "[[assignments]]"],
+            ),
+            (
+                SheetNote::Stale(Stale::VariationRow {
+                    table: freemapper_print::courses::RowTable::Correction,
+                    course: s("Gabel B"),
+                    base: s("Gabel"),
+                }),
+                vec!["Gabel B", "[[numbers]]"],
+            ),
+            (
+                SheetNote::Stale(Stale::VariationRow {
+                    table: freemapper_print::courses::RowTable::DescriptionPlacement,
+                    course: s("Gabel C"),
+                    base: s("Gabel"),
+                }),
+                vec!["Gabel C", "[[description_placements]]"],
+            ),
+            (
+                SheetNote::Stale(Stale::VariationsOnPlainCourse { course: s("Kurz") }),
+                vec!["Kurz", "variations"],
+            ),
+            (
                 SheetNote::NumberConflict(NumberConflict {
                     course: s("Kurz"),
                     control: s("31"),
@@ -4385,9 +4442,38 @@ mod tests {
             ),
             (
                 VariationNote::FamilyUnknown {
-                    family: s("Staffel"),
+                    families: vec![s("Staffel")],
+                    more: 0,
                 },
                 vec!["Staffel"],
+            ),
+            (
+                VariationNote::FamilyUnknown {
+                    families: vec![s("F1"), s("F2")],
+                    more: 99_998,
+                },
+                vec!["F1", "F2", "99998"],
+            ),
+            (
+                VariationNote::TeamRowsUnmatched {
+                    rows: 3,
+                    courses: vec![s("Gabel"), s("Unbekannt X")],
+                },
+                vec!["3", "Gabel", "Unbekannt X"],
+            ),
+            (
+                VariationNote::TeamRowsUnmatched {
+                    rows: 30,
+                    courses: vec![s("Gabel")],
+                },
+                vec!["30", "Gabel"],
+            ),
+            (
+                VariationNote::TooManyInAll {
+                    chosen: 2001,
+                    max: 2000,
+                },
+                vec!["2001", "2000"],
             ),
             (
                 VariationNote::NameTaken {

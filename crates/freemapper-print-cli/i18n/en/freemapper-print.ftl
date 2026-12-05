@@ -64,6 +64,7 @@ error-course-sheet = could not draw course "{ $course }"
 error-courses = could not use the course file
 error-unknown-course = the course file has no course "{ $name }"; its courses are { $known }
 error-variant-needs-one-course = --variant needs exactly one --course
+error-variant-empty = a variation code is empty
 error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for --variant
 error-variant-refused-course = course "{ $course }" has forks or loops that this program cannot read, so none of its variations can print
 error-variant-unknown = course "{ $course }" has no variation { $code }; valid codes include { $valid }. Upper and lower case count.
@@ -385,10 +386,18 @@ note-variation-shape-split-in-fork-in-loop = a fork or loop inside a fork inside
 note-variation-shape-deep-nesting = forks and loops nested deeper than in Purple Pen's samples
 note-variation-shape-loop-at-end = a loop at the end of the course
 note-variation-shape-loop-at-start = a loop at the start of the course
-note-variation-unknown = Error: the project file chooses variation { $code } of course "{ $course }", and the course has no such variation. Valid codes include { $valid }; upper and lower case count. export writes nothing until the code is fixed.
+note-variation-unknown = Error: the project file chooses variation { $code } of course "{ $course }", and the course has no such variation. Valid codes include { $valid }; upper and lower case count. Nothing is exported until the code is fixed.
 note-variation-too-many = Error: { $count } variations of course "{ $course }" are chosen, and at most { $max } print in one run, so none of them prints.
 note-variation-assignments-unmatched = Note: the team table assigns { $names }, and course "{ $course }" has no such variation. The other variations print, but a team may run a variation that has no map.
-note-variation-family-unknown = Info: the team table names course "{ $family }", and the course file has no course with forks or loops of that name, so the program ignores those rows.
+note-variation-family-unknown = Info: the team table names { $more ->
+        [0] { $families }
+       *[other] { $families } and { $more } more
+    } as courses with forks or loops, and the course file has no such course, so the program ignores those rows.
+note-variation-team-rows-unmatched = Note: the team table has { $rows ->
+        [one] one row
+       *[other] { $rows } rows
+    } without a variation of a course with forks or loops: { $names }. A team may run that leg without a map.
+note-variation-too-many-in-all = Error: { $count } variations are chosen over all courses together, and at most { $max } print in one run, so none of them prints.
 note-variation-name-taken = Error: variation "{ $name }" of course "{ $course }" has the same name as another course of the course file, so it does not print. Rename one of them in Purple Pen.
 note-variation-control-not-visited = Info: variation "{ $course }" does not visit control { $control }, so the number correction of its course for that control has no effect on it.
 note-fit-y-up = Info: the course file's y axis points up; the program turned it to match the map.
@@ -415,6 +424,8 @@ stale-scope-layout = layout { $name }
 stale-scope-course = course "{ $name }"
 note-stale-changed-base = Note: the course file has moved the number of control { $control } since the project file corrected it. Check whether the correction still fits.
 note-stale-mask = Note: the project file gives course "{ $course }" the mask "{ $mask }", but the course file has no such white-out area. The course prints without a mask; the assignment stays in the project file.
+note-stale-variation-row = Note: the project file has a { $table } row for "{ $course }", a variation of course "{ $base }". A variation has no rows of its own, so the program ignores this row. Write it for course "{ $base }" instead.
+note-stale-variations = Note: the [[assignments]] row of course "{ $course }" has variations = […], but the course has no forks or loops, so the program ignores those codes.
 note-mask-unused = Info: no course uses the mask "{ $id }". Name it in an assignment with mask = "{ $id }", or delete its [[masks]] entry.
 note-white-out-by-number = Info: course "{ $course }" prints with the white-out area { $id } of the course file, which lies around { $x }, { $y } (map mm, y up). The number counts the white-out areas in course file order. If you delete one in Purple Pen or their order changes, the same number means another area, so check the assignment then.
 note-white-out-stand-in = Info: on the sheet of course "{ $course }", the [[masks]] table with the id { $id } takes the place of the white-out area of the course file that lies around { $x }, { $y } (map mm, y up). The number counts the white-out areas in course file order. If you delete one in Purple Pen or their order changes, the table replaces another area, so check its id then.

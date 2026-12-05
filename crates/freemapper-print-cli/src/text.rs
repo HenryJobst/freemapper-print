@@ -496,6 +496,11 @@ mod tests {
             "printed",
             "valid",
             "shape",
+            "table",
+            "base",
+            "families",
+            "more",
+            "rows",
         ] {
             args.set(name, FluentValue::from("sample"));
         }
