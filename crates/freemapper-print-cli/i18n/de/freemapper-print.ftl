@@ -39,6 +39,8 @@ help-layout = Nur dieses Layout exportieren, ohne Bahnen. Für mehrere wiederhol
 help-course = Nur diese Bahn exportieren. Für mehrere wiederholen. Ohne Angabe werden alle Bahnen der Bahndatei exportiert.
 help-single-file = Alle Bahnen in ein PDF schreiben, eine Seite je Bahn, benannt nach dem Titel der Veranstaltung.
 help-out-dir = Ordner für die PDFs. Er muss existieren. Ohne Angabe gilt der Ordner out neben der Projektdatei, der bei Bedarf angelegt wird. Ein PDF gleichen Namens wird überschrieben.
+help-check-json = Das Ergebnis als ein JSON-Dokument auf stdout ausgeben, sonst nichts. Der Exit-Code bleibt gleich.
+help-export-json = Dateien und Hinweise als ein JSON-Dokument auf stdout ausgeben, sonst nichts. Die PDFs werden weiterhin geschrieben.
 
 ## Fehler
 

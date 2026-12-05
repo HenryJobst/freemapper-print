@@ -70,6 +70,8 @@ pub struct BackgroundCheck {
     mode: Mode,
     source: Arc<dyn UpdateSource + Send + Sync>,
     result: Receiver<Result<Outcome, UpdateError>>,
+    /// The command prints a JSON document on stdout (`--json`): nothing else may go there.
+    stdout_is_data: bool,
 }
 
 /// What the check has to say after the command.
@@ -84,11 +86,31 @@ pub enum Report {
 }
 
 impl Report {
-    pub fn print(&self) {
-        match self {
-            Report::Installed(text) => println!("{text}"),
-            Report::Notice(text) | Report::Warning(text) => eprintln!("{text}"),
-        }
+    /// Prints the report. With `stdout_is_data` (the command wrote a JSON document to stdout) even the
+    /// installed text goes to stderr.
+    pub fn print(&self, stdout_is_data: bool) {
+        self.write(
+            stdout_is_data,
+            &mut std::io::stdout(),
+            &mut std::io::stderr(),
+        );
+    }
+
+    fn write(
+        &self,
+        stdout_is_data: bool,
+        out: &mut dyn std::io::Write,
+        err: &mut dyn std::io::Write,
+    ) {
+        let (text, to_out) = match self {
+            Report::Installed(text) => (text, !stdout_is_data),
+            Report::Notice(text) | Report::Warning(text) => (text, false),
+        };
+        let _ = if to_out {
+            writeln!(out, "{text}")
+        } else {
+            writeln!(err, "{text}")
+        };
     }
 }
 
@@ -126,6 +148,7 @@ pub fn start_background_check(ctx: &CheckContext) -> Option<BackgroundCheck> {
         })
         .ok()?;
     Some(BackgroundCheck {
+        stdout_is_data: false,
         record,
         started: Instant::now(),
         now: ctx.now,
@@ -136,6 +159,12 @@ pub fn start_background_check(ctx: &CheckContext) -> Option<BackgroundCheck> {
 }
 
 impl BackgroundCheck {
+    /// Says that the command writes a JSON document to stdout, so the install progress goes to stderr.
+    pub fn stdout_is_data(mut self, yes: bool) -> Self {
+        self.stdout_is_data = yes;
+        self
+    }
+
     /// Waits for the check, at most until 3 s after its start, and records the attempt (a
     /// dropped one as failed with reason `timeout`). Only this writes the record, so a check
     /// that ends after the drop changes nothing.
@@ -213,10 +242,12 @@ impl BackgroundCheck {
         notes: &str,
     ) -> Report {
         let app = print_app();
-        println!(
-            "{}",
-            say(texts, "update-installing", &[("version", v(version))])
-        );
+        let installing = say(texts, "update-installing", &[("version", v(version))]);
+        if self.stdout_is_data {
+            eprintln!("{installing}");
+        } else {
+            println!("{installing}");
+        }
         let installed = exe_path().map_err(UpdateError::Io).and_then(|exe| {
             install(
                 &app,
@@ -644,6 +675,20 @@ mod tests {
             );
             std::fs::remove_file(dir.path().join("update-check.json")).unwrap();
         }
+    }
+
+    #[test]
+    fn installed_text_goes_to_stderr_when_stdout_is_data() {
+        let report = Report::Installed("updated".to_string());
+        for (data, to_out, to_err) in [(false, "updated\n", ""), (true, "", "updated\n")] {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            report.write(data, &mut out, &mut err);
+            assert_eq!(String::from_utf8(out).unwrap(), to_out);
+            assert_eq!(String::from_utf8(err).unwrap(), to_err);
+        }
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        Report::Notice("n".into()).write(false, &mut out, &mut err);
+        assert!(out.is_empty());
     }
 
     /// Spec 3.4 and P5: mode `install` does not install after a command that failed.

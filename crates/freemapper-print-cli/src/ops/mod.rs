@@ -114,7 +114,10 @@ pub struct Sheet {
     pub course: Option<String>,
     /// The id of the layout.
     pub layout: String,
-    pub paper: Paper,
+    /// The paper of the layout; `None` for a layout with its own `page_mm`, whose nominal paper would name the
+    /// wrong size (`print.page_mm` has the real one).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paper: Option<Paper>,
     pub print: PrintFacts,
     /// The scale of the map file.
     pub map_scale: u32,
@@ -157,7 +160,7 @@ impl Sheet {
         Sheet {
             course: course.map(str::to_string),
             layout: layout.id.clone(),
-            paper: layout.paper,
+            paper: layout.page_mm.is_none().then_some(layout.paper),
             print: PrintFacts::from(&report.print),
             map_scale,
             notes,

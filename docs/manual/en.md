@@ -384,6 +384,73 @@ If `out`, or a folder inside the project that you give with `--out-dir`, is a li
 folder, the program writes nothing there and says "a link leads out of the project folder". Replace the link with
 a real folder. An `--out-dir` outside the project, also on another drive, works.
 
+### Results for programs: `--json`
+
+```sh
+freemapper-print check citysprint --json
+freemapper-print export citysprint --json
+```
+
+A program that calls freemapper-print should read `--json` and not the text of `check` and `export`, because the
+text is translated and may change. With `--json`, stdout holds one JSON document and a newline, nothing else: no
+layout lines, no summary, no reminder. The document is the same one the MCP tools `check_project` and
+`export_project` return, with one extra field and without their limit of 200 entries.
+
+`version` is the first field. It is 1 now. It rises when a field is removed or renamed or when a field or value
+changes its meaning. A field that is added does not raise it, so a reader should ignore fields it does not know.
+Field names, `kind` and `severity` stay as they are; `message` and `reminder` are text in the language of `--lang`
+and may change, so a program reads the other fields.
+
+`check --json` has these fields:
+
+| Field | Meaning |
+|---|---|
+| `version` | The version of the document. |
+| `map_scale` | The scale denominator of the map. |
+| `needs_attention` | `true` when a note is not Info or a sheet could not be drawn. The exit code is 1 then. |
+| `course_file` | The notes about the course file as a whole, a list of notes; `null` without a course file. |
+| `courses` | One sheet per course. |
+| `layouts` | Each layout once as a sheet without a course, as `export --layout` writes it. With a course file the courses are drawn on their layouts as well, in `courses`. |
+
+A sheet has `outcome` (`drawn`, or `failed` when it could not be drawn), `course` (`null` for a layout), `layout`,
+`paper` and `print` (both left out when `failed`; `paper` is also left out when the layout sets its own `page_mm`, because a nominal paper would name the wrong size), `needs_attention`, `description` (only for a course with a
+`[[description_placements]]` row) and `notes`. `print` has `page_mm` (an array `[width, height]` in mm, the real size of the page in the orientation printed), `print_scale`,
+`geometry_factor` and `symbol_factor`. `description` has `rect_mm` (`x`, `y`, `width`, `height` in mm from the top
+left of the page), `cell_mm`, `auto` and `fallback`. A note has `kind` (a stable name such as `overflow`),
+`severity` (`info`, `warning` or `error`), `course` (or `null`) and `message`.
+
+`export --json` has these fields:
+
+| Field | Meaning |
+|---|---|
+| `version` | The version of the document. |
+| `out_dir` | The folder the PDFs went to. |
+| `files` | The PDFs written, in the order written. |
+| `notes` | The notes of the course file, then those of each sheet in the order drawn. |
+| `reminder` | The reminder to print at actual size; left out when nothing was written. |
+| `message` | Why nothing was written, when the course file has no course to export. Otherwise left out. |
+
+`out_dir` and every `path` are absolute, also when `--out-dir` was relative: the program joins it with the working folder. A file has `path` and `bytes` (`null` when the size could not be read). A PDF per layout or course also has `layout`,
+`paper` and `print`, and `course` unless it is a layout without a course. The single file of `--single-file` has
+`pages` instead: its pages may use several layouts, so it names none.
+
+Notes of a sheet that has no course carry `course: null`, so in a project without a course file all notes do. The texts of `message` and `reminder` use the wording of the command line, with its switches (`--out-dir`, say), not the wording of the MCP tools.
+
+The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
+
+Two kinds mean that a course is left out of the print: `course_variations` (forks or loops, Purple Pen variations) and `course_alternative_controls` (alternative controls at one stop). They come as notes with severity `warning` and the name of the course in `course`. With a course file they are in `course_file` of `check` and in `notes` of `export`; the course has no sheet in `courses`, and no file in `files`. `course_forked` only informs: the variants of a fork each print as a sheet of their own.
+
+The exit codes are the same as without `--json`. `check` ends with 1 when `needs_attention` is true, and it then prints the document. Exit code 1 with an empty stdout is an error, not a result. `export` ends with 0
+once the PDFs are written, also with notes. When something goes wrong, for example a project that does not load or a
+PDF that cannot be written, the program prints the message as text on stderr, stdout stays empty and the exit code is
+not 0. A program therefore reads stdout only when the exit code is 0, or for `check` also 1. `export --json` prints the
+document once at the end; if it fails halfway, the PDFs already written stay in the folder. In update mode `install`
+the lines about the installation go to stderr with `--json`, so stdout stays the document.
+
+```sh
+freemapper-print --lang en check citysprint --json | jq '.layouts[].notes[].kind'
+```
+
 ## 6. Layouts: paper size, scale, map frame
 
 A layout is a template for a map sheet. An event usually has one to five, for example A4 at 1:4000 for the

@@ -101,7 +101,8 @@ sends no data about the person or the project. `freemapper-print update --mode o
 
 If you can run commands (Claude Code, Codex), use the command line. One command does one blocking job and
 prints the result; with MCP every tool call is another turn that re-reads the whole conversation, which costs
-tokens. Pass `--lang en` when you parse the output.
+tokens. For `check` and `export` read `--json` (below) instead of parsing the text; pass `--lang en` for the
+commands that have no `--json`.
 
 Do not repeat the switches from memory: `freemapper-print --help` lists the commands and
 `freemapper-print <command> --help` the switches, in the language of `--lang`.
@@ -117,8 +118,8 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 | `render <map> --out <file.pdf>` | The map alone as one PDF. `--scale`, `--paper a6\|a5\|a4\|a3\|a2`, `--orientation auto\|portrait\|landscape`, `--kind`, `--show-sheet-objects`, `--view` (training view: `no-paths`, `brown-only`, `no-north-lines`, `no:<code>,…`, `only:<code>,…`; repeat to combine). |
 | `init <folder> --map <file>` | Creates the project file. `--title`, `--kind sprint\|schoolyard\|forest`, `--courses <.ppen or .xml>`. |
 | `init <folder> --update` | Takes what is new in the project's course file into an existing project: a layout per print scale that no course layout (`crop = true`) has, an assignment per course without one; nothing else changes, and an assigned course whose scale changed stays (delete its assignment in the file, run it again). `--courses` only if the project has no course file (a different file is refused, exit 2), `--dry-run`. The report goes to stdout; it also lists stale entries and removes none. `--map`, `--title`, `--kind` are refused. |
-| `check <project>` | Draws every layout or course without writing a file and lists the notes. |
-| `export <project>` | One PDF per layout, or per course with a course file. `--layout <id>`, `--course <name>` (repeatable), `--single-file`, `--view <view>` (as for `render`; the PDFs then go to `out/<view>` unless you give `--out-dir`), `--out-dir <dir>` (default: `out` next to the project file, created if missing). |
+| `check <project>` | Draws every layout or course without writing a file and lists the notes. `--json` prints the result as one JSON document (below). |
+| `export <project>` | One PDF per layout, or per course with a course file. `--layout <id>`, `--course <name>` (repeatable), `--single-file`, `--view <view>` (as for `render`; the PDFs then go to `out/<view>` unless you give `--out-dir`), `--out-dir <dir>` (default: `out` next to the project file, created if missing), `--json` (the files and notes as one JSON document, below). |
 | `masks window <project> --course <name>` | `--controls`, `--radius`, `--radius-for CODE=MM`, `--gap`, `--no-start`, `--no-finish`, `--id`, `--assign`. Windows never overlap: `--gap` mm on paper (default 3) stay between two, and windows too close for that get a smaller radius, down to 5 mm. |
 | `masks corridor <project> --points "x,y;x,y"` | `--width`, `--id`, `--course`, `--assign`. |
 | `frames <project>` | Adds a layout for each paper frame of the map (`templates/paper-frame.omap`, A6 to A2) that no layout prints yet; `init` does it for a new project. `--dry-run` only reports. It never changes a layout. |
@@ -130,20 +131,38 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 | `update` | From 0.8.0 on: installs the newest signed release over this program. `--check` (exit 10 when a newer version exists), `--yes`, `--version <X.Y.Z>`, `--rollback`, `--mode notify\|install\|off`. |
 | `mcp` | The MCP server. |
 
-`<project>` is `freemapper-print.toml` or the folder that holds it. Results and notes go to stdout; errors go to
-stderr. Exit codes: 0 on success; 1 when a file cannot be loaded, drawn or written, when `check` finds notes
+`<project>` is `freemapper-print.toml` or the folder that holds it. Most commands write their result and notes lines
+to stderr, `check` and `export` included. Stdout holds the list of `descriptions`, the report of `init --update` and
+the JSON document of `check --json` and `export --json`; errors go to stderr. Exit codes: 0 on success; 1 when a file cannot be loaded, drawn or written, when `check` finds notes
 (notes marked Info do not count) or when `init` finds an existing project file; 2 when the command line is wrong,
 for example an unknown layout, course or control; 10 when `update --check` finds a newer version. `export` exits 0 when every PDF is written, even with notes.
 
 After `init`, `check`, `export` and `render` the program may print one line on stderr that a newer version exists. Pass
 it on to the person in your own words and ask before you run `update --yes`; do not update on your own. In mode `install` the person has asked for updates
 in advance: after a command that exits 0 the program installs by itself, and the progress and result lines go to
-stdout.
+stdout, or to stderr when the command ran with `--json`. A program that calls freemapper-print sets
+`FREEMAPPER_PRINT_UPDATE=off`, because in mode `install` the program replaces itself after a successful export.
 
 `edit` starts a local server and a page in a browser for a person who wants to see the sheet and move things with
 the mouse. It blocks until the person clicks Done or presses Ctrl+C and needs someone at the browser, so an agent
 does not use it; an agent does the same work with the commands above or the MCP tools. The editor writes the same
 project file through the same functions.
+
+### Read `--json`, not the text
+
+A program or an agent that reads the result of `check` or `export` uses `--json`: stdout then holds one JSON
+document and nothing else. The text is translated and may change; the fields do not. The document is the result of
+the MCP tools `check_project` and `export_project` with a top-level `version` and without the cap of 200 entries.
+`version` is 1 and rises only on an incompatible change (a removed or renamed field, a changed meaning); added
+fields do not raise it, so ignore fields you do not know. Read the codes (`kind`, `severity`) and numbers and show
+`message` to the person. Exit codes stay as without `--json`: `check` exits 1 when `needs_attention` is true. On an
+error stdout is empty and the message is text on stderr, so read stdout only after exit code 0 (for `check` also 1).
+`check` exits 1 when `needs_attention` is true and then prints the document; exit 1 with an empty stdout is an error.
+`paper` is left out for a layout with its own `page_mm`; `print.page_mm` (`[width, height]` in mm) is the real size.
+`out_dir` and the file paths are absolute. A course that is left out of the print (forks or loops, alternative
+controls at one stop) comes as a note of kind `course_variations` or `course_alternative_controls` in `course_file`
+(`check`) or `notes` (`export`), with the course in `course`. The manual (chapter 5) lists every field and every
+`kind`.
 
 ### What the command line does not cover
 
