@@ -1014,3 +1014,19 @@ editor-start-picker-places = Orte
 editor-start-picker-up = Eine Ebene hoch
 editor-start-picker-use = Diesen Ordner nehmen
 editor-start-picker-empty = Hier gibt es nichts zu wählen.
+
+## init --update
+help-init-update = Nimmt auf, was die Bahndatei Neues hat, und trägt es in das vorhandene Projekt im Ordner ein: ein Layout für jeden Druckmaßstab, den noch kein Layout hat, eine Zuordnung für jede Bahn ohne eine. Sonst ändert sich nichts. Ohne --map, --title und --kind.
+help-init-dry-run = Mit --update: nur sagen, was hinzukäme; nichts schreiben.
+update-layout-added = Layout { $layout } hinzugefügt: { $paper }, Passepartout { $margin } mm, Druckmaßstab 1:{ $scale }.
+update-layout-would-add = Würde Layout { $layout } hinzufügen: { $paper }, Passepartout { $margin } mm, Druckmaßstab 1:{ $scale }.
+update-assigned = „{ $course }“ ist { $layout } zugewiesen.
+update-would-assign = „{ $course }“ würde { $layout } zugewiesen.
+update-present = { $count ->
+        [one] Eine Bahn war schon zugewiesen.
+       *[other] { $count } Bahnen waren schon zugewiesen.
+    }
+update-stale-no-course = Hinweis: Das Projekt weist „{ $course }“ zu, aber die Bahndatei hat diese Bahn nicht. Nichts wurde entfernt.
+update-stale-scale = Hinweis: „{ $course }“ druckt auf { $layout } bei 1:{ $layout_scale }, die Bahndatei sagt 1:{ $file_scale }. Nichts wurde geändert.
+update-nothing-new = Nichts ist neu: Jede Bahn hat ein Layout.
+update-dry-run = Probelauf: nichts geschrieben.

@@ -121,14 +121,19 @@ struct RenderArgs {
 #[derive(Args)]
 struct InitArgs {
     folder: PathBuf,
-    #[arg(long)]
-    map: PathBuf,
-    #[arg(long)]
+    #[arg(long, required_unless_present = "update", conflicts_with = "update")]
+    map: Option<PathBuf>,
+    #[arg(long, conflicts_with = "update")]
     title: Option<String>,
-    #[arg(long, value_enum)]
+    #[arg(long, value_enum, conflicts_with = "update")]
     kind: Option<KindArg>,
     #[arg(long, value_name = "FILE")]
     courses: Option<PathBuf>,
+    /// Add what the course file has new to an existing project.
+    #[arg(long)]
+    update: bool,
+    #[arg(long, requires = "update")]
+    dry_run: bool,
 }
 
 #[derive(Args)]
@@ -829,10 +834,17 @@ fn init_progress_line(texts: &Texts, progress: &ops::init::InitProgress<'_>) -> 
 /// `init`: writes a starter project file and says what it holds: the layouts (per print scale with a course
 /// file), whether the map fits, where the kind and the contour interval came from, and what to do next.
 fn init(texts: &Texts, args: &InitArgs) -> anyhow::Result<u8> {
+    if args.update {
+        return init_update(texts, args);
+    }
     let result = ops::init::init(
         &ops::init::InitArgs {
             folder: args.folder.clone(),
-            map: args.map.clone(),
+            // clap requires `--map` without `--update`.
+            map: args
+                .map
+                .clone()
+                .expect("--map is required without --update"),
             title: args.title.clone(),
             kind: args.kind.map(MapKind::from),
             courses: args.courses.clone(),
@@ -846,6 +858,105 @@ fn init(texts: &Texts, args: &InitArgs) -> anyhow::Result<u8> {
         eprintln!("{line}");
     }
     Ok(0)
+}
+
+/// `init --update`: adds the layouts and assignments the course file has new, and says what it did. The report
+/// goes to stdout, the progress lines to stderr, as for `init`.
+fn init_update(texts: &Texts, args: &InitArgs) -> anyhow::Result<u8> {
+    let result = ops::init::update(
+        &ops::init::UpdateArgs {
+            project: args.folder.clone(),
+            courses: args.courses.clone(),
+            dry_run: args.dry_run,
+            sheet_lang: sheet_lang(texts),
+        },
+        &mut |progress| eprintln!("{}", init_progress_line(texts, &progress)),
+    )
+    .map_err(|e| op_error(texts, e))?;
+    for line in update_lines(texts, &result, args.dry_run) {
+        println!("{line}");
+    }
+    Ok(0)
+}
+
+/// The lines `init --update` prints: layouts and assignments added (or that would be), the courses present
+/// already, stale entries as information.
+fn update_lines(texts: &Texts, result: &ops::init::UpdateResult, dry_run: bool) -> Vec<String> {
+    use ops::init::StaleEntry;
+    let mut lines = Vec::new();
+    for layout in &result.layouts_added {
+        lines.push(texts.get(
+            if dry_run {
+                "update-layout-would-add"
+            } else {
+                "update-layout-added"
+            },
+            Some(&args!(
+                "layout" => printable(&layout.id),
+                "scale" => layout.print_scale.to_string(),
+                "paper" => paper_name(layout.paper),
+                "margin" => metres(texts, layout.margin_mm),
+            )),
+        ));
+        if !layout.fits {
+            lines.push(texts.get(
+                "init-courses-no-fit",
+                Some(&args!(
+                    "scale" => layout.print_scale.to_string(),
+                    "layout" => printable(&layout.id),
+                )),
+            ));
+        }
+    }
+    for (course, layout) in &result.assignments_added {
+        lines.push(texts.get(
+            if dry_run {
+                "update-would-assign"
+            } else {
+                "update-assigned"
+            },
+            Some(&args!(
+                "course" => printable(course),
+                "layout" => printable(layout),
+            )),
+        ));
+    }
+    if result.present > 0 {
+        lines.push(texts.get("update-present", Some(&args!("count" => result.present))));
+    }
+    for entry in &result.stale {
+        lines.push(match entry {
+            StaleEntry::NoCourse { course } => texts.get(
+                "update-stale-no-course",
+                Some(&args!("course" => printable(course))),
+            ),
+            StaleEntry::ScaleDiffers {
+                course,
+                layout,
+                layout_scale,
+                file_scale,
+            } => texts.get(
+                "update-stale-scale",
+                Some(&args!(
+                    "course" => printable(course),
+                    "layout" => printable(layout),
+                    "layout_scale" => layout_scale.to_string(),
+                    "file_scale" => file_scale.to_string(),
+                )),
+            ),
+        });
+    }
+    if result.layouts_added.is_empty() && result.assignments_added.is_empty() {
+        lines.push(texts.plain("update-nothing-new"));
+    } else if dry_run {
+        lines.push(texts.plain("update-dry-run"));
+    } else {
+        lines.push(texts.get(
+            "init-next",
+            Some(&args!("path" => result.path.display().to_string())),
+        ));
+    }
+    lines
 }
 
 /// The lines `init` prints after it wrote the file.
@@ -2780,6 +2891,8 @@ fn localised_command(texts: &Texts) -> clap::Command {
                 .mut_arg("title", |a| a.help(texts.plain("help-init-title")))
                 .mut_arg("kind", |a| a.help(texts.plain("help-init-kind")))
                 .mut_arg("courses", |a| a.help(texts.plain("help-init-courses")))
+                .mut_arg("update", |a| a.help(texts.plain("help-init-update")))
+                .mut_arg("dry_run", |a| a.help(texts.plain("help-init-dry-run")))
         })
         .mut_subcommand("check", |c| {
             c.about(texts.plain("check-about"))

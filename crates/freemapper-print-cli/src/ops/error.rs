@@ -154,22 +154,8 @@ pub enum OpError {
     /// `assign_mask` needs a course file, and the project names none (usage).
     AssignNeedsCourseFile,
     /// `init --update` names a course file other than the project's `[sources] courses` (usage).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the command and the MCP tool come in the next tasks"
-        )
-    )]
     UpdateCoursesDiffer { given: PathBuf, project: PathBuf },
     /// `init --update` has no course file: the project names none and none was given (usage).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the command and the MCP tool come in the next tasks"
-        )
-    )]
     UpdateNeedsCourseFile,
     /// A mask id that is neither a `[[masks]]` entry nor a white-out of the course file; `known` are the ids there
     /// are (usage).

@@ -411,6 +411,8 @@ mod tests {
             "at",
             "id",
             "layout",
+            "layout_scale",
+            "file_scale",
             "kb",
             "dir",
             "pages",

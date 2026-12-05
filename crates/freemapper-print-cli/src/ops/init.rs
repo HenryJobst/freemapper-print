@@ -484,13 +484,6 @@ fn plan_courses(
 }
 
 /// What `init --update` takes.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the command and the MCP tool come in the next tasks"
-    )
-)]
 #[derive(Debug, Clone)]
 pub struct UpdateArgs {
     /// The project file or its folder.
@@ -506,13 +499,6 @@ pub struct UpdateArgs {
 
 /// Something in the project the course file no longer agrees with. Information only; `update` changes nothing
 /// of it.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the command and the MCP tool come in the next tasks"
-    )
-)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StaleEntry {
@@ -528,13 +514,6 @@ pub enum StaleEntry {
 }
 
 /// What `init --update` found and did.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the command and the MCP tool come in the next tasks"
-    )
-)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct UpdateResult {
     /// The project file.
@@ -564,13 +543,6 @@ fn free_id(id: String, taken: &[String]) -> String {
 /// Takes new print scales and new courses of the course file into an existing project: a layout for each print
 /// scale no layout has, an assignment for each course without one. It only adds (comments and hand edits stay),
 /// reports stale entries and changes none. Everything is fitted before the first write.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the command and the MCP tool come in the next tasks"
-    )
-)]
 pub fn update(
     args: &UpdateArgs,
     progress: &mut dyn FnMut(InitProgress<'_>),

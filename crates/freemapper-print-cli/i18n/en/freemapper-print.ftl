@@ -1014,3 +1014,19 @@ editor-start-picker-places = Places
 editor-start-picker-up = Up one folder
 editor-start-picker-use = Use this folder
 editor-start-picker-empty = Nothing to choose here.
+
+## init --update
+help-init-update = Add what the course file has new to the existing project in the folder: a layout for each print scale no layout has, an assignment for each course without one. Nothing else changes. Takes no --map, --title or --kind.
+help-init-dry-run = With --update: only say what would be added; write nothing.
+update-layout-added = Added layout { $layout }: { $paper }, passe-partout { $margin } mm, print scale 1:{ $scale }.
+update-layout-would-add = Would add layout { $layout }: { $paper }, passe-partout { $margin } mm, print scale 1:{ $scale }.
+update-assigned = Assigned "{ $course }" to { $layout }.
+update-would-assign = Would assign "{ $course }" to { $layout }.
+update-present = { $count ->
+        [one] One course was assigned already.
+       *[other] { $count } courses were assigned already.
+    }
+update-stale-no-course = Note: the project assigns "{ $course }", but the course file has no such course. Nothing was removed.
+update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed.
+update-nothing-new = Nothing is new: every course has a layout.
+update-dry-run = Dry run: nothing written.
