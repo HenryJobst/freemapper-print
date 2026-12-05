@@ -11,7 +11,7 @@ each course variation must be printable as a sheet of its own, with its control 
 variation and a name that shows the variation. Today that works only through Purple Pen's IOF XML export, and
 print reads no control descriptions from IOF XML.
 
-## What is known about Purple Pen (research, Purple Pen source under the Microsoft Public License, nothing copied)
+## What is known about Purple Pen (research, Purple Pen source, BSD 3-clause; test files copied with their licence text, see the core fixtures README)
 
 - A fork or loop is a `course-control` with `variation="fork|loop"`, `variation-end="<id>"`, a `next` and an ordered
   list of `<variation course-control="<id>"/>` children (one per branch start; every member of the group carries the
