@@ -1,0 +1,79 @@
+# freemapper-print event project file, format 1
+# Paths are relative to this file.
+
+format = 1
+
+[event]
+title = "luebeck"
+lang = "en"
+
+[sources]
+map = "luebeck.omap"
+courses = "luebeck.ppen"
+
+[map]
+kind = "sprint"
+# Proposed for sprint maps. Confirm it against the map.
+contour_interval_m = 2.0
+
+# The copyright and credit lines go in the footer at the bottom left, below the map frame if the
+# passe-partout is wide enough, else inside it. A copyright_line or credit_line element moves them.
+[[shared]]
+id = "title"
+kind = "title_block"
+lines = [
+    "{event} · {course}",
+    "1:{print_scale} · {contour_interval}",
+]
+
+[shared.anchor]
+to = "map_frame"
+corner = "top_left"
+offset_mm = [
+    2.0,
+    2.0,
+]
+
+[[shared]]
+id = "scale_check_bar"
+kind = "scale_check_bar"
+
+[shared.anchor]
+to = "map_frame"
+corner = "bottom_right"
+offset_mm = [
+    2.0,
+    2.0,
+]
+
+[[layouts]]
+id = "a3-4000"
+paper = "A3"
+orientation = "auto"
+print_scale = 4000
+north_lines = "auto"
+
+[layouts.map_frame]
+margin_mm = 14.0
+border_mm = 0.25
+crop = true
+
+[[layouts.elements]]
+id = "descriptions"
+kind = "control_descriptions"
+
+[layouts.elements.anchor]
+to = "map_frame"
+corner = "top_right"
+offset_mm = [
+    2.0,
+    2.0,
+]
+
+[[assignments]]
+course = "Kurz"
+layout = "a3-4000"
+
+[[assignments]]
+course = "Ohne Maßstab"
+layout = "a3-4000"

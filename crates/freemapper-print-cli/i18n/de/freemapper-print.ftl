@@ -599,6 +599,7 @@ mcp-error-export-written = { $error }. { $count ->
 agent-error-kind-unknown = Die Kartenart lässt sich aus der Datei nicht erkennen; kind als sprint, schoolyard oder forest angeben
 agent-error-title-control = Der Titel darf keine Zeilenumbrüche, Tabulatoren oder anderen Steuer- oder unsichtbaren Formatzeichen enthalten
 agent-error-no-course-file = courses und single_file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
+agent-error-update-no-course-file = Das Projekt nennt keine Bahndatei unter [sources] courses; geben Sie sie als courses an.
 agent-error-outside-project = { $path }: Ein Link führt aus dem Projektordner hinaus, deshalb wird dort nichts geschrieben; den Link durch einen echten Ordner ersetzen oder den Zielordner als out_dir angeben
 agent-error-project-exists = { $path } gibt es schon; init_project überschreibt die Datei nicht
 agent-init-kind-flag = Kartenart: { $kind }, wie mit kind angegeben.

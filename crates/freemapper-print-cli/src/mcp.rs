@@ -1712,6 +1712,7 @@ impl PrintServer {
                 None => None,
             };
             let dry_run = dry_run.unwrap_or(false);
+            let mut messages = Vec::new();
             let result = ops::init::update(
                 &ops::init::UpdateArgs {
                     project: path.to_path_buf(),
@@ -1719,14 +1720,20 @@ impl PrintServer {
                     dry_run,
                     sheet_lang: crate::sheet_lang(texts),
                 },
-                &mut |_| {},
+                &mut |progress| {
+                    // As `init_project`: progress while the layouts are fitted is for a terminal.
+                    if !matches!(progress, ops::init::InitProgress::Fitting { .. }) {
+                        messages.push(crate::init_progress_line(texts, &progress));
+                    }
+                },
             )
             .map_err(|e| op_message(texts, e))?;
+            messages.extend(crate::update_lines(texts, &result, dry_run));
             json(
                 texts,
                 &Written {
                     result: &result,
-                    messages: crate::update_lines(texts, &result, dry_run),
+                    messages,
                 },
             )
         })

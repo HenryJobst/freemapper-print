@@ -599,6 +599,7 @@ mcp-error-export-written = { $error }. { $count ->
 agent-error-kind-unknown = cannot tell the map kind from the file; give kind as sprint, schoolyard or forest
 agent-error-title-control = the title must not contain line breaks, tabs or other control or invisible formatting characters
 agent-error-no-course-file = courses and single_file need a course file, and the project names none under [sources] courses
+agent-error-update-no-course-file = The project names no course file under [sources] courses; give one as courses.
 agent-error-outside-project = { $path }: a link leads out of the project folder, so nothing is written there; replace the link with a real folder, or give the folder it leads to as out_dir
 agent-error-project-exists = { $path } exists already; init_project does not overwrite it
 agent-init-kind-flag = Map kind: { $kind } maps, as kind says.
