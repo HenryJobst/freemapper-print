@@ -166,7 +166,9 @@ pub fn window(
         };
         per_control.insert(code, mm);
     }
-    let layout = layout_for(&loaded.project, courses.settings_name(&course.name)).0;
+    // A variation has no rows of its own: `--assign` writes the assignment of its course with forks or loops.
+    let settings = courses.settings_name(&course.name);
+    let layout = layout_for(&loaded.project, settings).0;
     let print_scale = layout.print_scale.unwrap_or(map.georef.scale_denominator);
     let options = WindowOptions {
         selection,
@@ -181,7 +183,7 @@ pub fn window(
         mask_build::window_id(&course.name, taken)
     })?;
     if args.assign {
-        check_assignable(&loaded, &course.name)?;
+        check_assignable(&loaded, settings)?;
     }
     let (mask, windows) = mask_build::windows(
         &id,
@@ -238,7 +240,7 @@ pub fn window(
             .collect(),
         print_scale,
         assigned: args.assign.then(|| Assigned {
-            course: course.name.clone(),
+            course: settings.to_string(),
             layout: layout.id.clone(),
         }),
         without_window,
@@ -267,7 +269,9 @@ pub fn corridor(
             let Some(courses) = read_courses(&loaded, &map)? else {
                 return Err(OpError::MasksNeedCourseFile);
             };
-            let course = find_course(&courses, name)?.name.clone();
+            // The width follows the layout of the course; a variation's is the one of its course with forks or
+            // loops, which `--assign` writes too.
+            let course = super::settings_course(&courses, name)?;
             let layout = layout_for(&loaded.project, &course).0;
             (Some(course), layout)
         }
@@ -324,20 +328,7 @@ pub(super) fn find_course<'a>(
     courses: &'a LoadedCourses,
     name: &str,
 ) -> Result<&'a Course<MapCoord>, OpError> {
-    courses
-        .event
-        .courses
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| OpError::UnknownCourse {
-            name: name.to_string(),
-            known: courses
-                .event
-                .courses
-                .iter()
-                .map(|c| c.name.clone())
-                .collect(),
-        })
+    super::event_course(courses, name)
 }
 
 /// Map mm per print mm when the map is printed at 1:`print_scale`.

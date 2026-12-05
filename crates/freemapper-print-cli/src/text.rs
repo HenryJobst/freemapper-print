@@ -492,6 +492,10 @@ mod tests {
             "version",
             "mode",
             "platform",
+            "saturated",
+            "printed",
+            "valid",
+            "shape",
         ] {
             args.set(name, FluentValue::from("sample"));
         }

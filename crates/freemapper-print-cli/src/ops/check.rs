@@ -9,6 +9,7 @@ use freemapper_print::export::{course_sheet_report, sheet_report};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::project::{LayoutSpec, LoadedProject};
 use freemapper_print::sheet::{LogoCache, course_event_notes};
+use freemapper_print::variations::CourseVariations;
 use serde::Serialize;
 
 use super::{Notice, OpError, Sheet, load_project, read_courses, read_map};
@@ -31,6 +32,9 @@ pub struct CheckResult {
     pub courses: Vec<SheetCheck>,
     /// One sheet per layout without a course, as `export --layout` writes it, in file order.
     pub layouts: Vec<SheetCheck>,
+    /// The courses with forks or loops the reader can walk, in file order: how many variations each has, the first
+    /// codes and the codes that print. Empty without a course file.
+    pub variations: Vec<CourseVariations>,
 }
 
 impl CheckResult {
@@ -79,9 +83,11 @@ pub fn check(args: &CheckArgs) -> Result<CheckResult, OpError> {
         course_file: None,
         courses: Vec::new(),
         layouts: Vec::new(),
+        variations: Vec::new(),
     };
     if let Some(courses) = &courses {
         result.course_file = Some(course_file_notes(courses));
+        result.variations = courses.variations.clone();
         result.courses = courses
             .event
             .courses
@@ -166,6 +172,51 @@ mod tests {
             SheetCheck::Drawn(s) => s.notes.iter().map(Notice::kind).collect(),
             SheetCheck::Failed { .. } => vec!["failed"],
         }
+    }
+
+    #[test]
+    fn check_lists_the_variation_courses_with_their_choice() {
+        use crate::ops::testing::{variations_copy, variations_row};
+        let dir = variations_copy(
+            "luebeck-variations.ppen",
+            false,
+            &variations_row("Gabel", &["B"]),
+        );
+        let result = check(&CheckArgs {
+            project: dir.path().to_path_buf(),
+        })
+        .unwrap();
+        let summary: Vec<_> = result
+            .variations
+            .iter()
+            .map(|v| {
+                (
+                    v.course.as_str(),
+                    v.count,
+                    v.first_codes.len(),
+                    v.chosen.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("Gabel", 2, 2, vec!["B".to_string()]),
+                ("Schleife", 6, 6, Vec::new())
+            ]
+        );
+        let sheets: Vec<_> = result
+            .courses
+            .iter()
+            .map(|s| match s {
+                SheetCheck::Drawn(s) => s.course.clone().unwrap(),
+                SheetCheck::Failed { course, .. } => course.clone().unwrap(),
+            })
+            .collect();
+        assert_eq!(sheets, ["Kurz", "Gabel B"]);
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["variations"][0]["chosen"], serde_json::json!(["B"]));
+        assert!(json["variations"][0].get("controls").is_none());
     }
 
     #[test]

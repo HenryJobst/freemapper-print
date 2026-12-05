@@ -342,6 +342,97 @@ mod tests {
     use super::*;
 
     #[test]
+    fn variation_notes_have_their_kind_course_and_severity() {
+        use freemapper_print::course::VariationError;
+        let c = || "Gabel".to_string();
+        let cases = [
+            (
+                VariationNote::Unchosen {
+                    course: c(),
+                    count: 2,
+                    codes: vec!["A".into(), "B".into()],
+                },
+                "course_variations",
+                Some("Gabel"),
+                Severity::Warning,
+            ),
+            (
+                VariationNote::Unreadable {
+                    course: c(),
+                    reason: VariationError::Score,
+                },
+                "course_variations_unreadable",
+                Some("Gabel"),
+                Severity::Warning,
+            ),
+            (
+                VariationNote::Unknown {
+                    course: c(),
+                    code: "C".into(),
+                    valid: vec!["A".into()],
+                },
+                "variation_unknown",
+                Some("Gabel"),
+                Severity::Error,
+            ),
+            (
+                VariationNote::TooMany {
+                    course: c(),
+                    chosen: 501,
+                    max: 500,
+                },
+                "variation_too_many",
+                Some("Gabel"),
+                Severity::Error,
+            ),
+            (
+                VariationNote::AssignmentsUnmatched {
+                    course: c(),
+                    codes: vec!["C".into()],
+                },
+                "variation_assignments_unmatched",
+                Some("Gabel"),
+                Severity::Warning,
+            ),
+            (
+                VariationNote::FamilyUnknown {
+                    family: "Staffel".into(),
+                },
+                "variation_family_unknown",
+                None,
+                Severity::Info,
+            ),
+            (
+                VariationNote::NameTaken {
+                    course: c(),
+                    name: "Gabel A".into(),
+                },
+                "variation_name_taken",
+                Some("Gabel"),
+                Severity::Error,
+            ),
+            (
+                VariationNote::ControlNotVisited {
+                    course: "Gabel B".into(),
+                    control: "32".into(),
+                },
+                "variation_control_not_visited",
+                Some("Gabel B"),
+                Severity::Info,
+            ),
+        ];
+        for (note, kind, course, severity) in cases {
+            let notice = Notice::sheet(None, SheetNote::Variation(note));
+            assert_eq!(notice.kind(), kind);
+            assert_eq!(notice.course.as_deref(), course, "{kind}");
+            assert_eq!(notice.severity(), severity, "{kind}");
+            let json = serde_json::to_value(&notice).unwrap();
+            assert_eq!(json["kind"], kind);
+            assert_eq!(json["severity"], serde_json::to_value(severity).unwrap());
+        }
+    }
+
+    #[test]
     fn description_notes_have_their_kind_course_and_severity() {
         let c = || "Kurz".to_string();
         let cases = [

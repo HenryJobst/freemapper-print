@@ -1810,6 +1810,7 @@ impl PrintServer {
                     single_file,
                     out_dir: Some(out_dir),
                     views,
+                    variants: Vec::new(),
                 },
                 &mut |progress| {
                     if let ops::export::ExportProgress::Page { mode, page } = &progress
@@ -3894,6 +3895,7 @@ mod tests {
                 single_file: false,
                 out_dir: Some(out.path().to_path_buf()),
                 views: Vec::new(),
+                variants: Vec::new(),
             },
             &mut |_| ControlFlow::Continue(()),
         )

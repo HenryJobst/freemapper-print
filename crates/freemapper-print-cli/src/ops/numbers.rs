@@ -11,7 +11,7 @@ use freemapper_print::project::{self, LoadedProject};
 use freemapper_print::sheet::{LogoCache, SheetNote};
 use serde::Serialize;
 
-use super::{OpError, load_project, read_courses, read_map};
+use super::{OpError, event_course, load_project, read_courses, read_map};
 
 /// Where a correction applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,20 +69,7 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
     let Some(courses) = read_courses(&loaded, &map)? else {
         return Err(OpError::NumbersNeedCourseFile);
     };
-    let course = courses
-        .event
-        .courses
-        .iter()
-        .find(|c| c.name == args.course)
-        .ok_or_else(|| OpError::UnknownCourse {
-            name: args.course.clone(),
-            known: courses
-                .event
-                .courses
-                .iter()
-                .map(|c| c.name.clone())
-                .collect(),
-        })?;
+    let course = event_course(&courses, &args.course)?;
     let mut known: Vec<String> = Vec::new();
     for stop in &course.stops {
         if !known.contains(&stop.control) {
@@ -96,9 +83,11 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
             known,
         });
     }
-    let layout = layout_for(&loaded.project, courses.settings_name(&course.name)).0;
+    // A variation has no rows of its own: its correction is the one of its course with forks or loops.
+    let settings = courses.settings_name(&course.name);
+    let layout = layout_for(&loaded.project, settings).0;
     let scope = match args.scope {
-        AcceptScope::Sheet => Scope::Course(course.name.clone()),
+        AcceptScope::Sheet => Scope::Course(settings.to_string()),
         AcceptScope::Layout => Scope::Layout(layout.id.clone()),
     };
     let exists = loaded.project.numbers.iter().any(|n| {

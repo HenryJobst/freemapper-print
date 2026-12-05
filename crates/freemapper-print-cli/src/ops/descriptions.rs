@@ -23,7 +23,7 @@ pub use freemapper_print::project::Change;
 
 use super::edit::edit_error;
 use super::masks::find_course;
-use super::{Notice, OpError, load_project, read_courses, read_map};
+use super::{Notice, OpError, event_course, load_project, read_courses, read_map, settings_course};
 
 /// Where a description goes, as `set` takes it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -244,7 +244,8 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     let Some(courses) = read_courses(&loaded, &map)? else {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
-    let course = find_course(&courses, &args.course)?.name.clone();
+    // A variation has no row of its own: the row of its course with forks or loops places its box.
+    let course = settings_course(&courses, &args.course)?;
     check_cell(args.cell_mm)?;
     let mut row = loaded
         .project
@@ -304,12 +305,14 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
     let Some(courses) = read_courses(&loaded, &map)? else {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
-    let course = find_course(&courses, course)?;
+    let course = event_course(&courses, course)?;
+    // The spot is found on the sheet of `course`; the row is the one of its course with forks or loops.
+    let settings = courses.settings_name(&course.name).to_string();
     let refuse = |reason| OpError::DescriptionNotAccepted {
-        course: course.name.clone(),
+        course: settings.clone(),
         reason,
     };
-    let Some(old) = loaded.project.description_placement(&course.name) else {
+    let Some(old) = loaded.project.description_placement(&settings) else {
         return Err(refuse(Refusal::NoRow));
     };
     if matches!(old.at, DescriptionAt::Fixed(_)) {
@@ -324,7 +327,7 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
         .ok_or_else(|| refuse(Refusal::NoSpot))?;
     let anchor = page_anchor(found.rect, report.print.page_mm);
     let row = DescriptionPlacement {
-        course: course.name.clone(),
+        course: settings.clone(),
         at: DescriptionAt::Fixed(anchor),
         fallback: old.fallback,
         cell_mm: pinned_cell(found.cell_mm, loaded.project.print.min_cell_mm()),

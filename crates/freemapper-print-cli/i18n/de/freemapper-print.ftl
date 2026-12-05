@@ -34,9 +34,10 @@ check-about = Zeichnet jedes Layout eines Projekts, mit Bahndatei jede Bahn, ohn
 check-after-exit-codes = Exit-Codes: 0, wenn kein Layout und keine Bahn Hinweise hat (Hinweise „Zur Information“ zählen nicht), 1, wenn das Projekt oder seine Bahndatei nicht geladen werden kann oder ein Layout, eine Bahn oder die Bahndatei Hinweise hat, 2, wenn die Befehlszeile falsch ist.
 help-project = Die Projektdatei freemapper-print.toml oder der Ordner, in dem sie liegt.
 export-about = Schreibt je Layout ein PDF, benannt nach der Layout-ID. Mit Bahndatei schreibt es je Bahn ein PDF, benannt nach der Bahn, auf dem Layout, das ihre Zuordnung nennt.
-export-after-exit-codes = Exit-Codes: 0, wenn alle PDFs geschrieben sind, auch mit Hinweisen, 1, wenn das Projekt oder seine Bahndatei nicht geladen oder ein PDF nicht gezeichnet oder geschrieben werden kann, 2, wenn die Befehlszeile falsch ist oder ein unbekanntes Layout oder eine unbekannte Bahn nennt.
+export-after-exit-codes = Exit-Codes: 0, wenn alle PDFs geschrieben sind, auch mit Hinweisen, 1, wenn das Projekt oder seine Bahndatei nicht geladen werden kann, die Projektdatei eine Variante wählt, die nicht gedruckt werden kann, oder ein PDF nicht gezeichnet oder geschrieben werden kann, 2, wenn die Befehlszeile falsch ist oder ein unbekanntes Layout, eine unbekannte Bahn, einen unbekannten Variantencode oder eine Bahn mit Gabeln oder Schleifen ohne gewählte Variante nennt.
 help-layout = Nur dieses Layout exportieren, ohne Bahnen. Für mehrere wiederholen. Ohne Angabe werden alle Layouts exportiert, bei einem Projekt mit Bahndatei alle Bahnen.
-help-course = Nur diese Bahn exportieren. Für mehrere wiederholen. Ohne Angabe werden alle Bahnen der Bahndatei exportiert.
+help-course = Nur diese Bahn exportieren. Für mehrere wiederholen. Bei einer Bahn mit Gabeln oder Schleifen sind das ihre gewählten Varianten, und "<Bahn> <Code>" exportiert eine Variante. Ohne Angabe werden alle Bahnen der Bahndatei exportiert.
+help-variant = Nur diese Varianten der Bahn exportieren, die --course nennt, angegeben durch ihren Code. Braucht genau ein --course; für mehrere Codes wiederholen. Groß- und Kleinschreibung zählt. Die Codes ersetzen für diesen Export die der Projektdatei und der Staffelzuordnung.
 help-single-file = Alle Bahnen in ein PDF schreiben, eine Seite je Bahn, benannt nach dem Titel der Veranstaltung.
 help-out-dir = Ordner für die PDFs. Er muss existieren. Ohne Angabe gilt der Ordner out neben der Projektdatei, der bei Bedarf angelegt wird. Ein PDF gleichen Namens wird überschrieben.
 help-check-json = Das Ergebnis als ein JSON-Dokument auf stdout ausgeben, sonst nichts. Der Exit-Code bleibt gleich.
@@ -62,6 +63,16 @@ error-sheet = Layout { $layout } konnte nicht gezeichnet werden
 error-course-sheet = Bahn „{ $course }“ konnte nicht gezeichnet werden
 error-courses = Die Bahndatei lässt sich nicht verwenden
 error-unknown-course = Die Bahndatei hat keine Bahn „{ $name }“; vorhanden sind { $known }
+error-variant-needs-one-course = --variant braucht genau ein --course
+error-variant-plain-course = die Bahn „{ $course }“ hat keine Gabeln oder Schleifen und damit keine Varianten für --variant
+error-variant-refused-course = die Bahn „{ $course }“ hat Gabeln oder Schleifen, die das Programm nicht lesen kann, deshalb kann keine ihrer Varianten gedruckt werden
+error-variant-unknown = die Bahn „{ $course }“ hat keine Variante { $code }; gültige Codes sind unter anderem { $valid }. Groß- und Kleinschreibung zählt.
+error-variant-too-many = --variant verlangt { $count } Varianten der Bahn „{ $course }“, in einem Lauf werden aber höchstens { $max } gedruckt
+error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->
+        [yes] mehr als 18 Trillionen
+       *[other] { $count }
+    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit --variant CODE, mit "{ $course } CODE" als --course oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].
+error-variation-choice = es wurde nichts exportiert. { $notes }
 error-no-course-file = --course und --single-file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 error-disk-full = nicht genug Speicherplatz für { $path }: Nötig sind { $needed } MB samt 50 MB Reserve, frei sind { $available } MB
 error-write-file = { $path } konnte nicht geschrieben werden
@@ -156,6 +167,11 @@ check-courses-with-notes = Mit Hinweisen: { $count } von { $total ->
         [one] 1 Layoutblatt
        *[other] { $layouts } Layoutblättern
     }.
+check-variations = { $course }: { $saturated ->
+        [yes] mehr als 18 Trillionen
+       *[other] { $count }
+    } Varianten; gedruckt: { $printed }; erste Codes: { $codes }
+check-variations-none = keine
 check-course-file-notes = Die Bahndatei selbst hat Hinweise, siehe die Zeilen über der ersten Bahn.
 
 ## Blatthinweise
@@ -341,7 +357,40 @@ note-course-notes-truncated = Zur Information: Die Bahndatei hat mehr Hinweise e
 note-course-white-out = Zur Information: Die Bahndatei hat Abdeckflächen (White-out). Jede deckt die Karte auf den Bahnen ab, für die sie gilt, außer wenn die Zuordnung einer Bahn eine eigene Abdeckung nennt.
 note-course-no-descriptions = Zur Information: Die Bahndatei hat keine Postenbeschreibungen.
 note-course-map-issue-as-start = Zur Information: Die Kartenausgabe { $code } dient als Start.
-note-course-variations = Hinweis: Die Bahn „{ $course }“ hat Gabelungen oder Schleifen (Varianten in Purple Pen). Diese Version kann sie nicht drucken, die Bahn fehlt deshalb. Der IOF-XML-Export von Purple Pen schreibt jede Variante als eigene Bahn.
+note-course-variations = Hinweis: Die Bahn „{ $course }“ hat { $count } Varianten (Gabeln oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. Ihre Codes sind { $codes }. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export --course "{ $course }" --variant CODE oder mit einer Staffelzuordnung unter [sources] assignments.
+note-course-variations-many = Hinweis: Die Bahn „{ $course }“ hat { $saturated ->
+        [yes] mehr als 18 Trillionen
+       *[other] { $count }
+    } Varianten (Gabeln oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. check zeigt die ersten Codes. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export --course "{ $course }" --variant CODE oder mit einer Staffelzuordnung unter [sources] assignments.
+note-course-variations-left-out = Hinweis: Die Bahn „{ $course }“ hat Gabeln oder Schleifen (Varianten in Purple Pen) und fehlt deshalb.
+note-course-variations-unreadable = Hinweis: Die Bahn „{ $course }“ hat Gabeln oder Schleifen, die das Programm nicht lesen kann, deshalb wird sie nicht gedruckt: { $reason }.
+note-variation-reason-unknown-kind = ein Bahnposten hat die Variantenart „{ $value }“, die weder Gabel noch Schleife ist
+note-variation-reason-missing-end = eine Gabel oder Schleife hat kein Ende
+note-variation-reason-missing-branches = eine Gabel oder Schleife hat keine brauchbare Liste von Zweigen
+note-variation-reason-branches-without-variation = ein Bahnposten nennt Zweige, ist aber keine Gabel oder Schleife
+note-variation-reason-undefined = die Bahn nutzt einen Bahnposten, den die Datei nicht festlegt
+note-variation-reason-mismatch = die Zweige einer Gabel oder Schleife nennen verschiedene Arten, Enden oder Listen
+note-variation-reason-unreachable = ein Zweig erreicht das Ende seiner Gabel oder Schleife nie
+note-variation-reason-used-twice = ein Bahnposten kommt zweimal vor
+note-variation-reason-too-many-branches = die Bahn hat mehr als { $max } Zweige
+note-variation-reason-too-deep = Gabeln und Schleifen sind tiefer als { $max } Ebenen verschachtelt
+note-variation-reason-unverified = kein Beispiel von Purple Pen bestätigt die Buchstaben für { $shape }
+note-variation-reason-score = eine Score-Bahn kann keine Gabeln oder Schleifen haben
+note-variation-reason-control = ein Posten der Bahn ist nicht festgelegt oder hat keine Lage
+note-variation-reason-too-many-stops = die Bahn hat mehr als { $max } Posten
+note-variation-reason-too-large = die Bahn ist zu groß, um sie zusammen mit den anderen zu lesen
+note-variation-shape-loop-in-loop = eine Schleife in einer Schleife
+note-variation-shape-two-forks-in-loop = zwei Gabeln in einer Schleife
+note-variation-shape-split-in-fork-in-loop = eine Gabel oder Schleife in einer Gabel in einer Schleife
+note-variation-shape-deep-nesting = Gabeln und Schleifen, die tiefer verschachtelt sind als in den Beispielen von Purple Pen
+note-variation-shape-loop-at-end = eine Schleife am Ende der Bahn
+note-variation-shape-loop-at-start = eine Schleife am Anfang der Bahn
+note-variation-unknown = Fehler: Die Projektdatei wählt die Variante { $code } der Bahn „{ $course }“, aber die Bahn hat keine solche Variante. Gültige Codes sind unter anderem { $valid }; Groß- und Kleinschreibung zählt. export schreibt nichts, bis der Code berichtigt ist.
+note-variation-too-many = Fehler: Von der Bahn „{ $course }“ sind { $count } Varianten gewählt, in einem Lauf werden aber höchstens { $max } gedruckt, deshalb wird keine gedruckt.
+note-variation-assignments-unmatched = Hinweis: Die Staffelzuordnung nennt { $names }, aber die Bahn „{ $course }“ hat keine solche Variante. Die anderen Varianten werden gedruckt, doch eine Mannschaft läuft womöglich eine Variante ohne Karte.
+note-variation-family-unknown = Zur Information: Die Staffelzuordnung nennt die Bahn „{ $family }“, aber die Bahndatei hat keine Bahn mit Gabeln oder Schleifen dieses Namens. Das Programm übergeht diese Einträge.
+note-variation-name-taken = Fehler: Die Variante „{ $name }“ der Bahn „{ $course }“ heißt wie eine andere Bahn der Bahndatei und wird deshalb nicht gedruckt. Eine der beiden in Purple Pen umbenennen.
+note-variation-control-not-visited = Zur Information: Die Variante „{ $course }“ läuft Posten { $control } nicht an, deshalb wirkt die Nummernkorrektur ihrer Bahn für diesen Posten bei ihr nicht.
 note-fit-y-up = Zur Information: Die y-Achse der Bahndatei zeigt nach oben; das Programm hat sie zur Karte passend gedreht.
 note-fit-orientation-assumed = Hinweis: Die Bahn passt mit der y-Achse nach oben und nach unten auf die Karte, und nichts in der Datei entscheidet. Das Programm hat „oben“ genommen. Prüfen Sie ein Blatt und tragen Sie dann in der Projektdatei unter [sources] course_y_axis = "up" oder "down" ein.
 note-fit-axis-against-format = Hinweis: Die Projektdatei setzt unter [sources] course_y_axis = "{ $set }", aber Purple Pen schreibt die y-Achse immer nach oben. So steht die Bahn gespiegelt auf dem Blatt. Stammt die Datei aus Purple Pen, löschen Sie die Zeile.

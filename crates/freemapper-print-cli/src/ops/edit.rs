@@ -15,8 +15,7 @@ use serde::Serialize;
 
 pub use freemapper_print::project::Change;
 
-use super::masks::find_course;
-use super::{OpError, load_project, read_courses, read_map};
+use super::{OpError, load_project, read_courses, read_map, settings_course};
 
 /// What `set_layout` takes: the layout id and the keys to set. A key left out (`None`) keeps the value the layout
 /// has, or the default for a new layout.
@@ -204,7 +203,8 @@ pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
     let Some(courses) = read_courses(&loaded, &map)? else {
         return Err(OpError::AssignNeedsCourseFile);
     };
-    let course = find_course(&courses, &args.course)?.name.clone();
+    // A variation has no assignment of its own: the one of its course with forks or loops applies to it.
+    let course = settings_course(&courses, &args.course)?;
     if let Some(mask) = &args.mask {
         let mut known: Vec<String> = loaded.project.masks.iter().map(|m| m.id.clone()).collect();
         known.extend(courses.white_outs.iter().map(|w| w.mask.id.clone()));
@@ -279,6 +279,43 @@ mod tests {
     use super::*;
     use crate::ops::testing::viktoriapark_copy;
     use freemapper_print::project::{Anchor, AnchorTarget, Corner, ElementKind};
+
+    #[test]
+    fn assign_mask_on_a_variation_writes_the_base_row() {
+        use crate::ops::testing::{variations_copy, variations_row};
+        let dir = variations_copy(
+            "luebeck-variations.ppen",
+            false,
+            &variations_row("Gabel", &["A", "B"]),
+        );
+        // The editor's assign goes through this op with the course of the sheet on screen.
+        let result = assign_mask(&AssignArgs {
+            project: dir.path().to_path_buf(),
+            course: "Gabel B".into(),
+            mask: None,
+            layout: Some("a4".into()),
+        })
+        .unwrap();
+        assert_eq!(result.assignment.course, "Gabel");
+        assert_eq!(result.assignment.variations, ["A", "B"]);
+        let loaded = crate::ops::load_project(dir.path()).unwrap();
+        let rows: Vec<_> = loaded
+            .project
+            .assignments
+            .iter()
+            .map(|a| a.course.as_str())
+            .collect();
+        assert_eq!(rows, ["Gabel"]);
+        // The name of the course with forks or loops works too.
+        let result = assign_mask(&AssignArgs {
+            project: dir.path().to_path_buf(),
+            course: "Gabel".into(),
+            mask: None,
+            layout: None,
+        })
+        .unwrap();
+        assert_eq!(result.assignment.course, "Gabel");
+    }
 
     #[test]
     fn a_free_page_is_written_changed_and_taken_back() {

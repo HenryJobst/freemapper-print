@@ -44,6 +44,18 @@ pub enum OpError {
     UnknownLayout { id: String, known: Vec<String> },
     /// A course name the course file does not have (usage).
     UnknownCourse { name: String, known: Vec<String> },
+    /// The courses and variants of the command line do not go together, or name a code the course lacks (usage).
+    Selection(freemapper_print::variations::SelectionError),
+    /// The selection names a course with forks or loops of which no variation is chosen (usage). `first_codes`
+    /// are its first codes, at most [`freemapper_print::variations::FIRST_CODES`].
+    NothingChosen {
+        course: String,
+        count: u64,
+        first_codes: Vec<String>,
+    },
+    /// The project file chooses variations that cannot print (an unknown code, too many, a name taken); nothing
+    /// was exported. The notes say which.
+    VariationChoice(Vec<freemapper_print::variations::VariationNote>),
     /// `export` was asked for courses or the single file, but the project names no course file (usage).
     ExportNeedsCourseFile,
     /// The output folder given does not exist.
