@@ -2572,8 +2572,8 @@ fn init_update_nothing_new_exit_0() {
 #[test]
 fn init_update_dry_run_writes_nothing() {
     for (lang, line, written) in [
-        ("en", "Dry run: nothing written.", "Added layout"),
-        ("de", "Probelauf: nichts geschrieben.", "hinzugefügt"),
+        ("en", "Dry run, nothing written.", "Added layout"),
+        ("de", "Probelauf, nichts geschrieben.", "hinzugefügt"),
     ] {
         let (ws, _ppen) = cut_back_project();
         let before = std::fs::read(ws.project_file()).unwrap();
@@ -2622,4 +2622,14 @@ fn init_update_different_courses_exit_2() {
     assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
     assert!(stderr(&o).contains("[sources] courses"), "{}", stderr(&o));
     assert_eq!(std::fs::read(ws.project_file()).unwrap(), before);
+}
+
+#[test]
+fn init_dry_run_without_update_is_exit_2_and_writes_nothing() {
+    let ws = Workspace::new(LUEBECK);
+    let mut args = init_args(&ws, LUEBECK_PPEN);
+    args.push("--dry-run".into());
+    let o = run_owned("en", &args);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(!ws.project_file().exists());
 }

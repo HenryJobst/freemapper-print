@@ -132,7 +132,8 @@ struct InitArgs {
     /// Add what the course file has new to an existing project.
     #[arg(long)]
     update: bool,
-    #[arg(long, requires = "update")]
+    // Checked in `init`: clap's `requires` counts the false default of the `update` flag as given.
+    #[arg(long)]
     dry_run: bool,
 }
 
@@ -836,6 +837,9 @@ fn init_progress_line(texts: &Texts, progress: &ops::init::InitProgress<'_>) -> 
 fn init(texts: &Texts, args: &InitArgs) -> anyhow::Result<u8> {
     if args.update {
         return init_update(texts, args);
+    }
+    if args.dry_run {
+        return Err(UsageError(texts.plain("error-init-dry-run-needs-update")).into());
     }
     let result = ops::init::init(
         &ops::init::InitArgs {
