@@ -1096,3 +1096,15 @@ agent-error-update-stopped = The update of { $path } stopped part-way. Written a
 agent-update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed. To give the course another layout, delete its assignment in the project file and call update_project again.
 update-sources-added = Entered the course file under [sources] courses: { $path }.
 update-sources-would-add = Would enter the course file under [sources] courses: { $path }.
+agent-error-variant-needs-one-course = variants needs exactly one entry in courses
+agent-error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for variants
+agent-error-variant-too-many = variants asks for { $count } variations of course "{ $course }", and at most { $max } print in one run
+agent-error-nothing-chosen = course "{ $course }" has { $saturated ->
+        [yes] more than 18 quintillion
+       *[other] { $count }
+    } variations and none is chosen; the first codes are { $codes }. Give variants with one entry in courses, or "{ $course } CODE" in courses, or list codes as variations = ["…"] on its [[assignments]] row.
+agent-note-course-variations = Note: course "{ $course }" has { $count } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. Its codes are { $codes }. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export_project (courses "{ $course }" and variants), or with a team table under [sources] assignments.
+agent-note-course-variations-many = Note: course "{ $course }" has { $saturated ->
+        [yes] more than 18 quintillion
+       *[other] { $count }
+    } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. check_project shows its first codes. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export_project (courses "{ $course }" and variants), or with a team table under [sources] assignments.

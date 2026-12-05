@@ -1096,3 +1096,15 @@ agent-error-update-stopped = Die Aktualisierung von { $path } ist unterwegs steh
 agent-update-stale-scale = Hinweis: „{ $course }“ druckt auf { $layout } bei 1:{ $layout_scale }, laut Bahndatei 1:{ $file_scale }. Nichts wurde geändert. Soll die Bahn ein anderes Layout bekommen, löschen Sie ihre Zuordnung in der Projektdatei und rufen Sie update_project noch einmal auf.
 update-sources-added = Bahndatei unter [sources] courses eingetragen: { $path }.
 update-sources-would-add = Würde die Bahndatei unter [sources] courses eintragen: { $path }.
+agent-error-variant-needs-one-course = variants braucht genau einen Eintrag in courses
+agent-error-variant-plain-course = die Bahn „{ $course }“ hat keine Gabeln oder Schleifen und damit keine Varianten für variants
+agent-error-variant-too-many = variants verlangt { $count } Varianten der Bahn „{ $course }“, in einem Lauf werden aber höchstens { $max } gedruckt
+agent-error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->
+        [yes] mehr als 18 Trillionen
+       *[other] { $count }
+    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit variants und genau einem Eintrag in courses, mit „{ $course } CODE“ in courses oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].
+agent-note-course-variations = Hinweis: Die Bahn „{ $course }“ hat { $count } Varianten (Gabeln oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. Ihre Codes sind { $codes }. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export_project (courses „{ $course }“ und variants) oder mit einer Staffelzuordnung unter [sources] assignments.
+agent-note-course-variations-many = Hinweis: Die Bahn „{ $course }“ hat { $saturated ->
+        [yes] mehr als 18 Trillionen
+       *[other] { $count }
+    } Varianten (Gabeln oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. check_project zeigt die ersten Codes. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export_project (courses „{ $course }“ und variants) oder mit einer Staffelzuordnung unter [sources] assignments.

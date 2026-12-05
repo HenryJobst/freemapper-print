@@ -1336,3 +1336,176 @@ fn update_project_takes_the_courses_into_a_project_without_them() {
         "{cli_file}"
     );
 }
+
+// ---- course variations ----
+
+const VARIATION_FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../freemapper-print/tests/fixtures/courses"
+);
+const LUEBECK_MAP: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/fixtures/maps/luebeck.omap"
+);
+
+/// A project on the Lübeck map with the course file `luebeck-variations.ppen` (`Kurz`, `Gabel` with codes A and B,
+/// `Schleife` with six), one layout `a4` and `rows` after it.
+fn variation_project(rows: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(LUEBECK_MAP, dir.path().join("luebeck.omap")).unwrap();
+    std::fs::copy(
+        std::path::Path::new(VARIATION_FIXTURES).join("luebeck-variations.ppen"),
+        dir.path().join("courses.ppen"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("freemapper-print.toml"),
+        format!(
+            "format = 1\n[event]\ntitle = \"Staffel\"\n[sources]\nmap = \"luebeck.omap\"\n\
+             courses = \"courses.ppen\"\n[map]\nkind = \"sprint\"\n[[layouts]]\nid = \"a4\"\n{rows}"
+        ),
+    )
+    .unwrap();
+    dir
+}
+
+fn json_text(texts: &[String]) -> Value {
+    serde_json::from_str(&texts[0]).unwrap_or_else(|e| panic!("{e}: {texts:?}"))
+}
+
+#[test]
+fn export_project_variants_writes_what_the_cli_writes() {
+    let cli = variation_project("");
+    let cli_out = cli.path().join("out");
+    std::fs::create_dir(&cli_out).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_freemapper-print"))
+        .env("FREEMAPPER_PRINT_UPDATE", "off")
+        .args(["--lang", "en", "export"])
+        .arg(cli.path())
+        .arg("--out-dir")
+        .arg(&cli_out)
+        .args(["--course", "Gabel", "--variant", "B", "--variant", "A"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+
+    let mcp = variation_project("");
+    let mcp_out = mcp.path().join("out");
+    std::fs::create_dir(&mcp_out).unwrap();
+    let mut server = Server::start(&[]);
+    let (error, texts) = server.call_all(
+        "export_project",
+        json!({
+            "project": mcp.path(), "out_dir": mcp_out,
+            "courses": ["Gabel"], "variants": ["B", "A"]
+        }),
+    );
+    assert!(!error, "{texts:?}");
+    assert_eq!(names_in(&mcp_out), ["Gabel A.pdf", "Gabel B.pdf"]);
+    assert_eq!(names_in(&mcp_out), names_in(&cli_out));
+    for name in names_in(&mcp_out) {
+        assert_eq!(
+            std::fs::read(mcp_out.join(&name)).unwrap(),
+            std::fs::read(cli_out.join(&name)).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn export_project_variants_refused_like_the_cli() {
+    let dir = variation_project("");
+    let out = dir.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let mut server = Server::start(&[]);
+    let mut call = |courses: Value, variants: Value| {
+        let (error, texts) = server.call_all(
+            "export_project",
+            json!({
+                "project": dir.path(), "out_dir": out,
+                "courses": courses, "variants": variants
+            }),
+        );
+        assert!(error, "{texts:?}");
+        texts.join(" ")
+    };
+    // An unknown code: the CLI's sentence, naming the tool parameter, not the flag.
+    let unknown = call(json!(["Schleife"]), json!(["abc"]));
+    assert!(
+        unknown.contains("course \"Schleife\" has no variation abc; valid codes include"),
+        "{unknown}"
+    );
+    assert!(!unknown.contains("--variant"), "{unknown}");
+    // Two courses with variants.
+    let two = call(json!(["Gabel", "Kurz"]), json!(["A"]));
+    assert!(
+        two.contains("variants needs exactly one entry in courses"),
+        "{two}"
+    );
+    assert!(!two.contains("--"), "{two}");
+    // A plain course.
+    let plain = call(json!(["Kurz"]), json!(["A"]));
+    assert!(plain.contains("for variants"), "{plain}");
+    assert!(!plain.contains("--"), "{plain}");
+    // A course with variations and no choice.
+    let nothing = call(json!(["Schleife"]), json!([]));
+    assert!(nothing.contains("Give variants"), "{nothing}");
+    assert!(!nothing.contains("--"), "{nothing}");
+    assert!(names_in(&out).is_empty());
+}
+
+#[test]
+fn list_courses_has_variation_courses() {
+    let dir = variation_project("");
+    let mut server = Server::start(&[]);
+    let (error, texts) = server.call_all("list_courses", json!({ "project": dir.path() }));
+    assert!(!error, "{texts:?}");
+    let result = json_text(&texts);
+    let schleife = result["variation_courses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["course"] == "Schleife")
+        .unwrap_or_else(|| panic!("{result}"));
+    assert_eq!(schleife["count"], 6);
+    assert!(schleife["first_codes"].as_array().unwrap().len() <= 10);
+    assert_eq!(schleife["chosen"], json!([]));
+    assert!(result.get("more_variation_courses").is_none(), "{result}");
+    // project_info says the same.
+    let (error, texts) = server.call_all("project_info", json!({ "project": dir.path() }));
+    assert!(!error, "{texts:?}");
+    assert_eq!(
+        json_text(&texts)["variation_courses"],
+        result["variation_courses"]
+    );
+}
+
+#[test]
+fn check_project_has_variations_and_error_notes() {
+    let dir = variation_project(
+        "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nvariations = [\"C\"]\n",
+    );
+    let mut server = Server::start(&[]);
+    let (error, texts) = server.call_all("check_project", json!({ "project": dir.path() }));
+    assert!(!error, "{texts:?}");
+    let doc = json_text(&texts);
+    assert_eq!(doc["variations"][0]["course"], "Gabel");
+    assert_eq!(doc["variations"][0]["count"], 2);
+    assert_eq!(doc["variations"][1]["course"], "Schleife");
+    assert_eq!(doc["needs_attention"], true);
+    let notes = doc["course_file"].as_array().unwrap();
+    let find = |kind: &str| {
+        notes
+            .iter()
+            .find(|n| n["kind"] == kind)
+            .unwrap_or_else(|| panic!("no {kind} in {doc}"))
+    };
+    assert_eq!(find("variation_unknown")["severity"], "error");
+    assert_eq!(find("variation_unknown")["course"], "Gabel");
+    let unchosen = find("course_variations");
+    assert_eq!(unchosen["severity"], "warning");
+    // The agent reads the tool, not the flag.
+    let message = unchosen["message"].as_str().unwrap();
+    assert!(message.contains("export_project"), "{message}");
+    assert!(!message.contains("--variant"), "{message}");
+}

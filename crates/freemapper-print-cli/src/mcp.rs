@@ -580,6 +580,10 @@ struct ExportIn {
     /// view a layout carries.
     #[serde(default)]
     views: Vec<String>,
+    /// Codes of the variations of the one course in courses that are exported, such as "A" or "CAB". Only
+    /// with exactly one course that has forks or loops; they replace the codes of the project file.
+    #[serde(default)]
+    variants: Vec<String>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
     lang: Option<String>,
 }
@@ -647,6 +651,11 @@ struct CoursesOut {
     /// How many courses were left out past [`MAX_ENTRIES`].
     #[serde(skip_serializing_if = "is_zero")]
     more_courses: usize,
+    /// The courses with forks or loops, up to [`MAX_ENTRIES`]: `course`, `count`, `first_codes`, `chosen`.
+    variation_courses: Vec<freemapper_print::variations::CourseVariations>,
+    /// How many courses with forks or loops were left out past [`MAX_ENTRIES`].
+    #[serde(skip_serializing_if = "is_zero")]
+    more_variation_courses: usize,
 }
 
 /// The result of `project_info`: the project with at most [`MAX_ENTRIES`] courses, mask variants and assignments.
@@ -656,6 +665,8 @@ struct InfoOut {
     info: ops::project::ProjectInfo,
     #[serde(skip_serializing_if = "is_zero")]
     more_courses: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    more_variation_courses: usize,
     #[serde(skip_serializing_if = "is_zero")]
     more_masks: usize,
     #[serde(skip_serializing_if = "is_zero")]
@@ -672,6 +683,7 @@ fn cap<T>(items: &mut Vec<T>, max: usize) -> usize {
 fn info_out(mut info: ops::project::ProjectInfo, max: usize) -> InfoOut {
     InfoOut {
         more_courses: cap(&mut info.courses, max),
+        more_variation_courses: cap(&mut info.variation_courses, max),
         more_masks: cap(&mut info.masks, max),
         more_assignments: cap(&mut info.assignments, max),
         info,
@@ -679,11 +691,13 @@ fn info_out(mut info: ops::project::ProjectInfo, max: usize) -> InfoOut {
 }
 
 fn courses_out(info: ops::project::ProjectInfo, max: usize) -> CoursesOut {
-    let mut courses = info.courses;
+    let (mut courses, mut variation_courses) = (info.courses, info.variation_courses);
     CoursesOut {
         courses_file: info.courses_file,
         more_courses: cap(&mut courses, max),
         courses,
+        more_variation_courses: cap(&mut variation_courses, max),
+        variation_courses,
     }
 }
 
@@ -1088,8 +1102,10 @@ impl PrintServer {
     #[tool(
         description = "What a project holds: title, map kind and scale, the map and course file it \
                        reads, the layouts with their elements, the courses with the layout and masks \
-                       each prints with, the mask variants and the assignments. At most 200 courses, \
-                       200 mask variants and 200 assignments come back; more_courses, more_masks and \
+                       each prints with, the mask variants and the assignments. Courses with forks or \
+                       loops are not in courses; variation_courses lists them with course, count, \
+                       first_codes and chosen (the codes that print). At most 200 entries of each \
+                       list come back; more_courses, more_variation_courses, more_masks and \
                        more_assignments count the rest."
     )]
     async fn project_info(
@@ -1113,7 +1129,10 @@ impl PrintServer {
                        (info, warning or error), course and message. needs_attention is true when a \
                        note is more than info or a sheet could not be drawn, on any sheet. At most 200 \
                        sheets and 200 notes come back; more_sheets and more count the rest, and \
-                       more_sheets_needing_attention counts the sheets left out that need attention."
+                       more_sheets_needing_attention counts the sheets left out that need attention. variations \
+                       lists the courses with forks or loops: course, count, first_codes and chosen \
+                       (the codes that print); more_variations counts those left out. A course with \
+                       forks or loops prints only the variations chosen for it."
     )]
     async fn check_project(
         &self,
@@ -1132,8 +1151,11 @@ impl PrintServer {
     #[tool(
         description = "The courses of the project's course file in file order, each with its number \
                        of controls, the layout it prints on and the masks its sheet applies. The list \
-                       is empty when the project has no course file. At most 200 courses come back; \
-                       more_courses counts the rest."
+                       is empty when the project has no course file. A course with forks or loops \
+                       is not in it. variation_courses lists those with course, count, first_codes \
+                       (at most ten) and chosen, the codes that print; none chosen means the \
+                       course does not print. At most 200 entries of each list come back; \
+                       more_courses and more_variation_courses count the rest."
     )]
     async fn list_courses(
         &self,
@@ -1751,7 +1773,10 @@ impl PrintServer {
                        instead. layouts prints the named layouts without courses and does not go \
                        with courses or single_file. The tool replaces a PDF of the same name in \
                        out_dir. Returns the files with their size, the notes of the sheets and the \
-                       reminder to print at actual size. views adds a training view for this export, as the layout's \
+                       reminder to print at actual size. variants names variations of a course with forks \
+                       or loops by code, such as A or CAB. It needs exactly one entry in courses and \
+                       replaces the codes of the project file; courses also takes <course> <code> as one name. \
+                       Without a choice such a course does not print and the call fails. views adds a training view for this export, as the layout's \
                        view key does (see set_layout). At most 200 files and 200 notes come \
                        back; more_files and more count the rest. When the client cancels the call, the export stops after the sheet \
                        it is drawing."
@@ -1768,6 +1793,7 @@ impl PrintServer {
             layouts,
             single_file,
             views,
+            variants,
             lang,
         } = args;
         let (texts, path) = match self.prepare(lang.as_deref(), &project) {
@@ -1810,7 +1836,7 @@ impl PrintServer {
                     single_file,
                     out_dir: Some(out_dir),
                     views,
-                    variants: Vec::new(),
+                    variants,
                 },
                 &mut |progress| {
                     if let ops::export::ExportProgress::Page { mode, page } = &progress
