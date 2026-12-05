@@ -1122,20 +1122,27 @@ an IOF XML file the first `check` may report the assumed y axis; confirm it as d
 freemapper-print init citysprint --update
 ```
 
-Run this when the course file has a new course or a course with a new print scale. `--update` reads the course
-file named under `[sources] courses`, adds what is missing and writes nothing else:
+Run this when the course file has a new course, also one at a new print scale. `--update` reads the course file
+named under `[sources] courses`, adds what is missing and writes nothing else:
 
-- a layout for each print scale of the file that no layout of the project has, built as `init` builds it. Layouts
-  from paper frames count as layouts of their scale, and the first one in the file wins. The id is
-  `<paper>-<scale>`, with `-2`, `-3` appended when it exists;
-- an assignment for each course that has none, to the layout with its print scale.
+- a layout for each print scale of the file that no course layout of the project has, built as `init --courses`
+  builds it (fitted paper and passe-partout, `crop`, a description box unless the file is IOF XML). A course layout
+  is a layout with `crop = true`. The layout a plain `init` writes at the map scale and the layouts from paper
+  frames are not made for courses, so they do not count. The id is `<paper>-<scale>`, with `-2`, `-3` appended
+  when it exists;
+- an assignment for each course that has none, to the course layout with its print scale. If two course layouts
+  have that scale, the first one in the file wins;
+- `[sources] courses`, when the project had no course file and you gave one with `--courses`.
 
 Existing layouts, hand edits, comments, assignments, masks and the map path stay as they are, byte for byte. If
 there is nothing new, the command says so and exits 0.
 
-The report lists the layouts and assignments added and the courses that were already in the project. It also notes
-stale entries: an assignment for a course the file no longer has, and an assigned course whose print scale in the
-file differs from its layout's. The command removes and changes none of them. Reassign or delete them by hand.
+The report lists the layouts and assignments added, the course file entered under `[sources]` if it was, and the
+number of courses that were assigned already. A course that is assigned stays as it is, also when its print scale
+in the file changed. The report notes that as a stale entry, together with an assignment for a course the file no
+longer has. The command removes and changes none of them. To give a course with a changed scale the layout of its
+new scale, delete the course's `[[assignments]]` table in the project file and run `--update` again. Delete an
+assignment for a course that is gone the same way.
 
 `--dry-run` does every step except the write and reports what would be added. `--map`, `--title` and `--kind` are
 refused with `--update`, and so is `--dry-run` without it (exit 2). The report goes to stdout, the progress lines
@@ -1144,9 +1151,16 @@ to stderr. The results of plain `init` and `frames` still go to stderr.
 The course file is the one in the project. `--courses` is optional: a project without a course file takes the
 given one into `[sources]`, and the same file is accepted. A different file is refused with exit 2, because
 replacing the course file is your decision. To switch files, edit `courses` under `[sources]` in the project file
-and run `--update` again. Exit codes: 0 when it worked or nothing is new, 1 when the project or the course file
-cannot be loaded or the write fails, 2 for a wrong command line or a different course file. If a step fails after the
-first write, the project file still loads, and a second run adds the rest.
+and run `--update` again. If the project's course file is gone and you give another one, the command says so and
+asks you to edit `[sources] courses`. Exit codes: 0 when it worked or nothing is new, 1 when the project or the
+course file cannot be loaded or the write fails, 2 for a wrong command line or a different course file.
+
+Before the first write the program tries every edit in memory. A project that writes `layouts`, `assignments` or
+`sources` as an inline array or table instead of tables of their own cannot take them; the command then stops
+before it writes anything and names what to change by hand. A failure after the first write is rare (a full disk,
+or someone else changing the file at the same moment). The message then says what was written. The file still
+loads, and once the cause is gone a second run adds what is missing. The program never overwrites a table that
+exists: if the file changed in between, it stops.
 
 ### Checking courses
 

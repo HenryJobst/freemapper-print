@@ -46,7 +46,7 @@ Das kann es schon:
   wo der Kasten nichts von der Bahn, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt er nicht,
   werden die Zellen kleiner, höchstens bis `[print] min_cell_mm`; findet sich gar kein Platz, druckt das Programm ihn
   trotzdem mit Warnung, lässt ihn weg oder setzt ihn auf eine Rückseite (`descriptions`);
-- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn, mit `--course` nur
+- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` (noch nicht veröffentlicht, kommt mit der nächsten Version) nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn, mit `--course` nur
   gewählte Bahnen, mit `--single-file` ein PDF mit allen Bahnen;
 - `init` und `frames` machen aus den Papierrahmen, die freemapper zu einer Karte führt (A6 bis A2), Layouts, eines je
   Rahmen, auf den Rahmen zentriert und im Kartenmaßstab gedruckt;
@@ -241,7 +241,10 @@ freemapper-print export stadtsprint
 an, eine Datei, die nicht zur Karte gehört, stoppt `init` also vor dem Schreiben. Danach legt es die Layouts an,
 eine Zuordnung für jede Bahn und, bei einer `.ppen`, einen Kasten für die Postenbeschreibung. Die Projektdatei
 speichert den Pfad zur Bahndatei, und jedes `check` und `export` liest sie neu: Eine Änderung in Purple Pen
-braucht kein neues `init`.
+braucht kein neues `init`. Bekommt die Datei später eine neue Bahn, auch mit neuem Druckmaßstab, nimmt
+`freemapper-print init stadtsprint --update` sie ins Projekt auf: ein Layout je neuem Maßstab, eine Zuordnung je neuer
+Bahn, sonst ändert sich nichts (`--dry-run` zeigt es vorher). Das ist noch nicht veröffentlicht und kommt mit der
+nächsten Version.
 
 `check` geht jede Bahn durch und listet die Hinweise: Die Bahn passt nicht zur Karte, ein Posten liegt außerhalb
 des Ausschnitts, ein Blattelement deckt einen Posten ab, eine Postennummer liegt auf einer Strecke oder einem

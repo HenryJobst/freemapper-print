@@ -1170,21 +1170,28 @@ sie wie oben beschrieben.
 freemapper-print init stadtsprint --update
 ```
 
-Das brauchen Sie, wenn die Bahndatei eine neue Bahn oder eine Bahn mit neuem Druckmaßstab hat. `--update` liest die
+Das brauchen Sie, wenn die Bahndatei eine neue Bahn hat, auch eine mit neuem Druckmaßstab. `--update` liest die
 Bahndatei aus `[sources] courses`, ergänzt, was fehlt, und schreibt sonst nichts:
 
-- ein Layout für jeden Druckmaßstab der Datei, den noch kein Layout des Projekts hat, angelegt wie bei `init`.
-  Layouts aus Papierrahmen zählen als Layouts ihres Maßstabs, das erste in der Datei gewinnt. Die ID ist
+- ein Layout für jeden Druckmaßstab der Datei, den noch kein Bahnlayout des Projekts hat, angelegt wie bei
+  `init --courses` (angepasstes Papier und Passepartout, `crop`, ein Beschreibungskasten, außer bei IOF-XML). Ein
+  Bahnlayout ist ein Layout mit `crop = true`. Das Layout, das ein einfaches `init` im Kartenmaßstab schreibt, und
+  die Layouts aus Papierrahmen sind nicht für Bahnen gemacht und zählen deshalb nicht. Die ID ist
   `<Papier>-<Maßstab>`, mit `-2`, `-3` dahinter, wenn es sie schon gibt;
-- eine Zuordnung für jede Bahn ohne Zuordnung, zum Layout mit ihrem Druckmaßstab.
+- eine Zuordnung für jede Bahn ohne Zuordnung, zum Bahnlayout mit ihrem Druckmaßstab. Haben zwei Bahnlayouts
+  diesen Maßstab, gewinnt das erste in der Datei;
+- `[sources] courses`, wenn das Projekt keine Bahndatei hatte und Sie eine mit `--courses` angegeben haben.
 
 Vorhandene Layouts, Handänderungen, Kommentare, Zuordnungen, Abdeckungen und der Kartenpfad bleiben Byte für Byte
 stehen. Gibt es nichts Neues, sagt der Befehl das und endet mit Exit 0.
 
-Der Bericht nennt die hinzugefügten Layouts und Zuordnungen und die Bahnen, die schon im Projekt waren. Er weist auch
-auf veraltete Einträge hin: eine Zuordnung für eine Bahn, die die Datei nicht mehr hat, und eine zugeordnete Bahn,
-deren Druckmaßstab in der Datei vom Maßstab ihres Layouts abweicht. Der Befehl entfernt und ändert davon nichts.
-Ordnen Sie neu zu oder löschen Sie von Hand.
+Der Bericht nennt die hinzugefügten Layouts und Zuordnungen, die unter `[sources]` eingetragene Bahndatei, falls
+es eine gab, und die Zahl der Bahnen, die schon zugeordnet waren. Eine zugeordnete Bahn bleibt, wie sie ist, auch
+wenn sich ihr Druckmaßstab in der Datei geändert hat. Der Bericht vermerkt das als veralteten Eintrag, ebenso eine
+Zuordnung für eine Bahn, die die Datei nicht mehr hat. Der Befehl entfernt und ändert davon nichts. Soll eine Bahn
+mit geändertem Maßstab das Layout ihres neuen Maßstabs bekommen, löschen Sie ihre Tabelle `[[assignments]]` in der
+Projektdatei und rufen `--update` noch einmal auf. Eine Zuordnung für eine Bahn, die es nicht mehr gibt, löschen
+Sie auf dieselbe Weise.
 
 `--dry-run` macht alle Schritte außer dem Schreiben und berichtet, was hinzukäme. `--map`, `--title` und `--kind`
 lehnt `--update` ab, ebenso `--dry-run` ohne `--update` (Exit 2). Der Bericht geht auf die Standardausgabe, die
@@ -1196,8 +1203,16 @@ nach `[sources]`, dieselbe Datei wird akzeptiert. Eine andere Datei lehnt der Be
 Austausch der Bahndatei entscheiden Sie. Zum Wechsel ändern Sie `courses` unter `[sources]` in der Projektdatei und
 rufen `--update` noch einmal auf. Exit-Codes: 0, wenn es geklappt hat oder nichts neu ist; 1, wenn sich Projekt oder
 Bahndatei nicht laden lassen oder das Schreiben scheitert; 2 bei falscher Kommandozeile oder einer anderen Bahndatei.
-Scheitert ein Schritt nach dem ersten Schreiben, lässt sich die Projektdatei weiter laden, und ein zweiter Lauf
-ergänzt den Rest.
+Fehlt die Bahndatei des Projekts und Sie geben eine andere an, sagt der Befehl das und bittet Sie, `[sources]
+courses` zu ändern.
+
+Vor dem ersten Schreiben probiert das Programm jede Änderung im Speicher durch. Ein Projekt, das `layouts`,
+`assignments` oder `sources` als Liste oder Tabelle in einer Zeile statt als eigene Tabellen schreibt, kann sie nicht
+aufnehmen; der Befehl hält dann an, bevor er etwas schreibt, und nennt, was Sie von Hand ändern. Ein Fehler nach dem
+ersten Schreiben ist selten (ein volles Laufwerk, oder jemand ändert die Datei im selben Augenblick). Die Meldung
+sagt dann, was geschrieben wurde. Die Datei lässt sich weiter laden, und ein zweiter Lauf ergänzt, was fehlt,
+sobald die Ursache behoben ist. Eine vorhandene Tabelle überschreibt das Programm nie: Hat sich die Datei
+zwischendurch geändert, hält es an.
 
 ### Bahnen prüfen
 

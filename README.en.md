@@ -46,7 +46,7 @@ What it does already:
   covers no part of the course, no other element and as little map as possible. If it does not fit, the cells get
   smaller, down to `[print] min_cell_mm`; if no spot is free at all, the program prints it anyway with a warning,
   leaves it out or puts it on a back page (`descriptions`);
-- `init --courses` creates a project from a course file, and `init --update` later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course, with `--course`
+- `init --courses` creates a project from a course file, and `init --update` (not released yet, in the next version) later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course, with `--course`
   only chosen courses, with `--single-file` one PDF with all courses;
 - `init` and `frames` turn the paper frames freemapper keeps for a map (A6 to A2) into layouts, one per frame, centred on
   the frame and printed at the map scale;
@@ -235,7 +235,10 @@ freemapper-print export citysprint
 `--courses` takes a `.ppen` file or IOF XML 3.0 (`.xml`). `init` reads it and fits it to the map first, so a
 file that does not belong to the map stops `init` before it writes anything. It then creates the layouts, an
 assignment for every course and, for a `.ppen`, a control description box. The project file stores the path to
-the course file, and every `check` and `export` reads it again, so a change in Purple Pen needs no new `init`.
+the course file, and every `check` and `export` reads it again, so a change in Purple Pen needs no new `init`. If the file later gets a new course, also one at a new print
+scale, `freemapper-print init citysprint --update` takes it into the project: a layout for each new scale, an
+assignment for each new course, nothing else changes (`--dry-run` shows it first). This is not released yet; it is
+in the next version.
 
 `check` goes through every course and lists the notes: the course does not fit the map, a control lies outside the
 frame, a sheet element covers a control, a control number lies on a leg or a map symbol, and so on. For a number in

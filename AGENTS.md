@@ -116,7 +116,7 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 |---|---|
 | `render <map> --out <file.pdf>` | The map alone as one PDF. `--scale`, `--paper a6\|a5\|a4\|a3\|a2`, `--orientation auto\|portrait\|landscape`, `--kind`, `--show-sheet-objects`, `--view` (training view: `no-paths`, `brown-only`, `no-north-lines`, `no:<code>,…`, `only:<code>,…`; repeat to combine). |
 | `init <folder> --map <file>` | Creates the project file. `--title`, `--kind sprint\|schoolyard\|forest`, `--courses <.ppen or .xml>`. |
-| `init <folder> --update` | Takes new print scales and courses of the project's course file into an existing project: a layout per new scale, an assignment per course without one; nothing else changes. `--courses` only if the project has no course file (a different file is refused, exit 2), `--dry-run`. The report goes to stdout; it also lists stale entries and removes none. `--map`, `--title`, `--kind` are refused. |
+| `init <folder> --update` | Takes what is new in the project's course file into an existing project: a layout per print scale that no course layout (`crop = true`) has, an assignment per course without one; nothing else changes, and an assigned course whose scale changed stays (delete its assignment in the file, run it again). `--courses` only if the project has no course file (a different file is refused, exit 2), `--dry-run`. The report goes to stdout; it also lists stale entries and removes none. `--map`, `--title`, `--kind` are refused. |
 | `check <project>` | Draws every layout or course without writing a file and lists the notes. |
 | `export <project>` | One PDF per layout, or per course with a course file. `--layout <id>`, `--course <name>` (repeatable), `--single-file`, `--view <view>` (as for `render`; the PDFs then go to `out/<view>` unless you give `--out-dir`), `--out-dir <dir>` (default: `out` next to the project file, created if missing). |
 | `masks window <project> --course <name>` | `--controls`, `--radius`, `--radius-for CODE=MM`, `--gap`, `--no-start`, `--no-finish`, `--id`, `--assign`. Windows never overlap: `--gap` mm on paper (default 3) stay between two, and windows too close for that get a smaller radius, down to 5 mm. |
@@ -158,7 +158,7 @@ controls are listed by `check` and `export`, or read them from the course file.
 
 1. Ask for the map file (`.omap`) and, if there is one, the course file. Both must be on the computer; you need
    their absolute paths.
-2. New event: `init` with `--map` and `--courses`. Existing project: read `freemapper-print.toml`. The course file has a new course or scale: `init --update`, then `check`.
+2. New event: `init` with `--map` and `--courses`. Existing project: read `freemapper-print.toml`. The course file has a new course, also at a new scale: `init --update`, then `check`.
 3. `check`. Read every note to the person in plain words; do not paste the list. Warnings about a number that
    sits badly, a control under a mask or a map that does not fit the courses are worth a decision. Do not
    export yet if `check` exits 1, unless the person says so.
@@ -204,7 +204,7 @@ the `more_*` fields count the rest.
 | `check_project` | none | Draws every sheet in memory and returns the notes (`kind`, `severity` `info`/`warning`/`error`, `course`, `message`) and `needs_attention`. A course with a `[[description_placements]]` row also gets `description`: `rect_mm` (`x`, `y`, `width`, `height`, mm from the top left of the page), `cell_mm`, `auto`, and `fallback` (true when `warn` placed it). |
 | `list_courses` | none | The courses in file order with number of controls, layout and masks. |
 | `init_project` | `folder`, `map`; optional `courses`, `kind` (`sprint`, `schoolyard`, `forest`), `title` | Writes a new `freemapper-print.toml`. Refuses a folder that has one. With a course file: one layout per print scale and an assignment per course. |
-| `update_project` | optional `courses`, `dry_run` | Like `init --update`: adds a layout per print scale and an assignment per course that the project lacks, from `[sources] courses`; changes nothing else and removes nothing. `courses` only for a project without a course file; a different file is refused. Returns the added layouts and assignments, the present courses, the stale entries and `messages`. `dry_run` writes nothing. |
+| `update_project` | optional `courses`, `dry_run` | Like `init --update`: adds a layout per print scale that no course layout (`crop = true`) has and an assignment per course that the project lacks, from `[sources] courses`; changes nothing else and removes nothing, and an assigned course whose scale changed stays. `courses` only for a project without a course file; a different file is refused. Returns the added layouts and assignments (`course`, `layout`), `present`, the stale entries, `sources_added` and `messages`; lists are capped at 200, `more_*` count the rest. `dry_run` writes nothing. |
 | `masks_window` | `course`; optional `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | Round windows around the controls of a course. `controls`: codes `"31,32"` or places `"2-5"`. `radius` in mm on paper (1 to 100, default 15), `radius_for`: `["35=20"]`. `gap` in mm on paper between the edges of two windows (1 to 100, default 3); `reduced` in the result lists the windows that got smaller to keep it. Two controls too close even for 5 mm windows are refused with a message that says what to leave out. |
 | `masks_corridor` | `points` (`"x,y;x,y;…"`, map mm, y up, at least 2); optional `width` (mm on paper, 1 to 100, default 10), `course`, `id`, `assign` | A corridor along a line. `course` gives the print scale for the width; `assign` needs it. |
 | `assign_mask` | `course`; optional `mask`, `layout` | Sets the mask a course prints with (a `[[masks]]` id or `whiteout-<n>`); without `mask` the course prints without one. |
@@ -223,7 +223,7 @@ the `more_*` fields count the rest.
 The same steps as over the command line, with the tools:
 
 1. Ask for the map file (`.omap`) and, if there is one, the course file (absolute paths).
-2. New event: `init_project` with `map` and `courses`. Existing project: `project_info`. The course file has a new course or scale: `update_project`, then `check_project`.
+2. New event: `init_project` with `map` and `courses`. Existing project: `project_info`. The course file has a new course, also at a new scale: `update_project`, then `check_project`.
 3. `check_project`. Read every note to the person in plain words; do not paste the list. Warnings about a number
    that sits badly, a control under a mask or a map that does not fit the courses are worth a decision. When
    `needs_attention` is true, do not export yet unless the person says so.
