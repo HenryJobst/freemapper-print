@@ -741,6 +741,14 @@ pub fn update(
     let mut written = false;
     if !args.dry_run {
         let edit_error = |source| super::edit::edit_error(&loaded.path, source);
+        // First: an inline `sources` table fails here, before anything else is written, and a rerun after a
+        // later failure finds the course file in `[sources]` and adds the rest (the loader does not read the
+        // course file, so the project loads at every step).
+        if new_source {
+            let (_, change) =
+                project::set_sources_courses(&loaded.path, &courses_rel).map_err(edit_error)?;
+            written |= change != super::edit::Change::Unchanged;
+        }
         for (layout, _, _) in &new_layouts {
             let (_, change) = project::set_layout(&loaded.path, layout).map_err(edit_error)?;
             written |= change != super::edit::Change::Unchanged;
@@ -755,13 +763,6 @@ pub fn update(
                 },
             )
             .map_err(edit_error)?;
-            written |= change != super::edit::Change::Unchanged;
-        }
-        // Last: a failure in a step above leaves a project that still names its old course file (or none). The
-        // loader does not read the course file, so the order does not matter for the edits above.
-        if new_source {
-            let (_, change) =
-                project::set_sources_courses(&loaded.path, &courses_rel).map_err(edit_error)?;
             written |= change != super::edit::Change::Unchanged;
         }
     }
@@ -1258,5 +1259,22 @@ mod tests {
         std::fs::write(dir.path().join("courses.ppen"), "<course-scribe-event>").unwrap();
         let err = assert_error_writes_nothing(&file, &up(&file));
         assert!(matches!(err, OpError::Courses(_)), "{err:?}");
+    }
+
+    #[test]
+    fn an_inline_sources_table_fails_before_anything_is_written() {
+        let (dir, file) = luebeck_without_courses();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let text = cut(&text, "[sources]", "[map]");
+        let text = text.replacen(
+            "format = 1\n",
+            "format = 1\nsources = { map = \"luebeck.omap\" }\n",
+            1,
+        );
+        std::fs::write(&file, text).unwrap();
+        let mut input = up(&file);
+        input.courses = Some(dir.path().join("courses.xml"));
+        let err = assert_error_writes_nothing(&file, &input);
+        assert!(matches!(err, OpError::NotEditable { .. }), "{err:?}");
     }
 }
