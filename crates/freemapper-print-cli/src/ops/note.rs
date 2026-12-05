@@ -10,6 +10,7 @@ use freemapper_print::export::ExportError;
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::SheetNote;
+use freemapper_print::variations::VariationNote;
 use serde::Serialize;
 use serde::ser::SerializeStruct;
 
@@ -96,6 +97,7 @@ impl Notice {
     pub fn severity(&self) -> Severity {
         match &self.value {
             NoteValue::Sheet(note) if note.is_info() => Severity::Info,
+            NoteValue::Sheet(note) if note.is_error() => Severity::Error,
             NoteValue::Sheet(_) | NoteValue::Print(_) => Severity::Warning,
             NoteValue::SheetFailed(_) => Severity::Error,
         }
@@ -269,7 +271,22 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::Fit(note) => (fit_note_kind(note), None),
         N::Stale(stale) => stale_kind(stale),
         N::Mask(note) => mask_note_kind(note),
+        N::Variation(note) => variation_note_kind(note),
     }
+}
+
+fn variation_note_kind(note: &VariationNote) -> (&'static str, Option<&str>) {
+    let kind = match note {
+        VariationNote::Unchosen { .. } => "course_variations",
+        VariationNote::Unreadable { .. } => "course_variations_unreadable",
+        VariationNote::Unknown { .. } => "variation_unknown",
+        VariationNote::TooMany { .. } => "variation_too_many",
+        VariationNote::AssignmentsUnmatched { .. } => "variation_assignments_unmatched",
+        VariationNote::FamilyUnknown { .. } => "variation_family_unknown",
+        VariationNote::NameTaken { .. } => "variation_name_taken",
+        VariationNote::ControlNotVisited { .. } => "variation_control_not_visited",
+    };
+    (kind, note.course())
 }
 
 fn course_note_kind(note: &CourseNote) -> (&'static str, Option<&str>) {

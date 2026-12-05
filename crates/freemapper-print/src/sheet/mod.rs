@@ -34,6 +34,7 @@ use crate::project::{
 };
 use crate::render::page::{DirectColour, PaperBox, RenderedPage, Shape, SheetItem};
 use crate::render::symbols::{Cap, Join};
+use crate::variations::VariationNote;
 
 pub use course_sheet::{
     DESCRIPTION_ID, MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem,
@@ -286,6 +287,9 @@ pub enum SheetNote {
     Stale(Stale),
     /// A remark about the mask variants of the project file.
     Mask(MaskNote),
+    /// A remark about the choice of course variations: some are errors that stop the export
+    /// ([`SheetNote::is_error`]).
+    Variation(VariationNote),
 }
 
 /// A kind of course overprint object that [`SheetNote::OverprintInMaskedArea`] counts, in the order the notes
@@ -337,8 +341,15 @@ impl SheetNote {
             SheetNote::Stale(stale) => !stale.is_warning(),
             SheetNote::Mask(note) => !note.is_warning(),
             SheetNote::MaskCoversNothing { .. } | SheetNote::WhiteOutsCoverNothing { .. } => true,
+            SheetNote::Variation(note) => note.is_info(),
             _ => false,
         }
+    }
+
+    /// Whether the project asks for something that cannot print as asked: the export stops. Only some notes
+    /// about course variations are errors ([`VariationNote::is_error`]).
+    pub fn is_error(&self) -> bool {
+        matches!(self, SheetNote::Variation(note) if note.is_error())
     }
 }
 

@@ -6,8 +6,8 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use freemapper_print::export::{
-    ExportedCourse, export_courses, export_courses_single_file, export_layouts, select_courses,
-    select_layouts,
+    ExportedCourse, SelectError, export_courses, export_courses_single_file, export_layouts,
+    select_courses, select_layouts,
 };
 use freemapper_print::output;
 use freemapper_print::project::LoadedProject;
@@ -119,10 +119,23 @@ pub fn export(
         return Err(OpError::ExportNeedsCourseFile);
     }
     let selected = match &courses {
-        Some(courses) => Some(select_courses(courses, &args.courses).map_err(|unknown| {
-            OpError::UnknownCourse {
-                name: unknown.name,
-                known: unknown.known,
+        Some(courses) => Some(select_courses(courses, &args.courses).map_err(|err| {
+            match err {
+                SelectError::Unknown(unknown) => OpError::UnknownCourse {
+                    name: unknown.name,
+                    known: unknown.known,
+                },
+                // Until the command line words it: the variation course is named like an unknown course, as before
+                // course variations printed.
+                SelectError::NothingChosen { course, .. } => OpError::UnknownCourse {
+                    known: courses
+                        .event
+                        .courses
+                        .iter()
+                        .map(|c| c.name.clone())
+                        .collect(),
+                    name: course,
+                },
             }
         })?),
         None => None,

@@ -268,7 +268,17 @@ pub fn fit_course_file(
         &variations,
         &refused,
     );
-    stale.extend(crate::numbers::changed_bases(project, &fitted.event));
+    let settings: Vec<&str> = fitted
+        .event
+        .courses
+        .iter()
+        .map(|c| settings_name_in(&variations, &c.name))
+        .collect();
+    stale.extend(crate::numbers::changed_bases(
+        project,
+        &fitted.event,
+        &settings,
+    ));
     let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
     Ok(LoadedCourses {
         notes: fitted.event.notes.clone(),
@@ -629,7 +639,9 @@ impl MaskRef<'_> {
     }
 }
 
-/// The masks `course` prints with (ADR 0045, ruling R8). With a `mask` in its assignment, that one only: a
+/// The masks `course` prints with (ADR 0045, ruling R8). A printed variation takes the assignment of its
+/// variation course ([`LoadedCourses::settings_name`]); white-outs filter by the event course, whose name the
+/// variation shares with its course's specials. With a `mask` in its assignment, that one only: a
 /// `[[masks]]` entry, or the named white-out (none when the course file lacks it, [`Stale::Mask`]). Otherwise
 /// every white-out whose filter names the course, read as for every special object (all courses, or the listed
 /// ones), in file order; a `[[masks]]` entry with a white-out's id (`whiteout-<n>`) stands in for it. Each entry is
@@ -642,10 +654,11 @@ pub fn mask_for<'a>(
     course: &str,
 ) -> Vec<MaskRef<'a>> {
     let own = |id: &str| project.masks.iter().find(|m| m.id == id);
+    let settings = loaded.settings_name(course);
     let assigned = project
         .assignments
         .iter()
-        .find(|a| a.course == course)
+        .find(|a| a.course == settings)
         .and_then(|a| a.mask.as_deref());
     if let Some(id) = assigned {
         return match own(id) {

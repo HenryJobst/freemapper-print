@@ -129,12 +129,15 @@ fn r_outer(sizes: &CourseSymbolSizes, factor: f64) -> f64 {
 }
 
 /// The numbers of `course` printed with the layout `layout_id`, with their positions resolved on levels 2 to 4
-/// (spec §5.7); level 1 numbers keep [`automatic_start`] until [`place_on_sheet`].
+/// (spec §5.7); level 1 numbers keep [`automatic_start`] until [`place_on_sheet`]. Sheet corrections are those of
+/// `settings`, the course whose project rows apply ([`crate::courses::LoadedCourses::settings_name`]): the
+/// variation course for a printed variation, else the course itself.
 pub fn resolve(
     course: &Course<MapCoord>,
     event: &FittedEvent,
     project: &LoadedProject,
     layout_id: &str,
+    settings: &str,
 ) -> Vec<ResolvedNumber> {
     let sizes = project.rules.course_symbol(project.project.map.kind);
     let corrections = &project.project.numbers;
@@ -152,7 +155,7 @@ pub fn resolve(
             });
             let sheet = corrections
                 .iter()
-                .find(|n| &n.control == code && n.course.as_deref() == Some(course.name.as_str()));
+                .find(|n| &n.control == code && n.course.as_deref() == Some(settings));
             for (n, l) in [(layout, Level::Layout), (sheet, Level::Sheet)] {
                 if let Some(n) = n {
                     placement = Placement {
@@ -178,18 +181,32 @@ pub fn resolve(
 /// ([`base_changed`]) any placement the course file now gives its control in the courses it applies to: its own
 /// course, or every course printed with its layout ([`layout_for`]). A layout correction stands over several
 /// courses whose file positions may differ, and `base_seen` holds only the one it was made against; so one
-/// course still matching counts as unchanged. One entry per correction.
-pub fn changed_bases(project: &LoadedProject, event: &FittedEvent) -> Vec<Stale> {
+/// course still matching counts as unchanged. One entry per correction. `settings` holds, for each course of
+/// `event` in order, the course whose project rows apply to it
+/// ([`crate::courses::LoadedCourses::settings_name`]), so that a correction of a variation course stands over its
+/// printed variations.
+pub fn changed_bases(
+    project: &LoadedProject,
+    event: &FittedEvent,
+    settings: &[&str],
+) -> Vec<Stale> {
+    debug_assert_eq!(settings.len(), event.courses.len());
     let sizes = project.rules.course_symbol(project.project.map.kind);
     let mut out = Vec::new();
     for n in &project.project.numbers {
         let Some(seen) = &n.base_seen else { continue };
-        let applies = |c: &Course<MapCoord>| match (&n.course, &n.layout) {
-            (Some(course), _) => &c.name == course,
-            (None, Some(layout)) => &layout_for(&project.project, &c.name).0.id == layout,
+        let applies = |name: &str| match (&n.course, &n.layout) {
+            (Some(course), _) => name == course,
+            (None, Some(layout)) => &layout_for(&project.project, name).0.id == layout,
             (None, None) => false,
         };
-        let unchanged = event.courses.iter().filter(|c| applies(c)).any(|c| {
+        let mut applied = event
+            .courses
+            .iter()
+            .zip(settings)
+            .filter(|(_, name)| applies(name))
+            .map(|(c, _)| c);
+        let unchanged = applied.any(|c| {
             labels(c, event)
                 .into_iter()
                 .filter(|(_, control, _)| control.code == n.control)

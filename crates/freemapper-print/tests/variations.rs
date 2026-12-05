@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Choosing and expanding course variations in the course loader (course variations, Task 7), on the fixtures
-//! `luebeck-variations*.ppen` and `luebeck-teams.xml`.
+//! Choosing and expanding course variations in the course loader, and printing them as course sheets, on the
+//! fixtures `luebeck-variations*.ppen` and `luebeck-teams.xml`.
 
 use std::path::{Path, PathBuf};
 
-use freemapper_print::course::{CourseFilter, CourseNote, read_ppen_with_variations};
+use freemapper_print::course::fit::FitOptions;
+use freemapper_print::course::{
+    Course, CourseFilter, CourseNote, fit, read_ppen, read_ppen_with_variations,
+};
 use freemapper_print::courses::{
     CorrectionScope, CourseFile, LoadedCourses, MaskNote, Stale, fit_course_file, load_courses,
     read_course_file,
 };
+use freemapper_print::export::{
+    SelectError, course_pdf_paths, course_sheet_pdf, course_sheet_report,
+    export_courses_single_file, select_courses,
+};
+use freemapper_print::numbers::{Level, resolve};
 use freemapper_print::omap::read::read_map_file;
+use freemapper_print::omap::{MapCoord, MapDocument};
 use freemapper_print::project::{self, FILE_NAME};
+use freemapper_print::sheet::placeholders::{self, CourseValues, PlaceholderValues};
+use freemapper_print::sheet::{LogoCache, SheetNote, course_event_notes};
 use freemapper_print::variations::{
     FIRST_CODES, MAX_CHOSEN_VARIATIONS, SelectionError, VariantRequest, VariationNote,
     resolve_selection,
@@ -780,5 +791,400 @@ fn resolve_selection_too_many_variants() {
             given: 501,
             max: MAX_CHOSEN_VARIATIONS,
         })
+    );
+}
+
+// ---- sheets, selection and files ----
+
+/// The project at `path`, its map and its courses as the loader gives them.
+fn load_all(path: &Path) -> (project::LoadedProject, MapDocument, LoadedCourses) {
+    let lp = project::load(path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let courses = load_courses(&lp, &map).unwrap().unwrap();
+    (lp, map, courses)
+}
+
+fn event_course<'a>(courses: &'a LoadedCourses, name: &str) -> &'a Course<MapCoord> {
+    courses
+        .event
+        .courses
+        .iter()
+        .find(|c| c.name == name)
+        .unwrap_or_else(|| panic!("no course {name}"))
+}
+
+fn course_names(selected: &[&Course<MapCoord>]) -> Vec<String> {
+    selected.iter().map(|c| c.name.clone()).collect()
+}
+
+/// The fixture `name` with control descriptions for the start and controls 31, 32 and 34, so that a sheet
+/// draws a description box.
+fn described(name: &str) -> String {
+    let mut text = fixture_text(name);
+    for (code, symbol) in [("31", "1.10"), ("32", "3.9"), ("34", "6.1")] {
+        let tag = format!("<code>{code}</code>");
+        text = text.replacen(
+            &tag,
+            &format!("{tag}\n    <description box=\"D\" iof-2004-ref=\"{symbol}\" />"),
+            1,
+        );
+    }
+    text.replacen(
+        "<location x=\"-50\" y=\"60\" />",
+        "<location x=\"-50\" y=\"60\" />\n    <description box=\"all\" iof-2004-ref=\"14.3\" />",
+        1,
+    )
+}
+
+#[test]
+fn variation_sheet_pdf_equals_plain_course_with_its_path() {
+    let fixed_box = |course: &str| {
+        format!(
+            "[[description_placements]]\ncourse = \"{course}\"\n\
+             at = {{ to = \"page\", corner = \"top_left\", offset_mm = [10.0, 10.0] }}\n"
+        )
+    };
+    let (_a, varied) = project_with(
+        &described("luebeck-variations.ppen"),
+        false,
+        &format!("{}{}", row("Gabel", &["A"]), fixed_box("Gabel")),
+    );
+    let (_b, plain) = project_with(
+        &described("luebeck-variations-path.ppen"),
+        false,
+        &format!(
+            "[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\n{}",
+            fixed_box("Gabel A")
+        ),
+    );
+    let (lp_v, map_v, courses_v) = load_all(&varied);
+    let (lp_p, map_p, courses_p) = load_all(&plain);
+    let logos = LogoCache::new();
+    let (pdf_v, layout_v, report_v) = course_sheet_pdf(
+        &lp_v,
+        &map_v,
+        &courses_v,
+        event_course(&courses_v, "Gabel A"),
+        &logos,
+    )
+    .unwrap();
+    let (pdf_p, layout_p, report_p) = course_sheet_pdf(
+        &lp_p,
+        &map_p,
+        &courses_p,
+        event_course(&courses_p, "Gabel A"),
+        &logos,
+    )
+    .unwrap();
+    assert_eq!(layout_v.id, layout_p.id);
+    assert_eq!(report_v.numbers, report_p.numbers);
+    assert!(
+        !report_v
+            .notes
+            .iter()
+            .any(|n| matches!(n, SheetNote::NoDescriptionBox { .. })),
+        "{:?}",
+        report_v.notes
+    );
+    assert!(report_v.description.is_some());
+    assert!(
+        pdf_v == pdf_p,
+        "the PDF of Gabel A differs from the plain course's"
+    );
+}
+
+#[test]
+fn plain_courses_render_the_same_through_the_variation_loader() {
+    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut projects: Vec<PathBuf> = std::fs::read_dir(&examples)
+        .unwrap()
+        .map(|e| e.unwrap().path().join(FILE_NAME))
+        .filter(|p| p.is_file())
+        .collect();
+    projects.sort();
+    let mut sheets = 0;
+    for path in projects {
+        let lp = project::load(&path).unwrap();
+        let Some(rel) = lp.project.sources.courses.clone() else {
+            continue;
+        };
+        let file = lp.resolve(&rel);
+        if file.extension().and_then(|e| e.to_str()) != Some("ppen") {
+            continue;
+        }
+        let map = read_map_file(&lp.map_path()).unwrap();
+        let new = load_courses(&lp, &map).unwrap().unwrap();
+        assert!(new.variations.is_empty(), "{}", path.display());
+        // The path before course variations: read, fit, nothing chosen or expanded.
+        let raw = read_ppen(&std::fs::read(&file).unwrap()).unwrap();
+        let s = &lp.project.sources;
+        let options = FitOptions {
+            y_axis: s.course_y_axis,
+            check_georef: s.course_georef_check,
+        };
+        let fitted = fit(raw, &map, &options).unwrap();
+        let old = LoadedCourses {
+            notes: fitted.event.notes.clone(),
+            event: fitted.event,
+            fit_notes: fitted.notes,
+            stale: new.stale.clone(),
+            white_outs: new.white_outs.clone(),
+            mask_notes: new.mask_notes.clone(),
+            variations: Vec::new(),
+            variation_notes: Vec::new(),
+        };
+        // Equal loaded courses draw equal sheets; one sheet per project shows it in PDF bytes, and every PDF of
+        // the examples is compared in a release build before a merge (the debug build takes seconds per sheet).
+        assert_eq!(old, new, "{}", path.display());
+        let logos = LogoCache::new();
+        for (o, n) in old.event.courses.iter().zip(&new.event.courses).take(1) {
+            let (old_pdf, _, _) = course_sheet_pdf(&lp, &map, &old, o, &logos).unwrap();
+            let (new_pdf, _, _) = course_sheet_pdf(&lp, &map, &new, n, &logos).unwrap();
+            assert!(old_pdf == new_pdf, "{} {}", path.display(), n.name);
+            sheets += 1;
+        }
+    }
+    assert!(sheets > 0, "no example with a .ppen");
+}
+
+/// Two layouts (`a4` first) and the rows of `course`: layout `a3-4000`, mask `w`, a fixed description box in
+/// the top left corner, and a sheet correction for control 32 (on path A).
+fn base_rows(course: &str) -> String {
+    format!(
+        "[[layouts]]\nid = \"a3-4000\"\npaper = \"A3\"\nprint_scale = 4000\n\
+         [[masks]]\nid = \"w\"\npolygons = [[[[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]], \
+         [[-100, -200], [200, -200], [200, 100], [-100, 100]]]]\n\
+         [[assignments]]\ncourse = \"{course}\"\nlayout = \"a3-4000\"\nmask = \"w\"\n{choice}\
+         [[description_placements]]\ncourse = \"{course}\"\n\
+         at = {{ to = \"page\", corner = \"top_left\", offset_mm = [10.0, 10.0] }}\n\
+         [[numbers]]\ncontrol = \"32\"\ncourse = \"{course}\"\ndirection = 200.0\ngap_mm = 1.0\n",
+        choice = if course == "Gabel" {
+            "variations = [\"A\"]\n"
+        } else {
+            ""
+        },
+    )
+}
+
+#[test]
+fn variation_sheet_takes_the_base_rows() {
+    let (_a, varied) = project_with(
+        &described("luebeck-variations.ppen"),
+        false,
+        &base_rows("Gabel"),
+    );
+    let (_b, plain) = project_with(
+        &described("luebeck-variations-path.ppen"),
+        false,
+        &base_rows("Gabel A"),
+    );
+    let (lp_v, map_v, courses_v) = load_all(&varied);
+    let (lp_p, map_p, courses_p) = load_all(&plain);
+    let logos = LogoCache::new();
+    let (layout, report) = course_sheet_report(
+        &lp_v,
+        &map_v,
+        &courses_v,
+        event_course(&courses_v, "Gabel A"),
+        &logos,
+    )
+    .unwrap();
+    let (layout_p, report_p) = course_sheet_report(
+        &lp_p,
+        &map_p,
+        &courses_p,
+        event_course(&courses_p, "Gabel A"),
+        &logos,
+    )
+    .unwrap();
+    assert_eq!(layout.id, "a3-4000");
+    assert_eq!(layout_p.id, "a3-4000");
+    assert_eq!(report.mask_ids, ["w"]);
+    let rect = report.description.as_ref().map(|d| d.rect);
+    assert!(rect.is_some(), "no description box placed by the row");
+    assert_eq!(rect, report_p.description.as_ref().map(|d| d.rect));
+    assert_eq!(report.numbers, report_p.numbers);
+    assert!(
+        !report
+            .notes
+            .iter()
+            .any(|n| matches!(n, SheetNote::DefaultLayout { .. })),
+        "{:?}",
+        report.notes
+    );
+    // The correction moved number 32 away from where the course file puts it.
+    let lp = project::load(&varied).unwrap();
+    let resolved = resolve(
+        event_course(&courses_v, "Gabel A"),
+        &courses_v.event,
+        &lp,
+        "a3-4000",
+        courses_v.settings_name("Gabel A"),
+    );
+    let n32 = resolved.iter().find(|n| n.control == "32").unwrap();
+    assert_eq!(n32.level, Level::Sheet);
+    assert!((n32.placement.direction - 200.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_base_correction_with_base_seen_is_unchanged_for_its_variations() {
+    let rows = format!("{}{}", row("Gabel", &["A"]), correction("Gabel", "32"));
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, &rows);
+    let (lp, _map, courses) = load_all(&path);
+    let base = resolve(
+        event_course(&courses, "Gabel A"),
+        &courses.event,
+        &lp,
+        "a4",
+        "Gabel",
+    )
+    .into_iter()
+    .find(|n| n.control == "32")
+    .and_then(|n| n.base)
+    .expect("the fixture places number 32");
+    let rows = format!(
+        "{}{}base_seen = {{ direction = {}, gap_mm = {} }}\n",
+        row("Gabel", &["A"]),
+        correction("Gabel", "32"),
+        base.direction,
+        base.gap_mm
+    );
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, &rows);
+    let loaded = load(&path);
+    assert!(
+        !loaded
+            .stale
+            .iter()
+            .any(|s| matches!(s, Stale::CorrectionOverridesChangedBase { .. })),
+        "{:?}",
+        loaded.stale
+    );
+}
+
+#[test]
+fn variation_files_and_title() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &row("Gabel", &["B", "A"]),
+    );
+    let (lp, map, courses) = load_all(&path);
+    let out = Path::new("/out");
+    let paths = course_pdf_paths(&courses, out);
+    assert!(paths.contains(&out.join("Gabel B.pdf")), "{paths:?}");
+    assert!(paths.contains(&out.join("Gabel A.pdf")), "{paths:?}");
+    let course = event_course(&courses, "Gabel A");
+    let mut values = PlaceholderValues::new(&lp, "a4", 4000, map.georef.scale_denominator);
+    values.course = Some(CourseValues::new(
+        &course.name,
+        None,
+        course.climb_m,
+        0,
+        lp.project.event.lang,
+    ));
+    assert_eq!(placeholders::fill("{course}", &values).0, "Gabel A");
+}
+
+#[test]
+fn select_base_name_gives_chosen_variations_in_order() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &row("Gabel", &["B", "A"]),
+    );
+    let loaded = load(&path);
+    let selected = select_courses(&loaded, &strings(&["Gabel"])).unwrap();
+    assert_eq!(course_names(&selected), ["Gabel B", "Gabel A"]);
+    let selected = select_courses(&loaded, &strings(&["Gabel A", "Gabel", "Kurz"])).unwrap();
+    assert_eq!(course_names(&selected), ["Gabel A", "Gabel B", "Kurz"]);
+    let all = select_courses(&loaded, &[]).unwrap();
+    assert_eq!(course_names(&all), ["Kurz", "Gabel B", "Gabel A"]);
+    match select_courses(&loaded, &strings(&["Nope"])) {
+        Err(SelectError::Unknown(unknown)) => {
+            assert_eq!(unknown.name, "Nope");
+            assert_eq!(
+                unknown.known,
+                ["Kurz", "Gabel B", "Gabel A", "Gabel", "Schleife"]
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn select_unchosen_base_is_nothing_chosen() {
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, "");
+    let loaded = load(&path);
+    let err = select_courses(&loaded, &strings(&["Kurz", "Schleife"])).unwrap_err();
+    assert_eq!(
+        err,
+        SelectError::NothingChosen {
+            course: "Schleife".into(),
+            count: 6,
+            first_codes: strings(&["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"]),
+        }
+    );
+    assert_eq!(
+        err.to_string(),
+        "course Schleife has 6 variations and none is chosen"
+    );
+}
+
+#[test]
+fn single_file_pages_follow_the_chosen_order() {
+    let (dir, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &row("Gabel", &["B", "A"]),
+    );
+    let (lp, map, courses) = load_all(&path);
+    let selected = select_courses(&courses, &strings(&["Gabel"])).unwrap();
+    let mut pages = Vec::new();
+    let file = export_courses_single_file(&lp, &map, &courses, &selected, dir.path(), |c| {
+        pages.push((c.page, c.course.name.clone()));
+    })
+    .unwrap()
+    .unwrap();
+    assert!(file.is_file());
+    assert_eq!(
+        pages,
+        [(1, "Gabel B".to_string()), (2, "Gabel A".to_string())]
+    );
+}
+
+#[test]
+fn variation_notes_have_their_severity() {
+    let unknown = SheetNote::Variation(VariationNote::Unknown {
+        course: "Gabel".into(),
+        code: "a".into(),
+        valid: strings(&["A", "B"]),
+    });
+    assert!(unknown.is_error() && !unknown.is_info());
+    let family = SheetNote::Variation(VariationNote::FamilyUnknown {
+        family: "Staffel".into(),
+    });
+    assert!(family.is_info() && !family.is_error());
+    let unchosen = SheetNote::Variation(VariationNote::Unchosen {
+        course: "Schleife".into(),
+        count: 6,
+        codes: Vec::new(),
+    });
+    assert!(!unchosen.is_info() && !unchosen.is_error());
+    // Other sheet notes are no errors.
+    assert!(!SheetNote::LargerThanA3.is_error());
+}
+
+#[test]
+fn course_event_notes_carry_the_variation_notes() {
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, "");
+    let loaded = load(&path);
+    let notes = course_event_notes(&loaded);
+    assert!(
+        notes.contains(&SheetNote::Variation(VariationNote::Unchosen {
+            course: "Schleife".into(),
+            count: 6,
+            codes: strings(&["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"]),
+        })),
+        "{notes:?}"
     );
 }

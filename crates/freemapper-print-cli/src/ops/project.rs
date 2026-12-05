@@ -130,7 +130,10 @@ pub fn info(args: &InfoArgs) -> Result<ProjectInfo, OpError> {
             .map(|c| CourseInfo {
                 name: c.name.clone(),
                 controls: control_count(c, &courses.event),
-                layout: layout_for(project, &c.name).0.id.clone(),
+                layout: layout_for(project, courses.settings_name(&c.name))
+                    .0
+                    .id
+                    .clone(),
                 masks: mask_for(project, courses, &c.name)
                     .iter()
                     .map(|m| match m {

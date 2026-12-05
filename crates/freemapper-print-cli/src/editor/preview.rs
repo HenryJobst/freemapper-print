@@ -120,7 +120,7 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
         (None, Some(_)) => None,
         (None, None) => first_course(),
     };
-    let (page, report, shown_layout, shown_course) = match course {
+    let (page, report, shown_layout, shown_course, settings) = match course {
         Some(name) => {
             let courses = courses.as_ref().ok_or_else(|| OpError::UnknownCourse {
                 name: name.to_owned(),
@@ -140,9 +140,11 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                         .map(|c| c.name.clone())
                         .collect(),
                 })?;
+            // A printed variation takes the rows of its variation course.
+            let settings = courses.settings_name(name);
             let chosen = match layout {
                 Some(id) => find_layout(id)?,
-                None => layout_for(&loaded.project, name).0,
+                None => layout_for(&loaded.project, settings).0,
             };
             let (page, report) = render_course_sheet(&loaded, &map, courses, found, chosen, &logos)
                 .map_err(|error| {
@@ -151,7 +153,7 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                         error,
                     })
                 })?;
-            (page, report, chosen, Some(name))
+            (page, report, chosen, Some(name), Some(settings))
         }
         None => {
             let chosen = match layout {
@@ -164,7 +166,7 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                     error,
                 })
             })?;
-            (page, report, chosen, None)
+            (page, report, chosen, None, None)
         }
     };
     Ok(finish(
@@ -174,6 +176,7 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
         report,
         shown_layout,
         shown_course,
+        settings,
     ))
 }
 
@@ -184,6 +187,7 @@ fn finish(
     report: SheetReport,
     layout: &LayoutSpec,
     course: Option<&str>,
+    settings: Option<&str>,
 ) -> Drawn {
     let mut kinds: Vec<(String, &'static str)> = layout_elements(loaded, layout)
         .map(|e| (e.id.clone(), kind_name(e.kind)))
@@ -209,10 +213,10 @@ fn finish(
         sheet,
         kinds,
         description_id,
-        description_row: course
+        description_row: settings
             .and_then(|c| loaded.project.description_placement(c))
             .cloned(),
-        course_layout: course.map(|c| layout_for(&loaded.project, c).0.id.clone()),
+        course_layout: settings.map(|c| layout_for(&loaded.project, c).0.id.clone()),
         min_cell_mm: loaded.project.print.min_cell_mm(),
     }
 }

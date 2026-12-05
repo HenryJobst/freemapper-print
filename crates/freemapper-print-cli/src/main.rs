@@ -28,6 +28,7 @@ use freemapper_print::sheet::{
     FooterContent, LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason,
     SheetNote,
 };
+use freemapper_print::variations::VariationNote;
 
 use text::{Lang, Texts, detect_lang};
 
@@ -2499,6 +2500,19 @@ fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
         SheetNote::Fit(note) => fit_note_line(texts, note),
         SheetNote::Stale(stale) => stale_line(texts, stale),
         SheetNote::Mask(note) => mask_note_line(texts, note),
+        SheetNote::Variation(note) => variation_note_line(texts, note),
+    }
+}
+
+/// The message for a remark about the choice of course variations. An unchosen course keeps the text of a course
+/// with forks or loops; the other notes are not worded yet and print as data.
+fn variation_note_line(texts: &Texts, note: &VariationNote) -> String {
+    match note {
+        VariationNote::Unchosen { course, .. } => texts.get(
+            "note-course-variations",
+            Some(&args!("course" => printable(course))),
+        ),
+        other => format!("{other:?}"),
     }
 }
 

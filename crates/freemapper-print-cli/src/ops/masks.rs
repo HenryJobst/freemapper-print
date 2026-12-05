@@ -166,7 +166,7 @@ pub fn window(
         };
         per_control.insert(code, mm);
     }
-    let layout = layout_for(&loaded.project, &course.name).0;
+    let layout = layout_for(&loaded.project, courses.settings_name(&course.name)).0;
     let print_scale = layout.print_scale.unwrap_or(map.georef.scale_denominator);
     let options = WindowOptions {
         selection,

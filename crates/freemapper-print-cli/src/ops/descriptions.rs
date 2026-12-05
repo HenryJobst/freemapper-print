@@ -348,8 +348,9 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
     for c in wanted {
         let (_, report) =
             course_sheet_report(&loaded, &map, &courses, c, &logos).map_err(OpError::Export)?;
-        let row = loaded.project.description_placement(&c.name);
-        let id = box_id(&loaded, layout_for(&loaded.project, &c.name).0);
+        let settings = courses.settings_name(&c.name);
+        let row = loaded.project.description_placement(settings);
+        let id = box_id(&loaded, layout_for(&loaded.project, settings).0);
         lines.push(DescriptionLine {
             course: c.name.clone(),
             row: row.cloned(),

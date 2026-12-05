@@ -68,16 +68,18 @@ pub enum BoxPlan {
     },
 }
 
-/// The plan for the description box of `course` on `layout`. A row's size is its `cell_mm`, else that of the
-/// layout's first `control_descriptions` element, else the rule profile's. A course from IOF XML or without any
-/// descriptions keeps [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
+/// The plan for the description box of `course` on `layout`, by the row of `settings`, the course whose project
+/// rows apply ([`LoadedCourses::settings_name`]). A row's size is its `cell_mm`, else that of the layout's first
+/// `control_descriptions` element, else the rule profile's. A course from IOF XML or without any descriptions keeps
+/// [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
 pub(super) fn box_plan(
     project: &LoadedProject,
     layout: &LayoutSpec,
     course: &Course<MapCoord>,
+    settings: &str,
     event: &FittedEvent,
 ) -> BoxPlan {
-    let Some(row) = project.project.description_placement(&course.name) else {
+    let Some(row) = project.project.description_placement(settings) else {
         return BoxPlan::Element;
     };
     if event.source.format == SourceFormat::IofXml || !has_descriptions(course, event) {
@@ -202,6 +204,8 @@ pub fn render_course_sheet(
     logos: &LogoCache,
 ) -> Result<(RenderedPage, SheetReport), SheetError> {
     let event = &courses.event;
+    // A printed variation takes the rows of its variation course.
+    let settings = courses.settings_name(&course.name);
     let lang = project.project.event.lang;
     let values = CourseValues::new(
         &course.name,
@@ -217,7 +221,7 @@ pub fn render_course_sheet(
         course,
         event,
         header: description_header(project, course, &values),
-        plan: box_plan(project, layout, course, event),
+        plan: box_plan(project, layout, course, settings, event),
     };
     let (mut page, mut report, mut rects, on_top) = render_body(
         project,
@@ -247,7 +251,7 @@ pub fn render_course_sheet(
     let placed = place_on_sheet(
         course,
         event,
-        resolve(course, event, project, &layout.id),
+        resolve(course, event, project, &layout.id, settings),
         &page,
         to_page,
         &rects,
@@ -444,10 +448,7 @@ pub fn render_course_sheet(
     // A box element that could not draw has noted why already; a row draws a box without an element, so a row
     // for a course without descriptions says that instead of the missing element.
     if source.plan == BoxPlan::Element && description_element(project, layout).is_none() {
-        let row = project
-            .project
-            .description_placement(&course.name)
-            .is_some();
+        let row = project.project.description_placement(settings).is_some();
         notes.push(SheetNote::NoDescriptionBox {
             course: course.name.clone(),
             reason: if event.source.format == SourceFormat::IofXml {
@@ -459,11 +460,11 @@ pub fn render_course_sheet(
             },
         });
     }
-    if let (default, Some(_)) = layout_for(&project.project, &course.name)
+    if let (default, Some(_)) = layout_for(&project.project, settings)
         && default.id == layout.id
     {
         notes.push(SheetNote::DefaultLayout {
-            course: course.name.clone(),
+            course: settings.to_string(),
             layout: layout.id.clone(),
         });
     }
@@ -852,13 +853,24 @@ pub fn page_to_map_mm(page_mm: Pt, centre_mm: Pt, factor: f64, (x, y): Pt) -> Pt
 }
 
 /// The notes of the course file as a whole, once per run: what the reader left out or found, what the fit
-/// found, the entries of the project file that no longer match the course file, and the masks no course uses.
+/// found, the entries of the project file that no longer match the course file, the masks no course uses, and
+/// what the choice of course variations found.
 pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
     let course = courses.notes.iter().cloned().map(SheetNote::Course);
     let fit = courses.fit_notes.iter().cloned().map(SheetNote::Fit);
     let stale = courses.stale.iter().cloned().map(SheetNote::Stale);
     let masks = courses.mask_notes.iter().cloned().map(SheetNote::Mask);
-    course.chain(fit).chain(stale).chain(masks).collect()
+    let variations = courses
+        .variation_notes
+        .iter()
+        .cloned()
+        .map(SheetNote::Variation);
+    course
+        .chain(fit)
+        .chain(stale)
+        .chain(masks)
+        .chain(variations)
+        .collect()
 }
 
 /// The map positions of the stops of `course` and the bends of its legs.
