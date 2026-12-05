@@ -74,6 +74,7 @@ What it does already:
   written to the project file at once, with undo and redo;
 - `freemapper-print update` installs the newest signed release over the program, `--rollback` goes back, and a daily
   check reports a newer version (from version 0.8.0 on; see Installation).
+- `check --json` and `export --json` (not released yet, in the next version) print the result as one JSON document with a `version` field, for programs that call freemapper-print; the manual lists the fields.
 
 Planned:
 

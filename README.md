@@ -75,6 +75,7 @@ Das kann es schon:
   ziehen, Layouts und Elemente in Formularen ändern, Fenster- und Korridormasken anlegen, prüfen und PDFs
   schreiben; jede Änderung steht sofort in der Projektdatei, mit Rückgängig und Wiederholen;
 - `freemapper-print update` installiert das neueste signierte Release über das Programm, `--rollback` kehrt zurück, und eine tägliche Prüfung meldet eine neuere Version (ab Version 0.8.0; siehe Installation).
+- `check --json` und `export --json` (noch nicht veröffentlicht, kommt mit der nächsten Version) geben das Ergebnis als ein JSON-Dokument mit einem Feld `version` aus, für Programme, die freemapper-print aufrufen; das Handbuch listet die Felder.
 
 Geplant ist:
 

@@ -117,8 +117,8 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 | `render <map> --out <file.pdf>` | The map alone as one PDF. `--scale`, `--paper a6\|a5\|a4\|a3\|a2`, `--orientation auto\|portrait\|landscape`, `--kind`, `--show-sheet-objects`, `--view` (training view: `no-paths`, `brown-only`, `no-north-lines`, `no:<code>,…`, `only:<code>,…`; repeat to combine). |
 | `init <folder> --map <file>` | Creates the project file. `--title`, `--kind sprint\|schoolyard\|forest`, `--courses <.ppen or .xml>`. |
 | `init <folder> --update` | Takes what is new in the project's course file into an existing project: a layout per print scale that no course layout (`crop = true`) has, an assignment per course without one; nothing else changes, and an assigned course whose scale changed stays (delete its assignment in the file, run it again). `--courses` only if the project has no course file (a different file is refused, exit 2), `--dry-run`. The report goes to stdout; it also lists stale entries and removes none. `--map`, `--title`, `--kind` are refused. |
-| `check <project>` | Draws every layout or course without writing a file and lists the notes. |
-| `export <project>` | One PDF per layout, or per course with a course file. `--layout <id>`, `--course <name>` (repeatable), `--single-file`, `--view <view>` (as for `render`; the PDFs then go to `out/<view>` unless you give `--out-dir`), `--out-dir <dir>` (default: `out` next to the project file, created if missing). |
+| `check <project>` | Draws every layout or course without writing a file and lists the notes. `--json` prints the result as one JSON document (below). |
+| `export <project>` | One PDF per layout, or per course with a course file. `--layout <id>`, `--course <name>` (repeatable), `--single-file`, `--view <view>` (as for `render`; the PDFs then go to `out/<view>` unless you give `--out-dir`), `--out-dir <dir>` (default: `out` next to the project file, created if missing), `--json` (the files and notes as one JSON document, below). |
 | `masks window <project> --course <name>` | `--controls`, `--radius`, `--radius-for CODE=MM`, `--gap`, `--no-start`, `--no-finish`, `--id`, `--assign`. Windows never overlap: `--gap` mm on paper (default 3) stay between two, and windows too close for that get a smaller radius, down to 5 mm. |
 | `masks corridor <project> --points "x,y;x,y"` | `--width`, `--id`, `--course`, `--assign`. |
 | `frames <project>` | Adds a layout for each paper frame of the map (`templates/paper-frame.omap`, A6 to A2) that no layout prints yet; `init` does it for a new project. `--dry-run` only reports. It never changes a layout. |
@@ -144,6 +144,17 @@ stdout.
 the mouse. It blocks until the person clicks Done or presses Ctrl+C and needs someone at the browser, so an agent
 does not use it; an agent does the same work with the commands above or the MCP tools. The editor writes the same
 project file through the same functions.
+
+### Read `--json`, not the text
+
+A program or an agent that reads the result of `check` or `export` uses `--json`: stdout then holds one JSON
+document and nothing else. The text is translated and may change; the fields do not. The document is the result of
+the MCP tools `check_project` and `export_project` with a top-level `version` and without the cap of 200 entries.
+`version` is 1 and rises only on an incompatible change (a removed or renamed field, a changed meaning); added
+fields do not raise it, so ignore fields you do not know. Read the codes (`kind`, `severity`) and numbers and show
+`message` to the person. Exit codes stay as without `--json`: `check` exits 1 when `needs_attention` is true. On an
+error stdout is empty and the message is text on stderr, so read stdout only after exit code 0 (for `check` also 1).
+The manual (chapter 5) lists every field.
 
 ### What the command line does not cover
 

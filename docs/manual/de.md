@@ -394,6 +394,69 @@ hinaus, schreibt das Programm nichts dorthin und meldet „Ein Link führt aus d
 Ersetzen Sie den Link durch einen echten Ordner. Ein `--out-dir` außerhalb des Projekts, auch auf einem
 anderen Laufwerk, funktioniert.
 
+### Ergebnisse für Programme: `--json`
+
+```sh
+freemapper-print check stadtsprint --json
+freemapper-print export stadtsprint --json
+```
+
+Ein Programm, das freemapper-print aufruft, sollte `--json` lesen und nicht den Text von `check` und `export`, denn
+der Text ist übersetzt und kann sich ändern. Mit `--json` steht auf der Standardausgabe ein JSON-Dokument und ein
+Zeilenumbruch, sonst nichts: keine Layout-Zeilen, keine Zusammenfassung, kein Hinweis zum Drucken. Das Dokument ist
+dasselbe, das die MCP-Werkzeuge `check_project` und `export_project` liefern, mit einem Feld mehr und ohne ihre
+Grenze von 200 Einträgen.
+
+`version` ist das erste Feld und heute 1. Es steigt, wenn ein Feld wegfällt oder umbenannt wird oder wenn ein Feld
+oder ein Wert eine andere Bedeutung bekommt. Ein neues Feld lässt es unverändert; wer das Dokument liest, sollte
+Felder, die er nicht kennt, übergehen. Feldnamen, `kind` und `severity` bleiben, wie sie sind; `message` und
+`reminder` sind Text in der Sprache von `--lang` und können sich ändern, ein Programm liest also die anderen Felder.
+
+`check --json` hat diese Felder:
+
+| Feld | Bedeutung |
+|---|---|
+| `version` | Die Version des Dokuments. |
+| `map_scale` | Der Maßstabsnenner der Karte. |
+| `needs_attention` | `true`, wenn ein Hinweis nicht „Zur Information“ ist oder ein Blatt sich nicht zeichnen ließ. Der Exit-Code ist dann 1. |
+| `course_file` | Die Hinweise zur Bahndatei als Ganzes, eine Liste von Hinweisen; `null` ohne Bahndatei. |
+| `courses` | Ein Blatt je Bahn. |
+| `layouts` | Ein Blatt je Layout, das keine Bahn benutzt. |
+
+Ein Blatt hat `outcome` (`drawn`, oder `failed`, wenn es sich nicht zeichnen ließ), `course` (`null` bei einem
+Layout), `layout`, `paper` und `print` (beide fehlen bei `failed`), `needs_attention`, `description` (nur bei einer
+Bahn mit einer Zeile `[[description_placements]]`) und `notes`. `print` hat `page_mm` (Breite und Höhe der Seite),
+`print_scale`, `geometry_factor` und `symbol_factor`. `description` hat `rect_mm` (`x`, `y`, `width`, `height` in mm
+von links oben auf der Seite), `cell_mm`, `auto` und `fallback`. Ein Hinweis hat `kind` (ein stabiler Name wie
+`overflow`), `severity` (`info`, `warning` oder `error`), `course` (oder `null`) und `message`.
+
+`export --json` hat diese Felder:
+
+| Feld | Bedeutung |
+|---|---|
+| `version` | Die Version des Dokuments. |
+| `out_dir` | Der Ordner, in den die PDFs kamen. |
+| `files` | Die geschriebenen PDFs in der Reihenfolge des Schreibens. |
+| `notes` | Die Hinweise zur Bahndatei, dann die jedes Blatts in der Reihenfolge des Zeichnens. |
+| `reminder` | Der Hinweis, in Originalgröße zu drucken; fehlt, wenn nichts geschrieben wurde. |
+| `message` | Warum nichts geschrieben wurde, wenn die Bahndatei keine Bahn zum Exportieren hat. Sonst fehlt es. |
+
+Eine Datei hat `path` und `bytes` (`null`, wenn sich die Größe nicht lesen ließ). Ein PDF je Layout oder Bahn hat
+außerdem `layout`, `paper` und `print` und, außer bei einem Layout ohne Bahn, `course`. Die Einzeldatei von
+`--single-file` hat stattdessen `pages`: Ihre Seiten können mehrere Layouts benutzen, deshalb nennt sie keines.
+
+Die Exit-Codes sind dieselben wie ohne `--json`: `check` endet mit 1, wenn `needs_attention` wahr ist, `export` mit
+0, sobald die PDFs geschrieben sind, auch bei Hinweisen. Geht etwas schief, etwa ein Projekt, das sich nicht laden
+lässt, oder ein PDF, das sich nicht schreiben lässt, gibt das Programm die Meldung als Text auf der Fehlerausgabe
+aus, die Standardausgabe bleibt leer und der Exit-Code ist nicht 0. Ein Programm liest die Standardausgabe also nur
+bei Exit-Code 0, bei `check` auch bei 1. `export --json` gibt das Dokument einmal am Ende aus; bricht der Export
+mittendrin ab, bleiben die schon geschriebenen PDFs im Ordner. Im Aktualisierungsmodus `install` gehen die Zeilen zur
+Installation mit `--json` auf die Fehlerausgabe, damit die Standardausgabe das Dokument bleibt.
+
+```sh
+freemapper-print --lang de check stadtsprint --json | jq '.layouts[].notes[].kind'
+```
+
 ## 6. Layouts: Blattformat, Maßstab, Kartenausschnitt
 
 Ein Layout ist eine Vorlage für ein Kartenblatt. Meist hat eine Veranstaltung ein bis fünf: zum Beispiel A4 in
