@@ -1,7 +1,7 @@
 # OCAD import: reading `.ocd` maps (OCAD 12 and later), design
 
 Date: 2026-12-05
-Status: Draft for approval
+Status: Accepted
 Issue: #25
 
 ## Intent
