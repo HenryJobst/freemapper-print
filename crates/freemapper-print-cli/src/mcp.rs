@@ -50,7 +50,7 @@ files as PDFs at an exact scale, one sheet per course or per layout. A project i
 freemapper-print.toml that names the map, the optional course file (Purple Pen or IOF XML) and the \
 layouts. Start with project_info to see what a project holds, then check_project to see the notes \
 of every sheet, and list_descriptions where each course's control description went. init_project \
-starts a project; masks_window, masks_corridor, numbers_accept, \
+starts a project and update_project takes new courses of the course file into it; masks_window, masks_corridor, numbers_accept, \
 set_layout, set_element, set_description_placement and assign_mask change the project file and keep its comments. Run \
 check_project after a change to see its effect. export_project writes the PDFs. Paths must be \
 absolute because the server does not know your working folder. check_update says whether a newer \
@@ -265,6 +265,21 @@ struct FramesIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
     /// Only report which layouts would be added; write nothing. Default: false.
+    dry_run: Option<bool>,
+    /// Language of the messages: "de" or "en". Default: the language the server started with.
+    lang: Option<String>,
+}
+
+/// The arguments of `update_project`, as the CLI's `init --update`.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateIn {
+    /// Absolute path of freemapper-print.toml or of the folder that holds it.
+    project: String,
+    /// Absolute path of the course file. Default: the one the project names in `[sources]`. A project without
+    /// one takes this file into `[sources]`; a different file than the project's is refused.
+    courses: Option<String>,
+    /// Only report what would be added; write nothing. Default: false.
     dry_run: Option<bool>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
     lang: Option<String>,
@@ -1670,6 +1685,55 @@ impl PrintServer {
     }
 
     #[tool(
+        description = "Take new print scales and new courses of the course file into an existing \
+                       project, as init --update does. A print scale without a layout gets one, and \
+                       each course without an assignment is assigned. Layouts, assignments, masks and \
+                       corrections that exist are never changed or removed; entries that no longer fit \
+                       the course file come back in stale as information. Give courses when the project \
+                       has no course file yet. With dry_run nothing is written. Returns layouts_added, \
+                       assignments_added, present (courses assigned already), stale, written and the \
+                       messages of init --update."
+    )]
+    async fn update_project(
+        &self,
+        Parameters(args): Parameters<UpdateIn>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let UpdateIn {
+            project,
+            courses,
+            dry_run,
+            lang,
+        } = args;
+        self.write(&context, lang.as_deref(), &project, move |texts, path| {
+            let courses = match courses.as_deref().map(|c| agent_path(texts, c)) {
+                Some(Err(message)) => return Err(message),
+                Some(Ok(path)) => Some(path),
+                None => None,
+            };
+            let dry_run = dry_run.unwrap_or(false);
+            let result = ops::init::update(
+                &ops::init::UpdateArgs {
+                    project: path.to_path_buf(),
+                    courses,
+                    dry_run,
+                    sheet_lang: crate::sheet_lang(texts),
+                },
+                &mut |_| {},
+            )
+            .map_err(|e| op_message(texts, e))?;
+            json(
+                texts,
+                &Written {
+                    result: &result,
+                    messages: crate::update_lines(texts, &result, dry_run),
+                },
+            )
+        })
+        .await
+    }
+
+    #[tool(
         description = "Add a sheet element to a layout, or to the shared elements when layout is left \
                        out, or replace the element with the same id there. Which fields apply depends \
                        on kind: lines for title_block and text, size_pt for those and for credit_line \
@@ -2362,6 +2426,7 @@ mod tests {
                 "set_description_placement",
                 "set_element",
                 "set_layout",
+                "update_project",
             ]
         );
         let required = |name: &str| match name {
@@ -3082,6 +3147,11 @@ mod tests {
                 json!({ "project": "p", "id": "t", "kind": "text", "anchor": anchor }),
             ),
             ("assign_mask", json!({ "project": "p", "course": "A" })),
+            ("update_project", json!({ "project": "p" })),
+            (
+                "update_project",
+                json!({ "project": "/p", "courses": "c.ppen" }),
+            ),
             ("init_project", json!({ "folder": "p", "map": "/m.omap" })),
             ("init_project", json!({ "folder": "/p", "map": "m.omap" })),
             (
