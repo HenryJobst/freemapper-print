@@ -2491,3 +2491,180 @@ fn descriptions_set_list_and_accept() {
     );
     assert!(de.contains("): Kasten "), "{de}");
 }
+
+// ---- init --update ----
+
+/// The committed project `tests/fixtures/projects/update-luebeck` in the event folder of a workspace, with the
+/// Luebeck map and its Purple Pen file next to it. It has the layout `a3-4000` and the assignments of "Kurz" and
+/// "Ohne Maßstab"; the layout `a4-5000` and the assignment of "Lang" are missing, so an update has something to
+/// add, and no test has to run `init` and fit a layout first.
+fn cut_back_project() -> (Workspace, PathBuf) {
+    let ws = Workspace::new(LUEBECK);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let ppen = ws.event().join("luebeck.ppen");
+    std::fs::copy(LUEBECK_PPEN, &ppen).unwrap();
+    std::fs::copy(LUEBECK, ws.event().join("luebeck.omap")).unwrap();
+    std::fs::copy(
+        root.join("../../tests/fixtures/projects/update-luebeck/freemapper-print.toml"),
+        ws.project_file(),
+    )
+    .unwrap();
+    (ws, ppen)
+}
+
+fn update_args(ws: &Workspace, extra: &[&str]) -> Vec<String> {
+    let mut args: Vec<String> = ["init", ws.event().to_str().unwrap(), "--update"]
+        .map(String::from)
+        .to_vec();
+    args.extend(extra.iter().map(|s| (*s).to_string()));
+    args
+}
+
+#[test]
+fn init_update_adds_and_reports() {
+    for (lang, layout_line, assign_line, present_line) in [
+        (
+            "en",
+            "Added layout a4-5000: A4, passe-partout 8 mm, print scale 1:5000.",
+            "Assigned \"Lang\" to a4-5000.",
+            "2 courses were assigned already.",
+        ),
+        (
+            "de",
+            "Layout a4-5000 hinzugefügt: A4, Passepartout 8 mm, Druckmaßstab 1:5000.",
+            "„Lang“ ist a4-5000 zugewiesen.",
+            "2 Bahnen waren schon zugewiesen.",
+        ),
+    ] {
+        let (ws, _ppen) = cut_back_project();
+        let o = run_owned(lang, &update_args(&ws, &[]));
+        assert!(o.status.success(), "{}", stderr(&o));
+        let out = stdout(&o);
+        assert!(out.contains(layout_line), "{lang}: {out}");
+        assert!(out.contains(assign_line), "{lang}: {out}");
+        assert!(out.contains(present_line), "{lang}: {out}");
+        let loaded = project::load(&ws.project_file()).expect("the updated file loads");
+        let p = &loaded.project;
+        assert_eq!(p.layouts.len(), 2);
+        assert!(p.layouts.iter().any(|l| l.id == "a4-5000"));
+        let lang_assignment = p.assignments.iter().find(|a| a.course == "Lang").unwrap();
+        assert_eq!(lang_assignment.layout, "a4-5000");
+    }
+}
+
+#[test]
+fn init_update_nothing_new_exit_0() {
+    for (lang, line) in [
+        ("en", "Nothing is new: every course has an assignment."),
+        ("de", "Nichts ist neu: Jede Bahn hat eine Zuordnung."),
+    ] {
+        let (ws, _ppen) = cut_back_project();
+        assert!(run_owned("en", &update_args(&ws, &[])).status.success());
+        let before = std::fs::read(ws.project_file()).unwrap();
+        let o = run_owned(lang, &update_args(&ws, &[]));
+        assert!(o.status.success(), "{}", stderr(&o));
+        assert!(stdout(&o).contains(line), "{lang}: {}", stdout(&o));
+        assert_eq!(std::fs::read(ws.project_file()).unwrap(), before);
+    }
+}
+
+#[test]
+fn init_update_dry_run_writes_nothing() {
+    for (lang, line, written) in [
+        ("en", "Dry run, nothing written.", "Added layout"),
+        ("de", "Probelauf, nichts geschrieben.", "hinzugefügt"),
+    ] {
+        let (ws, _ppen) = cut_back_project();
+        let before = std::fs::read(ws.project_file()).unwrap();
+        let o = run_owned(lang, &update_args(&ws, &["--dry-run"]));
+        assert!(o.status.success(), "{}", stderr(&o));
+        let out = stdout(&o);
+        assert!(out.contains(line), "{lang}: {out}");
+        assert!(!out.contains(written), "{lang}: {out}");
+        assert!(out.contains("a4-5000"), "{lang}: {out}");
+        assert_eq!(std::fs::read(ws.project_file()).unwrap(), before);
+    }
+}
+
+#[test]
+fn init_update_with_map_is_exit_2() {
+    let (ws, _ppen) = cut_back_project();
+    let before = std::fs::read(ws.project_file()).unwrap();
+    for flag in [
+        ["--map", ws.map.to_str().unwrap()],
+        ["--title", "Other"],
+        ["--kind", "forest"],
+    ] {
+        let o = run_owned("en", &update_args(&ws, &flag));
+        assert_eq!(o.status.code(), Some(2), "{flag:?}: {}", stderr(&o));
+    }
+    assert_eq!(std::fs::read(ws.project_file()).unwrap(), before);
+}
+
+#[test]
+fn init_update_reports_the_course_file_it_enters() {
+    // English with `--dry-run`, German for real: one fit each.
+    for (lang, dry_run, line) in [
+        (
+            "en",
+            true,
+            "Would enter the course file under [sources] courses: luebeck.ppen.",
+        ),
+        (
+            "de",
+            false,
+            "Bahndatei unter [sources] courses eingetragen: luebeck.ppen.",
+        ),
+    ] {
+        let (ws, ppen) = cut_back_project();
+        let text = std::fs::read_to_string(ws.project_file()).unwrap();
+        let without = text.replace("courses = \"luebeck.ppen\"\n", "");
+        assert_ne!(text, without);
+        std::fs::write(ws.project_file(), &without).unwrap();
+        let mut extra = vec!["--courses", ppen.to_str().unwrap()];
+        if dry_run {
+            extra.push("--dry-run");
+        }
+        let o = run_owned(lang, &update_args(&ws, &extra));
+        assert!(o.status.success(), "{}", stderr(&o));
+        assert!(stdout(&o).contains(line), "{lang}: {}", stdout(&o));
+        assert!(!stdout(&o).contains("Nichts ist neu"));
+        let after = std::fs::read_to_string(ws.project_file()).unwrap();
+        assert_eq!(after.contains("courses = \"luebeck.ppen\""), !dry_run);
+        if dry_run {
+            assert_eq!(after, without);
+        }
+    }
+}
+
+#[test]
+fn init_without_map_and_without_update_is_exit_2() {
+    let ws = Workspace::new(LUEBECK);
+    let o = run_owned("en", &["init".into(), ws.event().to_str().unwrap().into()]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+}
+
+#[test]
+fn init_update_different_courses_exit_2() {
+    let (ws, _ppen) = cut_back_project();
+    let other = ws.dir.path().join("other.ppen");
+    std::fs::copy(LUEBECK_PPEN, &other).unwrap();
+    let before = std::fs::read(ws.project_file()).unwrap();
+    let o = run_owned(
+        "en",
+        &update_args(&ws, &["--courses", other.to_str().unwrap()]),
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(stderr(&o).contains("[sources] courses"), "{}", stderr(&o));
+    assert_eq!(std::fs::read(ws.project_file()).unwrap(), before);
+}
+
+#[test]
+fn init_dry_run_without_update_is_exit_2_and_writes_nothing() {
+    let ws = Workspace::new(LUEBECK);
+    let mut args = init_args(&ws, LUEBECK_PPEN);
+    args.push("--dry-run".into());
+    let o = run_owned("en", &args);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(!ws.project_file().exists());
+}

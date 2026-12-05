@@ -24,9 +24,9 @@ help-view = Lässt eine Klasse von Symbolen weg, für das Training: no-paths, br
 help-view-export = Lässt eine Klasse von Symbolen weg, wie render --view, auf jedem Blatt. Ohne --out-dir landen die PDFs in out/<Ansicht>, damit sie die vollständigen Blätter nie ersetzen.
 help-show-sheet-objects = Zeichnet auch den Informationsblock von freemapper: Titel, Maßstab, Maßstabsleiste und Namensnennung. Er skaliert mit der Karte, bei einem anderen Druckmaßstab kann sein Maßstabstext deshalb falsch sein.
 init-about = Legt die Projektdatei einer Veranstaltung für eine Karte an.
-init-after-content = Die neue Datei hat ein Layout im Kartenmaßstab, auf A4 oder sonst A3, je nachdem, wo die Karte ohne Hinweise Platz findet, einen Titelblock, eine Kontrollstrecke und einen Vorschlag für die Äquidistanz, den Sie prüfen und bestätigen. Die Kartenart kommt aus --kind, aus der freemapper.toml neben der Karte oder aus der Kartendatei.
-init-after-exit-codes = Exit-Codes: 0 bei Erfolg, 1, wenn die Karte nicht gelesen werden kann, die Kartenart unbekannt ist oder die Projektdatei schon existiert, 2, wenn die Befehlszeile falsch ist.
-help-init-folder = Ordner für die neue freemapper-print.toml. Fehlt er, wird er angelegt.
+init-after-content = Mit --update muss die Projektdatei schon existieren; der Befehl trägt ein, was die Bahndatei Neues hat, und schreibt seinen Bericht auf stdout. Ohne --update: Die neue Datei hat ein Layout im Kartenmaßstab, auf A4 oder sonst A3, je nachdem, wo die Karte ohne Hinweise Platz findet, einen Titelblock, eine Kontrollstrecke und einen Vorschlag für die Äquidistanz, den Sie prüfen und bestätigen. Die Kartenart kommt aus --kind, aus der freemapper.toml neben der Karte oder aus der Kartendatei.
+init-after-exit-codes = Exit-Codes: 0 bei Erfolg, 1, wenn die Karte nicht gelesen werden kann, die Kartenart unbekannt ist oder die Projektdatei schon existiert (mit --update: wenn sich das Projekt oder seine Bahndatei nicht laden oder schreiben lässt), 2, wenn die Befehlszeile falsch ist oder --update eine andere Bahndatei nennt als die des Projekts.
+help-init-folder = Ordner für die neue freemapper-print.toml. Fehlt er, wird er angelegt. Mit --update: der Projektordner oder die Projektdatei.
 help-init-map = Die OOM-Kartendatei (.omap). Die Projektdatei speichert ihren Pfad relativ zu sich selbst.
 help-init-title = Titel der Veranstaltung auf den Blättern. Ohne Angabe gilt der Dateiname der Karte.
 help-init-kind = Kartenart. Nur nötig, wenn keine freemapper.toml neben der Karte sie nennt.
@@ -564,12 +564,16 @@ mcp-error-internal = Interner Fehler: { $error }
 
 # ---- MCP-Werkzeuge, die schreiben (M5 Task 3) ----
 error-assign-no-course-file = assign_mask braucht eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
+error-update-courses-differ = Die Bahndatei {$given} ist nicht die des Projekts ({$project}). Ändern Sie [sources] courses in der Projektdatei von Hand, wenn die Datei wechseln soll.
+error-update-no-course-file = Das Projekt nennt keine Bahndatei unter [sources] courses; geben Sie sie mit --courses an.
+error-init-dry-run-needs-update = --dry-run gibt es nur mit --update.
 error-unknown-mask = Das Projekt hat keine Abdeckungsvariante „{ $id }“; vorhanden sind { $known }
 error-unknown-mask-none = Das Projekt hat keine Abdeckungsvariante „{ $id }“: Die Projektdatei hat keine [[masks]], und die Bahndatei hat keine Abdeckflächen
 error-edit-project = Das Projekt { $path } wurde nicht geändert
 error-not-editable-layout = Das Projekt { $path } wurde nicht geändert: Das Layout „{ $name }“ steht nicht als eigene Tabelle [[layouts]] in der Datei, deshalb kann das Programm es nicht ändern. Ändern Sie es von Hand.
 error-not-editable-elements = Das Projekt { $path } wurde nicht geändert: Die Elemente des Layouts „{ $name }“ stehen nicht als eigene Tabellen [[layouts.elements]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-shared = Das Projekt { $path } wurde nicht geändert: Die gemeinsamen Elemente stehen nicht als eigene Tabellen [[shared]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
+error-not-editable-sources = Das Projekt { $path } wurde nicht geändert: [sources] steht nicht als eigene Tabelle in der Datei, deshalb kann das Programm die Bahndatei dort nicht eintragen. Tragen Sie courses von Hand ein.
 error-not-editable-assignment = Das Projekt { $path } wurde nicht geändert: Die Zuordnung der Bahn „{ $name }“ steht nicht als eigene Tabelle [[assignments]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-description-placement = Das Projekt { $path } wurde nicht geändert: Die Zeile, die die Beschreibung der Bahn „{ $name }“ platziert, steht nicht als eigene Tabelle [[description_placements]] in der Datei, etwa weil die Zeilen als Liste in eckigen Klammern stehen. Deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 mcp-error-corridor-assign = assign braucht eine Bahn; course muss die Bahn nennen, auf deren Blatt der Korridor gedruckt wird
@@ -595,6 +599,7 @@ mcp-error-export-written = { $error }. { $count ->
 agent-error-kind-unknown = Die Kartenart lässt sich aus der Datei nicht erkennen; kind als sprint, schoolyard oder forest angeben
 agent-error-title-control = Der Titel darf keine Zeilenumbrüche, Tabulatoren oder anderen Steuer- oder unsichtbaren Formatzeichen enthalten
 agent-error-no-course-file = courses und single_file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
+agent-error-update-no-course-file = Das Projekt nennt keine Bahndatei unter [sources] courses; geben Sie sie als courses an.
 agent-error-outside-project = { $path }: Ein Link führt aus dem Projektordner hinaus, deshalb wird dort nichts geschrieben; den Link durch einen echten Ordner ersetzen oder den Zielordner als out_dir angeben
 agent-error-project-exists = { $path } gibt es schon; init_project überschreibt die Datei nicht
 agent-init-kind-flag = Kartenart: { $kind }, wie mit kind angegeben.
@@ -1011,3 +1016,32 @@ editor-start-picker-places = Orte
 editor-start-picker-up = Eine Ebene hoch
 editor-start-picker-use = Diesen Ordner nehmen
 editor-start-picker-empty = Hier gibt es nichts zu wählen.
+
+## init --update
+help-init-update = Nimmt auf, was in der Bahndatei neu ist, und trägt es in das vorhandene Projekt im Ordner ein: ein Layout für jeden Druckmaßstab, den noch kein Bahnlayout hat, und eine Zuordnung für jede Bahn, die noch keine hat. Auch eine neue Bahn mit neuem Maßstab ist neu; eine schon zugeordnete Bahn bleibt, wie sie ist. Sonst ändert sich nichts. Ohne --map, --title und --kind.
+help-init-dry-run = Mit --update: nur sagen, was hinzukäme; nichts schreiben.
+update-layout-added = Layout { $layout } hinzugefügt: { $paper }, Passepartout { $margin } mm, Druckmaßstab 1:{ $scale }.
+update-layout-would-add = Würde Layout { $layout } hinzufügen: { $paper }, Passepartout { $margin } mm, Druckmaßstab 1:{ $scale }.
+update-assigned = „{ $course }“ ist { $layout } zugewiesen.
+update-would-assign = „{ $course }“ würde { $layout } zugewiesen.
+update-present = { $count ->
+        [one] Eine Bahn war schon zugewiesen.
+       *[other] { $count } Bahnen waren schon zugewiesen.
+    }
+update-stale-no-course = Hinweis: Das Projekt weist „{ $course }“ zu, aber die Bahndatei hat diese Bahn nicht. Nichts wurde entfernt.
+update-stale-scale = Hinweis: „{ $course }“ druckt auf { $layout } bei 1:{ $layout_scale }, laut Bahndatei 1:{ $file_scale }. Nichts wurde geändert. Soll die Bahn ein anderes Layout bekommen, löschen Sie ihre Zuordnung in der Projektdatei und rufen Sie init --update noch einmal auf.
+update-nothing-new = Nichts ist neu: Jede Bahn hat eine Zuordnung.
+update-dry-run = Probelauf, nichts geschrieben.
+error-update-course-file-missing = Die Bahndatei des Projekts ({$project}) fehlt, und {$given} ist eine andere Datei. Legen Sie die alte Datei wieder an, oder ändern Sie [sources] courses in der Projektdatei von Hand auf die neue.
+error-update-changed-meanwhile = Die Projektdatei { $path } hat sich geändert, während sie aktualisiert wurde: Eine Tabelle, die init --update hinzufügen wollte, steht jetzt schon darin. Das Programm überschreibt nichts. Sehen Sie sich die Datei an und rufen Sie init --update noch einmal auf.
+error-update-stopped = Die Aktualisierung von { $path } ist unterwegs stehen geblieben. Schon geschrieben: { $sources ->
+        [yes] [sources] courses, { $layouts } Layouts und { $assignments } Zuordnungen.
+       *[other] { $layouts } Layouts und { $assignments } Zuordnungen.
+    } Die Datei lässt sich weiter laden. Grund: { $cause } Beheben Sie ihn und rufen Sie init --update noch einmal auf; es ergänzt, was fehlt.
+agent-error-update-stopped = Die Aktualisierung von { $path } ist unterwegs stehen geblieben. Schon geschrieben: { $sources ->
+        [yes] [sources] courses, { $layouts } Layouts und { $assignments } Zuordnungen.
+       *[other] { $layouts } Layouts und { $assignments } Zuordnungen.
+    } Die Datei lässt sich weiter laden. Grund: { $cause } Beheben Sie ihn und rufen Sie update_project noch einmal auf; es ergänzt, was fehlt.
+agent-update-stale-scale = Hinweis: „{ $course }“ druckt auf { $layout } bei 1:{ $layout_scale }, laut Bahndatei 1:{ $file_scale }. Nichts wurde geändert. Soll die Bahn ein anderes Layout bekommen, löschen Sie ihre Zuordnung in der Projektdatei und rufen Sie update_project noch einmal auf.
+update-sources-added = Bahndatei unter [sources] courses eingetragen: { $path }.
+update-sources-would-add = Würde die Bahndatei unter [sources] courses eintragen: { $path }.

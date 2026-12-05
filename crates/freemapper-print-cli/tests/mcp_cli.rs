@@ -115,7 +115,7 @@ fn stdout_carries_only_json_rpc_and_eof_ends_the_server() {
         answer(1)["result"]["serverInfo"]["name"],
         "freemapper-print"
     );
-    assert_eq!(answer(2)["result"]["tools"].as_array().unwrap().len(), 16);
+    assert_eq!(answer(2)["result"]["tools"].as_array().unwrap().len(), 17);
     let check = &answer(3)["result"];
     assert_ne!(check["isError"], true, "{check}");
     let text = check["content"][0]["text"].as_str().unwrap();
@@ -1107,4 +1107,232 @@ fn descriptions_and_the_mcp_tools_give_the_same_answers() {
     assert!(!error, "{text}");
     assert_eq!(file(&cli_dir), file(&mcp_dir));
     list(&mut call);
+}
+
+// ---- update_project and `init --update`: the same input gives the same answer ----
+
+/// `freemapper-print <args>` in English: the exit code, stdout and stderr.
+fn cli(args: &[&str]) -> (i32, String, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_freemapper-print"))
+        .env("FREEMAPPER_LANG", "en")
+        .env("FREEMAPPER_PRINT_UPDATE", "off")
+        .env("LANG", "C")
+        .env_remove("LC_ALL")
+        .env_remove("LC_MESSAGES")
+        .args(args)
+        .output()
+        .expect("run binary");
+    (
+        o.status.code().unwrap(),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+/// A copy of the project `tests/fixtures/projects/update-luebeck` in a temporary folder, with the Luebeck map and
+/// its Purple Pen file next to it. The layout `a4-5000` and the assignment of "Lang" are missing, so an update has
+/// something to add. `with_courses` false leaves `[sources] courses` out.
+fn update_project_copy(with_courses: bool) -> tempfile::TempDir {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(
+        root.join("../../tests/fixtures/maps/luebeck.omap"),
+        dir.path().join("luebeck.omap"),
+    )
+    .unwrap();
+    std::fs::copy(
+        root.join("../freemapper-print/tests/fixtures/courses/luebeck-sheets.ppen"),
+        dir.path().join("luebeck.ppen"),
+    )
+    .unwrap();
+    let text = std::fs::read_to_string(
+        root.join("../../tests/fixtures/projects/update-luebeck/freemapper-print.toml"),
+    )
+    .unwrap();
+    let text = if with_courses {
+        text
+    } else {
+        let line = "courses = \"luebeck.ppen\"\n";
+        assert!(text.contains(line));
+        text.replace(line, "")
+    };
+    std::fs::write(dir.path().join("freemapper-print.toml"), text).unwrap();
+    dir
+}
+
+/// The tool's wording for the command line's, in the lines both print.
+fn tool_words(text: &str) -> String {
+    text.replace(" check reports", " check_project reports")
+}
+
+/// Both the command line and the tool update a copy of the project; each step compares what they print and write.
+struct UpdatePair {
+    cli_dir: tempfile::TempDir,
+    mcp_dir: tempfile::TempDir,
+    server: Server,
+}
+
+impl UpdatePair {
+    fn new(with_courses: bool) -> UpdatePair {
+        UpdatePair {
+            cli_dir: update_project_copy(with_courses),
+            mcp_dir: update_project_copy(with_courses),
+            server: Server::start(&[]),
+        }
+    }
+
+    fn file(dir: &tempfile::TempDir) -> String {
+        std::fs::read_to_string(dir.path().join("freemapper-print.toml")).unwrap()
+    }
+
+    fn files(&self) -> (String, String) {
+        (Self::file(&self.cli_dir), Self::file(&self.mcp_dir))
+    }
+
+    /// `init --update` and `update_project` on the two copies: the exit code and stderr of the command, its
+    /// stdout lines, and the tool's error flag and text (the folder of the command's copy for its own).
+    fn run(
+        &mut self,
+        courses: Option<&str>,
+        dry_run: bool,
+    ) -> (i32, String, Vec<String>, bool, String) {
+        let c = self.cli_dir.path().to_str().unwrap().to_string();
+        let m = self.mcp_dir.path().to_str().unwrap().to_string();
+        let mut args = vec!["init", &c, "--update"];
+        let given = courses.map(|name| {
+            (
+                self.cli_dir.path().join(name).to_str().unwrap().to_string(),
+                self.mcp_dir.path().join(name).to_str().unwrap().to_string(),
+            )
+        });
+        if let Some((cli_path, _)) = &given {
+            args.extend(["--courses", cli_path]);
+        }
+        if dry_run {
+            args.push("--dry-run");
+        }
+        let (code, out, err) = cli(&args);
+        let mut arguments = json!({ "project": m, "dry_run": dry_run });
+        if let Some((_, mcp_path)) = &given {
+            arguments["courses"] = json!(mcp_path);
+        }
+        let (error, texts) = self.server.call_all("update_project", arguments);
+        let escaped = |s: &str| s.replace('\\', "\\\\");
+        let text = texts[0].replace(&escaped(&m), &escaped(&c)).replace(&m, &c);
+        let lines = out.lines().map(String::from).collect();
+        (code, err, lines, error, text)
+    }
+}
+
+/// The `messages` of a tool result.
+fn messages_of(result: &Value) -> Vec<String> {
+    result["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m.as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn update_project_matches_command_line() {
+    let mut pair = UpdatePair::new(true);
+    let before = pair.files().0;
+
+    // A dry run: the progress line of stderr first, then the lines of stdout, and nothing written.
+    let (code, err, lines, error, text) = pair.run(None, true);
+    assert_eq!(code, 0, "{err}");
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    let progress: Vec<&str> = err.lines().filter(|l| l.contains("luebeck.ppen")).collect();
+    assert_eq!(progress.len(), 1, "{err}");
+    let expected: Vec<String> = progress
+        .iter()
+        .map(|l| l.to_string())
+        .chain(lines.iter().map(|l| tool_words(l)))
+        .collect();
+    assert_eq!(expected, messages_of(&result), "{result}");
+    assert_eq!(result["written"], false);
+    assert_eq!(result["layouts_added"][0]["id"], "a4-5000");
+    assert_eq!(
+        result["assignments_added"],
+        json!([{"course": "Lang", "layout": "a4-5000"}])
+    );
+    assert_eq!(result["present"], 2);
+    assert_eq!(result["stale"], json!([]));
+    assert_eq!(pair.files(), (before.clone(), before.clone()));
+
+    // For real: the same file and lines. The next step names the tool, not the command.
+    let (code, err, lines, error, text) = pair.run(None, false);
+    assert_eq!(code, 0, "{err}");
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(result["written"], true);
+    let tool = messages_of(&result);
+    assert_eq!(tool[0], progress[0]);
+    let (tool_lines, cli_lines) = (&tool[1..], lines.as_slice());
+    assert_eq!(cli_lines.len(), tool_lines.len(), "{lines:?} / {tool:?}");
+    let last = cli_lines.len() - 1;
+    for (cli_line, tool_line) in cli_lines[..last].iter().zip(tool_lines) {
+        assert_eq!(&tool_words(cli_line), tool_line);
+    }
+    assert!(cli_lines[last].starts_with("Run freemapper-print check"));
+    assert!(tool_lines[last].starts_with("Call check_project"));
+    let (cli_file, mcp_file) = pair.files();
+    assert_eq!(cli_file, mcp_file);
+    assert_ne!(cli_file, before);
+
+    // Nothing new: the same line, nothing written.
+    let (code, err, lines, error, text) = pair.run(None, false);
+    assert_eq!(code, 0, "{err}");
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(result["written"], false);
+    assert_eq!(messages_of(&result)[1..], lines);
+    assert_eq!(pair.files(), (cli_file.clone(), cli_file));
+
+    // A course file the project does not use: exit 2 and a tool error in the same words.
+    for dir in [&pair.cli_dir, &pair.mcp_dir] {
+        std::fs::write(dir.path().join("other.ppen"), "x").unwrap();
+    }
+    let (code, err, _, error, text) = pair.run(Some("other.ppen"), false);
+    assert_eq!(code, 2, "{err}");
+    assert!(error, "{text}");
+    assert_eq!(
+        tool_words(err.trim_end().trim_start_matches("Error: ")),
+        text
+    );
+    assert!(!text.contains("--"), "{text}");
+    assert_eq!(pair.files().0, pair.files().1);
+}
+
+#[test]
+fn update_project_takes_the_courses_into_a_project_without_them() {
+    let mut pair = UpdatePair::new(false);
+    // Without a course file anywhere: exit 2 and a tool error in the same words.
+    let (code, err, _, error, text) = pair.run(None, false);
+    assert_eq!(code, 2, "{err}");
+    assert!(error, "{text}");
+    assert!(err.contains("pass one with --courses"), "{err}");
+    assert!(text.contains("give one as courses"), "{text}");
+    assert!(!text.contains("--"), "{text}");
+    // With one: it goes into `[sources]` and the same things are added.
+    let (code, err, lines, error, text) = pair.run(Some("luebeck.ppen"), false);
+    assert_eq!(code, 0, "{err}");
+    assert!(!error, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(result["written"], true);
+    assert_eq!(result["sources_added"], "luebeck.ppen");
+    assert_eq!(
+        result["assignments_added"][0],
+        json!({"course": "Lang", "layout": "a4-5000"})
+    );
+    let tool = messages_of(&result);
+    assert_eq!(tool.len(), lines.len() + 1, "{lines:?} / {tool:?}");
+    let (cli_file, mcp_file) = pair.files();
+    assert_eq!(cli_file, mcp_file);
+    assert!(
+        cli_file.contains("courses = \"luebeck.ppen\""),
+        "{cli_file}"
+    );
 }

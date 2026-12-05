@@ -24,9 +24,9 @@ help-view = Leave out a class of symbols, for training: no-paths, brown-only, no
 help-view-export = Leave out a class of symbols, as render --view does, on every sheet. Without --out-dir the PDFs go to out/<view>, so that they never replace the full sheets.
 help-show-sheet-objects = Also draw freemapper's information block: title, scale, scale bar and credits. It scales with the map at another print scale, so its scale text can be wrong then.
 init-about = Create the project file of an event for a map.
-init-after-content = The new file has one layout at the map scale, on A4 or else A3, whichever shows the map without notes, a title block, a scale check bar and a proposed contour interval to confirm. The map kind comes from --kind, from freemapper.toml next to the map, or from the map file.
-init-after-exit-codes = Exit codes: 0 on success, 1 when the map cannot be read, the map kind is unknown or the project file exists already, 2 when the command line is wrong.
-help-init-folder = Folder for the new freemapper-print.toml. Created if missing.
+init-after-content = With --update, the project file must exist already; the command adds what the course file has new and prints its report on stdout. Without it, the new file has one layout at the map scale, on A4 or else A3, whichever shows the map without notes, a title block, a scale check bar and a proposed contour interval to confirm. The map kind comes from --kind, from freemapper.toml next to the map, or from the map file.
+init-after-exit-codes = Exit codes: 0 on success, 1 when the map cannot be read, the map kind is unknown or the project file exists already (with --update: when the project or its course file cannot be loaded or written), 2 when the command line is wrong or --update names a course file other than the project's.
+help-init-folder = Folder for the new freemapper-print.toml. Created if missing. With --update: the project folder or the project file.
 help-init-map = The OOM map file (.omap). The project file stores its path relative to itself.
 help-init-title = Event title on the sheets. The default is the map's file name.
 help-init-kind = Map kind. Needed when no freemapper.toml next to the map names it.
@@ -564,12 +564,16 @@ mcp-error-internal = internal error: { $error }
 
 # ---- MCP write tools (M5 Task 3) ----
 error-assign-no-course-file = assign_mask needs a course file, and the project names none under [sources] courses
+error-update-courses-differ = The course file {$given} is not the project's ({$project}). Edit [sources] courses in the project file by hand if the file should change.
+error-update-no-course-file = The project names no course file under [sources] courses; pass one with --courses.
+error-init-dry-run-needs-update = --dry-run works only with --update.
 error-unknown-mask = the project has no mask variant "{ $id }"; it has { $known }
 error-unknown-mask-none = the project has no mask variant "{ $id }": the project file has no [[masks]], and the course file has no white-out areas
 error-edit-project = the project { $path } was not changed
 error-not-editable-layout = the project { $path } was not changed: layout "{ $name }" is not written as a table [[layouts]] of its own, so the program cannot change it. Change it by hand.
 error-not-editable-elements = the project { $path } was not changed: the elements of layout "{ $name }" are not written as tables [[layouts.elements]] of their own, so the program cannot change them. Change them by hand.
 error-not-editable-shared = the project { $path } was not changed: the shared elements are not written as tables [[shared]] of their own, so the program cannot change them. Change them by hand.
+error-not-editable-sources = the project { $path } was not changed: [sources] is not written as a table of its own, so the program cannot add the course file there. Add courses by hand.
 error-not-editable-assignment = the project { $path } was not changed: the assignment of course "{ $name }" is not written as a table [[assignments]] of its own, so the program cannot change it. Change it by hand.
 error-not-editable-description-placement = the project { $path } was not changed: the placement row of course "{ $name }" is not written as a table [[description_placements]] of its own (the rows may be a list in square brackets), so the program cannot change it. Change it by hand.
 mcp-error-corridor-assign = assign needs a course; give the course whose sheet prints the corridor
@@ -595,6 +599,7 @@ mcp-error-export-written = { $error }. { $count ->
 agent-error-kind-unknown = cannot tell the map kind from the file; give kind as sprint, schoolyard or forest
 agent-error-title-control = the title must not contain line breaks, tabs or other control or invisible formatting characters
 agent-error-no-course-file = courses and single_file need a course file, and the project names none under [sources] courses
+agent-error-update-no-course-file = The project names no course file under [sources] courses; give one as courses.
 agent-error-outside-project = { $path }: a link leads out of the project folder, so nothing is written there; replace the link with a real folder, or give the folder it leads to as out_dir
 agent-error-project-exists = { $path } exists already; init_project does not overwrite it
 agent-init-kind-flag = Map kind: { $kind } maps, as kind says.
@@ -1011,3 +1016,32 @@ editor-start-picker-places = Places
 editor-start-picker-up = Up one folder
 editor-start-picker-use = Use this folder
 editor-start-picker-empty = Nothing to choose here.
+
+## init --update
+help-init-update = Add what is new in the course file to the existing project in the folder: a layout for each print scale no course layout has, and an assignment for each course that has none. A new course at a new scale counts as new; a course that is assigned already stays as it is. Nothing else changes. Takes no --map, --title or --kind.
+help-init-dry-run = With --update: only say what would be added; write nothing.
+update-layout-added = Added layout { $layout }: { $paper }, passe-partout { $margin } mm, print scale 1:{ $scale }.
+update-layout-would-add = Would add layout { $layout }: { $paper }, passe-partout { $margin } mm, print scale 1:{ $scale }.
+update-assigned = Assigned "{ $course }" to { $layout }.
+update-would-assign = Would assign "{ $course }" to { $layout }.
+update-present = { $count ->
+        [one] One course was assigned already.
+       *[other] { $count } courses were assigned already.
+    }
+update-stale-no-course = Note: the project assigns "{ $course }", but the course file has no such course. Nothing was removed.
+update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed. To give the course another layout, delete its assignment in the project file and run init --update again.
+update-nothing-new = Nothing is new: every course has an assignment.
+update-dry-run = Dry run, nothing written.
+error-update-course-file-missing = The project's course file ({$project}) is missing, and {$given} is another file. Put the old file back, or change [sources] courses in the project file by hand to the new one.
+error-update-changed-meanwhile = The project file { $path } changed while it was being updated: a table that init --update was to add is in it now. The program overwrites nothing. Look at the file and run init --update again.
+error-update-stopped = The update of { $path } stopped part-way. Written already: { $sources ->
+        [yes] [sources] courses, { $layouts } layouts and { $assignments } assignments.
+       *[other] { $layouts } layouts and { $assignments } assignments.
+    } The file still loads. Cause: { $cause } Fix that and run init --update again; it adds what is missing.
+agent-error-update-stopped = The update of { $path } stopped part-way. Written already: { $sources ->
+        [yes] [sources] courses, { $layouts } layouts and { $assignments } assignments.
+       *[other] { $layouts } layouts and { $assignments } assignments.
+    } The file still loads. Cause: { $cause } Fix that and call update_project again; it adds what is missing.
+agent-update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed. To give the course another layout, delete its assignment in the project file and call update_project again.
+update-sources-added = Entered the course file under [sources] courses: { $path }.
+update-sources-would-add = Would enter the course file under [sources] courses: { $path }.

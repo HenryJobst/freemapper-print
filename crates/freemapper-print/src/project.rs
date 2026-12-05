@@ -18,8 +18,8 @@ pub use toml::value::Date;
 
 mod edit;
 pub use edit::{
-    Change, set_assignment, set_description_placement, set_element, set_layout,
-    try_description_placement,
+    Additions, Change, check_additions, set_assignment, set_description_placement, set_element,
+    set_layout, set_sources_courses, try_description_placement,
 };
 
 /// The only format version this program reads and writes.
@@ -674,6 +674,8 @@ pub enum EditTarget {
     Assignment(String),
     /// The `[[description_placements]]` table of the course with this name.
     DescriptionPlacement(String),
+    /// The `courses` key of the `[sources]` table.
+    SourcesCourses,
 }
 
 impl std::fmt::Display for EditTarget {
@@ -698,6 +700,11 @@ impl std::fmt::Display for EditTarget {
                 f,
                 "the assignment of course \"{course}\" is not written as a table [[assignments]] of its own, so \
                  the program cannot change it; change it by hand"
+            ),
+            EditTarget::SourcesCourses => write!(
+                f,
+                "the sources are not written as a table [sources] of their own, so the program cannot add the \
+                 course file; add `courses` by hand"
             ),
             EditTarget::DescriptionPlacement(course) => write!(
                 f,
