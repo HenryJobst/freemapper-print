@@ -20,6 +20,27 @@ fn variations_fixture_has_a_plain_course_a_fork_and_a_loop() {
     assert_eq!(plain, ["Kurz"]);
     let names: Vec<&str> = variations.courses.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["Gabel", "Schleife"]);
+    // A fork of 2 and a loop of 3 bodies (3! orders).
+    assert_eq!(variations.courses[0].count(), 2);
+    assert_eq!(variations.courses[0].codes().unwrap(), ["A", "B"]);
+    assert_eq!(variations.courses[1].count(), 6);
+}
+
+#[test]
+fn the_path_fixture_is_the_a_path_of_gabel() {
+    let (_, variations) = read_ppen_with_variations(&file("luebeck-variations.ppen")).unwrap();
+    let gabel_a = variations.courses[0].expand("A").unwrap();
+    let (event, _) = read_ppen_with_variations(&file("luebeck-variations-path.ppen")).unwrap();
+    let plain = event.courses.iter().find(|c| c.name == "Gabel A").unwrap();
+    assert_eq!(gabel_a.name, plain.name);
+    let controls = |c: &freemapper_print::course::model::Course<_>| {
+        c.stops
+            .iter()
+            .map(|s| s.control.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(controls(&gabel_a), controls(plain));
+    assert_eq!(controls(&gabel_a).len(), 5);
 }
 
 #[test]

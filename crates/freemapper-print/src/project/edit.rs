@@ -1164,6 +1164,7 @@ mod tests {
     };
     use super::*;
     use crate::print::{Orientation, Paper};
+    use std::path::PathBuf;
 
     const PROJECT: &str = r#"# head comment
 format = 1
@@ -1509,6 +1510,25 @@ layout = "a4"
         let t = text(&path);
         assert!(t.contains("variations = [\"B\", \"A\"] # which\n"), "{t}");
         assert!(t.contains("mask = \"whiteout-1\"\n"), "{t}");
+    }
+
+    #[test]
+    fn sources_assignments_round_trips_through_a_write_with_its_relative_path() {
+        let (_d, path) = temp(PROJECT);
+        let mut project = read(&path).unwrap().1.project;
+        project.sources.assignments = Some(PathBuf::from("../teams/luebeck-teams.xml"));
+        let out = toml::to_string(&project).unwrap();
+        assert!(
+            out.contains("assignments = \"../teams/luebeck-teams.xml\"\n"),
+            "{out}"
+        );
+        std::fs::write(&path, &out).unwrap();
+        let back = read(&path).unwrap().1.project;
+        assert_eq!(
+            back.sources.assignments.as_deref(),
+            Some(Path::new("../teams/luebeck-teams.xml"))
+        );
+        assert_eq!(back, project);
     }
 
     fn placement(course: &str) -> DescriptionPlacement {

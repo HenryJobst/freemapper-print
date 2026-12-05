@@ -409,6 +409,31 @@ mod tests {
     }
 
     #[test]
+    fn assign_mask_keeps_the_variations_of_the_row() {
+        let dir = viktoriapark_copy();
+        let file = dir.path().join(project::FILE_NAME);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let row = "course = \"Training\"\nlayout = \"a4-4000\"\n";
+        assert!(text.contains(row));
+        let text = text.replace(row, &format!("{row}variations = [\"B\", \"A\"]\n"));
+        let text = format!(
+            "{text}\n[[masks]]\nid = \"w\"\npolygons = [[[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]]]\n"
+        );
+        std::fs::write(&file, text).unwrap();
+        let assigned = assign_mask(&AssignArgs {
+            project: dir.path().to_path_buf(),
+            course: "Training".into(),
+            mask: Some("w".into()),
+            layout: None,
+        })
+        .unwrap();
+        assert_eq!(assigned.assignment.variations, ["B", "A"]);
+        let loaded = project::load(&assigned.path).unwrap();
+        assert_eq!(loaded.project.assignments[0].mask.as_deref(), Some("w"));
+        assert_eq!(loaded.project.assignments[0].variations, ["B", "A"]);
+    }
+
+    #[test]
     fn a_layout_value_the_project_file_refuses_is_not_written() {
         let dir = viktoriapark_copy();
         let file = dir.path().join(project::FILE_NAME);
