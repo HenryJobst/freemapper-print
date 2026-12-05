@@ -3397,6 +3397,139 @@ fn check_json_has_variations_and_note_kinds() {
 }
 
 #[test]
+fn sheet_commands_reach_a_variation_the_project_does_not_choose() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let project = dir.path().to_str().unwrap();
+    let o = run(
+        "en",
+        &[
+            "numbers",
+            "accept",
+            project,
+            "--course",
+            "Gabel A",
+            "--control",
+            "32",
+            "--sheet",
+            "--direction",
+            "90",
+            "--gap",
+            "1",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let o = run("en", &["descriptions", project, "--course", "Gabel B"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(stdout(&o).contains("Gabel B"), "{}", stdout(&o));
+    let o = run(
+        "en",
+        &[
+            "masks",
+            "window",
+            project,
+            "--course",
+            "Schleife CAB",
+            "--assign",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            "set",
+            project,
+            "--course",
+            "Gabel B",
+            "--at",
+            "auto",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let loaded = project::load(&dir.path().join(FILE_NAME)).unwrap();
+    // The rows are the base courses'; no command chose a variation in the file.
+    assert_eq!(loaded.project.numbers[0].course.as_deref(), Some("Gabel"));
+    let rows: Vec<_> = loaded
+        .project
+        .assignments
+        .iter()
+        .map(|a| (a.course.as_str(), a.variations.len()))
+        .collect();
+    assert_eq!(rows, [("Schleife", 0)]);
+    assert_eq!(loaded.project.description_placements[0].course, "Gabel");
+}
+
+#[test]
+fn sheet_commands_refuse_the_name_of_a_course_with_forks_or_loops() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let project = dir.path().to_str().unwrap();
+    let cases: [&[&str]; 3] = [
+        &[
+            "numbers",
+            "accept",
+            project,
+            "--course",
+            "Gabel",
+            "--control",
+            "32",
+            "--sheet",
+        ],
+        &["masks", "window", project, "--course", "Gabel"],
+        &["descriptions", "accept", project, "--course", "Gabel"],
+    ];
+    for args in cases {
+        let o = run("en", args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {}", stderr(&o));
+        let err = stderr(&o);
+        assert!(
+            err.contains("course \"Gabel\" has forks or loops")
+                && err.contains("\"Gabel A\"")
+                && err.contains("A, B"),
+            "{err}"
+        );
+        assert!(!err.contains("its courses are"), "{err}");
+    }
+    let o = run("de", cases[0]);
+    assert!(
+        stderr(&o).contains("„Gabel“ hat Gabelungen oder Schleifen"),
+        "{}",
+        stderr(&o)
+    );
+    // A code the course lacks names the valid ones.
+    let o = run("en", &["masks", "window", project, "--course", "Gabel C"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("course \"Gabel\" has no variation C"),
+        "{}",
+        stderr(&o)
+    );
+    // `descriptions` lists the printed variations of the course for its name, and refuses it without a choice.
+    let o = run("en", &["descriptions", project, "--course", "Gabel"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    let chosen = variation_project(
+        "luebeck-variations.ppen",
+        false,
+        &variation_row("Gabel", &["B", "A"]),
+    );
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            chosen.path().to_str().unwrap(),
+            "--course",
+            "Gabel",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let out = stdout(&o);
+    assert!(
+        out.find("Gabel B").unwrap() < out.find("Gabel A").unwrap(),
+        "{out}"
+    );
+    assert!(!out.contains("Kurz"), "{out}");
+}
+
+#[test]
 fn check_warns_about_rows_of_a_variation() {
     let rows = format!(
         "{}[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\n{}",

@@ -15,7 +15,7 @@ use serde::Serialize;
 
 pub use freemapper_print::project::Change;
 
-use super::{OpError, load_project, read_courses, read_map, settings_course};
+use super::{OpError, load_project, read_courses_for, read_map, settings_course};
 
 /// What `set_layout` takes: the layout id and the keys to set. A key left out (`None`) keeps the value the layout
 /// has, or the default for a new layout.
@@ -200,7 +200,7 @@ pub fn set_element(args: &ElementArgs) -> Result<ElementResult, OpError> {
 pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses(&loaded, &map)? else {
+    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
         return Err(OpError::AssignNeedsCourseFile);
     };
     // A variation has no assignment of its own: the one of its course with forks or loops applies to it.

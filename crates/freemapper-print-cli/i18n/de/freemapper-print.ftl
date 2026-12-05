@@ -65,6 +65,7 @@ error-courses = Die Bahndatei lässt sich nicht verwenden
 error-unknown-course = Die Bahndatei hat keine Bahn „{ $name }“; vorhanden sind { $known }
 error-variant-needs-one-course = --variant braucht genau ein --course
 error-variant-empty = ein Variantencode ist leer
+error-needs-variation = die Bahn „{ $course }“ hat Gabelungen oder Schleifen, deshalb eine ihrer Varianten nennen, etwa „{ $course } { $code }“. Ihre ersten Codes sind { $codes }.
 error-variant-plain-course = die Bahn „{ $course }“ hat keine Gabelungen oder Schleifen und damit keine Varianten für --variant
 error-variant-refused-course = die Bahn „{ $course }“ hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb kann keine ihrer Varianten gedruckt werden
 error-variant-unknown = die Bahn „{ $course }“ hat keine Variante { $code }; gültige Codes sind unter anderem { $valid }. Groß- und Kleinschreibung zählt.

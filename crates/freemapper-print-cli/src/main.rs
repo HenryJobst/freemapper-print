@@ -566,6 +566,18 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
         ))
         .into(),
         E::Selection(err) => UsageError(selection_error(texts, &err)).into(),
+        E::NeedsVariation {
+            course,
+            first_codes,
+        } => UsageError(texts.get(
+            "error-needs-variation",
+            Some(&args!(
+                "course" => printable(&course),
+                "code" => printable(first_codes.first().map_or("A", String::as_str)),
+                "codes" => code_list(&first_codes),
+            )),
+        ))
+        .into(),
         E::NothingChosen {
             course,
             count,

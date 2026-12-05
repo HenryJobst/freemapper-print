@@ -105,6 +105,44 @@ pub fn read_courses_with(
     Ok(Some((fitted, selection.names)))
 }
 
+/// The course file of the project, read and fitted to `map` so that the course `name` gets a sheet: a variation
+/// `<course> <code>` that the project file does not choose is chosen for this run, as `export --course` does.
+/// `None` when the project names no course file. A code the course lacks is [`OpError::Selection`].
+pub fn read_courses_for(
+    loaded: &LoadedProject,
+    map: &MapDocument,
+    name: &str,
+) -> Result<Option<LoadedCourses>, OpError> {
+    Ok(read_courses_with(loaded, map, &[name.to_string()], &[])?.map(|(courses, _)| courses))
+}
+
+/// The event course `name` for a command that draws its sheet. The name of a course with forks or loops is
+/// [`OpError::NeedsVariation`], which names its first codes; any other unknown name is a usage error that lists
+/// the event courses, printed variations included.
+pub fn sheet_course<'a>(
+    courses: &'a LoadedCourses,
+    name: &str,
+) -> Result<&'a freemapper_print::course::Course<freemapper_print::omap::MapCoord>, OpError> {
+    if let Some(course) = courses.event.courses.iter().find(|c| c.name == name) {
+        return Ok(course);
+    }
+    if let Some(v) = courses.variations.iter().find(|v| v.course == name) {
+        return Err(OpError::NeedsVariation {
+            course: v.course.clone(),
+            first_codes: v.first_codes.clone(),
+        });
+    }
+    Err(OpError::UnknownCourse {
+        name: name.to_string(),
+        known: courses
+            .event
+            .courses
+            .iter()
+            .map(|c| c.name.clone())
+            .collect(),
+    })
+}
+
 /// The course names of the event, then each course with forks or loops not among them: what a selection may
 /// name.
 pub fn known_course_names(courses: &LoadedCourses) -> Vec<String> {
@@ -140,7 +178,8 @@ pub fn event_course<'a>(
 
 /// The course whose project rows a command given `name` writes: for a printed variation its course with forks
 /// or loops, for such a course its own name, else the event course `name`. Any other name is a usage error that
-/// lists the courses.
+/// lists the courses. Load `courses` with [`read_courses_for`], so that a variation the project does not choose
+/// counts too.
 pub fn settings_course(courses: &LoadedCourses, name: &str) -> Result<String, OpError> {
     if courses.variations.iter().any(|v| v.course == name) {
         return Ok(name.to_string());

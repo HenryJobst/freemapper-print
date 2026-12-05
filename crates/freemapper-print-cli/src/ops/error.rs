@@ -53,6 +53,13 @@ pub enum OpError {
         count: u64,
         first_codes: Vec<String>,
     },
+    /// A command that draws a course's sheet was given the name of a course with forks or loops, which has no
+    /// sheet of its own; one of its variations has (usage). `first_codes` are its first codes, at most
+    /// [`freemapper_print::variations::FIRST_CODES`].
+    NeedsVariation {
+        course: String,
+        first_codes: Vec<String>,
+    },
     /// The project file chooses variations that cannot print (an unknown code, too many, a name taken); nothing
     /// was exported. The notes say which.
     VariationChoice(Vec<freemapper_print::variations::VariationNote>),

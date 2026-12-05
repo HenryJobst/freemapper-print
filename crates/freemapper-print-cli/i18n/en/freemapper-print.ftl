@@ -65,6 +65,7 @@ error-courses = could not use the course file
 error-unknown-course = the course file has no course "{ $name }"; its courses are { $known }
 error-variant-needs-one-course = --variant needs exactly one --course
 error-variant-empty = a variation code is empty
+error-needs-variation = course "{ $course }" has forks or loops, so name one of its variations, such as "{ $course } { $code }". Its first codes are { $codes }.
 error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for --variant
 error-variant-refused-course = course "{ $course }" has forks or loops that this program cannot read, so none of its variations can print
 error-variant-unknown = course "{ $course }" has no variation { $code }; valid codes include { $valid }. Upper and lower case count.
