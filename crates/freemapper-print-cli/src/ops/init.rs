@@ -5,16 +5,18 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_print::course::SourceFormat;
+use freemapper_print::courses::{fit_course_file, read_course_file};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::output;
 use freemapper_print::print::Paper;
 use freemapper_print::project::{self, KeyComment, LayoutSpec, LoadedProject, SheetLang};
 use freemapper_print::scale::{MapKind, infer_kind, read_sidecar};
 use freemapper_print::sheet::LogoCache;
+use freemapper_print::variations::VariantRequest;
 use serde::Serialize;
 
 use super::check::{SheetCheck, check_layout};
-use super::{OpError, is_format, load_project, read_courses, read_map};
+use super::{OpError, is_format, load_project, read_map};
 
 /// What `init` takes.
 #[derive(Debug, Clone)]
@@ -127,8 +129,12 @@ impl InitResult {
 struct CoursePlan {
     /// The course file, absolute.
     file: PathBuf,
-    /// Each course and the print scale of its layout, in file order.
+    /// Each course and the print scale of its layout, in file order. A variation course is one course here,
+    /// by its own name, as its row in the project file names it.
     courses: Vec<(String, u32)>,
+    /// The courses with forks or loops that the reader cannot walk. They get no row, but a row that names one
+    /// is not stale.
+    refused: Vec<String>,
     /// The file is IOF XML: no print scales, no descriptions.
     iof: bool,
     /// The event date the file names, if it parses as `YYYY-MM-DD`.
@@ -435,7 +441,8 @@ impl Fit<'_> {
 
 /// Reads and fits the course file of `init --courses` with the real loader, so that a course file that does
 /// not fit the map stops `init` before it writes anything. A `.ppen` gives each course its print scale (the
-/// map scale where the file has none); IOF XML has none, so every course takes the map scale.
+/// map scale where the file has none); IOF XML has none, so every course takes the map scale. A variation course
+/// counts as one course at the place it has in the file, with its own name and print scale.
 fn plan_courses(
     map_file: &Path,
     folder: &Path,
@@ -459,20 +466,44 @@ fn plan_courses(
         project: probe,
         rules: freemapper_print::rules::base().clone(),
     };
-    let courses = read_courses(&loaded, map)?.expect("the probe project names a course file");
+    let courses_error = |err| OpError::Courses(anyhow::Error::new(err));
+    let read = read_course_file(&loaded)
+        .map_err(courses_error)?
+        .expect("the probe project names a course file");
+    // Where each variation course stands among the plain courses; the probe chooses none, so none expands.
+    let places: Vec<(String, usize, Option<u32>)> = read
+        .variations
+        .courses
+        .iter()
+        .map(|v| (v.name.clone(), v.index, v.print_scale_hint))
+        .collect();
+    let refused = read
+        .variations
+        .refused
+        .iter()
+        .map(|r| r.name.clone())
+        .collect();
+    let courses =
+        fit_course_file(&loaded, map, read, &VariantRequest::default()).map_err(courses_error)?;
     let iof = courses.event.source.format == SourceFormat::IofXml;
     let scale_of = |hint: Option<u32>| match hint {
         Some(scale) if !iof && scale > 0 => scale,
         _ => map_scale,
     };
+    let mut planned: Vec<(String, u32)> = courses
+        .event
+        .courses
+        .iter()
+        .map(|c| (c.name.clone(), scale_of(c.print_scale_hint)))
+        .collect();
+    for (inserted, (name, index, hint)) in places.into_iter().enumerate() {
+        let at = (index + inserted).min(planned.len());
+        planned.insert(at, (name, scale_of(hint)));
+    }
     Ok(CoursePlan {
         file,
-        courses: courses
-            .event
-            .courses
-            .iter()
-            .map(|c| (c.name.clone(), scale_of(c.print_scale_hint)))
-            .collect(),
+        courses: planned,
+        refused,
         iof,
         date: courses
             .event
@@ -664,7 +695,9 @@ pub fn update(
         }
     }
     for assignment in &loaded.project.assignments {
-        if !plan.courses.iter().any(|(n, _)| *n == assignment.course) {
+        if !plan.courses.iter().any(|(n, _)| *n == assignment.course)
+            && !plan.refused.contains(&assignment.course)
+        {
             stale.push(StaleEntry::NoCourse {
                 course: assignment.course.clone(),
             });
@@ -1525,5 +1558,67 @@ mod tests {
         input.courses = Some(dir.path().join("courses.xml"));
         let err = assert_error_writes_nothing(&file, &input);
         assert!(matches!(err, OpError::NotEditable { .. }), "{err:?}");
+    }
+
+    // ---- variation courses ----
+
+    /// `init` of a new project in a temporary folder on the Lübeck map with `luebeck-variations.ppen`.
+    fn init_variations() -> (tempfile::TempDir, InitResult) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let input = InitArgs {
+            folder: dir.path().join("new"),
+            map: root.join("../tests/fixtures/maps/luebeck.omap"),
+            title: None,
+            kind: Some(MapKind::Sprint),
+            courses: Some(
+                root.join("freemapper-print/tests/fixtures/courses/luebeck-variations.ppen"),
+            ),
+            sheet_lang: SheetLang::En,
+        };
+        let result = init(&input, &comments, &mut |_| {}).unwrap();
+        (dir, result)
+    }
+
+    #[test]
+    fn init_adds_rows_for_variation_courses() {
+        let (_dir, result) = init_variations();
+        let loaded = project::load(&result.path).unwrap();
+        let rows: Vec<(&str, &str)> = loaded
+            .project
+            .assignments
+            .iter()
+            .map(|a| (a.course.as_str(), a.layout.as_str()))
+            .collect();
+        // One print scale, so one layout takes all three.
+        assert_eq!(result.layouts.len(), 1);
+        let layout = result.layouts[0].id.as_str();
+        assert_eq!(layout, format!("{}-4000", &layout[..2]));
+        assert_eq!(
+            rows,
+            [("Kurz", layout), ("Gabel", layout), ("Schleife", layout)]
+        );
+        assert_eq!(result.layouts[0].courses, ["Kurz", "Gabel", "Schleife"]);
+        assert!(
+            loaded
+                .project
+                .assignments
+                .iter()
+                .all(|a| a.variations.is_empty())
+        );
+        assert_eq!(result.course_file.as_ref().unwrap().count, 3);
+        assert_eq!(result.assignments, 3);
+    }
+
+    #[test]
+    fn init_update_does_not_call_variation_courses_stale() {
+        let (_dir, result) = init_variations();
+        let before = std::fs::read(&result.path).unwrap();
+        let updated = update(&up(&result.path), &mut |_| {}).unwrap();
+        assert!(updated.stale.is_empty(), "{:?}", updated.stale);
+        assert!(updated.assignments_added.is_empty());
+        assert_eq!(updated.present, 3);
+        assert!(!updated.written);
+        assert_eq!(std::fs::read(&result.path).unwrap(), before);
     }
 }

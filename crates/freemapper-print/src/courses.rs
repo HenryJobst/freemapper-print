@@ -9,15 +9,19 @@ use std::path::Path;
 
 use crate::course::fit::{FitError, FitNote, FitOptions};
 use crate::course::model::{
-    ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, NumberPlacement,
+    ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS, NumberPlacement,
 };
-use crate::course::{CourseError, CourseNote, fit, read_iof_xml, read_ppen};
-use crate::course::{CourseFilter, Special};
+use crate::course::{CourseError, CourseNote, fit, read_iof_xml, read_ppen_with_variations};
+use crate::course::{CourseFilter, RawEvent, Special};
+use crate::course::{
+    TeamAssignments, Variations, read_team_assignments, share_specials, variation_name,
+};
 use crate::mask::{Mask, MaskPolygon};
 use crate::omap::MapCoord;
 use crate::omap::MapDocument;
 use crate::overprint::applies;
 use crate::project::{LayoutSpec, LoadedProject, NumberCorrection, Project, white_out_id};
+use crate::variations::{CourseVariations, FIRST_CODES, VariantRequest, VariationNote};
 
 /// Largest difference in direction (degrees) after which a course file's number placement counts as moved.
 pub const BASE_TOLERANCE_DEG: f64 = 0.5;
@@ -38,6 +42,10 @@ pub struct LoadedCourses {
     pub white_outs: Vec<WhiteOut>,
     /// Masks that no course uses, and the white-outs the project file names by number.
     pub mask_notes: Vec<MaskNote>,
+    /// The variation courses the reader can walk and what of each prints, in course order.
+    pub variations: Vec<CourseVariations>,
+    /// What the choice of variations found.
+    pub variation_notes: Vec<VariationNote>,
 }
 
 /// Where a number correction applies.
@@ -136,17 +144,28 @@ pub enum CourseLoadError {
     /// The fit's error is the `source`, not part of the message.
     #[error("course file {file}")]
     Fit { file: String, source: FitError },
+    /// The team table of `[sources] assignments` cannot be read; the reader's error is the `source`. `Io`,
+    /// `NotAFile` and `TooLarge` name the team table when it is the file that fails.
+    #[error("team table {file}")]
+    Teams { file: String, source: CourseError },
 }
 
-/// Reads the course file `[sources] courses` names, chooses the reader by extension (`.ppen`, `.xml`,
-/// any case), fits it to `map` and lists the stale entries of the project file, corrections over a changed
-/// course file placement included ([`crate::numbers::changed_bases`]). `None` without a
-/// course source.
-pub fn load_courses(
-    project: &LoadedProject,
-    map: &MapDocument,
-) -> Result<Option<LoadedCourses>, CourseLoadError> {
-    let Some(rel) = &project.project.sources.courses else {
+/// The course file `[sources] courses` names, read but not yet fitted: the event, the variation courses of a
+/// `.ppen` (none for IOF XML) and the team table `[sources] assignments` names.
+#[derive(Debug, Clone)]
+pub struct CourseFile {
+    /// The course file's path as messages name it.
+    pub file: String,
+    pub raw: RawEvent,
+    pub variations: Variations,
+    pub teams: Option<TeamAssignments>,
+}
+
+/// Reads the course file `[sources] courses` names, chooses the reader by extension (`.ppen`, `.xml`, any
+/// case), and the team table of `[sources] assignments`. `None` without a course source.
+pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, CourseLoadError> {
+    let sources = &project.project.sources;
+    let Some(rel) = &sources.courses else {
         return Ok(None);
     };
     let path = project.resolve(rel);
@@ -154,34 +173,205 @@ pub fn load_courses(
     let ext = path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase());
-    let reader: fn(&[u8]) -> Result<_, CourseError> = match ext.as_deref() {
-        Some("ppen") => read_ppen,
-        Some("xml") => read_iof_xml,
+    let ppen = match ext.as_deref() {
+        Some("ppen") => true,
+        Some("xml") => false,
         _ => return Err(CourseLoadError::UnknownType { file }),
     };
     let bytes = read_capped(&path, &file)?;
-    let raw = reader(&bytes).map_err(|source| CourseLoadError::Read {
+    let read = if ppen {
+        read_ppen_with_variations(&bytes)
+    } else {
+        read_iof_xml(&bytes).map(|raw| (raw, Variations::default()))
+    };
+    let (raw, variations) = read.map_err(|source| CourseLoadError::Read {
         file: file.clone(),
         source,
     })?;
+    let teams = match &sources.assignments {
+        Some(rel) => {
+            let path = project.resolve(rel);
+            let file = path.display().to_string();
+            let bytes = read_capped(&path, &file)?;
+            Some(
+                read_team_assignments(&bytes)
+                    .map_err(|source| CourseLoadError::Teams { file, source })?,
+            )
+        }
+        None => None,
+    };
+    Ok(Some(CourseFile {
+        file,
+        raw,
+        variations,
+        teams,
+    }))
+}
+
+/// Chooses the variations that print (see [`crate::variations`]), expands them into the event at the place of
+/// their course, fits the event to `map` and lists the stale entries of the project file, corrections over a
+/// changed course file placement included ([`crate::numbers::changed_bases`]).
+///
+/// Each variation is inserted where its course would stand, in the order chosen, and the special objects of the
+/// course apply to it. A variation whose name a plain course has is left out ([`VariationNote::NameTaken`]).
+/// The copies are paid from the point budget of a read: more than `MAX_TOTAL_POINTS` points in all is
+/// [`CourseError::Limit`]. The reader's [`CourseNote::Variations`] is dropped for every course the variation
+/// notes speak of or that prints a variation.
+pub fn fit_course_file(
+    project: &LoadedProject,
+    map: &MapDocument,
+    file: CourseFile,
+    request: &VariantRequest,
+) -> Result<LoadedCourses, CourseLoadError> {
+    let (choice, mut variation_notes) =
+        crate::variations::choose(&project.project.assignments, &file, request);
+    let CourseFile {
+        file,
+        mut raw,
+        variations: read,
+        ..
+    } = file;
+    let limit = |what: String| CourseLoadError::Read {
+        file: file.clone(),
+        source: CourseError::Limit(what),
+    };
+    let mut budget = MAX_TOTAL_POINTS.saturating_sub(raw.points());
+    let mut inserted = 0;
+    let mut variations = Vec::with_capacity(read.courses.len());
+    for (vc, codes) in read.courses.iter().zip(choice) {
+        let mut printed = Vec::new();
+        for code in codes {
+            let name = variation_name(&vc.name, &code);
+            if raw.courses.iter().any(|c| c.name == name) {
+                variation_notes.push(VariationNote::NameTaken {
+                    course: vc.name.clone(),
+                    name,
+                });
+                continue;
+            }
+            let course = vc.expand(&code).map_err(|err| limit(err.to_string()))?;
+            budget = budget.checked_sub(course.points()).ok_or_else(|| {
+                limit(format!(
+                    "more than {MAX_TOTAL_POINTS} points, gaps and special points in all courses and the chosen variations together"
+                ))
+            })?;
+            let at = (vc.index + inserted).min(raw.courses.len());
+            raw.courses.insert(at, course);
+            inserted += 1;
+            share_specials(&mut raw.specials, &vc.name, &name);
+            printed.push(code);
+        }
+        variations.push(CourseVariations {
+            course: vc.name.clone(),
+            count: vc.count(),
+            first_codes: vc.first_codes(FIRST_CODES),
+            chosen: printed,
+            controls: vc.controls(),
+            print_scale_hint: vc.print_scale_hint,
+        });
+    }
+    // The reader names every variation course as left out; the variation notes say more now.
+    raw.notes.retain(|n| match n {
+        CourseNote::Variations(course) => {
+            !variation_notes.iter().any(|v| v.course() == Some(course))
+                && !variations
+                    .iter()
+                    .any(|v| &v.course == course && !v.chosen.is_empty())
+        }
+        _ => true,
+    });
     let s = &project.project.sources;
     let options = FitOptions {
         y_axis: s.course_y_axis,
         check_georef: s.course_georef_check,
     };
     let fitted = fit(raw, map, &options).map_err(|source| CourseLoadError::Fit { file, source })?;
+    let refused: Vec<String> = read.refused.iter().map(|r| r.name.clone()).collect();
+    variation_notes.extend(not_visited(&project.project, &fitted.event, &variations));
     let white_outs = white_outs_of(&fitted.event);
-    let mut stale = stale_entries(&project.project, &fitted.event, &white_outs);
+    let mut stale = stale_entries(
+        &project.project,
+        &fitted.event,
+        &white_outs,
+        &variations,
+        &refused,
+    );
     stale.extend(crate::numbers::changed_bases(project, &fitted.event));
-    let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs);
-    Ok(Some(LoadedCourses {
+    let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
+    Ok(LoadedCourses {
         notes: fitted.event.notes.clone(),
         event: fitted.event,
         fit_notes: fitted.notes,
         stale,
         white_outs,
         mask_notes,
-    }))
+        variations,
+        variation_notes,
+    })
+}
+
+/// Reads the course file `[sources] courses` names, fits it to `map` with the variations the project file and
+/// the team table choose, and lists the stale entries of the project file ([`read_course_file`],
+/// [`fit_course_file`]). `None` without a course source.
+pub fn load_courses(
+    project: &LoadedProject,
+    map: &MapDocument,
+) -> Result<Option<LoadedCourses>, CourseLoadError> {
+    read_course_file(project)?
+        .map(|file| fit_course_file(project, map, file, &VariantRequest::default()))
+        .transpose()
+}
+
+/// A [`VariationNote::ControlNotVisited`] for each printed variation and each number correction of its base
+/// course whose control the variation does not visit.
+fn not_visited(
+    project: &Project,
+    event: &FittedEvent,
+    variations: &[CourseVariations],
+) -> Vec<VariationNote> {
+    let mut out = Vec::new();
+    for n in &project.numbers {
+        let Some(base) = &n.course else { continue };
+        let Some(v) = variations.iter().find(|v| &v.course == base) else {
+            continue;
+        };
+        for code in &v.chosen {
+            let name = variation_name(base, code);
+            let visits = event
+                .courses
+                .iter()
+                .find(|c| c.name == name)
+                .is_some_and(|c| c.stops.iter().any(|s| s.control == n.control));
+            if !visits {
+                out.push(VariationNote::ControlNotVisited {
+                    course: name,
+                    control: n.control.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+impl LoadedCourses {
+    /// The course whose project rows (assignment, mask, description placement, number corrections) apply to
+    /// the event course `course`: the variation course for a printed variation, else `course` itself.
+    pub fn settings_name<'a>(&'a self, course: &'a str) -> &'a str {
+        settings_name_in(&self.variations, course)
+    }
+}
+
+/// [`LoadedCourses::settings_name`] over `variations`.
+fn settings_name_in<'a>(variations: &'a [CourseVariations], course: &'a str) -> &'a str {
+    variations
+        .iter()
+        .find(|v| {
+            course
+                .strip_prefix(v.course.as_str())
+                .and_then(|rest| rest.strip_prefix(' '))
+                .is_some_and(|code| v.chosen.iter().any(|c| c == code))
+        })
+        .map_or(course, |v| v.course.as_str())
 }
 
 /// The file's bytes, after it proved to be a regular file within [`MAX_COURSE_FILE_BYTES`]. The read is
@@ -219,9 +409,24 @@ fn read_capped(path: &Path, file: &str) -> Result<Vec<u8>, CourseLoadError> {
     Ok(bytes)
 }
 
-fn stale_entries(project: &Project, event: &FittedEvent, white_outs: &[WhiteOut]) -> Vec<Stale> {
-    let has_course = |name: &str| event.courses.iter().any(|c| c.name == name);
+/// The entries of `project` that name courses or controls the course file does not have. A variation course
+/// (`variations`, or a course the reader refused, `refused`) counts as a course of the file whether a variation
+/// of it prints or not; a correction scoped to it is stale only when no variation visits its control.
+fn stale_entries(
+    project: &Project,
+    event: &FittedEvent,
+    white_outs: &[WhiteOut],
+    variations: &[CourseVariations],
+    refused: &[String],
+) -> Vec<Stale> {
+    let variation = |name: &str| variations.iter().find(|v| v.course == name);
+    let has_course = |name: &str| {
+        event.courses.iter().any(|c| c.name == name)
+            || variation(name).is_some()
+            || refused.iter().any(|r| r == name)
+    };
     let stops = |c: &Course<_>, control: &str| c.stops.iter().any(|s| s.control == control);
+    let visits = |v: &CourseVariations, control: &str| v.controls.iter().any(|c| c == control);
     let mut stale = Vec::new();
     for a in &project.assignments {
         if !has_course(&a.course) {
@@ -244,11 +449,18 @@ fn stale_entries(project: &Project, event: &FittedEvent, white_outs: &[WhiteOut]
     }
     for n in &project.numbers {
         let found = match (&n.layout, &n.course) {
-            (_, Some(course)) => event
-                .courses
-                .iter()
-                .any(|c| &c.name == course && stops(c, &n.control)),
-            _ => event.courses.iter().any(|c| stops(c, &n.control)),
+            (_, Some(course)) => {
+                event
+                    .courses
+                    .iter()
+                    .any(|c| &c.name == course && stops(c, &n.control))
+                    || variation(course).is_some_and(|v| visits(v, &n.control))
+                    || refused.iter().any(|r| r == course)
+            }
+            _ => {
+                event.courses.iter().any(|c| stops(c, &n.control))
+                    || variations.iter().any(|v| visits(v, &n.control))
+            }
         };
         if !found {
             stale.push(Stale::Correction {
@@ -478,8 +690,15 @@ fn white_outs_of(event: &FittedEvent) -> Vec<WhiteOut> {
 
 /// The notes about masks: every `[[masks]]` entry that no assignment names and no white-out id matches, then a
 /// [`MaskNote::WhiteOutByNumber`] for each course whose assignment names a white-out, and for each course on which
-/// a `[[masks]]` entry stands in for one, in course order.
-fn mask_notes(project: &Project, event: &FittedEvent, white_outs: &[WhiteOut]) -> Vec<MaskNote> {
+/// a `[[masks]]` entry stands in for one, in course order. A printed variation counts as its variation course
+/// (rows are looked up by [`LoadedCourses::settings_name`]), and a variation course is named once, however many
+/// of its variations print.
+fn mask_notes(
+    project: &Project,
+    event: &FittedEvent,
+    white_outs: &[WhiteOut],
+    variations: &[CourseVariations],
+) -> Vec<MaskNote> {
     let mut notes: Vec<MaskNote> = project
         .masks
         .iter()
@@ -493,11 +712,16 @@ fn mask_notes(project: &Project, event: &FittedEvent, white_outs: &[WhiteOut]) -
         .map(|m| MaskNote::MaskUnused { id: m.id.clone() })
         .collect();
     let white_out = |id: &str| white_outs.iter().find(|w| w.mask.id == id);
+    let mut bases_named = std::collections::HashSet::new();
     for course in &event.courses {
+        let settings = settings_name_in(variations, &course.name);
+        if settings != course.name && !bases_named.insert(settings) {
+            continue;
+        }
         let assigned = project
             .assignments
             .iter()
-            .find(|a| a.course == course.name)
+            .find(|a| a.course == settings)
             .and_then(|a| a.mask.as_deref());
         let named: Vec<(&WhiteOut, bool)> = match assigned {
             Some(id) => white_out(id).map(|w| (w, false)).into_iter().collect(),
@@ -510,7 +734,7 @@ fn mask_notes(project: &Project, event: &FittedEvent, white_outs: &[WhiteOut]) -
         };
         for (w, stand_in) in named {
             notes.push(MaskNote::WhiteOutByNumber {
-                course: course.name.clone(),
+                course: settings.to_string(),
                 id: w.mask.id.clone(),
                 centre: box_centre(&w.mask),
                 stand_in,

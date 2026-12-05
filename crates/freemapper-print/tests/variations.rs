@@ -1,0 +1,666 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Choosing and expanding course variations in the course loader (course variations, Task 7), on the fixtures
+//! `luebeck-variations*.ppen` and `luebeck-teams.xml`.
+
+use std::path::{Path, PathBuf};
+
+use freemapper_print::course::{CourseFilter, CourseNote, read_ppen_with_variations};
+use freemapper_print::courses::{
+    CorrectionScope, CourseFile, LoadedCourses, MaskNote, Stale, fit_course_file, load_courses,
+    read_course_file,
+};
+use freemapper_print::omap::read::read_map_file;
+use freemapper_print::project::{self, FILE_NAME};
+use freemapper_print::variations::{
+    FIRST_CODES, MAX_CHOSEN_VARIATIONS, SelectionError, VariantRequest, VariationNote,
+    resolve_selection,
+};
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/courses")
+        .join(name)
+}
+
+fn luebeck_map() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/maps/luebeck.omap")
+}
+
+/// A project folder with the Lübeck map, the course file `body` as `c.ppen`, the team table when `teams`, and
+/// `rows` after the head and one layout.
+fn project_with(body: &str, teams: bool, rows: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(luebeck_map(), dir.path().join("m.omap")).unwrap();
+    std::fs::write(dir.path().join("c.ppen"), body).unwrap();
+    let mut sources = "map = \"m.omap\"\ncourses = \"c.ppen\"\n".to_string();
+    if teams {
+        std::fs::copy(fixture("luebeck-teams.xml"), dir.path().join("t.xml")).unwrap();
+        sources.push_str("assignments = \"t.xml\"\n");
+    }
+    let path = dir.path().join(FILE_NAME);
+    std::fs::write(
+        &path,
+        format!(
+            "format = 1\n[event]\ntitle = \"T\"\n[sources]\n{sources}[map]\nkind = \"sprint\"\n\
+             [[layouts]]\nid = \"a4\"\n{rows}"
+        ),
+    )
+    .unwrap();
+    (dir, path)
+}
+
+fn fixture_text(name: &str) -> String {
+    std::fs::read_to_string(fixture(name)).unwrap()
+}
+
+fn load(path: &Path) -> LoadedCourses {
+    let lp = project::load(path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    load_courses(&lp, &map).unwrap().unwrap()
+}
+
+fn load_with(path: &Path, request: &VariantRequest) -> LoadedCourses {
+    let lp = project::load(path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let file = read_course_file(&lp).unwrap().unwrap();
+    fit_course_file(&lp, &map, file, request).unwrap()
+}
+
+fn course_file(path: &Path) -> CourseFile {
+    let lp = project::load(path).unwrap();
+    read_course_file(&lp).unwrap().unwrap()
+}
+
+fn names(loaded: &LoadedCourses) -> Vec<&str> {
+    loaded
+        .event
+        .courses
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect()
+}
+
+fn chosen<'a>(loaded: &'a LoadedCourses, course: &str) -> &'a [String] {
+    &loaded
+        .variations
+        .iter()
+        .find(|v| v.course == course)
+        .unwrap_or_else(|| panic!("no variation course {course}"))
+        .chosen
+}
+
+fn row(course: &str, codes: &[&str]) -> String {
+    let list: Vec<String> = codes.iter().map(|c| format!("\"{c}\"")).collect();
+    format!(
+        "[[assignments]]\ncourse = \"{course}\"\nlayout = \"a4\"\nvariations = [{}]\n",
+        list.join(", ")
+    )
+}
+
+fn strings(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+/// A course file with the plain course `Kurz` and the variation course `Acht`: start, a loop of eight bodies of
+/// one control each, finish.
+fn eight_loop() -> String {
+    let mut controls = String::from(
+        "<control id=\"1\" kind=\"start\"><location x=\"-50\" y=\"60\" /></control>\n\
+         <control id=\"2\" kind=\"normal\"><code>31</code><location x=\"20\" y=\"-30\" /></control>\n\
+         <control id=\"5\" kind=\"finish\"><location x=\"60\" y=\"20\" /></control>\n",
+    );
+    for i in 0..8 {
+        controls.push_str(&format!(
+            "<control id=\"{}\" kind=\"normal\"><code>{}</code><location x=\"{}\" y=\"-100\" /></control>\n",
+            10 + i,
+            40 + i,
+            -60 + 20 * i
+        ));
+    }
+    let members: String = (0..=8)
+        .map(|i| format!("<variation course-control=\"{}\" />", 20 + i))
+        .collect();
+    let mut ccs = String::from(
+        "<course-control id=\"1\" control=\"1\"><next course-control=\"2\" /></course-control>\n\
+         <course-control id=\"2\" control=\"5\" />\n\
+         <course-control id=\"11\" control=\"1\"><next course-control=\"20\" /></course-control>\n",
+    );
+    // Member 0 is the exit (cc 20); member i (cc 20+i) runs to cc 30+i and back to the exit.
+    ccs.push_str(&format!(
+        "<course-control id=\"20\" control=\"2\" variation=\"loop\" variation-end=\"20\">\
+         <next course-control=\"40\" />{members}</course-control>\n"
+    ));
+    for i in 1..=8 {
+        ccs.push_str(&format!(
+            "<course-control id=\"{}\" control=\"2\" variation=\"loop\" variation-end=\"20\">\
+             <next course-control=\"{}\" />{members}</course-control>\n\
+             <course-control id=\"{}\" control=\"{}\"><next course-control=\"20\" /></course-control>\n",
+            20 + i,
+            30 + i,
+            30 + i,
+            9 + i
+        ));
+    }
+    ccs.push_str("<course-control id=\"40\" control=\"5\" />\n");
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<course-scribe-event>\n\
+         <event id=\"1\"><title>Acht</title><map kind=\"OCAD\" scale=\"4000\" dpi=\"300\">luebeck.omap</map>\
+         <all-controls print-scale=\"4000\" description-kind=\"symbols\" /></event>\n\
+         {controls}\
+         <course id=\"1\" kind=\"normal\" order=\"1\"><name>Kurz</name><first course-control=\"1\" />\
+         <options print-scale=\"4000\" description-kind=\"symbols\" /></course>\n\
+         <course id=\"2\" kind=\"normal\" order=\"2\"><name>Acht</name><first course-control=\"11\" />\
+         <options print-scale=\"4000\" description-kind=\"symbols\" /></course>\n\
+         {ccs}</course-scribe-event>\n"
+    )
+}
+
+#[test]
+fn unchosen_course_is_left_out_with_count_and_codes() {
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, "");
+    let loaded = load(&path);
+    assert!(loaded.variation_notes.contains(&VariationNote::Unchosen {
+        course: "Schleife".into(),
+        count: 6,
+        codes: strings(&["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"]),
+    }));
+    assert!(!names(&loaded).iter().any(|n| n.starts_with("Schleife")));
+    assert!(
+        !loaded
+            .notes
+            .contains(&CourseNote::Variations("Schleife".into()))
+    );
+    assert_eq!(names(&loaded), ["Kurz"]);
+    assert_eq!(chosen(&loaded, "Gabel"), [] as [String; 0]);
+}
+
+#[test]
+fn big_loop_unchosen_lists_no_codes_but_first_codes() {
+    let (_d, path) = project_with(&eight_loop(), false, "");
+    let started = std::time::Instant::now();
+    let loaded = load(&path);
+    assert_eq!(loaded.variations.len(), 1);
+    assert_eq!(loaded.variations[0].count, 40_320);
+    assert_eq!(loaded.variations[0].first_codes.len(), FIRST_CODES);
+    assert!(loaded.variation_notes.contains(&VariationNote::Unchosen {
+        course: "Acht".into(),
+        count: 40_320,
+        codes: Vec::new(),
+    }));
+    // Nothing enumerates the 40,320 orders.
+    assert!(started.elapsed().as_secs() < 30);
+}
+
+#[test]
+fn project_choice_expands_in_order_at_the_course_position() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &row("Gabel", &["B", "A"]),
+    );
+    let loaded = load(&path);
+    assert_eq!(names(&loaded), ["Kurz", "Gabel B", "Gabel A"]);
+    let b = &loaded.event.courses[1];
+    assert_eq!(b.family.as_deref(), Some("Gabel"));
+    assert_eq!(chosen(&loaded, "Gabel"), strings(&["B", "A"]));
+    assert_eq!(loaded.settings_name("Gabel B"), "Gabel");
+    assert_eq!(loaded.settings_name("Gabel A"), "Gabel");
+    assert_eq!(loaded.settings_name("Kurz"), "Kurz");
+    assert_eq!(loaded.settings_name("Gabel C"), "Gabel C");
+    assert!(
+        !loaded
+            .notes
+            .contains(&CourseNote::Variations("Gabel".into()))
+    );
+    // The variation course without a choice is still left out with its note.
+    assert!(
+        loaded
+            .variation_notes
+            .iter()
+            .any(|n| matches!(n, VariationNote::Unchosen { course, .. } if course == "Schleife"))
+    );
+}
+
+#[test]
+fn specials_of_the_course_apply_to_its_variations() {
+    // A water point for course 2 (Gabel) only.
+    let body = fixture_text("luebeck-variations.ppen").replace(
+        "</course-scribe-event>",
+        "  <special-object id=\"1\" kind=\"water\">\n    <location x=\"10\" y=\"-10\" />\n    \
+         <courses>\n      <course course=\"2\" />\n    </courses>\n  </special-object>\n</course-scribe-event>",
+    );
+    let (_d, path) = project_with(&body, false, &row("Gabel", &["A"]));
+    let loaded = load(&path);
+    assert_eq!(loaded.event.specials.len(), 1);
+    let CourseFilter::Only(only) = loaded.event.specials[0].courses() else {
+        panic!("{:?}", loaded.event.specials[0]);
+    };
+    assert!(only.iter().any(|n| n == "Gabel"), "{only:?}");
+    assert!(only.iter().any(|n| n == "Gabel A"), "{only:?}");
+    assert!(!only.iter().any(|n| n == "Kurz"), "{only:?}");
+}
+
+#[test]
+fn team_table_unites_with_the_project_choice() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        true,
+        &row("Gabel", &["A"]),
+    );
+    let loaded = load(&path);
+    assert_eq!(chosen(&loaded, "Gabel"), strings(&["A", "B"]));
+    assert_eq!(chosen(&loaded, "Schleife"), strings(&["ABC"]));
+    assert_eq!(
+        names(&loaded),
+        ["Kurz", "Gabel A", "Gabel B", "Schleife ABC"]
+    );
+    let unmatched = VariationNote::AssignmentsUnmatched {
+        course: "Gabel".into(),
+        codes: strings(&["C"]),
+    };
+    let n = loaded
+        .variation_notes
+        .iter()
+        .find(|n| **n == unmatched)
+        .expect("the unmatched team code");
+    assert!(!n.is_error() && !n.is_info());
+    let family = VariationNote::FamilyUnknown {
+        family: "Staffel".into(),
+    };
+    let n = loaded
+        .variation_notes
+        .iter()
+        .find(|n| **n == family)
+        .expect("the unknown family");
+    assert!(n.is_info() && !n.is_error());
+    assert_eq!(n.course(), None);
+}
+
+#[test]
+fn team_rows_without_family_match_course_and_code() {
+    let teams = fixture_text("luebeck-teams.xml")
+        .replace("<CourseFamily>Schleife</CourseFamily>", "")
+        .replace(
+            "<CourseName>Schleife ABC</CourseName>",
+            "<CourseName>Schleife CBA</CourseName>",
+        );
+    let (dir, path) = project_with(&fixture_text("luebeck-variations.ppen"), true, "");
+    std::fs::write(dir.path().join("t.xml"), teams).unwrap();
+    let loaded = load(&path);
+    assert_eq!(chosen(&loaded, "Schleife"), strings(&["CBA"]));
+}
+
+#[test]
+fn unknown_project_code_is_an_error_listing_valid_codes() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &row("Gabel", &["A", "a"]),
+    );
+    let loaded = load(&path);
+    let note = VariationNote::Unknown {
+        course: "Gabel".into(),
+        code: "a".into(),
+        valid: strings(&["A", "B"]),
+    };
+    assert!(note.is_error());
+    assert_eq!(note.course(), Some("Gabel"));
+    assert!(
+        loaded.variation_notes.contains(&note),
+        "{:?}",
+        loaded.variation_notes
+    );
+    assert!(names(&loaded).contains(&"Gabel A"));
+    assert_eq!(chosen(&loaded, "Gabel"), strings(&["A"]));
+}
+
+#[test]
+fn an_overlong_project_code_is_unknown_and_shown_short() {
+    let long = "A".repeat(200);
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &row("Gabel", &[&long]),
+    );
+    let loaded = load(&path);
+    let code = loaded
+        .variation_notes
+        .iter()
+        .find_map(|n| match n {
+            VariationNote::Unknown { code, .. } => Some(code.clone()),
+            _ => None,
+        })
+        .expect("an unknown code");
+    assert!(code.chars().count() <= 65, "{code}");
+}
+
+#[test]
+fn more_than_500_chosen_is_too_many() {
+    let body = eight_loop();
+    let (_, v) = read_ppen_with_variations(body.as_bytes()).unwrap();
+    let codes = v.courses[0].first_codes(MAX_CHOSEN_VARIATIONS + 1);
+    assert_eq!(codes.len(), 501);
+    let refs: Vec<&str> = codes.iter().map(String::as_str).collect();
+    let (_d, path) = project_with(&body, false, &row("Acht", &refs));
+    let loaded = load(&path);
+    let note = VariationNote::TooMany {
+        course: "Acht".into(),
+        chosen: 501,
+        max: MAX_CHOSEN_VARIATIONS,
+    };
+    assert!(note.is_error());
+    assert!(
+        loaded.variation_notes.contains(&note),
+        "{:?}",
+        loaded.variation_notes
+    );
+    assert_eq!(names(&loaded), ["Kurz"]);
+    // Exactly 500 is allowed.
+    let (_d, path) = project_with(&body, false, &row("Acht", &refs[..500]));
+    let loaded = load(&path);
+    assert_eq!(loaded.event.courses.len(), 501);
+}
+
+#[test]
+fn replace_overrides_project_and_teams() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        true,
+        &row("Gabel", &["A"]),
+    );
+    let request = VariantRequest {
+        replace: vec![("Gabel".into(), strings(&["B"]))],
+        add: Vec::new(),
+    };
+    let loaded = load_with(&path, &request);
+    assert_eq!(chosen(&loaded, "Gabel"), strings(&["B"]));
+    assert_eq!(chosen(&loaded, "Schleife"), strings(&["ABC"]));
+    assert!(!loaded.variation_notes.iter().any(|n| matches!(
+        n,
+        VariationNote::AssignmentsUnmatched { course, .. } if course == "Gabel"
+    )));
+}
+
+#[test]
+fn add_extends_the_choice() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &row("Gabel", &["A"]),
+    );
+    let request = VariantRequest {
+        replace: Vec::new(),
+        add: vec![
+            ("Gabel".into(), strings(&["B", "A"])),
+            ("Schleife".into(), strings(&["CBA"])),
+        ],
+    };
+    let loaded = load_with(&path, &request);
+    assert_eq!(chosen(&loaded, "Gabel"), strings(&["A", "B"]));
+    assert_eq!(chosen(&loaded, "Schleife"), strings(&["CBA"]));
+}
+
+#[test]
+fn plain_course_named_like_a_variation_wins_and_the_clash_is_an_error() {
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations-clash.ppen"),
+        false,
+        &row("Gabel", &["A", "B"]),
+    );
+    let loaded = load(&path);
+    let note = VariationNote::NameTaken {
+        course: "Gabel".into(),
+        name: "Gabel A".into(),
+    };
+    assert!(note.is_error());
+    assert!(
+        loaded.variation_notes.contains(&note),
+        "{:?}",
+        loaded.variation_notes
+    );
+    assert_eq!(
+        names(&loaded).iter().filter(|n| **n == "Gabel A").count(),
+        1
+    );
+    assert!(names(&loaded).contains(&"Gabel B"));
+    // The plain course keeps its own rows.
+    assert_eq!(loaded.settings_name("Gabel A"), "Gabel A");
+    assert_eq!(loaded.settings_name("Gabel B"), "Gabel");
+    assert_eq!(chosen(&loaded, "Gabel"), strings(&["B"]));
+}
+
+fn correction(course: &str, control: &str) -> String {
+    format!("[[numbers]]\ncontrol = \"{control}\"\ncourse = \"{course}\"\ndirection = 90.0\n")
+}
+
+#[test]
+fn stale_entries_know_variation_courses() {
+    let rows = format!(
+        "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\n{}{}",
+        correction("Gabel", "32"),
+        correction("Gabel", "36"),
+    );
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, &rows);
+    let loaded = load(&path);
+    assert!(
+        !loaded
+            .stale
+            .iter()
+            .any(|s| matches!(s, Stale::Assignment { course } if course == "Gabel")),
+        "{:?}",
+        loaded.stale
+    );
+    assert!(!loaded.stale.contains(&Stale::Correction {
+        control: "32".into(),
+        scope: CorrectionScope::Course("Gabel".into()),
+    }));
+    assert!(loaded.stale.contains(&Stale::Correction {
+        control: "36".into(),
+        scope: CorrectionScope::Course("Gabel".into()),
+    }));
+}
+
+#[test]
+fn rows_of_a_refused_course_are_not_stale() {
+    // Member 13 loses its list: the fork's members disagree, so Gabel is refused.
+    let body = fixture_text("luebeck-variations.ppen").replacen(
+        "<course-control id=\"13\" control=\"2\" variation=\"fork\" variation-end=\"17\">\n    \
+         <next course-control=\"16\" />\n    <variation course-control=\"12\" />\n    \
+         <variation course-control=\"13\" />",
+        "<course-control id=\"13\" control=\"2\" variation=\"fork\" variation-end=\"17\">\n    \
+         <next course-control=\"16\" />\n    <variation course-control=\"12\" />",
+        1,
+    );
+    let rows = format!(
+        "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\n{}",
+        correction("Gabel", "99")
+    );
+    let (_d, path) = project_with(&body, false, &rows);
+    let loaded = load(&path);
+    let reason = loaded
+        .variation_notes
+        .iter()
+        .find_map(|n| match n {
+            VariationNote::Unreadable { course, reason } if course == "Gabel" => Some(reason),
+            _ => None,
+        })
+        .expect("Gabel is refused");
+    assert!(!reason.to_string().is_empty());
+    assert!(
+        !loaded
+            .notes
+            .contains(&CourseNote::Variations("Gabel".into()))
+    );
+    assert!(loaded.stale.is_empty(), "{:?}", loaded.stale);
+}
+
+#[test]
+fn control_not_visited_is_info() {
+    let rows = format!("{}{}", row("Gabel", &["A", "B"]), correction("Gabel", "32"));
+    let (_d, path) = project_with(&fixture_text("luebeck-variations.ppen"), false, &rows);
+    let loaded = load(&path);
+    let note = VariationNote::ControlNotVisited {
+        course: "Gabel B".into(),
+        control: "32".into(),
+    };
+    assert!(note.is_info() && !note.is_error());
+    assert!(
+        loaded.variation_notes.contains(&note),
+        "{:?}",
+        loaded.variation_notes
+    );
+    assert!(!loaded.variation_notes.iter().any(|n| matches!(
+        n,
+        VariationNote::ControlNotVisited { course, .. } if course == "Gabel A"
+    )));
+}
+
+#[test]
+fn white_out_note_names_the_base_course_once() {
+    let body = fixture_text("luebeck-variations.ppen").replace(
+        "</course-scribe-event>",
+        "  <special-object id=\"1\" kind=\"white-out\">\n    <location x=\"0\" y=\"0\" />\n    \
+         <location x=\"10\" y=\"0\" />\n    <location x=\"10\" y=\"10\" />\n    \
+         <courses>\n      <course course=\"2\" />\n    </courses>\n  </special-object>\n</course-scribe-event>",
+    );
+    let rows = "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nmask = \"whiteout-1\"\n\
+                variations = [\"A\", \"B\"]\n";
+    let (_d, path) = project_with(&body, false, rows);
+    let loaded = load(&path);
+    assert_eq!(names(&loaded), ["Kurz", "Gabel A", "Gabel B"]);
+    let named: Vec<&str> = loaded
+        .mask_notes
+        .iter()
+        .filter_map(|n| match n {
+            MaskNote::WhiteOutByNumber { course, .. } => Some(course.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(named, ["Gabel"]);
+}
+
+#[test]
+fn a_team_file_that_cannot_be_read_names_the_team_file() {
+    let (dir, path) = project_with(&fixture_text("luebeck-variations.ppen"), true, "");
+    std::fs::write(dir.path().join("t.xml"), "<NotCourseData/>").unwrap();
+    let lp = project::load(&path).unwrap();
+    let err = read_course_file(&lp).unwrap_err();
+    assert!(err.to_string().contains("t.xml"), "{err}");
+    std::fs::remove_file(dir.path().join("t.xml")).unwrap();
+    let err = read_course_file(&lp).unwrap_err();
+    assert!(err.to_string().contains("t.xml"), "{err}");
+}
+
+// ---- resolve_selection ----
+
+fn selection_file(name: &str) -> (tempfile::TempDir, CourseFile) {
+    let (dir, path) = project_with(&fixture_text(name), false, "");
+    (dir, course_file(&path))
+}
+
+#[test]
+fn resolve_selection_shorthand_adds_the_code() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    let s = resolve_selection(&file, &strings(&["Gabel B", "Kurz"]), &[]).unwrap();
+    assert_eq!(s.names, strings(&["Gabel B", "Kurz"]));
+    assert_eq!(s.request.add, vec![("Gabel".to_string(), strings(&["B"]))]);
+    assert!(s.request.replace.is_empty());
+}
+
+#[test]
+fn resolve_selection_base_name_stays() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    let s = resolve_selection(&file, &strings(&["Gabel", "Nirgends"]), &[]).unwrap();
+    assert_eq!(s.names, strings(&["Gabel", "Nirgends"]));
+    assert_eq!(s.request, VariantRequest::default());
+}
+
+#[test]
+fn resolve_selection_plain_name_wins_over_shorthand() {
+    let (_d, file) = selection_file("luebeck-variations-clash.ppen");
+    let s = resolve_selection(&file, &strings(&["Gabel A"]), &[]).unwrap();
+    assert_eq!(s.names, strings(&["Gabel A"]));
+    assert_eq!(s.request, VariantRequest::default());
+}
+
+#[test]
+fn resolve_selection_variants_replace_in_given_order() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    let s = resolve_selection(&file, &strings(&["Gabel"]), &strings(&["B", "A", "B"])).unwrap();
+    assert_eq!(s.names, strings(&["Gabel B", "Gabel A"]));
+    assert_eq!(
+        s.request.replace,
+        vec![("Gabel".to_string(), strings(&["B", "A"]))]
+    );
+    assert!(s.request.add.is_empty());
+}
+
+#[test]
+fn resolve_selection_variant_needs_exactly_one_course() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    for courses in [strings(&[]), strings(&["Gabel", "Schleife"])] {
+        assert_eq!(
+            resolve_selection(&file, &courses, &strings(&["A"])),
+            Err(SelectionError::VariantNeedsOneCourse)
+        );
+    }
+}
+
+#[test]
+fn resolve_selection_variant_on_plain_course() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    assert_eq!(
+        resolve_selection(&file, &strings(&["Kurz"]), &strings(&["A"])),
+        Err(SelectionError::VariantOnPlainCourse {
+            course: "Kurz".into()
+        })
+    );
+}
+
+#[test]
+fn resolve_selection_unknown_variant_lists_valid_codes() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    for code in ["C", "a", "AB", ""] {
+        assert_eq!(
+            resolve_selection(&file, &strings(&["Gabel"]), &strings(&[code])),
+            Err(SelectionError::UnknownVariant {
+                course: "Gabel".into(),
+                code: code.into(),
+                valid: strings(&["A", "B"]),
+            }),
+            "{code}"
+        );
+    }
+    // The shorthand checks the code too, in any case.
+    assert_eq!(
+        resolve_selection(&file, &strings(&["Gabel a"]), &[]),
+        Err(SelectionError::UnknownVariant {
+            course: "Gabel".into(),
+            code: "a".into(),
+            valid: strings(&["A", "B"]),
+        })
+    );
+    // An overlong code is never walked and comes back short.
+    let long = "A".repeat(500);
+    let Err(SelectionError::UnknownVariant { code, .. }) =
+        resolve_selection(&file, &strings(&["Gabel"]), &[long])
+    else {
+        panic!("not unknown");
+    };
+    assert!(code.chars().count() <= 65, "{code}");
+}
+
+#[test]
+fn resolve_selection_too_many_variants() {
+    let (_d, file) = selection_file("luebeck-variations.ppen");
+    let many = vec!["A".to_string(); MAX_CHOSEN_VARIATIONS + 1];
+    assert_eq!(
+        resolve_selection(&file, &strings(&["Gabel"]), &many),
+        Err(SelectionError::TooManyVariants {
+            course: "Gabel".into(),
+            given: 501,
+            max: MAX_CHOSEN_VARIATIONS,
+        })
+    );
+}
