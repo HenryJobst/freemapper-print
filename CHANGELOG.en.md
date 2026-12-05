@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-05
+
 ### Added
 
 - `check --json` and `export --json` print the result as one JSON document on stdout and nothing else (ADR 0085, issue #21), for programs such as freemapper-courseplan that call freemapper-print. The document is the result of the MCP tools `check_project` and `export_project`, with a top-level field `version` (currently 1) and without the 200-entry limit. `version` rises on an incompatible change; added fields do not raise it. Codes, severities and field names are stable, while the texts follow `--lang`. The exit code stays as without `--json`. An error is still text on stderr with an empty stdout. With `--json`, the update progress and result lines in mode `install` go to stderr.
