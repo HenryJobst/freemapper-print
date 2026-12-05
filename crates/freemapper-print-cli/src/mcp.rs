@@ -699,6 +699,31 @@ struct Written<'a, T: Serialize> {
     messages: Vec<String>,
 }
 
+/// The result of `update_project`: the lists of `UpdateResult`, each cut to [`MAX_ENTRIES`] with a `more_*` count
+/// of the rest.
+#[derive(Serialize)]
+struct UpdateOut<'a> {
+    path: &'a Path,
+    layouts_added: Vec<ops::init::InitLayout>,
+    #[serde(skip_serializing_if = "is_zero")]
+    more_layouts_added: usize,
+    /// The first [`MAX_ENTRIES`] course names over all of `layouts_added` are kept.
+    #[serde(skip_serializing_if = "is_zero")]
+    more_courses: usize,
+    assignments_added: Vec<ops::init::AssignmentAdded>,
+    #[serde(skip_serializing_if = "is_zero")]
+    more_assignments_added: usize,
+    present: usize,
+    stale: Vec<ops::init::StaleEntry>,
+    #[serde(skip_serializing_if = "is_zero")]
+    more_stale: usize,
+    sources_added: &'a Option<PathBuf>,
+    written: bool,
+    messages: Vec<String>,
+    #[serde(skip_serializing_if = "is_zero")]
+    more_messages: usize,
+}
+
 /// The result of `init_project`.
 #[derive(Serialize)]
 struct InitOut<'a> {
@@ -1686,13 +1711,17 @@ impl PrintServer {
 
     #[tool(
         description = "Take new print scales and new courses of the course file into an existing \
-                       project, as init --update does. A print scale without a layout gets one, and \
-                       each course without an assignment is assigned. Layouts, assignments, masks and \
+                       project, as init --update does. A print scale that no course layout (a layout with \
+                       crop) has gets one, and each course without an assignment is assigned. A course \
+                       that is assigned already stays, also when its scale changed. Layouts, assignments, masks and \
                        corrections that exist are never changed or removed; entries that no longer fit \
                        the course file come back in stale as information. Give courses when the project \
                        has no course file yet. With dry_run nothing is written. Returns layouts_added, \
-                       assignments_added, present (courses assigned already), stale, written and the \
-                       messages of init --update."
+                       assignments_added (course and layout), present (courses assigned already), \
+                       stale, sources_added (the course file entered under [sources], or null), \
+                       written and the messages of init --update. At most 200 entries of each list \
+                       come back; more_layouts_added, more_courses, more_assignments_added, \
+                       more_stale and more_messages count the rest."
     )]
     async fn update_project(
         &self,
@@ -1729,11 +1758,30 @@ impl PrintServer {
             )
             .map_err(|e| op_message(texts, e))?;
             messages.extend(crate::update_lines(texts, &result, dry_run));
+            let (mut layouts_added, more_courses) =
+                init_layouts(&result.layouts_added, MAX_ENTRIES);
+            let more_layouts_added = cap(&mut layouts_added, MAX_ENTRIES);
+            let mut assignments_added = result.assignments_added.clone();
+            let more_assignments_added = cap(&mut assignments_added, MAX_ENTRIES);
+            let mut stale = result.stale.clone();
+            let more_stale = cap(&mut stale, MAX_ENTRIES);
+            let more_messages = cap(&mut messages, MAX_ENTRIES);
             json(
                 texts,
-                &Written {
-                    result: &result,
+                &UpdateOut {
+                    path: &result.path,
+                    layouts_added,
+                    more_layouts_added,
+                    more_courses,
+                    assignments_added,
+                    more_assignments_added,
+                    present: result.present,
+                    stale,
+                    more_stale,
+                    sources_added: &result.sources_added,
+                    written: result.written,
                     messages,
+                    more_messages,
                 },
             )
         })

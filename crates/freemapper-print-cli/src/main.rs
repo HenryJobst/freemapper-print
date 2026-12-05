@@ -717,6 +717,34 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             )),
         ))
         .into(),
+        E::UpdateCourseFileMissing { given, project } => UsageError(texts.get(
+            "error-update-course-file-missing",
+            Some(&args!(
+                "given" => given.display().to_string(),
+                "project" => project.display().to_string()
+            )),
+        ))
+        .into(),
+        E::UpdateChangedMeanwhile { path } => anyhow!(texts.get(
+            "error-update-changed-meanwhile",
+            Some(&args!("path" => path.display().to_string()))
+        )),
+        E::UpdateStopped {
+            path,
+            sources,
+            layouts,
+            assignments,
+            cause,
+        } => anyhow!(texts.get(
+            "error-update-stopped",
+            Some(&args!(
+                "path" => path.display().to_string(),
+                "sources" => if sources { "yes" } else { "no" },
+                "layouts" => layouts,
+                "assignments" => assignments,
+                "cause" => format!("{:#}", op_error(texts, *cause)),
+            )),
+        )),
         E::UpdateNeedsCourseFile => UsageError(texts.plain("error-update-no-course-file")).into(),
         E::UnknownMask { id, known } => UsageError(if known.is_empty() {
             texts.get(
@@ -912,7 +940,17 @@ fn update_lines(texts: &Texts, result: &ops::init::UpdateResult, dry_run: bool) 
             ));
         }
     }
-    for (course, layout) in &result.assignments_added {
+    if let Some(courses) = &result.sources_added {
+        lines.push(texts.get(
+            if dry_run {
+                "update-sources-would-add"
+            } else {
+                "update-sources-added"
+            },
+            Some(&args!("path" => printable(&courses.display().to_string()))),
+        ));
+    }
+    for ops::init::AssignmentAdded { course, layout } in &result.assignments_added {
         lines.push(texts.get(
             if dry_run {
                 "update-would-assign"
@@ -950,7 +988,10 @@ fn update_lines(texts: &Texts, result: &ops::init::UpdateResult, dry_run: bool) 
             ),
         });
     }
-    if result.layouts_added.is_empty() && result.assignments_added.is_empty() {
+    if result.layouts_added.is_empty()
+        && result.assignments_added.is_empty()
+        && result.sources_added.is_none()
+    {
         lines.push(texts.plain("update-nothing-new"));
     } else if dry_run {
         lines.push(texts.plain("update-dry-run"));

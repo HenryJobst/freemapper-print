@@ -155,6 +155,19 @@ pub enum OpError {
     AssignNeedsCourseFile,
     /// `init --update` names a course file other than the project's `[sources] courses` (usage).
     UpdateCoursesDiffer { given: PathBuf, project: PathBuf },
+    /// `init --update` is given a course file, and the one the project names is missing (usage).
+    UpdateCourseFileMissing { given: PathBuf, project: PathBuf },
+    /// A table `init --update` was to add exists now: the project file changed while it was being updated.
+    /// Nothing was overwritten.
+    UpdateChangedMeanwhile { path: PathBuf },
+    /// `init --update` failed after it wrote part of its additions. The file loads; `cause` is what stopped it.
+    UpdateStopped {
+        path: PathBuf,
+        sources: bool,
+        layouts: usize,
+        assignments: usize,
+        cause: Box<OpError>,
+    },
     /// `init --update` has no course file: the project names none and none was given (usage).
     UpdateNeedsCourseFile,
     /// A mask id that is neither a `[[masks]]` entry nor a white-out of the course file; `known` are the ids there

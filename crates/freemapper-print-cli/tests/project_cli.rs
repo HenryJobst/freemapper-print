@@ -2494,22 +2494,21 @@ fn descriptions_set_list_and_accept() {
 
 // ---- init --update ----
 
-/// A project made by `init` from the Luebeck sheets file, then cut back to the print scale 4000: the layout
-/// `a4-5000` and the assignment of "Lang" are gone, so an update has something to add.
+/// The committed project `tests/fixtures/projects/update-luebeck` in the event folder of a workspace, with the
+/// Luebeck map and its Purple Pen file next to it. It has the layout `a3-4000` and the assignments of "Kurz" and
+/// "Ohne Maßstab"; the layout `a4-5000` and the assignment of "Lang" are missing, so an update has something to
+/// add, and no test has to run `init` and fit a layout first.
 fn cut_back_project() -> (Workspace, PathBuf) {
     let ws = Workspace::new(LUEBECK);
-    let ppen = ws.dir.path().join("luebeck.ppen");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let ppen = ws.event().join("luebeck.ppen");
     std::fs::copy(LUEBECK_PPEN, &ppen).unwrap();
-    let o = run_owned("en", &init_args(&ws, ppen.to_str().unwrap()));
-    assert!(o.status.success(), "{}", stderr(&o));
-    let text = std::fs::read_to_string(ws.project_file()).unwrap();
-    let from = text.find("[[layouts]]\nid = \"a4-5000\"").unwrap();
-    let to = text.find("[[assignments]]").unwrap();
-    let text = format!("{}{}", &text[..from], &text[to..]);
-    let lang = text.find("[[assignments]]\ncourse = \"Lang\"").unwrap();
-    let end = text[lang + 1..].find("[[assignments]]").unwrap() + lang + 1;
-    let text = format!("{}{}", &text[..lang], &text[end..]);
-    std::fs::write(ws.project_file(), text).unwrap();
+    std::fs::copy(LUEBECK, ws.event().join("luebeck.omap")).unwrap();
+    std::fs::copy(
+        root.join("../../tests/fixtures/projects/update-luebeck/freemapper-print.toml"),
+        ws.project_file(),
+    )
+    .unwrap();
     (ws, ppen)
 }
 
@@ -2556,8 +2555,8 @@ fn init_update_adds_and_reports() {
 #[test]
 fn init_update_nothing_new_exit_0() {
     for (lang, line) in [
-        ("en", "Nothing is new: every course has a layout."),
-        ("de", "Nichts ist neu: Jede Bahn hat ein Layout."),
+        ("en", "Nothing is new: every course has an assignment."),
+        ("de", "Nichts ist neu: Jede Bahn hat eine Zuordnung."),
     ] {
         let (ws, _ppen) = cut_back_project();
         assert!(run_owned("en", &update_args(&ws, &[])).status.success());
@@ -2600,6 +2599,42 @@ fn init_update_with_map_is_exit_2() {
         assert_eq!(o.status.code(), Some(2), "{flag:?}: {}", stderr(&o));
     }
     assert_eq!(std::fs::read(ws.project_file()).unwrap(), before);
+}
+
+#[test]
+fn init_update_reports_the_course_file_it_enters() {
+    // English with `--dry-run`, German for real: one fit each.
+    for (lang, dry_run, line) in [
+        (
+            "en",
+            true,
+            "Would enter the course file under [sources] courses: luebeck.ppen.",
+        ),
+        (
+            "de",
+            false,
+            "Bahndatei unter [sources] courses eingetragen: luebeck.ppen.",
+        ),
+    ] {
+        let (ws, ppen) = cut_back_project();
+        let text = std::fs::read_to_string(ws.project_file()).unwrap();
+        let without = text.replace("courses = \"luebeck.ppen\"\n", "");
+        assert_ne!(text, without);
+        std::fs::write(ws.project_file(), &without).unwrap();
+        let mut extra = vec!["--courses", ppen.to_str().unwrap()];
+        if dry_run {
+            extra.push("--dry-run");
+        }
+        let o = run_owned(lang, &update_args(&ws, &extra));
+        assert!(o.status.success(), "{}", stderr(&o));
+        assert!(stdout(&o).contains(line), "{lang}: {}", stdout(&o));
+        assert!(!stdout(&o).contains("Nichts ist neu"));
+        let after = std::fs::read_to_string(ws.project_file()).unwrap();
+        assert_eq!(after.contains("courses = \"luebeck.ppen\""), !dry_run);
+        if dry_run {
+            assert_eq!(after, without);
+        }
+    }
 }
 
 #[test]

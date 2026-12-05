@@ -26,7 +26,7 @@ help-show-sheet-objects = Also draw freemapper's information block: title, scale
 init-about = Create the project file of an event for a map.
 init-after-content = With --update, the project file must exist already; the command adds what the course file has new and prints its report on stdout. Without it, the new file has one layout at the map scale, on A4 or else A3, whichever shows the map without notes, a title block, a scale check bar and a proposed contour interval to confirm. The map kind comes from --kind, from freemapper.toml next to the map, or from the map file.
 init-after-exit-codes = Exit codes: 0 on success, 1 when the map cannot be read, the map kind is unknown or the project file exists already (with --update: when the project or its course file cannot be loaded or written), 2 when the command line is wrong or --update names a course file other than the project's.
-help-init-folder = Folder for the new freemapper-print.toml. Created if missing.
+help-init-folder = Folder for the new freemapper-print.toml. Created if missing. With --update: the project folder or the project file.
 help-init-map = The OOM map file (.omap). The project file stores its path relative to itself.
 help-init-title = Event title on the sheets. The default is the map's file name.
 help-init-kind = Map kind. Needed when no freemapper.toml next to the map names it.
@@ -1018,7 +1018,7 @@ editor-start-picker-use = Use this folder
 editor-start-picker-empty = Nothing to choose here.
 
 ## init --update
-help-init-update = Add what the course file has new to the existing project in the folder: a layout for each print scale no layout has, an assignment for each course without one. Nothing else changes. Takes no --map, --title or --kind.
+help-init-update = Add what is new in the course file to the existing project in the folder: a layout for each print scale no course layout has, and an assignment for each course that has none. A new course at a new scale counts as new; a course that is assigned already stays as it is. Nothing else changes. Takes no --map, --title or --kind.
 help-init-dry-run = With --update: only say what would be added; write nothing.
 update-layout-added = Added layout { $layout }: { $paper }, passe-partout { $margin } mm, print scale 1:{ $scale }.
 update-layout-would-add = Would add layout { $layout }: { $paper }, passe-partout { $margin } mm, print scale 1:{ $scale }.
@@ -1029,6 +1029,19 @@ update-present = { $count ->
        *[other] { $count } courses were assigned already.
     }
 update-stale-no-course = Note: the project assigns "{ $course }", but the course file has no such course. Nothing was removed.
-update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed.
-update-nothing-new = Nothing is new: every course has a layout.
+update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed. To give the course another layout, delete its assignment in the project file and run init --update again.
+update-nothing-new = Nothing is new: every course has an assignment.
 update-dry-run = Dry run, nothing written.
+error-update-course-file-missing = The project's course file ({$project}) is missing, and {$given} is another file. Put the old file back, or change [sources] courses in the project file by hand to the new one.
+error-update-changed-meanwhile = The project file { $path } changed while it was being updated: a table that init --update was to add is in it now. The program overwrites nothing. Look at the file and run init --update again.
+error-update-stopped = The update of { $path } stopped part-way. Written already: { $sources ->
+        [yes] [sources] courses, { $layouts } layouts and { $assignments } assignments.
+       *[other] { $layouts } layouts and { $assignments } assignments.
+    } The file still loads. Cause: { $cause } Fix that and run init --update again; it adds what is missing.
+agent-error-update-stopped = The update of { $path } stopped part-way. Written already: { $sources ->
+        [yes] [sources] courses, { $layouts } layouts and { $assignments } assignments.
+       *[other] { $layouts } layouts and { $assignments } assignments.
+    } The file still loads. Cause: { $cause } Fix that and call update_project again; it adds what is missing.
+agent-update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed. To give the course another layout, delete its assignment in the project file and call update_project again.
+update-sources-added = Entered the course file under [sources] courses: { $path }.
+update-sources-would-add = Would enter the course file under [sources] courses: { $path }.

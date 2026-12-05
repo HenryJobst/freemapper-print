@@ -1254,7 +1254,10 @@ fn update_project_matches_command_line() {
     assert_eq!(expected, messages_of(&result), "{result}");
     assert_eq!(result["written"], false);
     assert_eq!(result["layouts_added"][0]["id"], "a4-5000");
-    assert_eq!(result["assignments_added"], json!([["Lang", "a4-5000"]]));
+    assert_eq!(
+        result["assignments_added"],
+        json!([{"course": "Lang", "layout": "a4-5000"}])
+    );
     assert_eq!(result["present"], 2);
     assert_eq!(result["stale"], json!([]));
     assert_eq!(pair.files(), (before.clone(), before.clone()));
@@ -1319,7 +1322,11 @@ fn update_project_takes_the_courses_into_a_project_without_them() {
     assert!(!error, "{text}");
     let result: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(result["written"], true);
-    assert_eq!(result["assignments_added"][0], json!(["Lang", "a4-5000"]));
+    assert_eq!(result["sources_added"], "luebeck.ppen");
+    assert_eq!(
+        result["assignments_added"][0],
+        json!({"course": "Lang", "layout": "a4-5000"})
+    );
     let tool = messages_of(&result);
     assert_eq!(tool.len(), lines.len() + 1, "{lines:?} / {tool:?}");
     let (cli_file, mcp_file) = pair.files();

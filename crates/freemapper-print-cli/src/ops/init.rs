@@ -521,12 +521,22 @@ pub struct UpdateResult {
     /// The layouts added (or, with `dry_run`, that would be), with the new courses each takes.
     pub layouts_added: Vec<InitLayout>,
     /// Course and layout of each assignment added.
-    pub assignments_added: Vec<(String, String)>,
+    pub assignments_added: Vec<AssignmentAdded>,
     /// The courses of the file that had an assignment already.
     pub present: usize,
     pub stale: Vec<StaleEntry>,
+    /// The course file entered under `[sources] courses`, as the project file names it, when the project had none
+    /// (with `dry_run`: would be).
+    pub sources_added: Option<PathBuf>,
     /// Whether the project file was written.
     pub written: bool,
+}
+
+/// An assignment `update` added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AssignmentAdded {
+    pub course: String,
+    pub layout: String,
 }
 
 /// `id`, or `id-2`, `id-3` and so on, the first that is not in `taken`.
@@ -570,6 +580,13 @@ pub fn update(
             };
             let given_canon = canon(given)?;
             match project {
+                // The project's file is gone: the given one is another file, and the project must name it.
+                Some(project) if project.canonicalize().is_err() => {
+                    return Err(OpError::UpdateCourseFileMissing {
+                        given: given.clone(),
+                        project: project.clone(),
+                    });
+                }
                 Some(project) if canon(project)? != given_canon => {
                     return Err(OpError::UpdateCoursesDiffer {
                         given: given.clone(),
@@ -599,7 +616,7 @@ pub fn update(
     });
 
     let layout_scale = |l: &LayoutSpec| l.print_scale.unwrap_or(map_scale);
-    let mut assignments_added: Vec<(String, String)> = Vec::new();
+    let mut assignments_added: Vec<AssignmentAdded> = Vec::new();
     let mut stale = Vec::new();
     let mut present = 0;
     // Courses that need a layout of their own scale: (course, scale).
@@ -628,15 +645,19 @@ pub fn update(
                     });
                 }
             }
-            // Any layout of the scale counts, the layouts `init` added for the paper frames of the map among them;
-            // the first in file order wins.
+            // A course layout of the scale takes the course: one with `crop`, as `init --courses` writes them. The
+            // layout of a plain `init` at the map scale and the layouts of the paper frames do not count, because
+            // they are not made for courses (no crop, no description box). The first in file order wins.
             None => match loaded
                 .project
                 .layouts
                 .iter()
-                .find(|l| layout_scale(l) == *scale)
+                .find(|l| l.map_frame.crop && layout_scale(l) == *scale)
             {
-                Some(layout) => assignments_added.push((name.clone(), layout.id.clone())),
+                Some(layout) => assignments_added.push(AssignmentAdded {
+                    course: name.clone(),
+                    layout: layout.id.clone(),
+                }),
                 None => needing.push((name.clone(), *scale)),
             },
         }
@@ -685,13 +706,16 @@ pub fn update(
             .find(|(_, _, s)| s == scale)
             .expect("a new layout for every scale")
             .0;
-        assignments_added.push((name.clone(), layout.id.clone()));
+        assignments_added.push(AssignmentAdded {
+            course: name.clone(),
+            layout: layout.id.clone(),
+        });
     }
     // In file order of the courses.
-    assignments_added.sort_by_key(|(course, _)| {
+    assignments_added.sort_by_key(|added| {
         plan.courses
             .iter()
-            .position(|(n, _)| n == course)
+            .position(|(n, _)| *n == added.course)
             .unwrap_or(usize::MAX)
     });
     let layouts_added: Vec<InitLayout> = new_layouts
@@ -704,48 +728,140 @@ pub fn update(
             fits: *fits,
             courses: assignments_added
                 .iter()
-                .filter(|(_, id)| *id == layout.id)
-                .map(|(c, _)| c.clone())
+                .filter(|added| added.layout == layout.id)
+                .map(|added| added.course.clone())
                 .collect(),
         })
         .collect();
 
-    let mut written = false;
-    if !args.dry_run {
-        let edit_error = |source| super::edit::edit_error(&loaded.path, source);
-        // First: an inline `sources` table fails here, before anything else is written, and a rerun after a
-        // later failure finds the course file in `[sources]` and adds the rest (the loader does not read the
-        // course file, so the project loads at every step).
-        if new_source {
-            let (_, change) =
-                project::set_sources_courses(&loaded.path, &courses_rel).map_err(edit_error)?;
-            written |= change != super::edit::Change::Unchanged;
-        }
-        for (layout, _, _) in &new_layouts {
-            let (_, change) = project::set_layout(&loaded.path, layout).map_err(edit_error)?;
-            written |= change != super::edit::Change::Unchanged;
-        }
-        for (course, layout) in &assignments_added {
-            let (_, change) = project::set_assignment(
-                &loaded.path,
-                &project::Assignment {
-                    course: course.clone(),
-                    layout: layout.clone(),
-                    mask: None,
-                },
-            )
-            .map_err(edit_error)?;
-            written |= change != super::edit::Change::Unchanged;
-        }
-    }
+    let new_assignments: Vec<project::Assignment> = assignments_added
+        .iter()
+        .map(|added| project::Assignment {
+            course: added.course.clone(),
+            layout: added.layout.clone(),
+            mask: None,
+        })
+        .collect();
+    let new_layout_specs: Vec<LayoutSpec> = new_layouts.iter().map(|(l, _, _)| l.clone()).collect();
+    let edit_error = |source| super::edit::edit_error(&loaded.path, source);
+    // Every edit is tried in memory first: a project that cannot take one of them (an inline `layouts`,
+    // `assignments` or `sources`) is found before the first write, also with `--dry-run`.
+    let courses_path = new_source.then_some(courses_rel.as_path());
+    project::check_additions(
+        &loaded.path,
+        &project::Additions {
+            sources_courses: courses_path,
+            layouts: &new_layout_specs,
+            assignments: &new_assignments,
+        },
+    )
+    .map_err(edit_error)?;
+
+    let written = if args.dry_run {
+        false
+    } else {
+        write_additions(
+            &loaded.path,
+            courses_path,
+            &new_layout_specs,
+            &new_assignments,
+        )?
+    };
     Ok(UpdateResult {
         path: loaded.path,
         layouts_added,
         assignments_added,
         present,
         stale,
+        sources_added: new_source.then(|| courses_rel.clone()),
         written,
     })
+}
+
+/// What `update` has written to the project file so far.
+#[derive(Default)]
+struct Wrote {
+    sources: bool,
+    layouts: usize,
+    assignments: usize,
+}
+
+impl Wrote {
+    fn any(&self) -> bool {
+        self.sources || self.layouts > 0 || self.assignments > 0
+    }
+}
+
+/// Writes `[sources] courses`, the layouts and the assignments, in this order, each through the edit function of
+/// its kind. Returns whether anything was written. `update` adds only: a table that exists now (the file changed
+/// since it was read) is an error and nothing is overwritten. A failure after the first write says what was written.
+fn write_additions(
+    path: &Path,
+    courses: Option<&Path>,
+    layouts: &[LayoutSpec],
+    assignments: &[project::Assignment],
+) -> Result<bool, OpError> {
+    use super::edit::Change;
+    let edit_error = |source| super::edit::edit_error(path, source);
+    let mut wrote = Wrote::default();
+    let result = (|| -> Result<(), OpError> {
+        let changed = || OpError::UpdateChangedMeanwhile {
+            path: path.to_path_buf(),
+        };
+        // The edit functions would replace a table that exists; `update` adds only. So the file is read again
+        // before each write, and a table of the same id that differs from the new one is an error.
+        let current = || super::load_project(path);
+        if let Some(courses) = courses {
+            let loaded = current()?;
+            if loaded
+                .project
+                .sources
+                .courses
+                .as_deref()
+                .is_some_and(|had| had != courses)
+            {
+                return Err(changed());
+            }
+            let (_, change) = project::set_sources_courses(path, courses).map_err(edit_error)?;
+            wrote.sources = change == Change::Added;
+        }
+        for layout in layouts {
+            if current()?
+                .project
+                .layouts
+                .iter()
+                .any(|l| l.id == layout.id && l != layout)
+            {
+                return Err(changed());
+            }
+            let (_, change) = project::set_layout(path, layout).map_err(edit_error)?;
+            wrote.layouts += usize::from(change == Change::Added);
+        }
+        for assignment in assignments {
+            if current()?
+                .project
+                .assignments
+                .iter()
+                .any(|a| a.course == assignment.course && a != assignment)
+            {
+                return Err(changed());
+            }
+            let (_, change) = project::set_assignment(path, assignment).map_err(edit_error)?;
+            wrote.assignments += usize::from(change == Change::Added);
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => Ok(wrote.any()),
+        Err(cause) if wrote.any() => Err(OpError::UpdateStopped {
+            path: path.to_path_buf(),
+            sources: wrote.sources,
+            layouts: wrote.layouts,
+            assignments: wrote.assignments,
+            cause: Box::new(cause),
+        }),
+        Err(cause) => Err(cause),
+    }
 }
 
 /// The control description box of a course layout: top-right corner of the map frame, which the starter's
@@ -940,7 +1056,10 @@ mod tests {
         assert!(added.id.ends_with("-3000"), "{}", added.id);
         assert_eq!(
             result.assignments_added,
-            [("C".to_string(), added.id.clone())]
+            [AssignmentAdded {
+                course: "C".into(),
+                layout: added.id.clone()
+            }]
         );
         assert_eq!(result.present, 2);
         assert!(result.stale.is_empty());
@@ -961,7 +1080,9 @@ mod tests {
                 .any(|a| a.course == "C" && a.layout == added.id)
         );
         let json = serde_json::to_value(&result).unwrap();
-        assert_eq!(json["assignments_added"][0][0], "C");
+        assert_eq!(json["assignments_added"][0]["course"], "C");
+        assert_eq!(json["assignments_added"][0]["layout"], added.id.as_str());
+        assert!(json["sources_added"].is_null());
     }
 
     #[test]
@@ -980,7 +1101,10 @@ mod tests {
         assert!(result.layouts_added.is_empty());
         assert_eq!(
             result.assignments_added,
-            [("B".to_string(), "a4-4000".to_string())]
+            [AssignmentAdded {
+                course: "B".into(),
+                layout: "a4-4000".into()
+            }]
         );
         assert_eq!(result.present, 2);
         assert!(result.written);
@@ -1173,6 +1297,10 @@ mod tests {
         let result = update(&input, &mut |_| {}).unwrap();
         assert_eq!(result.layouts_added.len(), 1);
         assert_eq!(result.layouts_added[0].print_scale, 4000);
+        assert_eq!(
+            result.sources_added.as_deref(),
+            Some(Path::new("courses.xml"))
+        );
         let after = std::fs::read_to_string(&file).unwrap();
         // The exact line, no `..`, no absolute path.
         assert_eq!(
@@ -1200,6 +1328,152 @@ mod tests {
         assert!(layout.elements.is_empty());
         assert!(layout.map_frame.crop);
         assert_eq!(loaded.project.assignments.len(), 3);
+    }
+
+    /// The Lübeck project with course B unassigned (it prints at 4000, like A, on layout `a4-4000`).
+    fn luebeck_without_b() -> (tempfile::TempDir, PathBuf) {
+        let (dir, file) = luebeck_project(false);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let text = text.replace(
+            "[[assignments]]\ncourse = \"B\"\nlayout = \"a4-4000\"\n\n",
+            "",
+        );
+        std::fs::write(&file, text).unwrap();
+        (dir, file)
+    }
+
+    #[test]
+    fn a_layout_without_crop_does_not_take_a_course() {
+        let (_dir, file) = luebeck_without_b();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let plain = text.replacen(
+            "map_frame = { margin_mm = 10.0, crop = true }",
+            "map_frame = { margin_mm = 10.0 }",
+            1,
+        );
+        assert_ne!(plain, text);
+        std::fs::write(&file, &plain).unwrap();
+        let result = update(&up(&file), &mut |_| {}).unwrap();
+        // A plain layout (as `init` writes one at the map scale, or for a paper frame) is no course layout: the
+        // course gets a layout of its own, with crop and a description box.
+        assert_eq!(result.layouts_added.len(), 1);
+        let id = result.layouts_added[0].id.clone();
+        assert_ne!(id, "a4-4000");
+        assert_eq!(result.assignments_added[0].course, "B");
+        assert_eq!(result.assignments_added[0].layout, id);
+        let loaded = load_project(&file).unwrap();
+        let layout = loaded.project.layouts.iter().find(|l| l.id == id).unwrap();
+        assert!(layout.map_frame.crop);
+        assert!(layout.elements.iter().any(|e| e.id == "descriptions"));
+    }
+
+    #[test]
+    fn two_course_layouts_of_one_scale_the_first_in_file_order_takes_the_course() {
+        let (_dir, file) = luebeck_without_b();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let first = "[[layouts]]\nid = \"second-4000\"\nprint_scale = 4000\nmap_frame = { margin_mm = 10.0, crop = true }\n\n";
+        let text = text.replacen(
+            "[[layouts]]\nid = \"a4-4000\"",
+            &format!("{first}[[layouts]]\nid = \"a4-4000\""),
+            1,
+        );
+        std::fs::write(&file, &text).unwrap();
+        let result = update(&up(&file), &mut |_| {}).unwrap();
+        assert!(result.layouts_added.is_empty());
+        assert_eq!(
+            result.assignments_added,
+            [AssignmentAdded {
+                course: "B".into(),
+                layout: "second-4000".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn an_inline_assignments_array_fails_before_anything_is_written() {
+        let (_dir, file) = luebeck_project(true);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let text = cut(&text, "[[assignments]]", "[[numbers]]");
+        let text = text.replacen(
+            "format = 1\n",
+            "format = 1\nassignments = [{ course = \"A\", layout = \"a4-4000\" }, { course = \"B\", layout = \"a4-4000\" }]\n",
+            1,
+        );
+        std::fs::write(&file, text).unwrap();
+        // The new layout could be written; the assignment after it could not. Neither is written, also with
+        // `--dry-run`.
+        let err = assert_error_writes_nothing(&file, &up(&file));
+        assert!(matches!(err, OpError::NotEditable { .. }), "{err:?}");
+        let mut dry = up(&file);
+        dry.dry_run = true;
+        let err = assert_error_writes_nothing(&file, &dry);
+        assert!(matches!(err, OpError::NotEditable { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn a_missing_course_file_of_the_project_and_another_given_is_named() {
+        let (dir, file) = luebeck_project(true);
+        std::fs::remove_file(dir.path().join("courses.ppen")).unwrap();
+        let mut input = up(&file);
+        input.courses = Some(dir.path().join("courses.xml"));
+        let err = assert_error_writes_nothing(&file, &input);
+        assert!(
+            matches!(err, OpError::UpdateCourseFileMissing { .. }),
+            "{err:?}"
+        );
+    }
+
+    fn assignment(course: &str, layout: &str) -> project::Assignment {
+        project::Assignment {
+            course: course.into(),
+            layout: layout.into(),
+            mask: None,
+        }
+    }
+
+    #[test]
+    fn a_table_that_exists_now_is_never_overwritten() {
+        let (_dir, file) = luebeck_project(false);
+        let before = std::fs::read(&file).unwrap();
+        // The file has an assignment of A to a4-4000; adding another layout for A would change it.
+        let err = write_additions(&file, None, &[], &[assignment("A", "a3-3000")]).unwrap_err();
+        assert!(
+            matches!(err, OpError::UpdateChangedMeanwhile { .. }),
+            "{err:?}"
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn a_failure_after_the_first_write_says_what_was_written() {
+        let (_dir, file) = luebeck_project(false);
+        let loaded = load_project(&file).unwrap();
+        let mut layout = loaded.project.layouts[0].clone();
+        layout.id = "extra-4000".into();
+        let err =
+            write_additions(&file, None, &[layout], &[assignment("A", "a3-3000")]).unwrap_err();
+        let OpError::UpdateStopped {
+            sources,
+            layouts,
+            assignments,
+            cause,
+            ..
+        } = err
+        else {
+            panic!("{err:?}");
+        };
+        assert!(!sources);
+        assert_eq!((layouts, assignments), (1, 0));
+        assert!(matches!(*cause, OpError::UpdateChangedMeanwhile { .. }));
+        // The layout is in the file, which loads.
+        assert!(
+            load_project(&file)
+                .unwrap()
+                .project
+                .layouts
+                .iter()
+                .any(|l| l.id == "extra-4000")
+        );
     }
 
     /// The bytes of the project file and, after `update` failed, the same bytes.
