@@ -101,7 +101,8 @@ sends no data about the person or the project. `freemapper-print update --mode o
 
 If you can run commands (Claude Code, Codex), use the command line. One command does one blocking job and
 prints the result; with MCP every tool call is another turn that re-reads the whole conversation, which costs
-tokens. Pass `--lang en` when you parse the output.
+tokens. For `check` and `export` read `--json` (below) instead of parsing the text; pass `--lang en` for the
+commands that have no `--json`.
 
 Do not repeat the switches from memory: `freemapper-print --help` lists the commands and
 `freemapper-print <command> --help` the switches, in the language of `--lang`.
@@ -130,15 +131,17 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 | `update` | From 0.8.0 on: installs the newest signed release over this program. `--check` (exit 10 when a newer version exists), `--yes`, `--version <X.Y.Z>`, `--rollback`, `--mode notify\|install\|off`. |
 | `mcp` | The MCP server. |
 
-`<project>` is `freemapper-print.toml` or the folder that holds it. Results and notes go to stdout; errors go to
-stderr. Exit codes: 0 on success; 1 when a file cannot be loaded, drawn or written, when `check` finds notes
+`<project>` is `freemapper-print.toml` or the folder that holds it. Most commands write their result and notes lines
+to stderr, `check` and `export` included. Stdout holds the list of `descriptions`, the report of `init --update` and
+the JSON document of `check --json` and `export --json`; errors go to stderr. Exit codes: 0 on success; 1 when a file cannot be loaded, drawn or written, when `check` finds notes
 (notes marked Info do not count) or when `init` finds an existing project file; 2 when the command line is wrong,
 for example an unknown layout, course or control; 10 when `update --check` finds a newer version. `export` exits 0 when every PDF is written, even with notes.
 
 After `init`, `check`, `export` and `render` the program may print one line on stderr that a newer version exists. Pass
 it on to the person in your own words and ask before you run `update --yes`; do not update on your own. In mode `install` the person has asked for updates
 in advance: after a command that exits 0 the program installs by itself, and the progress and result lines go to
-stdout.
+stdout, or to stderr when the command ran with `--json`. A program that calls freemapper-print sets
+`FREEMAPPER_PRINT_UPDATE=off`, because in mode `install` the program replaces itself after a successful export.
 
 `edit` starts a local server and a page in a browser for a person who wants to see the sheet and move things with
 the mouse. It blocks until the person clicks Done or presses Ctrl+C and needs someone at the browser, so an agent
@@ -154,7 +157,12 @@ the MCP tools `check_project` and `export_project` with a top-level `version` an
 fields do not raise it, so ignore fields you do not know. Read the codes (`kind`, `severity`) and numbers and show
 `message` to the person. Exit codes stay as without `--json`: `check` exits 1 when `needs_attention` is true. On an
 error stdout is empty and the message is text on stderr, so read stdout only after exit code 0 (for `check` also 1).
-The manual (chapter 5) lists every field.
+`check` exits 1 when `needs_attention` is true and then prints the document; exit 1 with an empty stdout is an error.
+`paper` is left out for a layout with its own `page_mm`; `print.page_mm` (`[width, height]` in mm) is the real size.
+`out_dir` and the file paths are absolute. A course that is left out of the print (forks or loops, alternative
+controls at one stop) comes as a note of kind `course_variations` or `course_alternative_controls` in `course_file`
+(`check`) or `notes` (`export`), with the course in `course`. The manual (chapter 5) lists every field and every
+`kind`.
 
 ### What the command line does not cover
 

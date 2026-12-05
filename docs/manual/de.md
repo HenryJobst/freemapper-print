@@ -402,12 +402,12 @@ freemapper-print export stadtsprint --json
 ```
 
 Ein Programm, das freemapper-print aufruft, sollte `--json` lesen und nicht den Text von `check` und `export`, denn
-der Text ist übersetzt und kann sich ändern. Mit `--json` steht auf der Standardausgabe ein JSON-Dokument und ein
+der Text ist übersetzt und kann sich ändern. Mit `--json` stehen auf der Standardausgabe ein JSON-Dokument und ein
 Zeilenumbruch, sonst nichts: keine Layout-Zeilen, keine Zusammenfassung, kein Hinweis zum Drucken. Das Dokument ist
 dasselbe, das die MCP-Werkzeuge `check_project` und `export_project` liefern, mit einem Feld mehr und ohne ihre
 Grenze von 200 Einträgen.
 
-`version` ist das erste Feld und heute 1. Es steigt, wenn ein Feld wegfällt oder umbenannt wird oder wenn ein Feld
+`version` ist das erste Feld und derzeit 1. Es steigt, wenn ein Feld wegfällt oder umbenannt wird oder wenn ein Feld
 oder ein Wert eine andere Bedeutung bekommt. Ein neues Feld lässt es unverändert; wer das Dokument liest, sollte
 Felder, die er nicht kennt, übergehen. Feldnamen, `kind` und `severity` bleiben, wie sie sind; `message` und
 `reminder` sind Text in der Sprache von `--lang` und können sich ändern, ein Programm liest also die anderen Felder.
@@ -421,11 +421,11 @@ Felder, die er nicht kennt, übergehen. Feldnamen, `kind` und `severity` bleiben
 | `needs_attention` | `true`, wenn ein Hinweis nicht „Zur Information“ ist oder ein Blatt sich nicht zeichnen ließ. Der Exit-Code ist dann 1. |
 | `course_file` | Die Hinweise zur Bahndatei als Ganzes, eine Liste von Hinweisen; `null` ohne Bahndatei. |
 | `courses` | Ein Blatt je Bahn. |
-| `layouts` | Ein Blatt je Layout, das keine Bahn benutzt. |
+| `layouts` | Jedes Layout einmal als Blatt ohne Bahn, wie `export --layout` es schreibt. Bei einer Bahndatei werden die Bahnen zusätzlich auf ihren Layouts gezeichnet, in `courses`. |
 
 Ein Blatt hat `outcome` (`drawn`, oder `failed`, wenn es sich nicht zeichnen ließ), `course` (`null` bei einem
-Layout), `layout`, `paper` und `print` (beide fehlen bei `failed`), `needs_attention`, `description` (nur bei einer
-Bahn mit einer Zeile `[[description_placements]]`) und `notes`. `print` hat `page_mm` (Breite und Höhe der Seite),
+Layout), `layout`, `paper` und `print` (beide fehlen bei `failed`; `paper` fehlt auch, wenn das Layout ein eigenes `page_mm` setzt, weil ein nominelles Papier die falsche Größe nennen würde), `needs_attention`, `description` (nur bei einer
+Bahn mit einer Zeile `[[description_placements]]`) und `notes`. `print` hat `page_mm` (eine Liste `[Breite, Höhe]` in mm, die wirkliche Größe der Seite in der gedruckten Ausrichtung),
 `print_scale`, `geometry_factor` und `symbol_factor`. `description` hat `rect_mm` (`x`, `y`, `width`, `height` in mm
 von links oben auf der Seite), `cell_mm`, `auto` und `fallback`. Ein Hinweis hat `kind` (ein stabiler Name wie
 `overflow`), `severity` (`info`, `warning` oder `error`), `course` (oder `null`) und `message`.
@@ -441,11 +441,17 @@ von links oben auf der Seite), `cell_mm`, `auto` und `fallback`. Ein Hinweis hat
 | `reminder` | Der Hinweis, in Originalgröße zu drucken; fehlt, wenn nichts geschrieben wurde. |
 | `message` | Warum nichts geschrieben wurde, wenn die Bahndatei keine Bahn zum Exportieren hat. Sonst fehlt es. |
 
-Eine Datei hat `path` und `bytes` (`null`, wenn sich die Größe nicht lesen ließ). Ein PDF je Layout oder Bahn hat
+`out_dir` und jeder `path` sind absolut, auch wenn `--out-dir` relativ war: Das Programm hängt es an den Arbeitsordner. Eine Datei hat `path` und `bytes` (`null`, wenn sich die Größe nicht lesen ließ). Ein PDF je Layout oder Bahn hat
 außerdem `layout`, `paper` und `print` und, außer bei einem Layout ohne Bahn, `course`. Die Einzeldatei von
 `--single-file` hat stattdessen `pages`: Ihre Seiten können mehrere Layouts benutzen, deshalb nennt sie keines.
 
-Die Exit-Codes sind dieselben wie ohne `--json`: `check` endet mit 1, wenn `needs_attention` wahr ist, `export` mit
+Hinweise eines Blatts ohne Bahn tragen `course: null`, in einem Projekt ohne Bahndatei also alle. Die Texte von `message` und `reminder` benutzen die Wörter der Kommandozeile mit ihren Schaltern (etwa `--out-dir`), nicht die der MCP-Werkzeuge.
+
+Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
+
+Zwei Namen bedeuten, dass eine Bahn nicht gedruckt wird: `course_variations` (Gabelungen oder Schleifen, Variationen von Purple Pen) und `course_alternative_controls` (alternative Posten an einer Station). Sie kommen als Hinweise mit dem Schweregrad `warning` und dem Namen der Bahn in `course`. Bei einer Bahndatei stehen sie bei `check` in `course_file`, bei `export` in `notes`; die Bahn hat kein Blatt in `courses` und keine Datei in `files`. `course_forked` informiert nur: Die Varianten einer Gabelung drucken je ein eigenes Blatt.
+
+Die Exit-Codes sind dieselben wie ohne `--json`. `check` endet mit 1, wenn `needs_attention` wahr ist, und gibt dann das Dokument aus. Exit-Code 1 bei leerer Standardausgabe ist ein Fehler, kein Ergebnis. `export` endet mit
 0, sobald die PDFs geschrieben sind, auch bei Hinweisen. Geht etwas schief, etwa ein Projekt, das sich nicht laden
 lässt, oder ein PDF, das sich nicht schreiben lässt, gibt das Programm die Meldung als Text auf der Fehlerausgabe
 aus, die Standardausgabe bleibt leer und der Exit-Code ist nicht 0. Ein Programm liest die Standardausgabe also nur
