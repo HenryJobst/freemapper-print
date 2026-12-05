@@ -7,6 +7,17 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Added
+
+- Courses with forks and loops from Purple Pen print (ADR 0086, issue #22). Each chosen variation becomes a course of its own named `<course> <code>`, with its own sheet and PDF (`Gabel A.pdf`), the control numbers and control description of its route, and its length. The codes follow Purple Pen's letters; upper and lower case count. You choose the variations in three places: `variations = ["A", "B"]` on the course's `[[assignments]]` row, a team table from Purple Pen's IOF XML relay export under `[sources] assignments` (every variation a team runs), or `export --course Gabel --variant A` for one export, which replaces the other two. `--course "Gabel A"` exports one variation. A variation has no rows of its own: the course's layout, mask, description placement and number corrections apply to all its variations, and `numbers accept`, `descriptions set`/`accept` and `masks window --assign` given a variation write the course's row. At most 500 variations of one course print per run.
+- `check` prints a line per course with forks or loops (number of variations, the variations that print, the first codes). `check --json` and the MCP tool `check_project` have the field `variations`, `list_courses` and `project_info` have `variation_courses`, and `export_project` takes `variants`. New note kinds: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken` and `variation_control_not_visited`; `version` stays 1.
+
+### Changed
+
+- A course with forks or loops and no chosen variation is still left out, but the note `course_variations` now says how many variations it has, lists the codes (up to 50) and names the ways to choose. A course whose forks or loops the program cannot read, for example a loop inside a loop, is left out with a note that names the reason.
+- `export` writes nothing and exits 1 when the project file chooses a variation that cannot print: an unknown code, more than 500 variations, or a variation named like another course. That holds also when `--course` selects another course. `--variant` with an unknown code, on a course without forks or loops, or without exactly one `--course` exits 2, and so does `--course` naming a course with forks or loops but no chosen variation.
+- The core pin moves from freemapper-core v0.34.0 to v0.36.0, which reads forks and loops and the team table.
+
 ## [0.17.0] - 2026-12-05
 
 ### Added

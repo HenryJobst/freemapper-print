@@ -7,6 +7,17 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Bahnen mit Gabelungen und Schleifen aus Purple Pen werden gedruckt (ADR 0086, Issue #22). Jede gewählte Variante wird eine eigene Bahn namens `<Bahn> <Code>`, mit eigenem Blatt und PDF (`Gabel A.pdf`), den Postennummern und der Postenbeschreibung ihres Wegs und ihrer Länge. Die Codes folgen den Buchstaben von Purple Pen; Groß- und Kleinschreibung zählt. Gewählt wird an drei Stellen: `variations = ["A", "B"]` in der Zuordnung `[[assignments]]` der Bahn, eine Staffelzuordnung aus dem IOF-XML-Staffelexport von Purple Pen unter `[sources] assignments` (jede Variante, die eine Mannschaft läuft) oder `export --course Gabel --variant A` für einen Export, das die beiden anderen ersetzt. `--course "Gabel A"` exportiert eine Variante. Eine Variante hat keine eigenen Einträge: Layout, Abdeckung, Platzierung der Beschreibung und Nummernkorrekturen der Bahn gelten für alle ihre Varianten, und `numbers accept`, `descriptions set`/`accept` und `masks window --assign` schreiben bei einer Variante den Eintrag der Bahn. Von einer Bahn werden je Lauf höchstens 500 Varianten gedruckt.
+- `check` gibt je Bahn mit Gabelungen oder Schleifen eine Zeile aus (Zahl der Varianten, die gedruckten Varianten, die ersten Codes). `check --json` und das MCP-Werkzeug `check_project` haben das Feld `variations`, `list_courses` und `project_info` haben `variation_courses`, und `export_project` nimmt `variants`. Neue Arten von Hinweisen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken` und `variation_control_not_visited`; `version` bleibt 1.
+
+### Geändert
+
+- Eine Bahn mit Gabelungen oder Schleifen ohne gewählte Variante fehlt weiterhin, aber der Hinweis `course_variations` nennt jetzt die Zahl ihrer Varianten, die Codes (bis zu 50) und die Wege, sie zu wählen. Eine Bahn, deren Gabelungen oder Schleifen das Programm nicht lesen kann, etwa eine Schleife in einer Schleife, fehlt mit einem Hinweis, der den Grund nennt.
+- `export` schreibt nichts und endet mit Exit-Code 1, wenn die Projektdatei eine Variante wählt, die sich nicht drucken lässt: einen unbekannten Code, mehr als 500 Varianten oder eine Variante, die wie eine andere Bahn heißt. Das gilt auch, wenn `--course` eine andere Bahn auswählt. `--variant` mit einem unbekannten Code, bei einer Bahn ohne Gabelungen oder Schleifen oder ohne genau ein `--course` endet mit Exit-Code 2, ebenso `--course` mit einer Bahn mit Gabelungen oder Schleifen, von der keine Variante gewählt ist.
+- Der Kern-Pin steigt von freemapper-core v0.34.0 auf v0.36.0, das Gabelungen, Schleifen und die Staffelzuordnung liest.
+
 ## [0.17.0] - 2026-12-05
 
 ### Hinzugefügt
