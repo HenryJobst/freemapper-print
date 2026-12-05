@@ -41,8 +41,8 @@ What it does already:
   description from Purple Pen files (IOF XML has no descriptions);
 - courses with forks and loops from Purple Pen (relays, mass starts): each chosen variation prints as a sheet and a
   PDF of its own, `<course> <code>`, with the control numbers and control description of its own route. The
-  variations to print come from the course's assignment in the project file, from Purple Pen's relay team table,
-  or from `export --variant`;
+  variations to print come from the course's assignment in the project file (over MCP the tool `set_variations`
+  writes it), from Purple Pen's relay team table, or from `export --variant`;
 - control numbers where the course file puts them, or placed by the program so that they leave legs, circles and
   the map's point and line symbols free; `check` suggests a better place, `numbers accept` writes it into the
   project;
@@ -69,7 +69,7 @@ What it does already:
   of the courses it applies to;
 - `check` warns about controls, mandatory legs, out-of-bounds areas and other course overprint that lie under a
   mask;
-- an MCP server (`freemapper-print mcp`) with seventeen tools, through which an AI agent such as Claude Code reads
+- an MCP server (`freemapper-print mcp`) with eighteen tools, through which an AI agent such as Claude Code reads
   and checks a project, enters masks, number positions, description placements, layouts and sheet elements, and writes the PDFs;
 - messages and help in German and English; a full disk leaves no half-written PDF, and the program never writes
   through a link at the target.

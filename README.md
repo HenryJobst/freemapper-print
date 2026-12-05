@@ -41,8 +41,9 @@ Das kann es schon:
   Postenbeschreibung aus Purple-Pen-Dateien (IOF-XML kennt keine Beschreibungen);
 - Bahnen mit Gabelungen und Schleifen aus Purple Pen (Staffeln, Massenstarts): Jede gewählte Variante wird als
   eigenes Blatt und eigenes PDF gedruckt, `<Bahn> <Code>`, mit den Postennummern und der Postenbeschreibung ihres
-  eigenen Wegs. Welche Varianten gedruckt werden, steht in der Zuordnung der Bahn in der Projektdatei, in der
-  Staffelzuordnung von Purple Pen oder kommt von `export --variant`;
+  eigenen Wegs. Welche Varianten gedruckt werden, steht in der Zuordnung der Bahn in der Projektdatei (über MCP
+  schreibt sie das Werkzeug `set_variations`), in der Staffelzuordnung von Purple Pen oder kommt von
+  `export --variant`;
 - Postennummern dort, wo die Bahndatei sie hinsetzt, oder vom Programm so platziert, dass sie Strecken, Kreise und
   die Punkt- und Liniensymbole der Karte frei lassen; `check` schlägt einen besseren Platz vor, `numbers accept`
   schreibt ihn ins Projekt;
@@ -71,7 +72,7 @@ Das kann es schon:
   Abdeckung der Bahnen, für die es gilt;
 - `check` warnt vor Posten, Pflichtstrecken, Sperrgebieten und anderem Bahnaufdruck, die unter einer Abdeckung
   liegen;
-- einen MCP-Server (`freemapper-print mcp`) mit siebzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
+- einen MCP-Server (`freemapper-print mcp`) mit achtzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
   liest, prüft, Abdeckungen, Postennummern, die Lage der Postenbeschreibung, Layouts und Blattelemente einträgt und die PDFs schreibt;
 - Meldungen und Hilfe auf Deutsch und Englisch; ein volles Laufwerk hinterlässt kein halbes PDF, und das Programm
   schreibt nie durch einen Link am Ziel.
