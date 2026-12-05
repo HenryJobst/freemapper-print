@@ -34,6 +34,9 @@ ignore = [
     # `chrono` is unmaintained. It reaches the graph through rmcp and schemars, and neither has a release
     # without it; the advisory names missing maintenance, not a vulnerability (ADR 0068, amendment 2026-11-19).
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; reachable through rmcp/schemars, no release without it" },
+    # pin-project-lite 0.2.14 to 0.2.18 are yanked and 0.2.19 (2026-12-02) is younger than the two weeks of ADR 0006.
+    # Take 0.2.19 on 2026-12-16 with `cargo update -p pin-project-lite` and delete this line.
+    { crate = "pin-project-lite@0.2.17", reason = "yanked; the only newer release is younger than two weeks (ADR 0006), update on 2026-12-16" },
 ]
 
 [bans]
