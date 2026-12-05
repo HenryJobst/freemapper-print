@@ -45,6 +45,21 @@ pub fn set_layout(
 ) -> Result<(LoadedProject, Change), ProjectError> {
     let file = path.display().to_string();
     let (old, before) = read(path)?;
+    match plan_layout(path, &file, &old, &before, layout)? {
+        None => Ok((before, Change::Unchanged)),
+        Some(planned) => write_planned(path, &old, planned),
+    }
+}
+
+/// The edit `set_layout` would make to `old` (read as `before`); `None` when the file has the layout already.
+fn plan_layout(
+    path: &Path,
+    file: &str,
+    old: &[u8],
+    before: &LoadedProject,
+    layout: &LayoutSpec,
+) -> Result<Option<Planned>, ProjectError> {
+    let file = file.to_string();
     let at = before
         .project
         .layouts
@@ -54,7 +69,7 @@ pub fn set_layout(
     if let Some(i) = at {
         new.elements = before.project.layouts[i].elements.clone();
         if before.project.layouts[i] == new {
-            return Ok((before, Change::Unchanged));
+            return Ok(None);
         }
     }
     let mut expected = before.project.clone();
@@ -62,12 +77,12 @@ pub fn set_layout(
         Some(i) => expected.layouts[i] = new.clone(),
         None => expected.layouts.push(new.clone()),
     }
-    check(&file, &before, &expected)?;
+    check(&file, before, &expected)?;
     let not_editable = || ProjectError::NotEditable {
         file: file.clone(),
         target: EditTarget::Layout(layout.id.clone()),
     };
-    let doc = Doc::new(text_of(&old).ok_or_else(not_editable)?);
+    let doc = Doc::new(text_of(old).ok_or_else(not_editable)?);
     let layouts = doc.arrays(&["layouts"], 0..doc.lines.len());
     if layouts.len() != before.project.layouts.len() {
         return Err(not_editable());
@@ -92,7 +107,7 @@ pub fn set_layout(
             Change::Added
         }
     };
-    finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+    plan(path, &file, old, edits, expected, change, &not_editable).map(Some)
 }
 
 /// Adds the sheet element `element` to the layout `layout` (`None`: to the shared elements), or replaces the
@@ -220,25 +235,40 @@ pub fn set_assignment(
 ) -> Result<(LoadedProject, Change), ProjectError> {
     let file = path.display().to_string();
     let (old, before) = read(path)?;
+    match plan_assignment(path, &file, &old, &before, assignment)? {
+        None => Ok((before, Change::Unchanged)),
+        Some(planned) => write_planned(path, &old, planned),
+    }
+}
+
+/// The edit `set_assignment` would make to `old` (read as `before`); `None` when the file has it already.
+fn plan_assignment(
+    path: &Path,
+    file: &str,
+    old: &[u8],
+    before: &LoadedProject,
+    assignment: &Assignment,
+) -> Result<Option<Planned>, ProjectError> {
+    let file = file.to_string();
     let at = before
         .project
         .assignments
         .iter()
         .position(|a| a.course == assignment.course);
     if at.is_some_and(|i| before.project.assignments[i] == *assignment) {
-        return Ok((before, Change::Unchanged));
+        return Ok(None);
     }
     let mut expected = before.project.clone();
     match at {
         Some(i) => expected.assignments[i] = assignment.clone(),
         None => expected.assignments.push(assignment.clone()),
     }
-    check(&file, &before, &expected)?;
+    check(&file, before, &expected)?;
     let not_editable = || ProjectError::NotEditable {
         file: file.clone(),
         target: EditTarget::Assignment(assignment.course.clone()),
     };
-    let doc = Doc::new(text_of(&old).ok_or_else(not_editable)?);
+    let doc = Doc::new(text_of(old).ok_or_else(not_editable)?);
     let assignments = doc.arrays(&["assignments"], 0..doc.lines.len());
     if assignments.len() != before.project.assignments.len() {
         return Err(not_editable());
@@ -271,7 +301,7 @@ pub fn set_assignment(
             Change::Added
         }
     };
-    finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+    plan(path, &file, old, edits, expected, change, &not_editable).map(Some)
 }
 
 /// Sets `[sources] courses` to `courses` (relative to the project file): a new line after the last key of the
@@ -284,18 +314,33 @@ pub fn set_sources_courses(
 ) -> Result<(LoadedProject, Change), ProjectError> {
     let file = path.display().to_string();
     let (old, before) = read(path)?;
+    match plan_sources_courses(path, &file, &old, &before, courses)? {
+        None => Ok((before, Change::Unchanged)),
+        Some(planned) => write_planned(path, &old, planned),
+    }
+}
+
+/// The edit `set_sources_courses` would make to `old` (read as `before`); `None` when the file has it already.
+fn plan_sources_courses(
+    path: &Path,
+    file: &str,
+    old: &[u8],
+    before: &LoadedProject,
+    courses: &Path,
+) -> Result<Option<Planned>, ProjectError> {
+    let file = file.to_string();
     if before.project.sources.courses.as_deref() == Some(courses) {
-        return Ok((before, Change::Unchanged));
+        return Ok(None);
     }
     let had = before.project.sources.courses.clone();
     let mut expected = before.project.clone();
     expected.sources.courses = Some(courses.to_path_buf());
-    check(&file, &before, &expected)?;
+    check(&file, before, &expected)?;
     let not_editable = || ProjectError::NotEditable {
         file: file.clone(),
         target: EditTarget::SourcesCourses,
     };
-    let doc = Doc::new(text_of(&old).ok_or_else(not_editable)?);
+    let doc = Doc::new(text_of(old).ok_or_else(not_editable)?);
     let header = (0..doc.lines.len())
         .find(|&i| matches!(&doc.kinds[i], Kind::Header(n, false) if n.as_slice() == ["sources"]))
         .ok_or_else(not_editable)?;
@@ -315,7 +360,84 @@ pub fn set_sources_courses(
     } else {
         Change::Added
     };
-    finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+    plan(path, &file, old, edits, expected, change, &not_editable).map(Some)
+}
+
+/// An edit of the project file that is planned, not written yet.
+struct Planned {
+    /// The new text of the file.
+    new: String,
+    /// The project the new text reads back as.
+    loaded: LoadedProject,
+    expected: Project,
+    change: Change,
+}
+
+/// Applies `edits` to `old` in memory and checks that the text reads back as `expected`.
+fn plan(
+    path: &Path,
+    file: &str,
+    old: &[u8],
+    edits: Vec<Edit>,
+    expected: Project,
+    change: Change,
+    not_editable: &impl Fn() -> ProjectError,
+) -> Result<Planned, ProjectError> {
+    let (new, loaded) = prepare(path, file, old, edits, &expected, not_editable)?;
+    Ok(Planned {
+        new,
+        loaded,
+        expected,
+        change,
+    })
+}
+
+/// Replaces the file with the planned text, as [`finish`] does.
+fn write_planned(
+    path: &Path,
+    old: &[u8],
+    planned: Planned,
+) -> Result<(LoadedProject, Change), ProjectError> {
+    let Planned {
+        new,
+        expected,
+        change,
+        ..
+    } = planned;
+    rewrite(path, old, new.as_bytes(), |lp| lp.project == expected).map(|lp| (lp, change))
+}
+
+/// The additions `init --update` makes to a project file.
+#[derive(Debug, Clone, Copy)]
+pub struct Additions<'a> {
+    /// `[sources] courses`, relative to the project file; `None` leaves it as it is.
+    pub sources_courses: Option<&'a Path>,
+    pub layouts: &'a [LayoutSpec],
+    pub assignments: &'a [Assignment],
+}
+
+/// Checks in memory that [`set_sources_courses`], [`set_layout`] for each layout and [`set_assignment`] for each
+/// assignment, in this order, would all succeed on the file at `path`, and returns the first error they would
+/// give. Nothing is written, so a project that cannot take every edit is found before the first one is made.
+pub fn check_additions(path: &Path, additions: &Additions<'_>) -> Result<(), ProjectError> {
+    let file = path.display().to_string();
+    let (mut old, mut current) = read(path)?;
+    if let Some(courses) = additions.sources_courses
+        && let Some(p) = plan_sources_courses(path, &file, &old, &current, courses)?
+    {
+        (old, current) = (p.new.into_bytes(), p.loaded);
+    }
+    for layout in additions.layouts {
+        if let Some(p) = plan_layout(path, &file, &old, &current, layout)? {
+            (old, current) = (p.new.into_bytes(), p.loaded);
+        }
+    }
+    for assignment in additions.assignments {
+        if let Some(p) = plan_assignment(path, &file, &old, &current, assignment)? {
+            (old, current) = (p.new.into_bytes(), p.loaded);
+        }
+    }
+    Ok(())
 }
 
 /// Sets the placement row of `row.course` to `row`: its position, fallback and start size. A course without a row
@@ -1865,6 +1987,95 @@ layout = "a4"
         let body = "format = 1\nsources = { map = \"m.omap\" }\n\n[event]\ntitle = \"T\"\n\n[[layouts]]\nid = \"a4\"\n\n[map]\nkind = \"forest\"\n";
         let (_dir, path) = temp(body);
         let err = set_sources_courses(&path, Path::new("c.ppen")).unwrap_err();
+        assert!(matches!(err, ProjectError::NotEditable { .. }), "{err:?}");
+        assert_eq!(text(&path), body);
+    }
+
+    fn new_layout(id: &str) -> LayoutSpec {
+        LayoutSpec {
+            id: id.into(),
+            paper: Paper::A3,
+            page_mm: None,
+            orientation: Orientation::Auto,
+            print_scale: Some(7500),
+            map_frame: MapFrameSpec::default(),
+            north_lines: NorthLines::Auto,
+            hide_parts: Vec::new(),
+            view: Vec::new(),
+            elements: Vec::new(),
+            hide_shared: Vec::new(),
+        }
+    }
+
+    fn assignment(course: &str, layout: &str) -> Assignment {
+        Assignment {
+            course: course.into(),
+            layout: layout.into(),
+            mask: None,
+        }
+    }
+
+    #[test]
+    fn check_additions_accepts_what_the_edits_can_make_and_writes_nothing() {
+        let (_d, path) = temp(PROJECT);
+        let layouts = [new_layout("a3")];
+        // The assignment names the layout the check itself adds first.
+        let assignments = [assignment("B", "a3")];
+        check_additions(
+            &path,
+            &Additions {
+                sources_courses: Some(Path::new("c.ppen")),
+                layouts: &layouts,
+                assignments: &assignments,
+            },
+        )
+        .unwrap();
+        assert_eq!(text(&path), PROJECT);
+    }
+
+    #[test]
+    fn check_additions_finds_an_inline_assignments_array_before_any_write() {
+        let body = "format = 1\nassignments = [{ course = \"A\", layout = \"a4\" }]\n[event]\ntitle = \"T\"\n\
+                    [sources]\nmap = \"m.omap\"\n[map]\nkind = \"forest\"\n[[layouts]]\nid = \"a4\"\n";
+        let (_d, path) = temp(body);
+        // The new layout is fine; the assignment after it cannot be written.
+        let layouts = [new_layout("a3")];
+        let assignments = [assignment("B", "a3")];
+        let err = check_additions(
+            &path,
+            &Additions {
+                sources_courses: None,
+                layouts: &layouts,
+                assignments: &assignments,
+            },
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ProjectError::NotEditable {
+                    target: EditTarget::Assignment(_),
+                    ..
+                }
+            ),
+            "{err:?}"
+        );
+        assert_eq!(text(&path), body);
+    }
+
+    #[test]
+    fn check_additions_refuses_an_inline_sources_table() {
+        let body = "format = 1\nsources = { map = \"m.omap\" }\n\n[event]\ntitle = \"T\"\n\n[[layouts]]\nid = \"a4\"\n\n[map]\nkind = \"forest\"\n";
+        let (_d, path) = temp(body);
+        let err = check_additions(
+            &path,
+            &Additions {
+                sources_courses: Some(Path::new("c.ppen")),
+                layouts: &[],
+                assignments: &[],
+            },
+        )
+        .unwrap_err();
         assert!(matches!(err, ProjectError::NotEditable { .. }), "{err:?}");
         assert_eq!(text(&path), body);
     }

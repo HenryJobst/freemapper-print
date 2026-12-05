@@ -18,8 +18,8 @@ pub use toml::value::Date;
 
 mod edit;
 pub use edit::{
-    Change, set_assignment, set_description_placement, set_element, set_layout,
-    set_sources_courses, try_description_placement,
+    Additions, Change, check_additions, set_assignment, set_description_placement, set_element,
+    set_layout, set_sources_courses, try_description_placement,
 };
 
 /// The only format version this program reads and writes.
