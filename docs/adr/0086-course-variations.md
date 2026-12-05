@@ -159,8 +159,8 @@ gain `variation_courses`. `version` stays 1, because the fields and kinds are ad
   "Es wurde nichts exportiert.". Error output goes through `printable`, which shows a line break as `\n`, and
   `op_error` strips the `Error: `/`Fehler: ` prefix from each note so that the line carries one prefix.
 - The count in texts is passed as a string (`u64` would go through f64 in Fluent); a course with forks or loops has
-  at least 2 variations, so no plural forms are needed. `u64::MAX` reads "more than 18 quintillion" / "mehr als 18
-  Trillionen" through a select on `$saturated`.
+  at least 2 variations, so no plural forms are needed. `u64::MAX` reads "more than 18 quintillion" (German: 18
+  "Trillionen", the long scale) through a select on `$saturated`.
 - Write commands accept the base course name where no sheet is needed (`descriptions set`, `masks corridor
   --course`, `assign_mask`), through `settings_course`. Commands that need a sheet (`numbers accept`,
   `descriptions accept`, `masks window`) take an event course (a printed variation) and write the base row.
