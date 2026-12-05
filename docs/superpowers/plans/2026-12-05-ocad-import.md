@@ -110,7 +110,7 @@
 
 ### Task 7: Documentation, ADR, finish
 
-**Files:** Create `docs/adr/0085-ocad-import.md` (context, decision, every `Ruling:` of the ledger, consequences; update `docs/adr/README.md` index); modify `docs/glossary.md` (OCAD number, import note), `docs/manual/{de,en}.md` (what is read, version 12 and later, stage 1 by number, notes and their meaning, no frames in `.ocd`, forest maps need stage 2, print at 100 % unchanged), `README.md`, `README.en.md` (status, what works), `AGENTS.md` (tell the person: reads `.omap` and OCAD 12 or later `.ocd`; unmapped symbols are named), `CHANGELOG.md`, `CHANGELOG.en.md`, `docs/superpowers/specs/2026-12-05-ocad-import-design.md` (status Accepted), `docs/tests.json` via `tests --fix`.
+**Files:** Create `docs/adr/0086-ocad-import.md` (context, decision, every `Ruling:` of the ledger, consequences; update `docs/adr/README.md` index); modify `docs/glossary.md` (OCAD number, import note), `docs/manual/{de,en}.md` (what is read, version 12 and later, stage 1 by number, notes and their meaning, no frames in `.ocd`, forest maps need stage 2, print at 100 % unchanged), `README.md`, `README.en.md` (status, what works), `AGENTS.md` (tell the person: reads `.omap` and OCAD 12 or later `.ocd`; unmapped symbols are named), `CHANGELOG.md`, `CHANGELOG.en.md`, `docs/superpowers/specs/2026-12-05-ocad-import-design.md` (status Accepted), `docs/tests.json` via `tests --fix`.
 
 - [ ] **Step 1:** write the texts, then run `unslop` and `humanizer` over every user-facing part.
 - [ ] **Step 2:** `scripts/check.sh`, `scripts/check.sh doc`, `scripts/e2e.sh` (the start page filter changed), `tests --fix`, `scripts/badges.sh` as commits.
