@@ -773,11 +773,18 @@ fn assignment_keys(a: &Assignment) -> Result<Keys, ProjectError> {
         course,
         layout,
         mask,
+        variations,
     } = a;
     Ok(vec![
         ("course", Some(value(course)?)),
         ("layout", Some(value(layout)?)),
         ("mask", mask.as_ref().map(value).transpose()?),
+        (
+            "variations",
+            (!variations.is_empty())
+                .then(|| value(variations))
+                .transpose()?,
+        ),
     ])
 }
 
@@ -1438,6 +1445,7 @@ layout = "a4"
             course: "A".into(),
             layout: "a4".into(),
             mask: Some("whiteout-1".into()),
+            variations: Vec::new(),
         };
         let (_, change) = set_assignment(&path, &with_mask).unwrap();
         assert_eq!(change, Change::Changed);
@@ -1446,6 +1454,7 @@ layout = "a4"
             course: "B".into(),
             layout: "a4".into(),
             mask: None,
+            variations: Vec::new(),
         };
         let (lp, change) = set_assignment(&path, &b).unwrap();
         assert_eq!(change, Change::Added);
@@ -1478,6 +1487,28 @@ layout = "a4"
         )
         .unwrap_err();
         assert!(matches!(err, ProjectError::Invalid { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn assign_mask_keeps_variations_on_the_row() {
+        let with_variations = PROJECT.replace(
+            "course = \"A\"\nlayout = \"a4\"\n",
+            "course = \"A\"\nlayout = \"a4\"\nvariations = [\"B\", \"A\"] # which\n",
+        );
+        assert_ne!(with_variations, PROJECT);
+        let (_d, path) = temp(&with_variations);
+        let a = Assignment {
+            course: "A".into(),
+            layout: "a4".into(),
+            mask: Some("whiteout-1".into()),
+            variations: vec!["B".into(), "A".into()],
+        };
+        let (lp, change) = set_assignment(&path, &a).unwrap();
+        assert_eq!(change, Change::Changed);
+        assert_eq!(lp.project.assignments[0].variations, ["B", "A"]);
+        let t = text(&path);
+        assert!(t.contains("variations = [\"B\", \"A\"] # which\n"), "{t}");
+        assert!(t.contains("mask = \"whiteout-1\"\n"), "{t}");
     }
 
     fn placement(course: &str) -> DescriptionPlacement {
@@ -1701,6 +1732,7 @@ layout = "a4"
             course: "A".into(),
             layout: "a4".into(),
             mask: None,
+            variations: Vec::new(),
         };
         set_assignment(&path, &a).unwrap();
         assert_eq!(
@@ -1861,6 +1893,7 @@ layout = "a4"
             course: "A".into(),
             layout: "a4".into(),
             mask: Some("whiteout-1".into()),
+            variations: Vec::new(),
         };
         set_assignment(&path, &a).unwrap();
         assert_eq!(text(&path), format!("{body}\nmask = \"whiteout-1\"\n"));
@@ -2012,6 +2045,7 @@ layout = "a4"
             course: course.into(),
             layout: layout.into(),
             mask: None,
+            variations: Vec::new(),
         }
     }
 

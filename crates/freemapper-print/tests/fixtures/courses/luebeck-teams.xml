@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CourseData xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0">
+  <RaceCourseData>
+    <TeamCourseAssignment>
+      <BibNumber>1</BibNumber>
+      <TeamMemberCourseAssignment>
+        <Leg>1</Leg>
+        <CourseName>Gabel A</CourseName>
+        <CourseFamily>Gabel</CourseFamily>
+      </TeamMemberCourseAssignment>
+      <TeamMemberCourseAssignment>
+        <Leg>2</Leg>
+        <CourseName>Gabel B</CourseName>
+        <CourseFamily>Gabel</CourseFamily>
+      </TeamMemberCourseAssignment>
+      <TeamMemberCourseAssignment>
+        <Leg>3</Leg>
+        <CourseName>Schleife ABC</CourseName>
+        <CourseFamily>Schleife</CourseFamily>
+      </TeamMemberCourseAssignment>
+    </TeamCourseAssignment>
+    <TeamCourseAssignment>
+      <BibNumber>2</BibNumber>
+      <TeamMemberCourseAssignment>
+        <Leg>1</Leg>
+        <CourseName>Gabel C</CourseName>
+        <CourseFamily>Gabel</CourseFamily>
+      </TeamMemberCourseAssignment>
+      <TeamMemberCourseAssignment>
+        <Leg>2</Leg>
+        <CourseName>Staffel A</CourseName>
+        <CourseFamily>Staffel</CourseFamily>
+      </TeamMemberCourseAssignment>
+    </TeamCourseAssignment>
+  </RaceCourseData>
+</CourseData>

@@ -289,6 +289,7 @@ pub fn init(
                 course: name.clone(),
                 layout: layout.id.clone(),
                 mask: None,
+                variations: Vec::new(),
             });
         }
         if !plan.iof {
@@ -740,6 +741,7 @@ pub fn update(
             course: added.course.clone(),
             layout: added.layout.clone(),
             mask: None,
+            variations: Vec::new(),
         })
         .collect();
     let new_layout_specs: Vec<LayoutSpec> = new_layouts.iter().map(|(l, _, _)| l.clone()).collect();
@@ -1428,6 +1430,7 @@ mod tests {
             course: course.into(),
             layout: layout.into(),
             mask: None,
+            variations: Vec::new(),
         }
     }
 

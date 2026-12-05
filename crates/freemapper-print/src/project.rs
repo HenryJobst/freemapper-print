@@ -197,6 +197,10 @@ pub struct Assignment {
     /// The id of a `[[masks]]` entry, or `whiteout-<n>` for a white-out of the course file (ADR 0045).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask: Option<String>,
+    /// The variation letters (or codes) of the course's fork or loop that this row prints, in order. Empty: the
+    /// course prints as before. Codes are checked against the course file at load time, not here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variations: Vec<String>,
 }
 
 /// A control number placement that overrides the course file's. Exactly one of `layout` and `course`
@@ -260,6 +264,10 @@ pub struct Sources {
     /// `check` and `export` (ADR 0025).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub courses: Option<PathBuf>,
+    /// Path of the team table (IOF XML with team assignments), relative to the project file. It is read again at
+    /// every `check` and `export`, like the course file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignments: Option<PathBuf>,
     /// The course file's y axis when it is set; unset, the fit detects it (ADR 0032).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub course_y_axis: Option<YAxis>,
@@ -281,6 +289,7 @@ impl Sources {
         Sources {
             map,
             courses: None,
+            assignments: None,
             course_y_axis: None,
             course_georef_check: true,
         }
@@ -1103,6 +1112,15 @@ fn check_courses(
         && c.as_os_str().is_empty()
     {
         return Err(invalid(file, "sources.courses".into(), "must not be empty"));
+    }
+    if let Some(c) = &p.sources.assignments
+        && c.as_os_str().is_empty()
+    {
+        return Err(invalid(
+            file,
+            "sources.assignments".into(),
+            "must not be empty",
+        ));
     }
     let known = |id: &str| {
         let mut ids: Vec<&str> = p.layouts.iter().map(|l| l.id.as_str()).collect();
@@ -2010,6 +2028,7 @@ pub fn append_mask(
                     course: course.into(),
                     layout: layout.into(),
                     mask: Some(mask.id.clone()),
+                    variations: Vec::new(),
                 };
                 #[derive(Serialize)]
                 struct Wrapper<'a> {
@@ -2586,6 +2605,50 @@ mod tests {
             msg.contains("sources.courses") && msg.contains("must not be empty"),
             "{msg}"
         );
+    }
+
+    #[test]
+    fn sources_assignments_reads_and_empty_is_refused() {
+        let body = HEAD.replace(
+            "map = \"m.omap\"",
+            "map = \"m.omap\"\nassignments = \"teams.xml\"",
+        );
+        let (_d, path) = temp_project(&format!("{body}\n[[layouts]]\nid = \"a\"\n"));
+        let lp = load(&path).unwrap();
+        assert_eq!(
+            lp.project.sources.assignments.as_deref(),
+            Some(Path::new("teams.xml"))
+        );
+        let body = HEAD.replace("map = \"m.omap\"", "map = \"m.omap\"\nassignments = \"\"");
+        let (_d, path) = temp_project(&format!("{body}\n[[layouts]]\nid = \"a\"\n"));
+        let msg = load(&path).unwrap_err().to_string();
+        assert!(
+            msg.contains("sources.assignments") && msg.contains("must not be empty"),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn variations_key_reads_and_round_trips() {
+        let (_d, path) = temp_project(&format!(
+            "{HEAD}\n[[layouts]]\nid = \"a\"\n\n[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a\"\nvariations = [\"B\", \"A\"]\n"
+        ));
+        let lp = load(&path).unwrap();
+        assert_eq!(lp.project.assignments[0].variations, ["B", "A"]);
+        let text = toml::to_string(&lp.project).unwrap();
+        assert!(text.contains("variations = [\"B\", \"A\"]"), "{text}");
+    }
+
+    #[test]
+    fn assignment_without_variations_writes_as_before() {
+        let a = Assignment {
+            course: "A".into(),
+            layout: "a".into(),
+            mask: None,
+            variations: Vec::new(),
+        };
+        let text = toml::to_string(&a).unwrap();
+        assert_eq!(text, "course = \"A\"\nlayout = \"a\"\n");
     }
 
     #[test]
@@ -3216,6 +3279,7 @@ mod tests {
                 course: "Men".into(),
                 layout: "a4".into(),
                 mask: Some("window 3-5".into()),
+                variations: Vec::new(),
             }],
             numbers: vec![NumberCorrection {
                 control: "31".into(),
@@ -4129,6 +4193,7 @@ mod tests {
                 course: "B".into(),
                 layout: "a4".into(),
                 mask: Some("v".into()),
+                variations: Vec::new(),
             }
         );
         // Without an assignment only the mask is added.

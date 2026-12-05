@@ -233,10 +233,19 @@ pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
         // The layout the course prints on now: its assignment's, else the first.
         None => layout_for(&loaded.project, &course).0.id.clone(),
     };
+    // The row's variations stay: `assign` changes layout and mask only.
+    let variations = loaded
+        .project
+        .assignments
+        .iter()
+        .find(|a| a.course == course)
+        .map(|a| a.variations.clone())
+        .unwrap_or_default();
     let assignment = Assignment {
         course,
         layout,
         mask: args.mask.clone(),
+        variations,
     };
     let (_, change) = project::set_assignment(&loaded.path, &assignment)
         .map_err(|source| edit_error(&loaded.path, source))?;
