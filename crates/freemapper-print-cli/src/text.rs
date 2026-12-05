@@ -383,6 +383,8 @@ mod tests {
             "lang",
             "available",
             "path",
+            "given",
+            "project",
             "out",
             "paper",
             "orientation",

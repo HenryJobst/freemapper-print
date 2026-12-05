@@ -703,6 +703,15 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("path" => path.display().to_string())),
         )),
         E::AssignNeedsCourseFile => UsageError(texts.plain("error-assign-no-course-file")).into(),
+        E::UpdateCoursesDiffer { given, project } => UsageError(texts.get(
+            "error-update-courses-differ",
+            Some(&args!(
+                "given" => given.display().to_string(),
+                "project" => project.display().to_string()
+            )),
+        ))
+        .into(),
+        E::UpdateNeedsCourseFile => UsageError(texts.plain("error-update-no-course-file")).into(),
         E::UnknownMask { id, known } => UsageError(if known.is_empty() {
             texts.get(
                 "error-unknown-mask-none",

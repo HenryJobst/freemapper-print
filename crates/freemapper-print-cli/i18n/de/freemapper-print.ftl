@@ -564,6 +564,8 @@ mcp-error-internal = Interner Fehler: { $error }
 
 # ---- MCP-Werkzeuge, die schreiben (M5 Task 3) ----
 error-assign-no-course-file = assign_mask braucht eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
+error-update-courses-differ = Die Bahndatei {$given} ist nicht die des Projekts ({$project}). Ändere [sources] courses in der Projektdatei von Hand, wenn die Datei wechseln soll.
+error-update-no-course-file = Das Projekt nennt keine Bahndatei unter [sources] courses; gib sie mit --courses an.
 error-unknown-mask = Das Projekt hat keine Abdeckungsvariante „{ $id }“; vorhanden sind { $known }
 error-unknown-mask-none = Das Projekt hat keine Abdeckungsvariante „{ $id }“: Die Projektdatei hat keine [[masks]], und die Bahndatei hat keine Abdeckflächen
 error-edit-project = Das Projekt { $path } wurde nicht geändert

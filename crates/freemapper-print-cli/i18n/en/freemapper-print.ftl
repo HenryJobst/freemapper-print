@@ -564,6 +564,8 @@ mcp-error-internal = internal error: { $error }
 
 # ---- MCP write tools (M5 Task 3) ----
 error-assign-no-course-file = assign_mask needs a course file, and the project names none under [sources] courses
+error-update-courses-differ = The course file {$given} is not the project's ({$project}). Edit [sources] courses in the project file by hand if the file should change.
+error-update-no-course-file = The project names no course file under [sources] courses; pass one with --courses.
 error-unknown-mask = the project has no mask variant "{ $id }"; it has { $known }
 error-unknown-mask-none = the project has no mask variant "{ $id }": the project file has no [[masks]], and the course file has no white-out areas
 error-edit-project = the project { $path } was not changed

@@ -14,7 +14,7 @@ use freemapper_print::sheet::LogoCache;
 use serde::Serialize;
 
 use super::check::{SheetCheck, check_layout};
-use super::{OpError, is_format, read_courses, read_map};
+use super::{OpError, is_format, load_project, read_courses, read_map};
 
 /// What `init` takes.
 #[derive(Debug, Clone)]
@@ -200,7 +200,7 @@ pub fn init(
     }
     // The course file is read and fitted before anything is created, so that an error writes nothing.
     let plan = match &args.courses {
-        Some(file) => Some(plan_courses(args, &map, kind, file)?),
+        Some(file) => Some(plan_courses(&args.map, &args.folder, &map, kind, file)?),
         None => None,
     };
     let folder_error = |err: std::io::Error| OpError::CreateFolder {
@@ -252,11 +252,17 @@ pub fn init(
     let mut fitted: Vec<(LayoutSpec, bool, u32)> = Vec::new();
     let mut first: Option<project::Project> = None;
     for &scale in &scales {
-        let mut starter = project::starter(&title, map_rel.clone(), kind, scale, args.sheet_lang);
-        // Course sheets cut the map to the course by design.
-        starter.layouts[0].map_frame.crop = plan.is_some();
         progress(InitProgress::Fitting { scale });
-        let (new, fits) = project::fit_starter(starter, &dir, &map);
+        let (new, fits) = fit_scale(
+            &title,
+            map_rel.clone(),
+            kind,
+            scale,
+            args.sheet_lang,
+            plan.is_some(),
+            &dir,
+            &map,
+        );
         let mut layout = new.layouts[0].clone();
         // With a course file the id names the print scale too, whether the courses need one layout or several.
         if plan.is_some() {
@@ -398,11 +404,31 @@ pub fn init(
     })
 }
 
+/// The starter at one print scale, fitted to the map (A4, A3, passe-partout; see [`project::fit_starter`]). With
+/// `crop` the map frame cuts the map on purpose, as course sheets do. The layout is `layouts[0]` of the project
+/// returned; the flag says whether the sheet fits without notes.
+#[allow(clippy::too_many_arguments)]
+fn fit_scale(
+    title: &str,
+    map_rel: PathBuf,
+    kind: MapKind,
+    scale: u32,
+    lang: SheetLang,
+    crop: bool,
+    dir: &Path,
+    map: &MapDocument,
+) -> (project::Project, bool) {
+    let mut starter = project::starter(title, map_rel, kind, scale, lang);
+    starter.layouts[0].map_frame.crop = crop;
+    project::fit_starter(starter, dir, map)
+}
+
 /// Reads and fits the course file of `init --courses` with the real loader, so that a course file that does
 /// not fit the map stops `init` before it writes anything. A `.ppen` gives each course its print scale (the
 /// map scale where the file has none); IOF XML has none, so every course takes the map scale.
 fn plan_courses(
-    args: &InitArgs,
+    map_file: &Path,
+    folder: &Path,
     map: &MapDocument,
     kind: MapKind,
     file: &Path,
@@ -412,12 +438,14 @@ fn plan_courses(
         source: anyhow::Error::new(err),
     })?;
     let map_scale = map.georef.scale_denominator;
-    let map_path = args.map.canonicalize().unwrap_or_else(|_| args.map.clone());
+    let map_path = map_file
+        .canonicalize()
+        .unwrap_or_else(|_| map_file.to_path_buf());
     let mut probe = project::starter("probe", map_path, kind, map_scale, SheetLang::En);
     probe.sources.courses = Some(file.clone());
     let loaded = LoadedProject {
-        path: args.folder.join(project::FILE_NAME),
-        dir: args.folder.clone(),
+        path: folder.join(project::FILE_NAME),
+        dir: folder.to_path_buf(),
         project: probe,
         rules: freemapper_print::rules::base().clone(),
     };
@@ -443,6 +471,349 @@ fn plan_courses(
             .as_deref()
             .and_then(project::parse_event_date),
         organiser: courses.event.source.organiser.clone(),
+    })
+}
+
+/// What `init --update` takes.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the command and the MCP tool come in the next tasks"
+    )
+)]
+#[derive(Debug, Clone)]
+pub struct UpdateArgs {
+    /// The project file or its folder.
+    pub project: PathBuf,
+    /// The course file; `None` for the project's `[sources] courses`. A project without one takes it into
+    /// `[sources]`; a different one than the project's is refused.
+    pub courses: Option<PathBuf>,
+    /// Only report what would be added.
+    pub dry_run: bool,
+    /// The language of the texts the new layouts' starter puts on the sheet.
+    pub sheet_lang: SheetLang,
+}
+
+/// Something in the project the course file no longer agrees with. Information only; `update` changes nothing
+/// of it.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the command and the MCP tool come in the next tasks"
+    )
+)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StaleEntry {
+    /// An assignment for a course the course file does not have.
+    NoCourse { course: String },
+    /// An assigned course whose print scale in the course file differs from its layout's.
+    ScaleDiffers {
+        course: String,
+        layout: String,
+        layout_scale: u32,
+        file_scale: u32,
+    },
+}
+
+/// What `init --update` found and did.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the command and the MCP tool come in the next tasks"
+    )
+)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UpdateResult {
+    /// The project file.
+    pub path: PathBuf,
+    /// The layouts added (or, with `dry_run`, that would be), with the new courses each takes.
+    pub layouts_added: Vec<InitLayout>,
+    /// Course and layout of each assignment added.
+    pub assignments_added: Vec<(String, String)>,
+    /// The courses of the file that had an assignment already.
+    pub present: usize,
+    pub stale: Vec<StaleEntry>,
+    /// Whether the project file was written.
+    pub written: bool,
+}
+
+/// `id`, or `id-2`, `id-3` and so on, the first that is not in `taken`.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the command and the MCP tool come in the next tasks"
+    )
+)]
+fn free_id(id: String, taken: &[String]) -> String {
+    if !taken.contains(&id) {
+        return id;
+    }
+    (2..)
+        .map(|n| format!("{id}-{n}"))
+        .find(|candidate| !taken.contains(candidate))
+        .expect("an unused number")
+}
+
+/// Puts `courses = "<rel>"` into the `[sources]` table of the project file at `path`, after its last key.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the command and the MCP tool come in the next tasks"
+    )
+)]
+fn write_sources_courses(path: &Path, rel: &Path) -> Result<(), OpError> {
+    let write_error = |source: anyhow::Error| OpError::WriteFile {
+        path: path.to_path_buf(),
+        source,
+    };
+    let text = std::fs::read_to_string(path).map_err(|err| write_error(anyhow::Error::new(err)))?;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let head = lines
+        .iter()
+        .position(|l| l.trim() == "[sources]")
+        .ok_or_else(|| write_error(anyhow::anyhow!("the file has no [sources] table")))?;
+    let mut end = lines[head + 1..]
+        .iter()
+        .position(|l| l.trim_start().starts_with('['))
+        .map_or(lines.len(), |i| head + 1 + i);
+    // After the last key, not after the blank lines and comments that lead to the next table.
+    while end > head + 1 && {
+        let t = lines[end - 1].trim();
+        t.is_empty() || t.starts_with('#')
+    } {
+        end -= 1;
+    }
+    let value = rel.to_string_lossy().replace('\\', "/");
+    let mut line = format!("courses = {}\n", toml_string(&value));
+    if end > 0 && !lines[end - 1].ends_with('\n') {
+        line.insert(0, '\n');
+    }
+    let new: String = lines[..end]
+        .iter()
+        .copied()
+        .chain(std::iter::once(line.as_str()))
+        .chain(lines[end..].iter().copied())
+        .collect();
+    std::fs::write(path, new).map_err(|err| write_error(anyhow::Error::new(err)))
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the command and the MCP tool come in the next tasks"
+    )
+)]
+fn toml_string(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Takes new print scales and new courses of the course file into an existing project: a layout for each print
+/// scale no layout has, an assignment for each course without one. It only adds (comments and hand edits stay),
+/// reports stale entries and changes none. Everything is fitted before the first write.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the command and the MCP tool come in the next tasks"
+    )
+)]
+pub fn update(
+    args: &UpdateArgs,
+    progress: &mut dyn FnMut(InitProgress<'_>),
+) -> Result<UpdateResult, OpError> {
+    let loaded = load_project(&args.project)?;
+    let map_path = loaded.map_path();
+    let map = read_map(&map_path)?;
+    let map_scale = map.georef.scale_denominator;
+    let project_courses = loaded
+        .project
+        .sources
+        .courses
+        .as_ref()
+        .map(|c| loaded.resolve(c));
+    // The file to read, and whether `[sources]` must learn it.
+    let (file, new_source) = match (&project_courses, &args.courses) {
+        (Some(project), None) => (project.clone(), false),
+        (None, None) => return Err(OpError::UpdateNeedsCourseFile),
+        (project, Some(given)) => {
+            let canon = |p: &Path| {
+                p.canonicalize().map_err(|err| OpError::ReadCourses {
+                    path: p.to_path_buf(),
+                    source: anyhow::Error::new(err),
+                })
+            };
+            let given_canon = canon(given)?;
+            match project {
+                Some(project) if canon(project)? != given_canon => {
+                    return Err(OpError::UpdateCoursesDiffer {
+                        given: given.clone(),
+                        project: project.clone(),
+                    });
+                }
+                Some(_) => (given_canon, false),
+                None => (given_canon, true),
+            }
+        }
+    };
+    let kind = loaded.project.map.kind;
+    let plan = plan_courses(&map_path, &loaded.dir, &map, kind, &file)?;
+    progress(InitProgress::CoursesRead {
+        path: &project::relative_path(&loaded.dir, &plan.file),
+        count: plan.courses.len(),
+    });
+
+    let layout_scale = |l: &LayoutSpec| l.print_scale.unwrap_or(map_scale);
+    let mut assignments_added: Vec<(String, String)> = Vec::new();
+    let mut stale = Vec::new();
+    let mut present = 0;
+    // Courses that need a layout of their own scale: (course, scale).
+    let mut needing: Vec<(String, u32)> = Vec::new();
+    for (name, scale) in &plan.courses {
+        match loaded
+            .project
+            .assignments
+            .iter()
+            .find(|a| &a.course == name)
+        {
+            Some(assignment) => {
+                present += 1;
+                if let Some(layout) = loaded
+                    .project
+                    .layouts
+                    .iter()
+                    .find(|l| l.id == assignment.layout)
+                    && layout_scale(layout) != *scale
+                {
+                    stale.push(StaleEntry::ScaleDiffers {
+                        course: name.clone(),
+                        layout: layout.id.clone(),
+                        layout_scale: layout_scale(layout),
+                        file_scale: *scale,
+                    });
+                }
+            }
+            None => match loaded
+                .project
+                .layouts
+                .iter()
+                .find(|l| layout_scale(l) == *scale)
+            {
+                Some(layout) => assignments_added.push((name.clone(), layout.id.clone())),
+                None => needing.push((name.clone(), *scale)),
+            },
+        }
+    }
+    for assignment in &loaded.project.assignments {
+        if !plan.courses.iter().any(|(n, _)| *n == assignment.course) {
+            stale.push(StaleEntry::NoCourse {
+                course: assignment.course.clone(),
+            });
+        }
+    }
+
+    // One new layout per scale no layout has, fitted before anything is written.
+    let mut taken: Vec<String> = loaded
+        .project
+        .layouts
+        .iter()
+        .map(|l| l.id.clone())
+        .collect();
+    let mut new_layouts: Vec<(LayoutSpec, bool, u32)> = Vec::new();
+    for (_, scale) in &needing {
+        if new_layouts.iter().any(|(_, _, s)| s == scale) {
+            continue;
+        }
+        progress(InitProgress::Fitting { scale: *scale });
+        let (fitted, fits) = fit_scale(
+            &loaded.project.event.title,
+            loaded.project.sources.map.clone(),
+            kind,
+            *scale,
+            args.sheet_lang,
+            true,
+            &loaded.dir,
+            &map,
+        );
+        let mut layout = fitted.layouts[0].clone();
+        layout.id = free_id(format!("{}-{scale}", layout.id), &taken);
+        taken.push(layout.id.clone());
+        if !plan.iof {
+            layout.elements.push(description_box());
+        }
+        new_layouts.push((layout, fits, *scale));
+    }
+    for (name, scale) in &needing {
+        let layout = &new_layouts
+            .iter()
+            .find(|(_, _, s)| s == scale)
+            .expect("a new layout for every scale")
+            .0;
+        assignments_added.push((name.clone(), layout.id.clone()));
+    }
+    // In file order of the courses.
+    assignments_added.sort_by_key(|(course, _)| {
+        plan.courses
+            .iter()
+            .position(|(n, _)| n == course)
+            .unwrap_or(usize::MAX)
+    });
+    let layouts_added: Vec<InitLayout> = new_layouts
+        .iter()
+        .map(|(layout, fits, scale)| InitLayout {
+            id: layout.id.clone(),
+            paper: layout.paper,
+            margin_mm: layout.map_frame.margin_mm,
+            print_scale: *scale,
+            fits: *fits,
+            courses: assignments_added
+                .iter()
+                .filter(|(_, id)| *id == layout.id)
+                .map(|(c, _)| c.clone())
+                .collect(),
+        })
+        .collect();
+
+    let mut written = false;
+    if !args.dry_run {
+        let edit_error = |source| super::edit::edit_error(&loaded.path, source);
+        if new_source {
+            write_sources_courses(
+                &loaded.path,
+                &project::relative_path(&loaded.dir, &plan.file),
+            )?;
+            written = true;
+        }
+        for (layout, _, _) in &new_layouts {
+            let (_, change) = project::set_layout(&loaded.path, layout).map_err(edit_error)?;
+            written |= change != super::edit::Change::Unchanged;
+        }
+        for (course, layout) in &assignments_added {
+            let (_, change) = project::set_assignment(
+                &loaded.path,
+                &project::Assignment {
+                    course: course.clone(),
+                    layout: layout.clone(),
+                    mask: None,
+                },
+            )
+            .map_err(edit_error)?;
+            written |= change != super::edit::Change::Unchanged;
+        }
+    }
+    Ok(UpdateResult {
+        path: loaded.path,
+        layouts_added,
+        assignments_added,
+        present,
+        stale,
+        written,
     })
 }
 
@@ -571,5 +942,270 @@ mod tests {
             kinds,
             ["overflow", "copyright_truncated", "footer_overlaps_map"]
         );
+    }
+
+    // ---- update ----
+
+    fn luebeck_dir() -> PathBuf {
+        PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/examples/luebeck-competition-courses"
+        ))
+    }
+
+    /// A copy of the Lübeck courses example; with `without_c` the layout and the assignment of course C are cut
+    /// out, as if the course file had gained C later.
+    fn luebeck_project(without_c: bool) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "freemapper-print.toml",
+            "luebeck.omap",
+            "freemapper.toml",
+            "courses.ppen",
+            "courses.xml",
+        ] {
+            std::fs::copy(luebeck_dir().join(name), dir.path().join(name)).unwrap();
+        }
+        let file = dir.path().join(project::FILE_NAME);
+        if without_c {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let a = text.find("# Bahn C").unwrap();
+            let b = text.find("[[assignments]]\ncourse = \"A\"").unwrap();
+            let text = format!("{}{}", &text[..a], &text[b..]);
+            let text = text.replace(
+                "[[assignments]]\ncourse = \"C\"\nlayout = \"a3-3000\"\n\n",
+                "",
+            );
+            std::fs::write(&file, text).unwrap();
+        }
+        (dir, file)
+    }
+
+    fn up(file: &Path) -> UpdateArgs {
+        UpdateArgs {
+            project: file.to_path_buf(),
+            courses: None,
+            dry_run: false,
+            sheet_lang: SheetLang::En,
+        }
+    }
+
+    #[test]
+    fn adds_layout_for_new_scale_and_assignments() {
+        let (_dir, file) = luebeck_project(true);
+        let mut seen = Vec::new();
+        let result = update(&up(&file), &mut |p| {
+            if let InitProgress::Fitting { scale } = p {
+                seen.push(scale);
+            }
+        })
+        .unwrap();
+        assert_eq!(seen, [3000]);
+        assert!(result.written);
+        assert_eq!(result.layouts_added.len(), 1);
+        let added = &result.layouts_added[0];
+        assert_eq!(added.print_scale, 3000);
+        assert_eq!(added.courses, ["C"]);
+        assert!(added.id.ends_with("-3000"), "{}", added.id);
+        assert_eq!(
+            result.assignments_added,
+            [("C".to_string(), added.id.clone())]
+        );
+        assert_eq!(result.present, 2);
+        assert!(result.stale.is_empty());
+        let loaded = load_project(&file).unwrap();
+        let layout = loaded
+            .project
+            .layouts
+            .iter()
+            .find(|l| l.id == added.id)
+            .unwrap();
+        assert!(layout.map_frame.crop);
+        assert!(layout.elements.iter().any(|e| e.id == "descriptions"));
+        assert!(
+            loaded
+                .project
+                .assignments
+                .iter()
+                .any(|a| a.course == "C" && a.layout == added.id)
+        );
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["assignments_added"][0][0], "C");
+    }
+
+    #[test]
+    fn new_course_on_existing_scale_takes_existing_layout() {
+        let (_dir, file) = luebeck_project(false);
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(
+            &file,
+            text.replace(
+                "[[assignments]]\ncourse = \"B\"\nlayout = \"a4-4000\"\n\n",
+                "",
+            ),
+        )
+        .unwrap();
+        let result = update(&up(&file), &mut |_| {}).unwrap();
+        assert!(result.layouts_added.is_empty());
+        assert_eq!(
+            result.assignments_added,
+            [("B".to_string(), "a4-4000".to_string())]
+        );
+        assert_eq!(result.present, 2);
+        assert!(result.written);
+    }
+
+    #[test]
+    fn nothing_new_leaves_file_byte_identical() {
+        let (_dir, file) = luebeck_project(false);
+        let before = std::fs::read(&file).unwrap();
+        let result = update(&up(&file), &mut |_| {}).unwrap();
+        assert!(result.layouts_added.is_empty() && result.assignments_added.is_empty());
+        assert_eq!(result.present, 3);
+        assert!(!result.written);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn hand_edits_and_comments_survive() {
+        let (_dir, file) = luebeck_project(true);
+        let mut text = std::fs::read_to_string(&file).unwrap();
+        text = text.replace(
+            "orientation = \"landscape\"",
+            "orientation   =   \"landscape\" # mine",
+        );
+        text.push_str("\n# a closing comment\n");
+        std::fs::write(&file, &text).unwrap();
+        update(&up(&file), &mut |_| {}).unwrap();
+        let after = std::fs::read_to_string(&file).unwrap();
+        // Every old line is still there, in order: only lines were added.
+        let mut rest = after.lines();
+        for line in text.lines() {
+            assert!(rest.any(|l| l == line), "lost: {line:?}\n{after}");
+        }
+    }
+
+    #[test]
+    fn second_run_is_nothing_new() {
+        let (_dir, file) = luebeck_project(true);
+        assert!(update(&up(&file), &mut |_| {}).unwrap().written);
+        let before = std::fs::read(&file).unwrap();
+        let again = update(&up(&file), &mut |_| {}).unwrap();
+        assert!(!again.written);
+        assert!(again.layouts_added.is_empty() && again.assignments_added.is_empty());
+        assert_eq!(again.present, 3);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn different_courses_file_is_refused() {
+        let (dir, file) = luebeck_project(true);
+        let before = std::fs::read(&file).unwrap();
+        let mut input = up(&file);
+        input.courses = Some(dir.path().join("courses.xml"));
+        let err = update(&input, &mut |_| {}).unwrap_err();
+        assert!(
+            matches!(err, OpError::UpdateCoursesDiffer { .. }),
+            "{err:?}"
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        // The same file under another spelling is accepted.
+        input.courses = Some(dir.path().join(".").join("courses.ppen"));
+        assert!(update(&input, &mut |_| {}).is_ok());
+    }
+
+    #[test]
+    fn missing_project_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = update(&up(dir.path()), &mut |_| {}).unwrap_err();
+        assert!(matches!(err, OpError::LoadProject { .. }), "{err:?}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn dry_run_reports_and_writes_nothing() {
+        let (_dir, file) = luebeck_project(true);
+        let before = std::fs::read(&file).unwrap();
+        let mut input = up(&file);
+        input.dry_run = true;
+        let result = update(&input, &mut |_| {}).unwrap();
+        assert!(!result.written);
+        assert_eq!(result.layouts_added.len(), 1);
+        assert_eq!(result.assignments_added.len(), 1);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn stale_entries_reported_not_changed() {
+        let (_dir, file) = luebeck_project(false);
+        let mut text = std::fs::read_to_string(&file).unwrap();
+        text = text.replacen("print_scale = 4000", "print_scale = 5000", 1);
+        text.push_str("\n[[assignments]]\ncourse = \"Gone\"\nlayout = \"a4-4000\"\n");
+        std::fs::write(&file, &text).unwrap();
+        let result = update(&up(&file), &mut |_| {}).unwrap();
+        assert!(!result.written);
+        assert!(result.stale.contains(&StaleEntry::NoCourse {
+            course: "Gone".into()
+        }));
+        assert!(result.stale.contains(&StaleEntry::ScaleDiffers {
+            course: "A".into(),
+            layout: "a4-4000".into(),
+            layout_scale: 5000,
+            file_scale: 4000,
+        }));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    }
+
+    #[test]
+    fn layout_id_collision_gets_suffix() {
+        let (_dir, file) = luebeck_project(true);
+        let mut dry = up(&file);
+        dry.dry_run = true;
+        let id = update(&dry, &mut |_| {}).unwrap().layouts_added[0]
+            .id
+            .clone();
+        let mut text = std::fs::read_to_string(&file).unwrap();
+        text.push_str(&format!(
+            "\n[[layouts]]\nid = \"{id}\"\nprint_scale = 5000\n"
+        ));
+        std::fs::write(&file, &text).unwrap();
+        let result = update(&up(&file), &mut |_| {}).unwrap();
+        assert_eq!(result.layouts_added[0].id, format!("{id}-2"));
+        let after = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            after.contains(&format!("id = \"{id}\"\nprint_scale = 5000")),
+            "{after}"
+        );
+    }
+
+    #[test]
+    fn iof_xml_adds_no_description_box() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["luebeck.omap", "freemapper.toml", "courses.xml"] {
+            std::fs::copy(luebeck_dir().join(name), dir.path().join(name)).unwrap();
+        }
+        let folder = dir.path().join("p");
+        let mut input = args(&folder, None);
+        input.map = dir.path().join("luebeck.omap");
+        init(&input, &comments, &mut |_| {}).unwrap();
+        let file = folder.join(project::FILE_NAME);
+        // The project has no course file yet; the given one is taken into `[sources]`. Its only layout prints
+        // at another scale, so the courses (map scale) need a new layout.
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, text.replacen("print_scale = ", "print_scale = 9", 1)).unwrap();
+        let mut input = up(&file);
+        input.courses = Some(dir.path().join("courses.xml"));
+        let result = update(&input, &mut |_| {}).unwrap();
+        assert_eq!(result.layouts_added.len(), 1);
+        let loaded = load_project(&file).unwrap();
+        assert!(loaded.project.sources.courses.is_some());
+        let layout = loaded
+            .project
+            .layouts
+            .iter()
+            .find(|l| l.id == result.layouts_added[0].id)
+            .unwrap();
+        assert!(layout.elements.is_empty());
+        assert!(layout.map_frame.crop);
     }
 }
