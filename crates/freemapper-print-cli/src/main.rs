@@ -140,6 +140,8 @@ struct InitArgs {
 #[derive(Args)]
 struct CheckArgs {
     project: PathBuf,
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Args)]
@@ -162,6 +164,8 @@ struct ExportArgs {
     out_dir: Option<PathBuf>,
     #[arg(long = "view", value_name = "VIEW")]
     view: Vec<String>,
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Args)]
@@ -391,6 +395,7 @@ macro_rules! args {
 // After `args!`, which it uses.
 mod editor;
 mod mcp;
+mod report;
 // The self-update (ADR 0060); after `args!`, which its command uses.
 mod update;
 
@@ -1700,6 +1705,16 @@ fn check_lines(texts: &Texts, sheet: &ops::check::SheetCheck) -> Vec<String> {
     }
 }
 
+/// Prints `value` as the one JSON document of `--json` on stdout.
+fn print_json<T: serde::Serialize>(value: &T) -> anyhow::Result<()> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    serde_json::to_writer(&mut out, value)?;
+    writeln!(out)?;
+    out.flush()?;
+    Ok(())
+}
+
 /// Prints the lines of `sheets` and returns how many of them need a look.
 fn print_checks(texts: &Texts, sheets: &[ops::check::SheetCheck]) -> usize {
     let mut with_notes = 0;
@@ -1768,6 +1783,12 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
         project: args.project.clone(),
     })
     .map_err(|e| op_error(texts, e))?;
+    if args.json {
+        let out = report::check_out(texts, &result, usize::MAX, usize::MAX);
+        let needs_attention = out.needs_attention;
+        print_json(&report::Versioned::new(out))?;
+        return Ok(u8::from(needs_attention));
+    }
     let Some(file_notes) = &result.course_file else {
         let total = result.layouts.len();
         let with_notes = print_checks(texts, &result.layouts);
@@ -1879,6 +1900,10 @@ fn export(texts: &Texts, args: &ExportArgs) -> anyhow::Result<u8> {
             views: args.view.clone(),
         },
         &mut |progress| {
+            if args.json {
+                // The document comes once, at the end; no progress lines.
+                return std::ops::ControlFlow::Continue(());
+            }
             match progress {
                 ExportProgress::CourseFileNotes(notes) => {
                     for note in notes {
@@ -1895,6 +1920,11 @@ fn export(texts: &Texts, args: &ExportArgs) -> anyhow::Result<u8> {
         },
     )
     .map_err(|e| op_error(texts, e))?;
+    if args.json {
+        let out = report::export_out(texts, &result, usize::MAX, usize::MAX);
+        print_json(&report::Versioned::new(out))?;
+        return Ok(0);
+    }
     if result.mode != ops::export::ExportMode::Layouts && result.pages.is_empty() {
         // Every course was left out by the reader: nothing to write, not even an empty PDF.
         eprintln!("{}", texts.plain("note-no-courses-to-export"));
@@ -2943,6 +2973,7 @@ fn localised_command(texts: &Texts) -> clap::Command {
             c.about(texts.plain("check-about"))
                 .after_long_help(texts.plain("check-after-exit-codes"))
                 .mut_arg("project", |a| a.help(texts.plain("help-project")))
+                .mut_arg("json", |a| a.help(texts.plain("help-check-json")))
         })
         .mut_subcommand("frames", |c| {
             c.about(texts.plain("frames-about"))
@@ -2963,6 +2994,7 @@ fn localised_command(texts: &Texts) -> clap::Command {
                 .mut_arg("single_file", |a| a.help(texts.plain("help-single-file")))
                 .mut_arg("out_dir", |a| a.help(texts.plain("help-out-dir")))
                 .mut_arg("view", |a| a.help(texts.plain("help-view-export")))
+                .mut_arg("json", |a| a.help(texts.plain("help-export-json")))
         })
         .mut_subcommand("numbers", |c| {
             c.about(texts.plain("numbers-about"))

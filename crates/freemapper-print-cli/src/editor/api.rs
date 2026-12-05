@@ -1040,7 +1040,12 @@ fn export_answer(
     result: &ops::export::ExportResult,
     project: &std::path::Path,
 ) -> serde_json::Value {
-    let out = crate::mcp::export_out(texts, result, crate::mcp::MAX_ENTRIES);
+    let out = crate::report::export_out(
+        texts,
+        result,
+        crate::mcp::MAX_ENTRIES,
+        crate::mcp::MAX_NOTES,
+    );
     let mut value = serde_json::to_value(out).expect("an export result serialises");
     if let Some(files) = value["files"].as_array_mut() {
         for file in files {
@@ -1201,7 +1206,12 @@ pub(super) async fn get_check(Current(api): Current, headers: HeaderMap) -> Resp
         let result = ops::check::check(&ops::check::CheckArgs {
             project: api.project.clone(),
         })?;
-        let out = crate::mcp::check_out(&Texts::new(&for_check), &result, crate::mcp::MAX_ENTRIES);
+        let out = crate::report::check_out(
+            &Texts::new(&for_check),
+            &result,
+            crate::mcp::MAX_ENTRIES,
+            crate::mcp::MAX_NOTES,
+        );
         Ok::<_, OpError>(serde_json::to_value(out).expect("a check result serialises"))
     })
     .await;

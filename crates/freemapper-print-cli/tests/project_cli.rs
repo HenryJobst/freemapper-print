@@ -2668,3 +2668,200 @@ fn init_dry_run_without_update_is_exit_2_and_writes_nothing() {
     assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
     assert!(!ws.project_file().exists());
 }
+
+// ---- --json ----
+
+/// The one JSON document on stdout; fails when stdout holds anything else.
+fn json_of(o: &Output) -> serde_json::Value {
+    serde_json::from_slice(&o.stdout)
+        .unwrap_or_else(|e| panic!("stdout is not one JSON document ({e}): {}", stdout(o)))
+}
+
+/// A project that `check` finds clean: the forest map with a title block and a scale check bar.
+fn clean_forest() -> (Workspace, PathBuf) {
+    let ws = Workspace::new(FOREST);
+    let rest = format!(
+        "{}[[shared]]\nid = \"t\"\nkind = \"title_block\"\nlines = [\"1:{{print_scale}} {{contour_interval}}\"]\n\
+         [shared.anchor]\nto = \"map_frame\"\ncorner = \"top_left\"\n{BAR}",
+        layouts(&[("a4", "A4", "auto")])
+    );
+    let path = ws.write_project("forest", "contour_interval_m = 5.0", &rest);
+    (ws, path)
+}
+
+#[test]
+fn check_json_has_version_notes_and_exit_code_1() {
+    let (_ws, path) = course_workspace();
+    let o = run("en", &["check", path.to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert_eq!(doc["version"], 1, "{doc}");
+    assert_eq!(doc["needs_attention"], true, "{doc}");
+    let courses = doc["courses"].as_array().unwrap();
+    assert_eq!(courses.len(), 2, "{doc}");
+    assert_eq!(courses[0]["course"], "Kurz", "{doc}");
+    assert_eq!(courses[0]["outcome"], "drawn", "{doc}");
+    let note = &courses[0]["notes"][0];
+    assert!(
+        note["kind"].is_string() && note["severity"].is_string(),
+        "{doc}"
+    );
+    assert!(
+        doc.get("more").is_none() && doc.get("more_sheets").is_none(),
+        "{doc}"
+    );
+    // No human report line, no summary.
+    assert_eq!(stderr(&o), "", "{}", stderr(&o));
+}
+
+#[test]
+fn check_json_clean_project_exit_0() {
+    let (_ws, path) = clean_forest();
+    let o = run("en", &["check", path.to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert_eq!(doc["version"], 1, "{doc}");
+    assert_eq!(doc["needs_attention"], false, "{doc}");
+    assert_eq!(doc["layouts"].as_array().unwrap().len(), 1, "{doc}");
+    assert_eq!(stderr(&o), "", "{}", stderr(&o));
+}
+
+#[test]
+fn check_json_failed_sheet_outcome() {
+    let ws = Workspace::new(LUEBECK);
+    let rest = "[[layouts]]\nid = \"bad\"\nprint_scale = 10000\n[[layouts]]\nid = \"good\"\n";
+    let path = ws.write_project("sprint", "contour_interval_m = 2.5", rest);
+    let o = run("en", &["check", path.to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let doc = json_of(&o);
+    let layouts = doc["layouts"].as_array().unwrap();
+    assert_eq!(layouts[0]["layout"], "bad", "{doc}");
+    assert_eq!(layouts[0]["outcome"], "failed", "{doc}");
+    assert_eq!(layouts[0]["notes"][0]["severity"], "error", "{doc}");
+    assert_eq!(layouts[1]["outcome"], "drawn", "{doc}");
+    assert_eq!(doc["needs_attention"], true, "{doc}");
+}
+
+#[test]
+fn export_json_lists_files_with_bytes_and_reminder() {
+    let (ws, path) = course_workspace();
+    let o = run("en", &["export", path.to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert_eq!(doc["version"], 1, "{doc}");
+    let files = doc["files"].as_array().unwrap();
+    assert_eq!(files.len(), 2, "{doc}");
+    for file in files {
+        let path = Path::new(file["path"].as_str().unwrap());
+        assert!(path.exists(), "{doc}");
+        assert_eq!(
+            file["bytes"].as_u64().unwrap(),
+            path.metadata().unwrap().len()
+        );
+        assert!(
+            file["course"].is_string() && file["layout"].is_string(),
+            "{doc}"
+        );
+    }
+    assert!(
+        doc["reminder"].as_str().unwrap().contains("actual size"),
+        "{doc}"
+    );
+    assert!(doc["notes"].is_array(), "{doc}");
+    assert!(doc.get("more_files").is_none(), "{doc}");
+    // No per-page progress and no reminder as text.
+    assert_eq!(stderr(&o), "", "{}", stderr(&o));
+    assert_eq!(
+        files_in(&ws.event().join("out")),
+        ["D-H 12.pdf", "Kurz.pdf"]
+    );
+    // A single file lists one file with its pages.
+    let o = run(
+        "en",
+        &["export", path.to_str().unwrap(), "--single-file", "--json"],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert_eq!(doc["files"].as_array().unwrap().len(), 1, "{doc}");
+    assert_eq!(doc["files"][0]["pages"], 2, "{doc}");
+}
+
+#[test]
+fn export_json_error_leaves_stdout_empty() {
+    let ws = Workspace::new(FOREST);
+    let path = ws.write_project(
+        "forest",
+        "contour_interval_m = 5.0",
+        &layouts(&[("a4", "A4", "auto")]),
+    );
+    let missing = ws.dir.path().join("nope");
+    let o = run(
+        "en",
+        &[
+            "export",
+            path.to_str().unwrap(),
+            "--out-dir",
+            missing.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "");
+    assert!(stderr(&o).contains("does not exist"), "{}", stderr(&o));
+    // A broken project: the same.
+    std::fs::write(&path, "format = 1\n[[[").unwrap();
+    for args in [["check", "--json"], ["export", "--json"]] {
+        let o = run("en", &[args[0], path.to_str().unwrap(), args[1]]);
+        assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+        assert_eq!(stdout(&o), "");
+    }
+}
+
+#[test]
+fn json_texts_follow_lang_but_codes_do_not() {
+    let (_ws, path) = course_workspace();
+    let p = path.to_str().unwrap();
+    let en = json_of(&run("en", &["check", p, "--json"]));
+    let de = json_of(&run("de", &["check", p, "--json"]));
+    let notes = |doc: &serde_json::Value| doc["courses"][0]["notes"].as_array().unwrap().clone();
+    let (en_notes, de_notes) = (notes(&en), notes(&de));
+    assert_eq!(en_notes.len(), de_notes.len());
+    for (e, d) in en_notes.iter().zip(&de_notes) {
+        assert_eq!(e["kind"], d["kind"]);
+        assert_eq!(e["severity"], d["severity"]);
+    }
+    assert_ne!(en_notes[0]["message"], de_notes[0]["message"]);
+    assert_eq!(en["version"], de["version"]);
+    assert_eq!(en["needs_attention"], de["needs_attention"]);
+}
+
+#[test]
+fn json_escapes_odd_course_names() {
+    let (ws, path) = course_workspace();
+    let xml = std::fs::read_to_string(LUEBECK_COURSES)
+        .unwrap()
+        .replace("<Name>Kurz</Name>", "<Name>K \"Q\" \\ Ärger ✓</Name>");
+    std::fs::write(ws.event().join("c.xml"), xml).unwrap();
+    let p = path.to_str().unwrap();
+    let o = run("en", &["check", p, "--json"]);
+    let doc = json_of(&o);
+    assert!(
+        doc["courses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["course"] == "K \"Q\" \\ Ärger ✓"),
+        "{doc}"
+    );
+    let o = run("en", &["export", p, "--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert!(
+        doc["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["course"] == "K \"Q\" \\ Ärger ✓"),
+        "{doc}"
+    );
+}

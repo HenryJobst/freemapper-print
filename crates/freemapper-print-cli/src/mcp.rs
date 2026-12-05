@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ops;
 use crate::ops::note::Note;
+use crate::report::{NoteBudget, SheetOut, check_out, export_out, is_zero, sheet_out};
 use crate::text::{Lang, Texts, detect_lang};
 use crate::{op_error, printable};
 use freemapper_print::print::{Orientation, Paper};
@@ -35,7 +36,7 @@ use crate::update::command::{check_for_mcp, install_for_mcp};
 use crate::update::release_build;
 
 /// The most notes `check_project` and `export_project` return; `more` counts the rest.
-const MAX_NOTES: usize = 200;
+pub(crate) const MAX_NOTES: usize = 200;
 
 /// The most entries a list in a result holds: the files of `export_project`, the sheets of `check_project`, the
 /// courses, mask variants and assignments of `project_info` and the courses of `list_courses` and `init_project`. A
@@ -583,114 +584,6 @@ struct ExportIn {
     lang: Option<String>,
 }
 
-/// One PDF that `export_project` wrote.
-#[derive(Serialize)]
-struct FileOut {
-    path: PathBuf,
-    /// The size of the file; `None` when it could not be read back.
-    bytes: Option<u64>,
-    /// The course on the sheet; left out for a layout without a course and for the single file.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    course: Option<String>,
-    /// The layout of the sheet; left out for the single file, whose pages may use several.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    layout: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    paper: Option<Paper>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    print: Option<ops::PrintFacts>,
-    /// The number of pages of the single file.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pages: Option<usize>,
-}
-
-/// The result of `export_project`.
-#[derive(Serialize)]
-pub(crate) struct ExportOut {
-    out_dir: PathBuf,
-    /// The first [`MAX_ENTRIES`] files written, in the order written.
-    files: Vec<FileOut>,
-    /// How many files were written past [`MAX_ENTRIES`].
-    #[serde(skip_serializing_if = "is_zero")]
-    more_files: usize,
-    /// The notes of the course file, then those of each sheet in the order drawn.
-    notes: Vec<Note>,
-    /// How many notes were left out past [`MAX_NOTES`].
-    #[serde(skip_serializing_if = "is_zero")]
-    more: usize,
-    /// The reminder to print at actual size; left out when nothing was written.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reminder: Option<String>,
-    /// Why nothing was written, when the course file has no course to export.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    message: Option<String>,
-}
-
-pub(crate) fn export_out(
-    texts: &Texts,
-    result: &ops::export::ExportResult,
-    max_files: usize,
-) -> ExportOut {
-    use ops::export::ExportMode;
-    let bytes = |path: &Path| {
-        result
-            .files
-            .iter()
-            .find(|f| f.path == path)
-            .and_then(|f| f.bytes)
-    };
-    let files = match result.mode {
-        ExportMode::SingleFile => result
-            .files
-            .iter()
-            .map(|f| FileOut {
-                path: f.path.clone(),
-                bytes: f.bytes,
-                course: None,
-                layout: None,
-                paper: None,
-                print: None,
-                pages: Some(result.pages.iter().filter(|p| p.path == f.path).count()),
-            })
-            .collect(),
-        ExportMode::Courses | ExportMode::Layouts => result
-            .pages
-            .iter()
-            .map(|p| FileOut {
-                path: p.path.clone(),
-                bytes: bytes(&p.path),
-                course: p.sheet.course.clone(),
-                layout: Some(p.sheet.layout.clone()),
-                paper: Some(p.sheet.paper),
-                print: Some(p.sheet.print),
-                pages: None,
-            })
-            .collect(),
-    };
-    let mut file_budget = NoteBudget::new(max_files);
-    let files = file_budget.take(files);
-    let mut budget = NoteBudget::new(MAX_NOTES);
-    let mut notes = result
-        .course_file
-        .as_ref()
-        .map(|n| budget.describe(texts, n))
-        .unwrap_or_default();
-    for page in &result.pages {
-        notes.extend(budget.describe(texts, &page.sheet.notes));
-    }
-    let written = !result.files.is_empty();
-    ExportOut {
-        out_dir: result.out_dir.clone(),
-        files,
-        more_files: file_budget.cut,
-        notes,
-        more: budget.cut,
-        reminder: written.then(|| texts.plain("reminder-actual-size")),
-        message: (!written && result.mode != ExportMode::Layouts)
-            .then(|| texts.plain("note-no-courses-to-export")),
-    }
-}
-
 /// A result of a write tool, with what the CLI says after the same command.
 #[derive(Serialize)]
 struct Written<'a, T: Serialize> {
@@ -743,50 +636,6 @@ struct InitOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     check: Option<SheetOut>,
     messages: Vec<String>,
-}
-
-/// One sheet of `check_project`.
-#[derive(Serialize)]
-struct SheetOut {
-    /// `drawn`, or `failed` when the sheet could not be drawn (its note says why).
-    outcome: &'static str,
-    course: Option<String>,
-    layout: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    paper: Option<freemapper_print::print::Paper>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    print: Option<ops::PrintFacts>,
-    needs_attention: bool,
-    /// Where the description box went, for a course with a `[[description_placements]]` row.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<ops::descriptions::DescriptionPlaced>,
-    notes: Vec<Note>,
-}
-
-/// The result of `check_project`.
-#[derive(Serialize)]
-pub(crate) struct CheckOut {
-    map_scale: u32,
-    /// A note other than info, or a sheet that could not be drawn: the CLI's `check` exits with 1.
-    needs_attention: bool,
-    /// The notes of the course file as a whole; `None` without a course file.
-    course_file: Option<Vec<Note>>,
-    /// The first sheets of the courses, then of the layouts without a course, [`MAX_ENTRIES`] in all.
-    courses: Vec<SheetOut>,
-    layouts: Vec<SheetOut>,
-    /// How many sheets were left out past [`MAX_ENTRIES`].
-    #[serde(skip_serializing_if = "is_zero")]
-    more_sheets: usize,
-    /// How many of the sheets left out need attention.
-    #[serde(skip_serializing_if = "is_zero")]
-    more_sheets_needing_attention: usize,
-    /// How many notes were left out past [`MAX_NOTES`].
-    #[serde(skip_serializing_if = "is_zero")]
-    more: usize,
-}
-
-fn is_zero(n: &usize) -> bool {
-    *n == 0
 }
 
 /// The result of `list_courses`.
@@ -852,107 +701,6 @@ fn init_layouts(
         })
         .collect();
     (layouts, budget.cut)
-}
-
-/// Keeps at most a fixed number of notes (or files) over several lists and counts the rest.
-struct NoteBudget {
-    left: usize,
-    cut: usize,
-}
-
-impl NoteBudget {
-    fn new(max: usize) -> Self {
-        NoteBudget { left: max, cut: 0 }
-    }
-
-    /// The first items of `items` that still fit.
-    fn take<T>(&mut self, mut items: Vec<T>) -> Vec<T> {
-        if items.len() > self.left {
-            self.cut += items.len() - self.left;
-            items.truncate(self.left);
-        }
-        self.left -= items.len();
-        items
-    }
-
-    /// The notes in words, as many as still fit.
-    fn describe(&mut self, texts: &Texts, notices: &[ops::Notice]) -> Vec<Note> {
-        let kept = self.take(notices.iter().collect());
-        kept.into_iter().map(|n| n.describe(texts)).collect()
-    }
-}
-
-fn sheet_out(texts: &Texts, budget: &mut NoteBudget, sheet: &ops::check::SheetCheck) -> SheetOut {
-    let needs_attention = sheet.needs_attention();
-    match sheet {
-        ops::check::SheetCheck::Drawn(s) => SheetOut {
-            outcome: "drawn",
-            course: s.course.clone(),
-            layout: s.layout.clone(),
-            paper: Some(s.paper),
-            print: Some(s.print),
-            needs_attention,
-            description: s.description,
-            notes: budget.describe(texts, &s.notes),
-        },
-        ops::check::SheetCheck::Failed {
-            course,
-            layout,
-            error,
-        } => SheetOut {
-            outcome: "failed",
-            course: course.clone(),
-            layout: layout.clone(),
-            paper: None,
-            print: None,
-            needs_attention,
-            description: None,
-            notes: budget.describe(texts, std::slice::from_ref(error)),
-        },
-    }
-}
-
-/// The result of `check_project` with at most `max_sheets` sheets; `needs_attention` covers every sheet.
-pub(crate) fn check_out(
-    texts: &Texts,
-    result: &ops::check::CheckResult,
-    max_sheets: usize,
-) -> CheckOut {
-    let mut budget = NoteBudget::new(MAX_NOTES);
-    let mut sheets = NoteBudget::new(max_sheets);
-    let course_file = result
-        .course_file
-        .as_ref()
-        .map(|notes| budget.describe(texts, notes));
-    let mut described = |list: &[ops::check::SheetCheck]| -> Vec<SheetOut> {
-        sheets
-            .take(list.iter().collect())
-            .into_iter()
-            .map(|s| sheet_out(texts, &mut budget, s))
-            .collect()
-    };
-    let courses = described(&result.courses);
-    let layouts = described(&result.layouts);
-    let more_sheets_needing_attention = result.courses[courses.len()..]
-        .iter()
-        .chain(&result.layouts[layouts.len()..])
-        .filter(|s| s.needs_attention())
-        .count();
-    CheckOut {
-        map_scale: result.map_scale,
-        needs_attention: result.course_file_needs_attention()
-            || result
-                .courses
-                .iter()
-                .chain(&result.layouts)
-                .any(|s| s.needs_attention()),
-        course_file,
-        courses,
-        layouts,
-        more_sheets: sheets.cut,
-        more_sheets_needing_attention,
-        more: budget.cut,
-    }
 }
 
 /// A path from the agent: absolute, not empty, without NUL. Relative paths are refused because the server
@@ -1376,7 +1124,7 @@ impl PrintServer {
                 project: path.to_path_buf(),
             })
             .map_err(|e| op_message(texts, e))?;
-            json(texts, &check_out(texts, &result, MAX_ENTRIES))
+            json(texts, &check_out(texts, &result, MAX_ENTRIES, MAX_NOTES))
         })
         .await
     }
@@ -2074,7 +1822,7 @@ impl PrintServer {
                 },
             );
             match result {
-                Ok(result) => json(texts, &export_out(texts, &result, MAX_ENTRIES)),
+                Ok(result) => json(texts, &export_out(texts, &result, MAX_ENTRIES, MAX_NOTES)),
                 // Its message counts the PDFs written before.
                 Err(err @ ops::OpError::ExportStopped { .. }) => Err(op_message(texts, err)),
                 Err(err) => Err(written_before(texts, op_message(texts, err), &written)),
@@ -4080,8 +3828,9 @@ mod tests {
         };
         third.needs_attention = true;
         let texts = Texts::for_agent(&Lang::english());
-        let full = serde_json::to_value(check_out(&texts, &result, MAX_ENTRIES)).unwrap();
-        let capped = serde_json::to_value(check_out(&texts, &result, 2)).unwrap();
+        let full =
+            serde_json::to_value(check_out(&texts, &result, MAX_ENTRIES, MAX_NOTES)).unwrap();
+        let capped = serde_json::to_value(check_out(&texts, &result, 2, MAX_NOTES)).unwrap();
         let courses: Vec<&str> = capped["courses"]
             .as_array()
             .unwrap()
@@ -4151,7 +3900,7 @@ mod tests {
         .unwrap();
         assert_eq!(result.files.len(), 3);
         let texts = Texts::for_agent(&Lang::english());
-        let capped = serde_json::to_value(export_out(&texts, &result, 2)).unwrap();
+        let capped = serde_json::to_value(export_out(&texts, &result, 2, MAX_NOTES)).unwrap();
         let courses: Vec<&str> = capped["files"]
             .as_array()
             .unwrap()
@@ -4161,7 +3910,8 @@ mod tests {
         assert_eq!(courses, ["A", "B"], "{capped}");
         assert_eq!(capped["more_files"], 1, "{capped}");
         // Under the cap the field is left out.
-        let all = serde_json::to_value(export_out(&texts, &result, MAX_ENTRIES)).unwrap();
+        let all =
+            serde_json::to_value(export_out(&texts, &result, MAX_ENTRIES, MAX_NOTES)).unwrap();
         assert_eq!(all["files"].as_array().unwrap().len(), 3);
         assert!(all.get("more_files").is_none(), "{all}");
     }

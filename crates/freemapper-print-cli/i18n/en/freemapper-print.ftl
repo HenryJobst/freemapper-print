@@ -39,6 +39,8 @@ help-layout = Export only this layout, without courses. Repeat it for more. With
 help-course = Export only this course. Repeat it for more. Without it, export writes every course of the course file.
 help-single-file = Write all courses into one PDF, one page each, named after the event title.
 help-out-dir = Folder for the PDFs. It must exist. The default is the folder out next to the project file, created if missing. Export overwrites a PDF of the same name.
+help-check-json = Print the result as one JSON document on stdout and nothing else. The exit code stays the same.
+help-export-json = Print the files and notes as one JSON document on stdout and nothing else. The PDFs are still written.
 
 ## Errors
 
