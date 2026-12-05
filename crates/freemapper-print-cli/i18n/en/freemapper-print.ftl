@@ -72,7 +72,7 @@ error-nothing-chosen = course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion
        *[other] { $count }
     } variations and none is chosen; the first codes are { $codes }. Give --variant CODE, or "{ $course } CODE" as --course, or list codes as variations = ["…"] on its [[assignments]] row.
-error-variation-choice = nothing was exported. { $notes }
+error-variation-choice = { $notes } Nothing was exported.
 error-no-course-file = --course and --single-file need a course file, and the project names none under [sources] courses
 error-disk-full = not enough disk space for { $path }: it needs { $needed } MB including a 50 MB reserve, and { $available } MB are free
 error-write-file = could not write { $path }
@@ -374,7 +374,7 @@ note-variation-reason-unreachable = a branch never reaches the end of its fork o
 note-variation-reason-used-twice = a course control is used twice
 note-variation-reason-too-many-branches = the course has more than { $max } branches
 note-variation-reason-too-deep = forks and loops are nested more than { $max } levels deep
-note-variation-reason-unverified = no Purple Pen sample confirms the letters for { $shape }
+note-variation-reason-unverified = the letters Purple Pen gives to { $shape } are not checked yet
 note-variation-reason-score = a score course cannot have forks or loops
 note-variation-reason-control = a control of the course is not defined or has no location
 note-variation-reason-too-many-stops = the course has more than { $max } stops

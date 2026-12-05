@@ -3151,14 +3151,69 @@ fn export_stops_on_an_unknown_project_code() {
         false,
         &variation_row("Gabel", &["C"]),
     );
-    let o = export_variations("en", dir.path(), &[]);
-    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
-    let err = stderr(&o);
-    assert!(
-        err.contains("chooses variation C of course \"Gabel\"") && err.contains("include A, B"),
-        "{err}"
-    );
+    for (lang, prefix, says, valid, nothing) in [
+        (
+            "en",
+            "Error: ",
+            "the project file chooses variation C of course \"Gabel\"",
+            "include A, B",
+            "Nothing was exported.",
+        ),
+        (
+            "de",
+            "Fehler: ",
+            "Die Projektdatei wählt die Variante C der Bahn „Gabel“",
+            "unter anderem A, B",
+            "Es wurde nichts exportiert.",
+        ),
+    ] {
+        let o = export_variations(lang, dir.path(), &[]);
+        assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+        let err = stderr(&o);
+        assert!(
+            err.contains(says) && err.contains(valid) && err.contains(nothing),
+            "{err}"
+        );
+        // The error line says its prefix once, not again before the note.
+        assert_eq!(err.matches(prefix).count(), 1, "{err}");
+        assert!(err.starts_with(&format!("{prefix}{}", &says[..3])), "{err}");
+    }
     assert!(files_in(&dir.path().join("out")).is_empty());
+}
+
+#[test]
+fn export_variant_with_single_file_writes_the_pages_in_chosen_order() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations(
+        "en",
+        dir.path(),
+        &[
+            "--course",
+            "Gabel",
+            "--variant",
+            "B",
+            "--variant",
+            "A",
+            "--single-file",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    // One file, named after the event title.
+    let files = files_in(&dir.path().join("out"));
+    assert!(
+        files.len() == 1 && files[0].starts_with("Staffel"),
+        "{files:?}"
+    );
+    let err = stderr(&o);
+    let (b, a) = (
+        err.find("course \"Gabel B\"").unwrap(),
+        err.find("course \"Gabel A\"").unwrap(),
+    );
+    assert!(b < a, "{err}");
+    let pdf = std::fs::read(dir.path().join("out").join(&files[0])).unwrap();
+    let text = String::from_utf8_lossy(&pdf);
+    let i = text.find("/Count ").unwrap() + 7;
+    assert!(text[i..].starts_with("2"), "two pages");
 }
 
 #[test]

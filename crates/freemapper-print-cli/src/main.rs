@@ -584,9 +584,17 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             .into()
         }
         E::VariationChoice(notes) => {
+            // The error line says "Error:" once; the notes, which start with it too, follow without it.
+            let prefix = texts.get("error-line", Some(&args!("message" => "")));
             let lines: Vec<String> = notes
                 .iter()
-                .map(|n| variation_note_line(texts, n))
+                .map(|n| {
+                    let line = variation_note_line(texts, n);
+                    match line.strip_prefix(prefix.as_str()) {
+                        Some(rest) => rest.to_string(),
+                        None => line,
+                    }
+                })
                 .collect();
             anyhow!(texts.get(
                 "error-variation-choice",
