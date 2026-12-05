@@ -113,7 +113,7 @@ starten, zum Beispiel den Ordner mit Ihren Veranstaltungen:
 Bei `command` steht der absolute Pfad zum Programm, dort, wohin Sie es entpackt haben (README, Abschnitt „Installation“). Unter Windows
 lautet er etwa `C:\\Users\\name\\freemapper-print\\freemapper-print.exe`, mit doppelten Backslashes, weil die
 Datei JSON ist. `--lang de` wählt deutsche Meldungen; ohne die Option gilt die Sprache des Systems wie bei der
-Kommandozeile. Nach dem nächsten Start von Claude Code zeigt `/mcp` den Server mit seinen siebzehn Werkzeugen.
+Kommandozeile. Nach dem nächsten Start von Claude Code zeigt `/mcp` den Server mit seinen achtzehn Werkzeugen.
 
 ### Einrichten lassen
 
@@ -132,8 +132,8 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | Werkzeug | Entspricht | Pflichtangaben | Weitere Angaben | Ergebnis |
 |---|---|---|---|---|
 | `project_info` | | `project` | | Titel, Kartenart und -maßstab, Karte und Bahndatei, Layouts mit ihren Elementen, Bahnen mit Layout und Abdeckungen, die Abdeckungen und die Zuordnungen; `variation_courses` nennt die Bahnen mit Gabelungen oder Schleifen (Kapitel 8) |
-| `check_project` | `check` | `project` | | die Hinweise jedes Blatts mit `kind`, `severity` (`info`, `warning`, `error`), `course` und `message`; `needs_attention` ist wahr, wenn `check` mit Exit-Code 1 enden würde. Eine Bahn mit einer Zeile `[[description_placements]]` bekommt dazu `description`: den Kasten als `rect_mm` (`x`, `y`, `width`, `height` in mm von der linken oberen Ecke der Seite), `cell_mm`, `auto` und `fallback` (wahr, wenn `warn` den Kasten gesetzt hat). `variations` nennt die Bahnen mit Gabelungen oder Schleifen mit `course`, `count`, `first_codes` und `chosen` |
-| `list_courses` | | `project` | | die Bahnen, die gedruckt werden, mit Postenzahl, Layout und Abdeckungen, gedruckte Varianten eingeschlossen; `variation_courses` nennt jede Bahn mit Gabelungen oder Schleifen mit `course`, `count` (Zahl der Varianten), `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden) |
+| `check_project` | `check` | `project` | | die Hinweise jedes Blatts mit `kind`, `severity` (`info`, `warning`, `error`), `course` und `message`; `needs_attention` ist wahr, wenn `check` mit Exit-Code 1 enden würde. Eine Bahn mit einer Zeile `[[description_placements]]` bekommt dazu `description`: den Kasten als `rect_mm` (`x`, `y`, `width`, `height` in mm von der linken oberen Ecke der Seite), `cell_mm`, `auto` und `fallback` (wahr, wenn `warn` den Kasten gesetzt hat). `variations` nennt die Bahnen mit Gabelungen oder Schleifen mit `course`, `count`, `count_saturated`, `first_codes` und `chosen` |
+| `list_courses` | | `project` | | die Bahnen, die gedruckt werden, mit Postenzahl, Layout und Abdeckungen, gedruckte Varianten eingeschlossen; `variation_courses` nennt jede Bahn mit Gabelungen oder Schleifen mit `course`, `count` (Zahl der Varianten), `count_saturated`, `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden) |
 | `list_descriptions` | `descriptions` | `project` | `course` | je Bahn ihre `row` aus `[[description_placements]]` (`null`, wenn das Element des Layouts den Kasten setzt), `placed` (der Kasten, wie ihn `check_project` unter `description` meldet, oder `null`) und die Hinweise zum Kasten; `messages` enthält die Zeilen, die `descriptions` ausgibt |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | die geschriebenen Layouts, woher die Kartenart stammt, und die Meldungen von `init` |
 | `update_project` | `init --update` | `project` | `courses`, `dry_run` | die hinzugefügten Layouts und Zuordnungen (mit `dry_run`: die, die hinzukämen), die schon vorhandenen Bahnen, die veralteten Einträge und die Meldungen von `init --update` |
@@ -144,6 +144,7 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `hide_parts`, `view`, `hide_shared` | das Layout, wie es jetzt in der Datei steht, und `change` |
 | `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | das Element und `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | die Zuordnung und `change` |
+| `set_variations` | | `project`, `course` | `codes`, `layout` | schreibt `variations` in die Zuordnung einer Bahn mit Gabelungen oder Schleifen (Kapitel 8); die Zuordnung und `change` |
 | `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `accept`, `dry_run` | die Zeile, wie sie jetzt in der Datei steht (mit `dry_run`: stehen würde), `change` und die Meldung |
 | `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | die geschriebenen PDFs mit Größe, die Hinweise der Blätter und die Erinnerung, in Originalgröße zu drucken |
 | `check_update` | `update --check` | | | ob es eine neuere Version gibt, mit den Versionsnummern und den Versionshinweisen |
@@ -425,7 +426,7 @@ Felder, die er nicht kennt, übergehen. Feldnamen, `kind` und `severity` bleiben
 | `course_file` | Die Hinweise zur Bahndatei als Ganzes, eine Liste von Hinweisen; `null` ohne Bahndatei. |
 | `courses` | Ein Blatt je Bahn. |
 | `layouts` | Jedes Layout einmal als Blatt ohne Bahn, wie `export --layout` es schreibt. Bei einer Bahndatei werden die Bahnen zusätzlich auf ihren Layouts gezeichnet, in `courses`. |
-| `variations` | Die Bahnen mit Gabelungen oder Schleifen, jede mit `course`, `count` (Zahl der Varianten), `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden, in der gewählten Reihenfolge). Ohne solche Bahnen eine leere Liste. |
+| `variations` | Die Bahnen mit Gabelungen oder Schleifen, jede mit `course`, `count` (Zahl der Varianten), `count_saturated`, `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden, in der gewählten Reihenfolge). Ohne solche Bahnen eine leere Liste. `count_saturated` ist `true`, wenn es mehr Varianten gibt, als eine 64-Bit-Zahl fasst; `count` ist dann 18446744073709551615, und ein Leser in JavaScript kann diese Zahl nicht genau halten. `variation_courses` von `project_info` und `list_courses` hat dieselben Felder. |
 
 Ein Blatt hat `outcome` (`drawn`, oder `failed`, wenn es sich nicht zeichnen ließ), `course` (`null` bei einem
 Layout), `layout`, `paper` und `print` (beide fehlen bei `failed`; `paper` fehlt auch, wenn das Layout ein eigenes `page_mm` setzt, weil ein nominelles Papier die falsche Größe nennen würde), `needs_attention`, `description` (nur bei einer
@@ -451,11 +452,11 @@ außerdem `layout`, `paper` und `print` und, außer bei einem Layout ohne Bahn, 
 
 Hinweise eines Blatts ohne Bahn tragen `course: null`, in einem Projekt ohne Bahndatei also alle. Die Texte von `message` und `reminder` benutzen die Wörter der Kommandozeile mit ihren Schaltern (etwa `--out-dir`), nicht die der MCP-Werkzeuge.
 
-Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
+Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
 
 Drei Namen bedeuten, dass eine Bahn nicht gedruckt wird: `course_variations` (eine Bahn mit Gabelungen oder Schleifen, von der keine Variante gewählt ist), `course_variations_unreadable` (Gabelungen oder Schleifen, die das Programm nicht lesen kann) und `course_alternative_controls` (alternative Posten an einer Station). Sie kommen als Hinweise mit dem Schweregrad `warning` und dem Namen der Bahn in `course`. Bei einer Bahndatei stehen sie bei `check` in `course_file`, bei `export` in `notes`; die Bahn hat kein Blatt in `courses` und keine Datei in `files`. Eine gewählte Variante wird als eigene Bahn `<Bahn> <Code>` gedruckt, mit einem Blatt in `courses` und einer Datei in `files`. `course_forked` informiert nur: Die Varianten einer Gabelung in IOF-XML drucken je ein eigenes Blatt.
 
-`variation_unknown`, `variation_too_many` und `variation_name_taken` haben den Schweregrad `error`: Das Projekt wählt etwas, das sich nicht drucken lässt, und `export` hält an, bevor es etwas schreibt (Exit-Code 1, leere Standardausgabe). `variation_family_unknown` und `variation_control_not_visited` sind `info`, die übrigen `warning`.
+`variation_unknown`, `variation_too_many`, `variation_too_many_in_all` und `variation_name_taken` haben den Schweregrad `error`: Das Projekt wählt etwas, das sich nicht drucken lässt, und `export` hält an, bevor es etwas schreibt (Exit-Code 1, leere Standardausgabe). `variation_family_unknown` und `variation_control_not_visited` sind `info`, die übrigen `warning`.
 
 Die Exit-Codes sind dieselben wie ohne `--json`. `check` endet mit 1, wenn `needs_attention` wahr ist, und gibt dann das Dokument aus. Exit-Code 1 bei leerer Standardausgabe ist ein Fehler, kein Ergebnis. `export` endet mit
 0, sobald die PDFs geschrieben sind, auch bei Hinweisen. Geht etwas schief, etwa ein Projekt, das sich nicht laden
@@ -1250,6 +1251,11 @@ Es gibt drei Wege zu wählen:
    variations = ["A", "B"]
    ```
 
+   Über MCP schreibt das Werkzeug `set_variations` diesen Schlüssel. Die Codes gehören in die Zuordnung der Bahn
+   selbst. Eine Zeile für eine Variante, etwa `course = "Gabel A"`, wirkt nicht, und `check` warnt davor
+   (`stale_variation_row`), ebenso vor `variations` bei einer Bahn ohne Gabelungen oder Schleifen
+   (`stale_variations`).
+
 2. Aus einer Staffelzuordnung. Für eine Staffel schreibt der IOF-XML-3.0-Export von Purple Pen, welche Mannschaft
    auf welcher Staffelstrecke welche Variante läuft. Nennen Sie diese Datei unter `[sources]`:
 
@@ -1297,8 +1303,10 @@ Eintrag schreibt, schreibt den Eintrag der Bahn, auch wenn Sie ihm eine Variante
   meldet `check` ihn als Posten unter der Abdeckung; ergänzen Sie dann von Hand ein Fenster in der Tabelle
   `[[masks]]` (Kapitel 11).
 - `descriptions set`, `masks corridor --course` und `assign_mask` nehmen auch den Namen der Bahn selbst.
-  `numbers accept`, `descriptions accept` und `masks window` arbeiten auf einem Blatt und nehmen eine gedruckte
-  Variante.
+  `numbers accept`, `descriptions accept` und `masks window` arbeiten auf einem Blatt und nehmen eine Variante.
+  Eine Variante, die die Projektdatei nicht wählt, bekommt für diesen einen Befehl ihr Blatt, wie bei
+  `export --course "Gabel A"`. Mit dem Namen der Bahn selbst enden sie mit Exit-Code 2 und nennen ihre ersten
+  Codes. `descriptions --course Gabel` listet die Varianten, die für die Bahn gewählt sind.
 
 `init --courses` und `init --update` schreiben für eine Bahn mit Gabelungen oder Schleifen eine Zuordnung wie für
 jede andere Bahn, ohne `variations`. Die Codes tragen Sie selbst ein.
@@ -1312,12 +1320,15 @@ Wenn eine Wahl nicht passt:
   Purple Pen um.
 - Ein Code aus der Staffelzuordnung, den die Bahn nicht hat, ist eine Warnung. Der Export läuft weiter, und `check`
   endet mit Exit-Code 1, weil eine Mannschaft womöglich eine Variante ohne Karte läuft. Meist ist die
-  Staffelzuordnung älter als die Bahndatei; exportieren Sie sie neu aus Purple Pen. Eine Bahnfamilie in der
-  Staffelzuordnung, die die Bahndatei nicht hat, ist nur eine Zeile zur Information.
+  Staffelzuordnung älter als die Bahndatei; exportieren Sie sie neu aus Purple Pen. Einträge der Staffelzuordnung,
+  die keine Variante ergeben (ein Name ohne Code oder eine Bahn, die die Datei nicht hat), sind ebenfalls eine
+  Warnung, mit ihrer Zahl und den ersten zehn Namen. Bahnfamilien in der Staffelzuordnung, die die Bahndatei nicht
+  hat, ergeben eine Zeile zur Information, die die ersten zehn nennt.
 - `--variant` mit einem Code, den die Bahn nicht hat, bei einer Bahn ohne Gabelungen oder Schleifen oder ohne
   genau ein `--course` endet mit Exit-Code 2.
 
-Eine Bahn druckt höchstens 500 Varianten je Lauf. Die Beispieldateien von Purple Pen selbst sind der Test der
+Eine Bahn druckt höchstens 500 Varianten je Lauf, alle Bahnen zusammen höchstens 2000. Mehr als 2000 sind ein
+Fehler: Davon wird nichts gedruckt, und `export` hält an. Die Beispieldateien von Purple Pen selbst sind der Test der
 Buchstaben. Eine Bahn, deren Gabelungen oder Schleifen eine Form haben, die diese Beispiele nicht zeigen, etwa eine
 Schleife in einer Schleife, fehlt mit einem Hinweis, der die Form nennt; ebenso eine Bahn, deren Aufbau das Programm
 nicht verfolgen kann. Die anderen Bahnen werden gedruckt. Alle Varianten auf einmal zu wählen geht nicht; nennen
@@ -1333,9 +1344,13 @@ Die Hinweise zu Bahnen mit Gabelungen oder Schleifen, mit ihrem `kind` für `--j
 | `variation_unknown` | error | Die Projektdatei wählt einen Code, den die Bahn nicht hat. |
 | `variation_too_many` | error | Mehr als 500 Varianten einer Bahn sind gewählt; keine davon wird gedruckt. |
 | `variation_assignments_unmatched` | warning | Die Staffelzuordnung nennt einen Code, den die Bahn nicht hat. |
-| `variation_family_unknown` | info | Die Staffelzuordnung nennt eine Bahn, die in der Bahndatei keine Bahn mit Gabelungen oder Schleifen ist. |
+| `variation_family_unknown` | info | Die Staffelzuordnung nennt Bahnen, die in der Bahndatei keine Bahnen mit Gabelungen oder Schleifen sind; ein Hinweis nennt die ersten zehn und zählt die übrigen. |
+| `variation_team_rows_unmatched` | warning | Einträge der Staffelzuordnung ergeben keine Variante: ein Bahnname ohne Code oder eine Bahn, die die Datei nicht hat. |
+| `variation_too_many_in_all` | error | Über alle Bahnen zusammen sind mehr als 2000 Varianten gewählt; keine davon wird gedruckt. |
 | `variation_name_taken` | error | Eine Variante trägt den Namen einer anderen Bahn der Datei. |
 | `variation_control_not_visited` | info | Eine Nummernkorrektur der Bahn nennt einen Posten, den diese Variante nicht anläuft. |
+| `stale_variation_row` | warning | Eine Zeile der Projektdatei (`[[assignments]]`, `[[numbers]]`, `[[description_placements]]`) nennt eine Variante; sie wirkt nicht. Schreiben Sie sie für die Bahn. |
+| `stale_variations` | warning | Die Zuordnung einer Bahn ohne Gabelungen oder Schleifen nennt `variations`; sie wirken nicht. |
 
 ### Mit einer Bahndatei beginnen: `init --courses`
 
@@ -1603,13 +1618,17 @@ nicht für den Exit-Code.
 | „Zur Information: Die Bahndatei hat keine Postenbeschreibungen.“ | Die Datei ist IOF-XML oder eine `.ppen` ohne Beschreibungen. |
 | „Die Bahndatei enthält das Element …, das diese Version nicht liest. Es fehlt auf den Blättern.“ | Das Element fehlt auf den Blättern. Sehen Sie in Ihrem Bahnlegungsprogramm nach, was es ist. |
 | „Zur Information: Die Bahndatei hat Abdeckflächen (White-out). Jede deckt die Karte auf den Bahnen ab, für die sie gilt, außer wenn die Zuordnung einer Bahn eine eigene Abdeckung nennt.“ | Nur zur Information. Das White-out aus Purple Pen deckt die Karte auf den Bahnen ab, für die es in Purple Pen gilt. Prüfen Sie auf den Blättern, ob das so gewollt ist; eine eigene Abdeckung in der Zuordnung ersetzt es für diese Bahn. |
-| „Die Bahn … hat … Varianten (Gabeln oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. …“ | Wählen Sie die Varianten, die gedruckt werden sollen: `variations = ["…"]` in der Zuordnung der Bahn, `export --course "…" --variant CODE` oder eine Staffelzuordnung unter `[sources] assignments` (Kapitel 8, „Gabelungen und Schleifen“). Bei bis zu 50 Varianten nennt der Hinweis die Codes, sonst zeigt `check` die ersten zehn in seiner Zeile zur Bahn. |
-| „Die Bahn … hat Gabeln oder Schleifen, die das Programm nicht lesen kann, deshalb wird sie nicht gedruckt: …“ | Der Grund folgt. Entweder ist der Aufbau in der Datei kaputt (öffnen Sie sie in Purple Pen und speichern Sie sie neu), oder die Bahn hat eine Form, für deren Buchstaben das Programm kein Beispiel von Purple Pen hat, etwa eine Schleife in einer Schleife. Der IOF-XML-Export von Purple Pen schreibt jede Variante als eigene Bahn, ohne Postenbeschreibungen. |
-| „Fehler: Die Projektdatei wählt die Variante … der Bahn …, aber die Bahn hat keine solche Variante. …“ | `export` schreibt nichts, bis Sie den Code in `variations` berichtigen. Die Meldung nennt gültige Codes; Groß- und Kleinschreibung zählt. |
+| „Die Bahn … hat … Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. …“ | Wählen Sie die Varianten, die gedruckt werden sollen: `variations = ["…"]` in der Zuordnung der Bahn, `export --course "…" --variant CODE` oder eine Staffelzuordnung unter `[sources] assignments` (Kapitel 8, „Gabelungen und Schleifen“). Bei bis zu 50 Varianten nennt der Hinweis die Codes, sonst zeigt `check` die ersten zehn in seiner Zeile zur Bahn. |
+| „Die Bahn … hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb wird sie nicht gedruckt: …“ | Der Grund folgt. Entweder ist der Aufbau in der Datei kaputt (öffnen Sie sie in Purple Pen und speichern Sie sie neu), oder die Bahn hat eine Form, für deren Buchstaben das Programm kein Beispiel von Purple Pen hat, etwa eine Schleife in einer Schleife. Der IOF-XML-Export von Purple Pen schreibt jede Variante als eigene Bahn, ohne Postenbeschreibungen. |
+| „Fehler: Über alle Bahnen zusammen sind … Varianten gewählt, in einem Lauf werden aber höchstens 2000 gedruckt …“ | Wählen Sie weniger, oder teilen Sie die Staffelzuordnung auf und exportieren Sie in mehreren Läufen. |
+| „Fehler: Die Projektdatei wählt die Variante … der Bahn …, aber die Bahn hat keine solche Variante. …“ | Exportiert wird erst, wenn Sie den Code in `variations` berichtigen. Die Meldung nennt gültige Codes; Groß- und Kleinschreibung zählt. |
 | „Fehler: Von der Bahn … sind … Varianten gewählt, in einem Lauf werden aber höchstens 500 gedruckt …“ | Wählen Sie weniger, oder exportieren Sie sie in mehreren Läufen mit `--variant`. |
 | „Fehler: Die Variante … der Bahn … heißt wie eine andere Bahn der Bahndatei …“ | Zwei Bahnen würden unter einem Namen gedruckt. Benennen Sie eine der beiden in Purple Pen um. |
 | „Hinweis: Die Staffelzuordnung nennt …, aber die Bahn … hat keine solche Variante. …“ | Die Staffelzuordnung ist vermutlich älter als die Bahndatei. Exportieren Sie sie neu aus Purple Pen. Die anderen Varianten werden gedruckt. |
-| „Zur Information: Die Staffelzuordnung nennt die Bahn …, aber die Bahndatei hat keine Bahn mit Gabeln oder Schleifen dieses Namens. …“ | Das Programm übergeht die Einträge dieser Bahn. Prüfen Sie, ob die Staffelzuordnung zu dieser Bahndatei gehört. |
+| „Zur Information: Die Staffelzuordnung nennt … als Bahnen mit Gabelungen oder Schleifen, aber die Bahndatei hat keine solche Bahn. …“ | Das Programm übergeht die Einträge dieser Bahnen. Prüfen Sie, ob die Staffelzuordnung zu dieser Bahndatei gehört. |
+| „Hinweis: Die Staffelzuordnung hat … Einträge ohne Variante einer Bahn mit Gabelungen oder Schleifen: …“ | Diese Einträge nennen eine Bahn ohne Code oder eine Bahn, die die Bahndatei nicht hat. Exportieren Sie die Staffelzuordnung neu aus Purple Pen. |
+| „Hinweis: Die Projektdatei hat eine Zeile … für …, eine Variante der Bahn …. …“ | Einträge gehören zur Bahn, nicht zu einer Variante. Übertragen Sie die Schlüssel in die Zeile der Bahn und löschen Sie die Zeile der Variante. |
+| „Hinweis: Die Zeile [[assignments]] der Bahn … hat variations = […], die Bahn hat aber keine Gabelungen oder Schleifen. …“ | Löschen Sie den Schlüssel `variations` dieser Bahn. |
 | „Zur Information: Die Variante … läuft Posten … nicht an, deshalb wirkt die Nummernkorrektur ihrer Bahn für diesen Posten bei ihr nicht.“ | Nur zur Information. Die Korrektur gilt für die Varianten, die den Posten anlaufen. |
 | „Die Bahn … bietet an einer Stelle alternative Posten an … die Bahn fehlt deshalb.“ | Diese Version kann das nicht drucken. Teilen Sie die Bahn im Bahnlegungsprogramm auf. |
 | „Zur Information: Die Bahnen … sind die Varianten der Gabelung …. Jede wird als eigenes Blatt gedruckt.“ | Nur zur Information. |
@@ -1680,21 +1699,25 @@ Die Gründe der Einpassung sind die Fehler aus dem Abschnitt über Koordinaten i
 - „control … lies … m from where its lat/lng put it (20 m allowed); the course file does not match the map's georeferencing“
 - „controls … have only lat/lng and cannot be placed: …“
 
-Fehler von `export` und `numbers accept` zu Namen:
+Fehler von `export`, `numbers accept`, `masks window` und `descriptions` zu Namen:
 
 - „Die Bahndatei hat keine Bahn …; vorhanden sind …“: Der Name hinter `--course` steht nicht in der Datei.
 - „die Bahn … hat … Varianten, und keine ist gewählt; die ersten Codes sind …“: `--course` nennt eine Bahn mit
   Gabelungen oder Schleifen, und keine Variante ist gewählt. Geben Sie `--variant` an, oder wählen Sie Codes in der
   Projektdatei.
 - „--variant braucht genau ein --course“: Geben Sie zu `--variant` genau ein `--course` an.
-- „die Bahn … hat keine Gabeln oder Schleifen und damit keine Varianten für --variant“: `--variant` geht nur mit
+- „die Bahn … hat keine Gabelungen oder Schleifen und damit keine Varianten für --variant“: `--variant` geht nur mit
   einer Bahn, die Gabelungen oder Schleifen hat.
 - „die Bahn … hat keine Variante …; gültige Codes sind unter anderem …“: Den Code hinter `--variant` oder in
   `--course "<Bahn> <Code>"` gibt es nicht. Groß- und Kleinschreibung zählt.
-- „die Bahn … hat Gabeln oder Schleifen, die das Programm nicht lesen kann, deshalb kann keine ihrer Varianten
+- „die Bahn … hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb kann keine ihrer Varianten
   gedruckt werden“: siehe den Hinweis gleichen Inhalts.
 - „--variant verlangt … Varianten der Bahn …, in einem Lauf werden aber höchstens 500 gedruckt“: Teilen Sie den
   Export auf.
+- „ein Variantencode ist leer“: ein leeres `--variant ""` oder ein leerer Code für `set_variations`.
+- „die Bahn … hat Gabelungen oder Schleifen, deshalb eine ihrer Varianten nennen, etwa …“: `numbers accept`,
+  `masks window` und `descriptions accept` zeichnen ein Blatt, und eine Bahn mit Gabelungen oder Schleifen hat eines
+  je Variante. Nennen Sie eine Variante, etwa `--course "Gabel A"`.
 - „… Es wurde nichts exportiert.“: Die Projektdatei wählt eine Variante, die sich nicht drucken lässt (siehe die
   Hinweise zu den Bahnen). Der Exit-Code ist 1.
 - „--course und --single-file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses“:
