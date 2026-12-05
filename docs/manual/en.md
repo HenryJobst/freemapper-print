@@ -112,7 +112,7 @@ put a file `.mcp.json` into the folder you start Claude Code in, for example the
 `command` is the absolute path of the program, wherever you unpacked it (README, section "Installation"). On
 Windows it reads like `C:\\Users\\name\\freemapper-print\\freemapper-print.exe`, with double backslashes because
 the file is JSON. `--lang en` picks English messages; without it the system language applies, as on the command
-line. After the next start of Claude Code, `/mcp` shows the server with its sixteen tools.
+line. After the next start of Claude Code, `/mcp` shows the server with its seventeen tools.
 
 ### Let the agent set it up
 
@@ -135,6 +135,7 @@ project folder or the file `freemapper-print.toml` in it.
 | `list_courses` | | `project` | | the courses of the course file with number of controls, layout and masks |
 | `list_descriptions` | `descriptions` | `project` | `course` | per course its `row` from `[[description_placements]]` (`null` when the layout's element places the box), `placed` (the box as `check_project` reports it under `description`, or `null`) and the notes about the box; `messages` holds the lines `descriptions` prints |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | the layouts written, where the map kind came from, and the messages of `init` |
+| `update_project` | `init --update` | `project` | `courses`, `dry_run` | the layouts and assignments added (with `dry_run`: that would be), the courses already present, the stale entries and the messages of `init --update` |
 | `masks_window` | `masks window` | `project`, `course` | `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | the mask id, the windows and the messages |
 | `masks_corridor` | `masks corridor` | `project`, `points` | `width`, `id`, `assign`, `course` | the mask id and the messages |
 | `numbers_accept` | `numbers accept` | `project`, `course`, `control`, `scope` (`sheet` or `layout_wide`) | `direction` and `gap`, only together | the correction written and the message |
@@ -1114,6 +1115,38 @@ For an IOF XML file, `init` also copies the event date and the organiser, if the
 Treat the file as a start. `init` picks paper and passe-partout for the layout as a sheet of its own; whether
 each course fits the frame shows in `check`. Change paper and passe-partout to your liking, then run `check`. For
 an IOF XML file the first `check` may report the assumed y axis; confirm it as described above.
+
+### Updating a project after the course file changed: `init --update`
+
+```sh
+freemapper-print init citysprint --update
+```
+
+Run this when the course file has a new course or a course with a new print scale. `--update` reads the course
+file named under `[sources] courses`, adds what is missing and writes nothing else:
+
+- a layout for each print scale of the file that no layout of the project has, built as `init` builds it. Layouts
+  from paper frames count as layouts of their scale, and the first one in the file wins. The id is
+  `<paper>-<scale>`, with `-2`, `-3` appended when it exists;
+- an assignment for each course that has none, to the layout with its print scale.
+
+Existing layouts, hand edits, comments, assignments, masks and the map path stay as they are, byte for byte. If
+there is nothing new, the command says so and exits 0.
+
+The report lists the layouts and assignments added and the courses that were already in the project. It also notes
+stale entries: an assignment for a course the file no longer has, and an assigned course whose print scale in the
+file differs from its layout's. The command removes and changes none of them. Reassign or delete them by hand.
+
+`--dry-run` does every step except the write and reports what would be added. `--map`, `--title` and `--kind` are
+refused with `--update`, and so is `--dry-run` without it (exit 2). The report goes to stdout, the progress lines
+to stderr. The results of plain `init` and `frames` still go to stderr.
+
+The course file is the one in the project. `--courses` is optional: a project without a course file takes the
+given one into `[sources]`, and the same file is accepted. A different file is refused with exit 2, because
+replacing the course file is your decision. To switch files, edit `courses` under `[sources]` in the project file
+and run `--update` again. Exit codes: 0 when it worked or nothing is new, 1 when the project or the course file
+cannot be loaded or the write fails, 2 for a wrong command line or a different course file. If a step fails after the
+first write, the project file still loads, and a second run adds the rest.
 
 ### Checking courses
 

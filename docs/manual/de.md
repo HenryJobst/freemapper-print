@@ -113,7 +113,7 @@ starten, zum Beispiel den Ordner mit Ihren Veranstaltungen:
 Bei `command` steht der absolute Pfad zum Programm, dort, wohin Sie es entpackt haben (README, Abschnitt „Installation“). Unter Windows
 lautet er etwa `C:\\Users\\name\\freemapper-print\\freemapper-print.exe`, mit doppelten Backslashes, weil die
 Datei JSON ist. `--lang de` wählt deutsche Meldungen; ohne die Option gilt die Sprache des Systems wie bei der
-Kommandozeile. Nach dem nächsten Start von Claude Code zeigt `/mcp` den Server mit seinen sechzehn Werkzeugen.
+Kommandozeile. Nach dem nächsten Start von Claude Code zeigt `/mcp` den Server mit seinen siebzehn Werkzeugen.
 
 ### Einrichten lassen
 
@@ -136,6 +136,7 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | `list_courses` | | `project` | | die Bahnen der Bahndatei mit Postenzahl, Layout und Abdeckungen |
 | `list_descriptions` | `descriptions` | `project` | `course` | je Bahn ihre `row` aus `[[description_placements]]` (`null`, wenn das Element des Layouts den Kasten setzt), `placed` (der Kasten, wie ihn `check_project` unter `description` meldet, oder `null`) und die Hinweise zum Kasten; `messages` enthält die Zeilen, die `descriptions` ausgibt |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | die geschriebenen Layouts, woher die Kartenart stammt, und die Meldungen von `init` |
+| `update_project` | `init --update` | `project` | `courses`, `dry_run` | die hinzugefügten Layouts und Zuordnungen (mit `dry_run`: die, die hinzukämen), die schon vorhandenen Bahnen, die veralteten Einträge und die Meldungen von `init --update` |
 | `masks_window` | `masks window` | `project`, `course` | `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | die ID der Abdeckung, die Fenster und die Meldungen |
 | `masks_corridor` | `masks corridor` | `project`, `points` | `width`, `id`, `assign`, `course` | die ID der Abdeckung und die Meldungen |
 | `numbers_accept` | `numbers accept` | `project`, `course`, `control`, `scope` (`sheet` oder `layout_wide`) | `direction` und `gap`, nur zusammen | die eingetragene Korrektur und die Meldung |
@@ -1162,6 +1163,41 @@ Nehmen Sie die Datei als Anfang. `init` wählt Papier und Passepartout für das 
 Bahn in den Ausschnitt passt, zeigt `check`. Ändern Sie Papier und Passepartout nach Wunsch und rufen Sie dann
 `check` auf. Bei einer IOF-XML-Datei meldet das erste `check` vielleicht die angenommene y-Achse; bestätigen Sie
 sie wie oben beschrieben.
+
+### Ein Projekt nach einer geänderten Bahndatei aktualisieren: `init --update`
+
+```sh
+freemapper-print init stadtsprint --update
+```
+
+Das brauchen Sie, wenn die Bahndatei eine neue Bahn oder eine Bahn mit neuem Druckmaßstab hat. `--update` liest die
+Bahndatei aus `[sources] courses`, ergänzt, was fehlt, und schreibt sonst nichts:
+
+- ein Layout für jeden Druckmaßstab der Datei, den noch kein Layout des Projekts hat, angelegt wie bei `init`.
+  Layouts aus Papierrahmen zählen als Layouts ihres Maßstabs, das erste in der Datei gewinnt. Die ID ist
+  `<Papier>-<Maßstab>`, mit `-2`, `-3` dahinter, wenn es sie schon gibt;
+- eine Zuordnung für jede Bahn ohne Zuordnung, zum Layout mit ihrem Druckmaßstab.
+
+Vorhandene Layouts, Handänderungen, Kommentare, Zuordnungen, Abdeckungen und der Kartenpfad bleiben Byte für Byte
+stehen. Gibt es nichts Neues, sagt der Befehl das und endet mit Exit 0.
+
+Der Bericht nennt die hinzugefügten Layouts und Zuordnungen und die Bahnen, die schon im Projekt waren. Er weist auch
+auf veraltete Einträge hin: eine Zuordnung für eine Bahn, die die Datei nicht mehr hat, und eine zugeordnete Bahn,
+deren Druckmaßstab in der Datei vom Maßstab ihres Layouts abweicht. Der Befehl entfernt und ändert davon nichts.
+Ordnen Sie neu zu oder löschen Sie von Hand.
+
+`--dry-run` macht alle Schritte außer dem Schreiben und berichtet, was hinzukäme. `--map`, `--title` und `--kind`
+lehnt `--update` ab, ebenso `--dry-run` ohne `--update` (Exit 2). Der Bericht geht auf die Standardausgabe, die
+Fortschrittszeilen auf die Fehlerausgabe. Die Ergebnisse von `init` ohne `--update` und von `frames` gehen weiter auf
+die Fehlerausgabe.
+
+Es gilt die Bahndatei des Projekts. `--courses` ist freiwillig: Ein Projekt ohne Bahndatei übernimmt die angegebene
+nach `[sources]`, dieselbe Datei wird akzeptiert. Eine andere Datei lehnt der Befehl mit Exit 2 ab, denn den
+Austausch der Bahndatei entscheiden Sie. Zum Wechsel ändern Sie `courses` unter `[sources]` in der Projektdatei und
+rufen `--update` noch einmal auf. Exit-Codes: 0, wenn es geklappt hat oder nichts neu ist; 1, wenn sich Projekt oder
+Bahndatei nicht laden lassen oder das Schreiben scheitert; 2 bei falscher Kommandozeile oder einer anderen Bahndatei.
+Scheitert ein Schritt nach dem ersten Schreiben, lässt sich die Projektdatei weiter laden, und ein zweiter Lauf
+ergänzt den Rest.
 
 ### Bahnen prüfen
 

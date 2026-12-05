@@ -46,7 +46,7 @@ What it does already:
   covers no part of the course, no other element and as little map as possible. If it does not fit, the cells get
   smaller, down to `[print] min_cell_mm`; if no spot is free at all, the program prints it anyway with a warning,
   leaves it out or puts it on a back page (`descriptions`);
-- `init --courses` creates a project from a course file; `export` writes one PDF per course, with `--course`
+- `init --courses` creates a project from a course file, and `init --update` later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course, with `--course`
   only chosen courses, with `--single-file` one PDF with all courses;
 - `init` and `frames` turn the paper frames freemapper keeps for a map (A6 to A2) into layouts, one per frame, centred on
   the frame and printed at the map scale;
@@ -65,7 +65,7 @@ What it does already:
   of the courses it applies to;
 - `check` warns about controls, mandatory legs, out-of-bounds areas and other course overprint that lie under a
   mask;
-- an MCP server (`freemapper-print mcp`) with sixteen tools, through which an AI agent such as Claude Code reads
+- an MCP server (`freemapper-print mcp`) with seventeen tools, through which an AI agent such as Claude Code reads
   and checks a project, enters masks, number positions, description placements, layouts and sheet elements, and writes the PDFs;
 - messages and help in German and English; a full disk leaves no half-written PDF, and the program never writes
   through a link at the target.
@@ -330,7 +330,7 @@ manual describes it in
 
 `freemapper-print mcp` starts an MCP server on standard input and output. Through it an AI agent such as Claude
 Code runs the same steps as the command line: `project_info`, `check_project`, `list_courses` and `list_descriptions` read,
-`init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` and `assign_mask`
+`init_project`, `update_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` and `assign_mask`
 write into the project file, and `export_project` writes the PDFs. For Claude Code a file `.mcp.json` in the
 folder you start Claude Code in is enough:
 

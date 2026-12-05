@@ -46,7 +46,7 @@ Das kann es schon:
   wo der Kasten nichts von der Bahn, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt er nicht,
   werden die Zellen kleiner, höchstens bis `[print] min_cell_mm`; findet sich gar kein Platz, druckt das Programm ihn
   trotzdem mit Warnung, lässt ihn weg oder setzt ihn auf eine Rückseite (`descriptions`);
-- `init --courses` legt ein Projekt aus einer Bahndatei an; `export` schreibt ein PDF je Bahn, mit `--course` nur
+- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn, mit `--course` nur
   gewählte Bahnen, mit `--single-file` ein PDF mit allen Bahnen;
 - `init` und `frames` machen aus den Papierrahmen, die freemapper zu einer Karte führt (A6 bis A2), Layouts, eines je
   Rahmen, auf den Rahmen zentriert und im Kartenmaßstab gedruckt;
@@ -67,7 +67,7 @@ Das kann es schon:
   Abdeckung der Bahnen, für die es gilt;
 - `check` warnt vor Posten, Pflichtstrecken, Sperrgebieten und anderem Bahnaufdruck, die unter einer Abdeckung
   liegen;
-- einen MCP-Server (`freemapper-print mcp`) mit sechzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
+- einen MCP-Server (`freemapper-print mcp`) mit siebzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
   liest, prüft, Abdeckungen, Postennummern, die Lage der Postenbeschreibung, Layouts und Blattelemente einträgt und die PDFs schreibt;
 - Meldungen und Hilfe auf Deutsch und Englisch; ein volles Laufwerk hinterlässt kein halbes PDF, und das Programm
   schreibt nie durch einen Link am Ziel.
@@ -339,7 +339,7 @@ nicht veröffentlicht und kommt mit der nächsten Version. Das Handbuch beschrei
 
 `freemapper-print mcp` startet einen MCP-Server auf Standardein- und -ausgabe. Ein KI-Agent wie Claude Code ruft
 darüber dieselben Schritte auf wie die Kommandozeile: `project_info`, `check_project`, `list_courses` und `list_descriptions` lesen,
-`init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` und `assign_mask`
+`init_project`, `update_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` und `assign_mask`
 schreiben in die Projektdatei, `export_project` schreibt die PDFs. Für Claude Code genügt eine Datei `.mcp.json`
 im Ordner, in dem Sie Claude Code starten:
 
