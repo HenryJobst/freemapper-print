@@ -55,7 +55,7 @@ freemapper-courseplan printing from its editor, had to extend the project file b
   one layout and one assignment removed, instead of running `init` three times through the binary. That took the two
   update tests from about 70 s to about 14 s. The Lübeck map fitting remains the cost.
 - No fit failure test: `fit_starter` returns a flag and never an error, so the failing paths are a missing, an
-  unparseable and a non-fitting course file, each checked byte for byte.
+  unparsable and a non-fitting course file, each checked byte for byte.
 
 ## Consequences
 - A person or an agent keeps a project in step with a changing course file without touching the project file.
