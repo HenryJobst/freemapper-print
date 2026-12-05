@@ -7,6 +7,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.17.0] - 2026-12-05
+
 ### Hinzugefügt
 
 - `check --json` und `export --json` geben das Ergebnis als ein JSON-Dokument auf der Standardausgabe aus und sonst nichts (ADR 0085, Issue #21), für Programme wie freemapper-courseplan, die freemapper-print aufrufen. Das Dokument ist das Ergebnis der MCP-Werkzeuge `check_project` und `export_project`, mit einem Feld `version` auf oberster Ebene (derzeit 1) und ohne die Grenze von 200 Einträgen. `version` steigt bei einer unverträglichen Änderung; hinzugekommene Felder lassen es unverändert. Codes, Schweregrade und Feldnamen bleiben stabil, die Texte folgen `--lang`. Der Exit-Code bleibt wie ohne `--json`. Ein Fehler bleibt Text auf der Fehlerausgabe, die Standardausgabe ist dann leer. Mit `--json` gehen die Zeilen zum Aktualisieren im Modus `install` auf die Fehlerausgabe.

@@ -46,7 +46,7 @@ What it does already:
   covers no part of the course, no other element and as little map as possible. If it does not fit, the cells get
   smaller, down to `[print] min_cell_mm`; if no spot is free at all, the program prints it anyway with a warning,
   leaves it out or puts it on a back page (`descriptions`);
-- `init --courses` creates a project from a course file, and `init --update` (not released yet, in the next version) later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course, with `--course`
+- `init --courses` creates a project from a course file, and `init --update` later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course, with `--course`
   only chosen courses, with `--single-file` one PDF with all courses;
 - `init` and `frames` turn the paper frames freemapper keeps for a map (A6 to A2) into layouts, one per frame, centred on
   the frame and printed at the map scale;
@@ -74,7 +74,7 @@ What it does already:
   written to the project file at once, with undo and redo;
 - `freemapper-print update` installs the newest signed release over the program, `--rollback` goes back, and a daily
   check reports a newer version (from version 0.8.0 on; see Installation).
-- `check --json` and `export --json` (not released yet, in the next version) print the result as one JSON document with a `version` field, for programs that call freemapper-print; the manual lists the fields.
+- `check --json` and `export --json` print the result as one JSON document with a `version` field, for programs that call freemapper-print; the manual lists the fields.
 
 Planned:
 
@@ -148,7 +148,7 @@ The complete example projects with project file, inputs, PDFs and a preview imag
 
 ## Status
 
-The current version is [v0.16.0](https://github.com/HenryJobst/freemapper-print/releases/tag/v0.16.0) of 30 November 2026 (see the [changes](CHANGELOG.en.md) for what is new). It prints a finished OOM map at the exact scale
+The current version is [v0.17.0](https://github.com/HenryJobst/freemapper-print/releases/tag/v0.17.0) of 5 December 2026 (see the [changes](CHANGELOG.en.md) for what is new). It prints a finished OOM map at the exact scale
 (`freemapper-print render`) and turns a project file into finished sheets with layouts, title block, logos and
 scale check bar (`init`, `check`, `export`). Courses, the course overprint, control descriptions and control
 numbers (M3) are part of it. Milestone M4, masks for window and corridor orienteering, is part of it.
@@ -238,8 +238,7 @@ file that does not belong to the map stops `init` before it writes anything. It 
 assignment for every course and, for a `.ppen`, a control description box. The project file stores the path to
 the course file, and every `check` and `export` reads it again, so a change in Purple Pen needs no new `init`. If the file later gets a new course, also one at a new print
 scale, `freemapper-print init citysprint --update` takes it into the project: a layout for each new scale, an
-assignment for each new course, nothing else changes (`--dry-run` shows it first). This is not released yet; it is
-in the next version.
+assignment for each new course, nothing else changes (`--dry-run` shows it first).
 
 `check` goes through every course and lists the notes: the course does not fit the map, a control lies outside the
 frame, a sheet element covers a control, a control number lies on a leg or a map symbol, and so on. For a number in
@@ -326,7 +325,7 @@ On Windows, a double click on `freemapper-print.exe` (or a bare `freemapper-prin
 page in your browser. You choose a map and, if you like, a course file in a list on the page, the program creates
 the project like `init` and shows the editor. The page also lists your recent projects and opens one with a click.
 Done ends the program. On macOS and Linux a start without arguments prints the help. The Windows build compiles it
-and tests the rule that detects it; nobody has tried the double click by hand. This is not released yet; it is in the next version. The
+and tests the rule that detects it; nobody has tried the double click by hand. The
 manual describes it in
 [Start without arguments](docs/manual/en.md#start-without-arguments).
 

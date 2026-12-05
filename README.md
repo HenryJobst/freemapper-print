@@ -46,7 +46,7 @@ Das kann es schon:
   wo der Kasten nichts von der Bahn, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt er nicht,
   werden die Zellen kleiner, höchstens bis `[print] min_cell_mm`; findet sich gar kein Platz, druckt das Programm ihn
   trotzdem mit Warnung, lässt ihn weg oder setzt ihn auf eine Rückseite (`descriptions`);
-- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` (noch nicht veröffentlicht, kommt mit der nächsten Version) nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn, mit `--course` nur
+- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn, mit `--course` nur
   gewählte Bahnen, mit `--single-file` ein PDF mit allen Bahnen;
 - `init` und `frames` machen aus den Papierrahmen, die freemapper zu einer Karte führt (A6 bis A2), Layouts, eines je
   Rahmen, auf den Rahmen zentriert und im Kartenmaßstab gedruckt;
@@ -75,7 +75,7 @@ Das kann es schon:
   ziehen, Layouts und Elemente in Formularen ändern, Fenster- und Korridormasken anlegen, prüfen und PDFs
   schreiben; jede Änderung steht sofort in der Projektdatei, mit Rückgängig und Wiederholen;
 - `freemapper-print update` installiert das neueste signierte Release über das Programm, `--rollback` kehrt zurück, und eine tägliche Prüfung meldet eine neuere Version (ab Version 0.8.0; siehe Installation).
-- `check --json` und `export --json` (noch nicht veröffentlicht, kommt mit der nächsten Version) geben das Ergebnis als ein JSON-Dokument mit einem Feld `version` aus, für Programme, die freemapper-print aufrufen; das Handbuch listet die Felder.
+- `check --json` und `export --json` geben das Ergebnis als ein JSON-Dokument mit einem Feld `version` aus, für Programme, die freemapper-print aufrufen; das Handbuch listet die Felder.
 
 Geplant ist:
 
@@ -150,7 +150,7 @@ Die vollständigen Beispielprojekte mit Projektdatei, Eingabedateien, PDFs und V
 
 ## Status
 
-Die aktuelle Version ist [v0.16.0](https://github.com/HenryJobst/freemapper-print/releases/tag/v0.16.0) vom 30. November 2026 (was neu ist, steht in den [Änderungen](CHANGELOG.md)). Sie druckt eine fertige
+Die aktuelle Version ist [v0.17.0](https://github.com/HenryJobst/freemapper-print/releases/tag/v0.17.0) vom 5. Dezember 2026 (was neu ist, steht in den [Änderungen](CHANGELOG.md)). Sie druckt eine fertige
 OOM-Karte maßstabsgetreu (`freemapper-print render`) und macht aus einer Projektdatei fertige Blätter mit
 Layouts, Titelblock, Logos und Kontrollstrecke (`init`, `check`, `export`). Bahnen, Bahnaufdruck, Postenbeschreibung und
 Postennummern (M3) gehören dazu. Der Meilenstein M4, Abdeckungen für Fenster- und Korridor-OL, gehört
@@ -244,8 +244,7 @@ eine Zuordnung für jede Bahn und, bei einer `.ppen`, einen Kasten für die Post
 speichert den Pfad zur Bahndatei, und jedes `check` und `export` liest sie neu: Eine Änderung in Purple Pen
 braucht kein neues `init`. Bekommt die Datei später eine neue Bahn, auch mit neuem Druckmaßstab, nimmt
 `freemapper-print init stadtsprint --update` sie ins Projekt auf: ein Layout je neuem Maßstab, eine Zuordnung je neuer
-Bahn, sonst ändert sich nichts (`--dry-run` zeigt es vorher). Das ist noch nicht veröffentlicht und kommt mit der
-nächsten Version.
+Bahn, sonst ändert sich nichts (`--dry-run` zeigt es vorher).
 
 `check` geht jede Bahn durch und listet die Hinweise: Die Bahn passt nicht zur Karte, ein Posten liegt außerhalb
 des Ausschnitts, ein Blattelement deckt einen Posten ab, eine Postennummer liegt auf einer Strecke oder einem
@@ -335,8 +334,7 @@ Konsole) eine Startseite in Ihrem Browser. Karte und, wenn Sie möchten, Bahndat
 der Seite, das Programm legt das Projekt wie `init` an und zeigt den Editor. Die Seite listet auch Ihre letzten
 Projekte und öffnet eines mit einem Klick. „Fertig“ beendet das Programm. Unter macOS und Linux zeigt ein Start
 ohne Argumente die Hilfe. Der Windows-Build übersetzt den Start
-und prüft die Regel, die ihn erkennt; den Doppelklick hat noch niemand von Hand ausprobiert. Das ist noch
-nicht veröffentlicht und kommt mit der nächsten Version. Das Handbuch beschreibt es unter
+und prüft die Regel, die ihn erkennt; den Doppelklick hat noch niemand von Hand ausprobiert. Das Handbuch beschreibt es unter
 [Start ohne Argumente](docs/manual/de.md#start-ohne-argumente).
 
 ## Mit einem KI-Agenten
