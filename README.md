@@ -39,6 +39,10 @@ Das kann es schon:
   in der Projektdatei verknüpfen und bei jedem Lauf neu lesen;
 - ein Blatt je Bahn, mit dem Bahnaufdruck in Violett, aufgeteilt in unteres und oberes Violett, und der
   Postenbeschreibung aus Purple-Pen-Dateien (IOF-XML kennt keine Beschreibungen);
+- Bahnen mit Gabelungen und Schleifen aus Purple Pen (Staffeln, Massenstarts): Jede gewählte Variante wird als
+  eigenes Blatt und eigenes PDF gedruckt, `<Bahn> <Code>`, mit den Postennummern und der Postenbeschreibung ihres
+  eigenen Wegs. Welche Varianten gedruckt werden, steht in der Zuordnung der Bahn in der Projektdatei, in der
+  Staffelzuordnung von Purple Pen oder kommt von `export --variant`;
 - Postennummern dort, wo die Bahndatei sie hinsetzt, oder vom Programm so platziert, dass sie Strecken, Kreise und
   die Punkt- und Liniensymbole der Karte frei lassen; `check` schlägt einen besseren Platz vor, `numbers accept`
   schreibt ihn ins Projekt;
@@ -259,8 +263,10 @@ Programm sucht, und eine Rückseite, wenn keiner frei ist. `descriptions` zeigt,
 
 `export` schreibt je Bahn ein PDF in den Ordner `out`, benannt nach der Bahn. `--course <NAME>` (wiederholbar)
 exportiert nur diese Bahnen, `--single-file` schreibt alle Bahnen in ein PDF mit einer Seite je Bahn, und
-`--layout` exportiert ein Layout ohne Bahnen. Das [Handbuch](docs/manual/de.md#8-bahnen) geht die Schlüssel der
-Projektdatei, die Einpassungsfehler und die Hinweise durch.
+`--layout` exportiert ein Layout ohne Bahnen. Bei einer Bahn mit Gabelungen oder Schleifen exportiert
+`--course Gabel --variant A --variant B` diese beiden Varianten; `check` nennt die Codes. Das
+[Handbuch](docs/manual/de.md#8-bahnen) geht die Schlüssel der Projektdatei, die Einpassungsfehler und die Hinweise
+durch.
 
 ### Fenster- und Korridor-OL
 

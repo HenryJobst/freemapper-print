@@ -39,6 +39,10 @@ What it does already:
   setting) in the project file, and read them again on every run;
 - one sheet per course, with the course overprint in purple, split into lower and upper purple, and the control
   description from Purple Pen files (IOF XML has no descriptions);
+- courses with forks and loops from Purple Pen (relays, mass starts): each chosen variation prints as a sheet and a
+  PDF of its own, `<course> <code>`, with the control numbers and control description of its own route. The
+  variations to print come from the course's assignment in the project file, from Purple Pen's relay team table,
+  or from `export --variant`;
 - control numbers where the course file puts them, or placed by the program so that they leave legs, circles and
   the map's point and line symbols free; `check` suggests a better place, `numbers accept` writes it into the
   project;
@@ -252,8 +256,9 @@ program searches, and a back page when none is free. `descriptions` shows where 
 
 `export` writes one PDF per course into the folder `out`, named after the course. `--course <NAME>` (repeatable)
 exports only those courses, `--single-file` writes all courses into one PDF with a page per course, and `--layout`
-exports a layout without courses. The [manual](docs/manual/en.md#8-courses) goes through the project file keys, the
-fit errors and the notes.
+exports a layout without courses. For a course with forks or loops, `--course Gabel --variant A --variant B`
+exports those two variations; `check` lists the codes. The [manual](docs/manual/en.md#8-courses) goes through the
+project file keys, the fit errors and the notes.
 
 ### Window and corridor orienteering
 
