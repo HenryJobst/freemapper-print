@@ -274,6 +274,50 @@ pub fn set_assignment(
     finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
 }
 
+/// Sets `[sources] courses` to `courses` (relative to the project file): a new line after the last key of the
+/// `[sources]` table, or the new value in the line of the old one. Everything else stays byte for byte, comments
+/// included. The project must have a `[sources]` table of its own (not an inline table). Returns the project as it
+/// reads back and what changed.
+pub fn set_sources_courses(
+    path: &Path,
+    courses: &Path,
+) -> Result<(LoadedProject, Change), ProjectError> {
+    let file = path.display().to_string();
+    let (old, before) = read(path)?;
+    if before.project.sources.courses.as_deref() == Some(courses) {
+        return Ok((before, Change::Unchanged));
+    }
+    let had = before.project.sources.courses.clone();
+    let mut expected = before.project.clone();
+    expected.sources.courses = Some(courses.to_path_buf());
+    check(&file, &before, &expected)?;
+    let not_editable = || ProjectError::NotEditable {
+        file: file.clone(),
+        target: EditTarget::SourcesCourses,
+    };
+    let doc = Doc::new(text_of(&old).ok_or_else(not_editable)?);
+    let header = (0..doc.lines.len())
+        .find(|&i| matches!(&doc.kinds[i], Kind::Header(n, false) if n.as_slice() == ["sources"]))
+        .ok_or_else(not_editable)?;
+    let keys = |c: &Option<std::path::PathBuf>| -> Result<Keys, ProjectError> {
+        Ok(vec![("courses", c.as_ref().map(value).transpose()?)])
+    };
+    let mut edits = Vec::new();
+    doc.edit_keys(
+        header,
+        doc.group_end(header),
+        &keys(&had)?,
+        &keys(&expected.sources.courses)?,
+        &mut edits,
+    );
+    let change = if had.is_some() {
+        Change::Changed
+    } else {
+        Change::Added
+    };
+    finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
+}
+
 /// Sets the placement row of `row.course` to `row`: its position, fallback and start size. A course without a row
 /// gets a new `[[description_placements]]` table. Returns the project as it reads back and what changed.
 pub fn set_description_placement(
@@ -1759,5 +1803,88 @@ layout = "a4"
             .map(|h| doc.name(h).unwrap().join("."))
             .collect();
         assert_eq!(names, ["c"]);
+    }
+
+    #[test]
+    fn sources_courses_goes_after_the_last_key_of_sources() {
+        let (_dir, path) = temp(PROJECT);
+        let (lp, change) = set_sources_courses(&path, Path::new("c.ppen")).unwrap();
+        assert_eq!(change, Change::Added);
+        assert_eq!(
+            lp.project.sources.courses.as_deref(),
+            Some(Path::new("c.ppen"))
+        );
+        let expected = PROJECT.replace(
+            "map = \"m.omap\"\n",
+            "map = \"m.omap\"\ncourses = \"c.ppen\"\n",
+        );
+        assert_eq!(text(&path), expected);
+        // The same value again changes nothing.
+        let (_, again) = set_sources_courses(&path, Path::new("c.ppen")).unwrap();
+        assert_eq!(again, Change::Unchanged);
+        assert_eq!(text(&path), expected);
+    }
+
+    #[test]
+    fn sources_courses_keeps_comments_and_trailing_lines_of_the_table() {
+        let body = "format = 1\n\n[event]\ntitle = \"T\"\n\n[sources] # where\n# first\nmap = \"m.omap\"  # the map\n# about the next table\n\n[map]\nkind = \"forest\"\n\n[[layouts]]\nid = \"a4\"\n";
+        let (_dir, path) = temp(body);
+        set_sources_courses(&path, Path::new("c.ppen")).unwrap();
+        assert_eq!(
+            text(&path),
+            body.replace("# the map\n", "# the map\ncourses = \"c.ppen\"\n")
+        );
+    }
+
+    #[test]
+    fn sources_courses_in_the_last_table_without_final_newline() {
+        let body = "format = 1\n\n[event]\ntitle = \"T\"\n\n[[layouts]]\nid = \"a4\"\n\n[map]\nkind = \"forest\"\n\n[sources]\nmap = \"m.omap\"";
+        let (_dir, path) = temp(body);
+        set_sources_courses(&path, Path::new("c.ppen")).unwrap();
+        assert_eq!(text(&path), format!("{body}\ncourses = \"c.ppen\"\n"));
+    }
+
+    #[test]
+    fn sources_courses_replaces_a_value_in_place_and_keeps_crlf() {
+        let body = "format = 1\r\n[event]\r\ntitle = \"T\"\r\n[sources]\r\nmap = \"m.omap\"\r\ncourses = \"old.ppen\" # c\r\n[[layouts]]\r\nid = \"a4\"\r\n[map]\r\nkind = \"forest\"\r\n";
+        let (_dir, path) = temp(body);
+        let (_, change) = set_sources_courses(&path, Path::new("new.ppen")).unwrap();
+        assert_eq!(change, Change::Changed);
+        assert_eq!(
+            text(&path),
+            body.replace("\"old.ppen\" # c", "\"new.ppen\"")
+        );
+        let added = "format = 1\r\n[event]\r\ntitle = \"T\"\r\n[[layouts]]\r\nid = \"a4\"\r\n[map]\r\nkind = \"forest\"\r\n[sources]\r\nmap = \"m.omap\"\r\n";
+        let (_dir, path) = temp(added);
+        set_sources_courses(&path, Path::new("c.ppen")).unwrap();
+        assert_eq!(text(&path), format!("{added}courses = \"c.ppen\"\r\n"));
+    }
+
+    #[test]
+    fn sources_courses_refuses_an_inline_sources_table_and_writes_nothing() {
+        let body = "format = 1\nsources = { map = \"m.omap\" }\n\n[event]\ntitle = \"T\"\n\n[[layouts]]\nid = \"a4\"\n\n[map]\nkind = \"forest\"\n";
+        let (_dir, path) = temp(body);
+        let err = set_sources_courses(&path, Path::new("c.ppen")).unwrap_err();
+        assert!(matches!(err, ProjectError::NotEditable { .. }), "{err:?}");
+        assert_eq!(text(&path), body);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sources_courses_through_a_link_replaces_the_link_and_keeps_the_target() {
+        let (_dir, real) = temp(PROJECT);
+        let other = tempfile::tempdir().unwrap();
+        let link = other.path().join(FILE_NAME);
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        std::fs::write(other.path().join("m.omap"), "x").unwrap();
+        set_sources_courses(&link, Path::new("c.ppen")).unwrap();
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_file()
+        );
+        assert_eq!(text(&real), PROJECT);
+        assert!(text(&link).contains("courses = \"c.ppen\""));
     }
 }

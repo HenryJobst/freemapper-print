@@ -730,6 +730,7 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
                 T::Layout(id) => ("error-not-editable-layout", id.as_str()),
                 T::LayoutElements(id) => ("error-not-editable-elements", id.as_str()),
                 T::SharedElements => ("error-not-editable-shared", ""),
+                T::SourcesCourses => ("error-not-editable-sources", ""),
                 T::Assignment(course) => ("error-not-editable-assignment", course.as_str()),
                 T::DescriptionPlacement(course) => {
                     ("error-not-editable-description-placement", course.as_str())

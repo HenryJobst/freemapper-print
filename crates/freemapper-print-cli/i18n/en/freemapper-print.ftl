@@ -572,6 +572,7 @@ error-edit-project = the project { $path } was not changed
 error-not-editable-layout = the project { $path } was not changed: layout "{ $name }" is not written as a table [[layouts]] of its own, so the program cannot change it. Change it by hand.
 error-not-editable-elements = the project { $path } was not changed: the elements of layout "{ $name }" are not written as tables [[layouts.elements]] of their own, so the program cannot change them. Change them by hand.
 error-not-editable-shared = the project { $path } was not changed: the shared elements are not written as tables [[shared]] of their own, so the program cannot change them. Change them by hand.
+error-not-editable-sources = the project { $path } was not changed: [sources] is not written as a table of its own, so the program cannot add the course file there. Add courses by hand.
 error-not-editable-assignment = the project { $path } was not changed: the assignment of course "{ $name }" is not written as a table [[assignments]] of its own, so the program cannot change it. Change it by hand.
 error-not-editable-description-placement = the project { $path } was not changed: the placement row of course "{ $name }" is not written as a table [[description_placements]] of its own (the rows may be a list in square brackets), so the program cannot change it. Change it by hand.
 mcp-error-corridor-assign = assign needs a course; give the course whose sheet prints the corridor

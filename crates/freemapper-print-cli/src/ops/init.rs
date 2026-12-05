@@ -249,20 +249,19 @@ pub fn init(
         _ => vec![map_scale],
     };
     // Fitting up to twenty sheets per layout takes a moment on a large map.
+    let fit = Fit {
+        kind,
+        lang: args.sheet_lang,
+        dir: &dir,
+        map: &map,
+        map_rel: &map_rel,
+        title: &title,
+    };
     let mut fitted: Vec<(LayoutSpec, bool, u32)> = Vec::new();
     let mut first: Option<project::Project> = None;
     for &scale in &scales {
         progress(InitProgress::Fitting { scale });
-        let (new, fits) = fit_scale(
-            &title,
-            map_rel.clone(),
-            kind,
-            scale,
-            args.sheet_lang,
-            plan.is_some(),
-            &dir,
-            &map,
-        );
+        let (new, fits) = fit.scale(scale, plan.is_some());
         let mut layout = new.layouts[0].clone();
         // With a course file the id names the print scale too, whether the courses need one layout or several.
         if plan.is_some() {
@@ -404,23 +403,33 @@ pub fn init(
     })
 }
 
-/// The starter at one print scale, fitted to the map (A4, A3, passe-partout; see [`project::fit_starter`]). With
-/// `crop` the map frame cuts the map on purpose, as course sheets do. The layout is `layouts[0]` of the project
-/// returned; the flag says whether the sheet fits without notes.
-#[allow(clippy::too_many_arguments)]
-fn fit_scale(
-    title: &str,
-    map_rel: PathBuf,
+/// What fitting a starter layout needs besides the scale: the map and where the project lives.
+struct Fit<'a> {
     kind: MapKind,
-    scale: u32,
     lang: SheetLang,
-    crop: bool,
-    dir: &Path,
-    map: &MapDocument,
-) -> (project::Project, bool) {
-    let mut starter = project::starter(title, map_rel, kind, scale, lang);
-    starter.layouts[0].map_frame.crop = crop;
-    project::fit_starter(starter, dir, map)
+    /// The project folder.
+    dir: &'a Path,
+    map: &'a MapDocument,
+    /// The map file as the project file names it (relative to the project folder).
+    map_rel: &'a Path,
+    title: &'a str,
+}
+
+impl Fit<'_> {
+    /// The starter at one print scale, fitted to the map (A4, A3, passe-partout; see [`project::fit_starter`]).
+    /// With `crop` the map frame cuts the map on purpose, as course sheets do. The layout is `layouts[0]` of the
+    /// project returned; the flag says whether the sheet fits without notes.
+    fn scale(&self, scale: u32, crop: bool) -> (project::Project, bool) {
+        let mut starter = project::starter(
+            self.title,
+            self.map_rel.to_path_buf(),
+            self.kind,
+            scale,
+            self.lang,
+        );
+        starter.layouts[0].map_frame.crop = crop;
+        project::fit_starter(starter, self.dir, self.map)
+    }
 }
 
 /// Reads and fits the course file of `init --courses` with the real loader, so that a course file that does
@@ -542,13 +551,6 @@ pub struct UpdateResult {
 }
 
 /// `id`, or `id-2`, `id-3` and so on, the first that is not in `taken`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the command and the MCP tool come in the next tasks"
-    )
-)]
 fn free_id(id: String, taken: &[String]) -> String {
     if !taken.contains(&id) {
         return id;
@@ -557,61 +559,6 @@ fn free_id(id: String, taken: &[String]) -> String {
         .map(|n| format!("{id}-{n}"))
         .find(|candidate| !taken.contains(candidate))
         .expect("an unused number")
-}
-
-/// Puts `courses = "<rel>"` into the `[sources]` table of the project file at `path`, after its last key.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the command and the MCP tool come in the next tasks"
-    )
-)]
-fn write_sources_courses(path: &Path, rel: &Path) -> Result<(), OpError> {
-    let write_error = |source: anyhow::Error| OpError::WriteFile {
-        path: path.to_path_buf(),
-        source,
-    };
-    let text = std::fs::read_to_string(path).map_err(|err| write_error(anyhow::Error::new(err)))?;
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let head = lines
-        .iter()
-        .position(|l| l.trim() == "[sources]")
-        .ok_or_else(|| write_error(anyhow::anyhow!("the file has no [sources] table")))?;
-    let mut end = lines[head + 1..]
-        .iter()
-        .position(|l| l.trim_start().starts_with('['))
-        .map_or(lines.len(), |i| head + 1 + i);
-    // After the last key, not after the blank lines and comments that lead to the next table.
-    while end > head + 1 && {
-        let t = lines[end - 1].trim();
-        t.is_empty() || t.starts_with('#')
-    } {
-        end -= 1;
-    }
-    let value = rel.to_string_lossy().replace('\\', "/");
-    let mut line = format!("courses = {}\n", toml_string(&value));
-    if end > 0 && !lines[end - 1].ends_with('\n') {
-        line.insert(0, '\n');
-    }
-    let new: String = lines[..end]
-        .iter()
-        .copied()
-        .chain(std::iter::once(line.as_str()))
-        .chain(lines[end..].iter().copied())
-        .collect();
-    std::fs::write(path, new).map_err(|err| write_error(anyhow::Error::new(err)))
-}
-
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the command and the MCP tool come in the next tasks"
-    )
-)]
-fn toml_string(value: &str) -> String {
-    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// Takes new print scales and new courses of the course file into an existing project: a layout for each print
@@ -663,9 +610,19 @@ pub fn update(
         }
     };
     let kind = loaded.project.map.kind;
-    let plan = plan_courses(&map_path, &loaded.dir, &map, kind, &file)?;
+    // Canonical, as `init` has it, so that `plan.file` (canonical) gets a right relative path whatever way the
+    // project was named: `.`, a relative folder, a link, `/var` for `/private/var`.
+    let dir = loaded
+        .dir
+        .canonicalize()
+        .map_err(|err| OpError::LoadProject {
+            path: loaded.path.clone(),
+            source: anyhow::Error::new(err),
+        })?;
+    let plan = plan_courses(&map_path, &dir, &map, kind, &file)?;
+    let courses_rel = project::relative_path(&dir, &plan.file);
     progress(InitProgress::CoursesRead {
-        path: &project::relative_path(&loaded.dir, &plan.file),
+        path: &courses_rel,
         count: plan.courses.len(),
     });
 
@@ -699,6 +656,8 @@ pub fn update(
                     });
                 }
             }
+            // Any layout of the scale counts, the layouts `init` added for the paper frames of the map among them;
+            // the first in file order wins.
             None => match loaded
                 .project
                 .layouts
@@ -719,6 +678,14 @@ pub fn update(
     }
 
     // One new layout per scale no layout has, fitted before anything is written.
+    let fit = Fit {
+        kind,
+        lang: args.sheet_lang,
+        dir: &dir,
+        map: &map,
+        map_rel: &loaded.project.sources.map,
+        title: &loaded.project.event.title,
+    };
     let mut taken: Vec<String> = loaded
         .project
         .layouts
@@ -731,16 +698,7 @@ pub fn update(
             continue;
         }
         progress(InitProgress::Fitting { scale: *scale });
-        let (fitted, fits) = fit_scale(
-            &loaded.project.event.title,
-            loaded.project.sources.map.clone(),
-            kind,
-            *scale,
-            args.sheet_lang,
-            true,
-            &loaded.dir,
-            &map,
-        );
+        let (fitted, fits) = fit.scale(*scale, true);
         let mut layout = fitted.layouts[0].clone();
         layout.id = free_id(format!("{}-{scale}", layout.id), &taken);
         taken.push(layout.id.clone());
@@ -783,13 +741,6 @@ pub fn update(
     let mut written = false;
     if !args.dry_run {
         let edit_error = |source| super::edit::edit_error(&loaded.path, source);
-        if new_source {
-            write_sources_courses(
-                &loaded.path,
-                &project::relative_path(&loaded.dir, &plan.file),
-            )?;
-            written = true;
-        }
         for (layout, _, _) in &new_layouts {
             let (_, change) = project::set_layout(&loaded.path, layout).map_err(edit_error)?;
             written |= change != super::edit::Change::Unchanged;
@@ -804,6 +755,13 @@ pub fn update(
                 },
             )
             .map_err(edit_error)?;
+            written |= change != super::edit::Change::Unchanged;
+        }
+        // Last: a failure in a step above leaves a project that still names its old course file (or none). The
+        // loader does not read the course file, so the order does not matter for the edits above.
+        if new_source {
+            let (_, change) =
+                project::set_sources_courses(&loaded.path, &courses_rel).map_err(edit_error)?;
             written |= change != super::edit::Change::Unchanged;
         }
     }
@@ -1070,19 +1028,43 @@ mod tests {
     fn hand_edits_and_comments_survive() {
         let (_dir, file) = luebeck_project(true);
         let mut text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("orientation = \"landscape\""));
         text = text.replace(
             "orientation = \"landscape\"",
             "orientation   =   \"landscape\" # mine",
         );
         text.push_str("\n# a closing comment\n");
         std::fs::write(&file, &text).unwrap();
-        update(&up(&file), &mut |_| {}).unwrap();
+        let result = update(&up(&file), &mut |_| {}).unwrap();
         let after = std::fs::read_to_string(&file).unwrap();
-        // Every old line is still there, in order: only lines were added.
-        let mut rest = after.lines();
-        for line in text.lines() {
-            assert!(rest.any(|l| l == line), "lost: {line:?}\n{after}");
+        // Removing what is new yields the old text: every old line is there in order, and the lines in between
+        // belong to at most two added blocks (the layout, the assignment).
+        let new_lines: Vec<&str> = after.lines().collect();
+        let mut old_lines = text.lines().peekable();
+        let mut added: Vec<Vec<&str>> = Vec::new();
+        let mut in_run = false;
+        for line in &new_lines {
+            if old_lines.peek() == Some(line) {
+                old_lines.next();
+                in_run = false;
+            } else {
+                if !in_run {
+                    added.push(Vec::new());
+                    in_run = true;
+                }
+                added.last_mut().unwrap().push(line);
+            }
         }
+        assert!(
+            old_lines.next().is_none(),
+            "an old line is gone or changed\n{after}"
+        );
+        assert!(added.len() <= 2, "{added:#?}");
+        let joined = added.concat().join("\n");
+        assert!(joined.contains("[[layouts]]"), "{joined}");
+        assert!(joined.contains(&format!("id = \"{}\"", result.layouts_added[0].id)));
+        assert!(joined.contains("course = \"C\""), "{joined}");
+        assert!(after.contains("# a closing comment"));
     }
 
     #[test]
@@ -1178,27 +1160,64 @@ mod tests {
         );
     }
 
-    #[test]
-    fn iof_xml_adds_no_description_box() {
-        let dir = tempfile::tempdir().unwrap();
-        for name in ["luebeck.omap", "freemapper.toml", "courses.xml"] {
-            std::fs::copy(luebeck_dir().join(name), dir.path().join(name)).unwrap();
-        }
-        let folder = dir.path().join("p");
-        let mut input = args(&folder, None);
-        input.map = dir.path().join("luebeck.omap");
-        init(&input, &comments, &mut |_| {}).unwrap();
-        let file = folder.join(project::FILE_NAME);
-        // The project has no course file yet; the given one is taken into `[sources]`. Its only layout prints
-        // at another scale, so the courses (map scale) need a new layout.
+    /// `text` without the part from `from` up to (not including) `to`.
+    fn cut(text: &str, from: &str, to: &str) -> String {
+        let a = text.find(from).unwrap_or_else(|| panic!("no {from:?}"));
+        let b = a + text[a..].find(to).unwrap_or_else(|| panic!("no {to:?}"));
+        format!("{}{}", &text[..a], &text[b..])
+    }
+
+    /// The Lübeck project with no course file and no assignment; its layouts print at 5000 and 3000.
+    fn luebeck_without_courses() -> (tempfile::TempDir, PathBuf) {
+        let (dir, file) = luebeck_project(false);
         let text = std::fs::read_to_string(&file).unwrap();
-        std::fs::write(&file, text.replacen("print_scale = ", "print_scale = 9", 1)).unwrap();
+        let text = cut(&text, "[[assignments]]", "[[numbers]]");
+        let text = text.replace("courses = \"courses.ppen\"\n", "");
+        let text = text.replace("print_scale = 4000", "print_scale = 5000");
+        std::fs::write(&file, text).unwrap();
+        (dir, file)
+    }
+
+    #[test]
+    fn iof_xml_adds_no_description_box_and_writes_the_course_file_relative() {
+        let (dir, file) = luebeck_without_courses();
+        let before = std::fs::read_to_string(&file).unwrap();
         let mut input = up(&file);
+        // The project folder is named through `..` and a link, the course file by its absolute path.
+        let sub = dir.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+            input.project = link.join("sub").join("..").join(project::FILE_NAME);
+        }
+        #[cfg(not(unix))]
+        {
+            input.project = sub.join("..").join(project::FILE_NAME);
+        }
         input.courses = Some(dir.path().join("courses.xml"));
         let result = update(&input, &mut |_| {}).unwrap();
         assert_eq!(result.layouts_added.len(), 1);
+        assert_eq!(result.layouts_added[0].print_scale, 4000);
+        let after = std::fs::read_to_string(&file).unwrap();
+        // The exact line, no `..`, no absolute path.
+        assert_eq!(
+            after.matches("courses = \"courses.xml\"\n").count(),
+            1,
+            "{after}"
+        );
+        assert!(after.len() > before.len());
+        assert_eq!(
+            load_project(&file)
+                .unwrap()
+                .project
+                .sources
+                .courses
+                .as_deref(),
+            Some(Path::new("courses.xml"))
+        );
         let loaded = load_project(&file).unwrap();
-        assert!(loaded.project.sources.courses.is_some());
         let layout = loaded
             .project
             .layouts
@@ -1207,5 +1226,37 @@ mod tests {
             .unwrap();
         assert!(layout.elements.is_empty());
         assert!(layout.map_frame.crop);
+        assert_eq!(loaded.project.assignments.len(), 3);
+    }
+
+    /// The bytes of the project file and, after `update` failed, the same bytes.
+    fn assert_error_writes_nothing(file: &Path, input: &UpdateArgs) -> OpError {
+        let before = std::fs::read(file).unwrap();
+        let err = update(input, &mut |_| {}).unwrap_err();
+        assert_eq!(std::fs::read(file).unwrap(), before, "{err:?}");
+        err
+    }
+
+    #[test]
+    fn no_course_file_anywhere_is_refused() {
+        let (_dir, file) = luebeck_without_courses();
+        let err = assert_error_writes_nothing(&file, &up(&file));
+        assert!(matches!(err, OpError::UpdateNeedsCourseFile), "{err:?}");
+    }
+
+    #[test]
+    fn a_missing_course_file_writes_nothing() {
+        let (dir, file) = luebeck_project(true);
+        std::fs::remove_file(dir.path().join("courses.ppen")).unwrap();
+        let err = assert_error_writes_nothing(&file, &up(&file));
+        assert!(matches!(err, OpError::ReadCourses { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn a_course_file_that_does_not_fit_the_map_writes_nothing() {
+        let (dir, file) = luebeck_project(true);
+        std::fs::write(dir.path().join("courses.ppen"), "<course-scribe-event>").unwrap();
+        let err = assert_error_writes_nothing(&file, &up(&file));
+        assert!(matches!(err, OpError::Courses(_)), "{err:?}");
     }
 }
