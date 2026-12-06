@@ -36,10 +36,6 @@ fn stderr(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
-fn stdout(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stdout).into_owned()
-}
-
 /// A temp dir with the fixture `name` copied in as `maps/<name>`, and the project made by `init`.
 struct Event {
     dir: tempfile::TempDir,
@@ -108,11 +104,38 @@ fn media_boxes(pdf: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// How often each path operator occurs in the page content streams of a PDF: `m`, `l`, `c`, `h` build paths, `f*`
+/// and `S` fill and stroke them. A renderer that drops objects of a map shows up as a drop in these counts.
+fn path_operators(pdf: &[u8]) -> BTreeMap<&'static str, usize> {
+    const OPERATORS: [&str; 6] = ["m", "l", "c", "h", "f*", "S"];
+    let mut counts: BTreeMap<&'static str, usize> = OPERATORS.iter().map(|&o| (o, 0)).collect();
+    let mut rest = pdf;
+    while let Some(start) = rest.windows(7).position(|w| w == b"stream\n") {
+        let body = &rest[start + 7..];
+        let Some(end) = body.windows(9).position(|w| w == b"endstream") else {
+            break;
+        };
+        if let Ok(content) = miniz_oxide::inflate::decompress_to_vec_zlib(&body[..end]) {
+            for line in String::from_utf8_lossy(&content).lines() {
+                if let Some(op) = line.split_whitespace().last()
+                    && let Some(key) = OPERATORS.iter().find(|&&o| o == op)
+                {
+                    *counts.get_mut(key).unwrap() += 1;
+                }
+            }
+        }
+        rest = &body[end + 9..];
+    }
+    counts
+}
+
 #[test]
 fn render_ocd_and_omap_of_one_map_agree_in_structure() {
     // Not byte-equal by design (core ADR 0051): the origin is rounded to whole metres, the colour tables differ and
-    // the walkable-area fill is not imported. So: the same sheet geometry and the same objects per symbol.
-    for name in ["sprint", "school"] {
+    // the walkable-area fill is not imported. So: the same sheet geometry, the same objects per symbol, and the
+    // same amount of drawing in the two PDFs (path operators), which drops when the renderer loses objects of an
+    // `.ocd` document.
+    for name in ["sprint", "school", "shapes"] {
         let dir = tempfile::tempdir().unwrap();
         let ocd = dir.path().join("a.pdf");
         let omap = dir.path().join("b.pdf");
@@ -128,10 +151,10 @@ fn render_ocd_and_omap_of_one_map_agree_in_structure() {
                     "--out",
                     out.to_str().unwrap(),
                     "--kind",
-                    if name == "sprint" {
-                        "sprint"
-                    } else {
+                    if name == "school" {
                         "schoolyard"
+                    } else {
+                        "sprint"
                     },
                     "--paper",
                     "a3",
@@ -152,9 +175,33 @@ fn render_ocd_and_omap_of_one_map_agree_in_structure() {
         );
         assert_eq!(da.georef.scale_denominator, db.georef.scale_denominator);
         assert_eq!(da.symbol_set.name, db.symbol_set.name, "{name}: symbol set");
-        let (ca, cb) = (counts_by_code(&da), counts_by_code(&db));
+        let (ca, mut cb) = (counts_by_code(&da), counts_by_code(&db));
         assert!(!cb.is_empty());
+        if name == "shapes" {
+            // The writer numbers the centred and the right-aligned text 704001 and 704002, which the reader does
+            // not map back (core ADR 0051, M3): both drop with `ocd_symbol_unmapped`.
+            *cb.get_mut("704").unwrap() -= 2;
+        }
         assert_eq!(ca, cb, "{name}: objects per symbol");
+        let (pa, pb) = (path_operators(&a), path_operators(&b));
+        assert!(
+            pb["l"] > 0 && pb["S"] > 0,
+            "{name}: the digest sees no drawing: {pb:?}"
+        );
+        for op in ["m", "l", "c", "h", "f*", "S"] {
+            let (x, y) = (pa[op] as f64, pb[op] as f64);
+            // The project maps differ by the sheet furniture of the `.omap` and by line splitting at the rounded
+            // origin (up to 30 %); the hand-made map has none of that and agrees to a few operators.
+            let ok = if name == "shapes" {
+                (x - y).abs() <= 2.0
+            } else {
+                (0.7..=1.3).contains(&(x / y.max(1.0))) || (x - y).abs() <= 2.0
+            };
+            assert!(
+                ok,
+                "{name}: operator {op} {x} in the .ocd PDF, {y} in the .omap PDF ({pa:?} / {pb:?})"
+            );
+        }
     }
 }
 
@@ -208,7 +255,7 @@ fn check_lists_ocd_symbol_unmapped_with_numbers_and_count() {
     assert!(ev.init().status.success());
     let folder = ev.folder();
     let folder = folder.to_str().unwrap();
-    for (lang, word) in [("en", "704.001"), ("de", "704.001")] {
+    for (lang, count_text) in [("en", "2 objects"), ("de", "2 Objekte")] {
         let o = run(lang, &["check", folder, "--json"]);
         let doc = json(&o);
         assert_eq!(doc["version"], 1);
@@ -220,10 +267,10 @@ fn check_lists_ocd_symbol_unmapped_with_numbers_and_count() {
         assert_eq!(note["severity"], "warning");
         let message = note["message"].as_str().unwrap();
         assert!(
-            message.contains(word) && message.contains("704.002"),
+            message.contains("704.001") && message.contains("704.002"),
             "{message}"
         );
-        assert!(message.contains('2'), "the count: {message}");
+        assert!(message.contains(count_text), "the count: {message}");
         assert_eq!(doc["needs_attention"], true);
         assert_eq!(o.status.code(), Some(1));
     }
@@ -457,11 +504,48 @@ fn local_real_file_check() {
         o.status.code(),
         stderr(&o).lines().count()
     );
-    let _ = stdout(&o);
     assert!(
         o.status.success()
             || stderr(&o).contains("overflow")
             || stderr(&o).contains("past the frame"),
-        "render of the local file failed"
+        "render of the local file failed with exit {:?}",
+        o.status.code()
     );
+}
+
+#[test]
+fn check_text_after_info_only_notes_does_not_say_no_notes() {
+    let ev = Event::new("sprint.ocd");
+    assert!(ev.init().status.success());
+    let folder = ev.folder();
+    let folder = folder.to_str().unwrap();
+    let en = run("en", &["check", folder]);
+    assert_eq!(en.status.code(), Some(0), "{}", stderr(&en));
+    assert!(
+        stderr(&en).contains("no notes besides the info about the map file"),
+        "{}",
+        stderr(&en)
+    );
+    let de = run("de", &["check", folder]);
+    assert_eq!(de.status.code(), Some(0), "{}", stderr(&de));
+    assert!(
+        stderr(&de).contains("keine Hinweise außer den Informationen zur Kartendatei"),
+        "{}",
+        stderr(&de)
+    );
+}
+
+#[test]
+fn check_text_for_warning_only_notes_has_no_zero_of_n_line() {
+    let ev = Event::new("shapes.ocd");
+    assert!(ev.init().status.success());
+    let o = run("en", &["check", ev.folder().to_str().unwrap()]);
+    let text = stderr(&o);
+    assert_eq!(o.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("Reading the map file left something out"),
+        "{text}"
+    );
+    assert!(!text.contains("with notes: 0"), "{text}");
+    assert!(!text.contains("no notes."), "{text}");
 }

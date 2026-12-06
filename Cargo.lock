@@ -619,6 +619,7 @@ dependencies = [
  "freemapper-text",
  "freemapper-update",
  "minisign-verify",
+ "miniz_oxide 0.9.1",
  "rmcp",
  "rust-embed",
  "schemars",

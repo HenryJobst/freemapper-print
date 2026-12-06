@@ -149,6 +149,10 @@ check-clean = { $count ->
         [one] 1 Layout
        *[other] { $count } Layouts
     } geprüft, keine Hinweise.
+check-clean-info-only = { $count ->
+        [one] 1 Layout
+       *[other] { $count } Layouts
+    } geprüft, keine Hinweise außer den Informationen zur Kartendatei.
 check-with-notes = Layouts mit Hinweisen: { $count } von { $total }.
 report-course-summary = { $out } für Bahn „{ $course }“ auf Layout { $layout } geschrieben: { $paper } { $orientation }, Druckmaßstab 1:{ $print_scale }, Kartenmaßstab 1:{ $map_scale }, Geometriefaktor { $geometry }, Symbolfaktor { $symbol }.
 report-course-page = Seite { $page }, Bahn „{ $course }“ auf Layout { $layout }: { $paper } { $orientation }, Druckmaßstab 1:{ $print_scale }, Kartenmaßstab 1:{ $map_scale }, Geometriefaktor { $geometry }, Symbolfaktor { $symbol }.
@@ -164,6 +168,13 @@ check-courses-clean = { $count ->
         [one] 1 Layoutblatt
        *[other] { $layouts } Layoutblätter
     } geprüft, keine Hinweise.
+check-courses-clean-info-only = { $count ->
+        [one] 1 Bahn
+       *[other] { $count } Bahnen
+    } und { $layouts ->
+        [one] 1 Layoutblatt
+       *[other] { $layouts } Layoutblätter
+    } geprüft, keine Hinweise außer den Informationen zur Kartendatei.
 check-courses-with-notes = Mit Hinweisen: { $count } von { $total ->
         [one] 1 Bahn
        *[other] { $total } Bahnen
@@ -188,7 +199,7 @@ note-ocd-symbol-unmapped = Hinweis: { $count ->
         [one] 1 Objekt der OCAD-Datei wird
        *[other] { $count } Objekte der OCAD-Datei werden
     } nicht gedruckt. Für diese Symbolnummern kennt das Programm kein passendes Symbol: { $symbols }.
-note-ocd-mostly-unmapped = Hinweis: Nur { $percent } % der druckbaren Objekte der OCAD-Datei haben ein Symbol bekommen. Die Karte benutzt vermutlich eigene Symbolnummern. Wer sie in OpenOrienteering Mapper als .omap speichert, kann diese Datei drucken.
+note-ocd-mostly-unmapped = Hinweis: Nur { $percent } % der druckbaren Objekte der OCAD-Datei haben ein Symbol bekommen. Die Karte benutzt vermutlich eigene Symbolnummern. Wer sie in OpenOrienteering Mapper als .omap speichert, kann die .omap-Datei drucken.
 note-ocd-object-unsupported = Hinweis: { $count ->
         [one] 1 Objekt der OCAD-Datei wird
        *[other] { $count } Objekte der OCAD-Datei werden
@@ -202,13 +213,13 @@ note-ocd-template-ignored = Zur Information: { $count ->
        *[other] Die OCAD-Datei hat { $count } Hintergrundkarten. Das Programm druckt sie nicht.
     }
 note-ocd-hidden-ignored = Zur Information: { $count ->
-        [one] 1 ausgeblendetes Objekt der OCAD-Datei bleibt
-       *[other] { $count } ausgeblendete Objekte der OCAD-Datei bleiben
-    } weg, so wie OCAD sie beim eigenen Druck weglässt.
+        [one] 1 ausgeblendetes Objekt der OCAD-Datei wird
+       *[other] { $count } ausgeblendete Objekte der OCAD-Datei werden
+    } nicht gedruckt, ebenso wie OCAD sie nicht druckt.
 note-ocd-sheet-objects-ignored = Zur Information: { $count ->
-        [one] 1 Objekt
-       *[other] { $count } Objekte
-    } aus den eigenen Blattsymbolen von freemapper (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) bleiben in der OCAD-Datei weg.
+        [one] 1 Objekt aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) wird
+       *[other] { $count } Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) werden
+    } nicht gedruckt.
 note-ocd-other = Hinweis: Der Import der OCAD-Datei meldet „{ $code }“ für { $count } Objekte (Symbole: { $symbols }).
 
 error-ocd-old-version = Das OCAD-Dateiformat in Version { $version } wird nicht unterstützt. Die Karte in OCAD 12 oder neuer oder als .omap speichern.

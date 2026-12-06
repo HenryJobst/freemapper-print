@@ -1902,10 +1902,13 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
             eprintln!("{}", texts.plain("check-map-file-notes"));
         }
         if with_notes == 0 && !map_notes {
-            eprintln!(
-                "{}",
-                texts.get("check-clean", Some(&args!("count" => total)))
-            );
+            // Info notes of the map file do not count, but "no notes" would follow them as a contradiction.
+            let id = if result.map_file.is_empty() {
+                "check-clean"
+            } else {
+                "check-clean-info-only"
+            };
+            eprintln!("{}", texts.get(id, Some(&args!("count" => total))));
             return Ok(0);
         }
         if with_notes == 0 {
@@ -1938,14 +1941,19 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
         eprintln!("{}", texts.plain("check-map-file-notes"));
     }
     if with_notes == 0 && layouts_with_notes == 0 && !file_notes && !map_notes {
+        let id = if result.map_file.is_empty() {
+            "check-courses-clean"
+        } else {
+            "check-courses-clean-info-only"
+        };
         eprintln!(
             "{}",
-            texts.get(
-                "check-courses-clean",
-                Some(&args!("count" => total, "layouts" => layouts))
-            )
+            texts.get(id, Some(&args!("count" => total, "layouts" => layouts)))
         );
         Ok(0)
+    } else if with_notes == 0 && layouts_with_notes == 0 && !file_notes {
+        // Only the map file has notes; the line above says so, and "0 of N courses" would contradict it.
+        Ok(1)
     } else {
         eprintln!(
             "{}",

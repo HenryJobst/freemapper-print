@@ -149,6 +149,10 @@ check-clean = Checked { $count ->
         [one] 1 layout
        *[other] { $count } layouts
     }, no notes.
+check-clean-info-only = Checked { $count ->
+        [one] 1 layout
+       *[other] { $count } layouts
+    }, no notes besides the info about the map file.
 check-with-notes = Layouts with notes: { $count } of { $total }.
 report-course-summary = Wrote { $out } for course "{ $course }" on layout { $layout }: { $paper } { $orientation }, print scale 1:{ $print_scale }, map scale 1:{ $map_scale }, geometry factor { $geometry }, symbol factor { $symbol }.
 report-course-page = Page { $page }, course "{ $course }" on layout { $layout }: { $paper } { $orientation }, print scale 1:{ $print_scale }, map scale 1:{ $map_scale }, geometry factor { $geometry }, symbol factor { $symbol }.
@@ -164,6 +168,13 @@ check-courses-clean = Checked { $count ->
         [one] 1 layout sheet
        *[other] { $layouts } layout sheets
     }, no notes.
+check-courses-clean-info-only = Checked { $count ->
+        [one] 1 course
+       *[other] { $count } courses
+    } and { $layouts ->
+        [one] 1 layout sheet
+       *[other] { $layouts } layout sheets
+    }, no notes besides the info about the map file.
 check-courses-with-notes = With notes: { $count } of { $total ->
         [one] 1 course
        *[other] { $total } courses
