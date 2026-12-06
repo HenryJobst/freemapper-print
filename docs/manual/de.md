@@ -275,20 +275,27 @@ nicht am Dateinamen. Eine ältere OCAD-Datei lehnt es mit ihrer Formatversion ab
 OCAD 12 oder neuer oder als `.omap` zu speichern.
 
 Eine OCAD-Datei speichert Symbole als Nummern. Das Programm schlägt jede Nummer in den Symbolsätzen nach, die es
-mitbringt, ISSprOM 2019 für Sprintkarten und die Schulkarte 2019 für Schulhofkarten, und druckt die Karte mit den
-Farben und Symbolen dieses Satzes. Farben und Symbolformen der Datei selbst liest es nicht. Das heißt:
+mitbringt, ISSprOM 2019 und die Schulkarte 2019, und druckt die Karte mit den Farben und Symbolen dieses Satzes. Die
+Nummern in der Datei wählen den Satz, nicht die Kartenart: Die Schulkarte 2019 gilt, wenn die Datei die Nummer 410.002
+hat oder mehr ihrer Objekte zu diesem Satz passen als zu ISSprOM 2019, sonst ISSprOM 2019. Farben und Symbolformen der
+Datei selbst liest es nicht. Das heißt:
 
 - Eine Karte, die nach der Norm gezeichnet ist, druckt wie aus einer `.omap`. Ein Symbol, dessen Nummer die Sätze
   nicht kennen, fällt weg, und `check` nennt seine Nummer und zählt die Objekte. Das Programm rät kein Symbol.
-- Eine Karte mit eigenen Symbolnummern, etwa viele Waldkarten nach ISOM, druckt nur wenige Objekte. Bekommen weniger
-  als die Hälfte der Objekte ein Symbol, sagt `check` das. Bekommt keines eines, lehnt das Programm die Datei ab und
-  nennt die Nummern, die es gesehen hat. Waldkarten brauchen eine Übersetzung der Symbole, die das Programm noch
-  nicht leistet. Öffnen Sie die Karte in OpenOrienteering Mapper, speichern Sie sie als `.omap` und drucken Sie
-  diese Datei.
+- Eine Karte mit eigenen Symbolnummern, etwa der eigene Symbolsatz eines Vereins, druckt nur wenige Objekte. Bekommen
+  weniger als die Hälfte der Objekte ein Symbol, sagt `check` das. Bekommt keines ein Symbol, lehnt das Programm die
+  Datei ab und nennt die Nummern, die es gesehen hat. Öffnen Sie die Karte in OpenOrienteering Mapper, speichern Sie
+  sie als `.omap` und drucken Sie diese Datei.
+- Eine Waldkarte nach ISOM wird gegen dieselben zwei Sätze gelesen, weil das Programm keinen ISOM-Satz mitbringt. ISOM
+  teilt viele Nummern mit ISSprOM (Höhenlinien, Gewässer, Vegetation, Wege, Gebäude), diese Objekte werden daher mit
+  Sprintsymbolen gedruckt, und die Symbole, die nur Waldkarten haben, fehlen. Ohne Warnung sähe das wie eine fertige
+  Karte aus, deshalb gibt `check` den Hinweis `ocd_forest_symbols`, sobald die Kartenart `forest` ist und die Karte
+  eine OCAD-Datei. Für einen richtigen Druck öffnen Sie die Karte in OpenOrienteering Mapper, speichern sie als `.omap`
+  und drucken diese Datei. ISOM-Symbole zu übersetzen ist noch nicht gebaut.
 - Eine OCAD-Datei hat keine Papierrahmen und keine Kartenteile. `frames` und `init` behandeln sie als Karte ohne
   Rahmen, mit Layouts aus Druckmaßstab und Papier, und `frames` meldet ohne Fehler, dass es keine Rahmen gibt.
-- Blattobjekte von freemapper in einer Datei, die freemapper geschrieben hat (Titel, Texte, Maßstabsbalken,
-  Fläche begehbaren Geländes), werden weggelassen. Eine solche Datei druckt deshalb ohne die Fläche begehbaren
+- Blattobjekte von freemapper in einer Datei, die freemapper geschrieben hat (Titel, Texte, Maßstabsleiste,
+  Fläche für begehbares Gebiet), werden weggelassen. Eine solche Datei druckt deshalb ohne die Fläche begehbaren
   Geländes. Ein zentrierter oder rechtsbündiger Text, den freemapper geschrieben hat, verliert seine Ausrichtung.
 - Gedrehte Flächenmuster, Lücken in Doppellinien und virtuelle Ränder werden nicht gelesen. Hintergrundkarten
   (Vorlagen) der OCAD-Datei werden nicht gedruckt. Grafiken, Bilder, Linientexte, Rechtecke und Objekte der
@@ -1652,19 +1659,21 @@ als 20 Nummern endet mit „und N weitere“.
 
 | Art | Hinweis (gekürzt) | Bedeutung und Abhilfe |
 |---|---|---|
-| `ocd_symbol_unmapped` | „Hinweis: 12 Objekte der OCAD-Datei werden nicht gedruckt. Für diese Nummern hat das Programm kein passendes Symbol: …“ | Die Sätze haben kein Symbol mit dieser Nummer oder eines anderer Art (ein Liniensymbol für eine Fläche). Es wird nichts geraten. Wenn die Objekte wichtig sind, speichern Sie die Karte in OpenOrienteering Mapper als `.omap`. |
-| `ocd_mostly_unmapped` | „Hinweis: Nur 40 % der druckbaren Objekte der OCAD-Datei haben ein Symbol bekommen, die Karte benutzt also wohl eigene Symbolnummern. …“ | Weniger als die Hälfte der Objekte wird gedruckt. Die Karte folgt wahrscheinlich einem anderen Symbolsatz, etwa ISOM, oder den Nummern eines Vereins. Speichern Sie sie als `.omap` und drucken Sie diese Datei. |
+| `ocd_symbol_unmapped` | „Hinweis: 12 Objekte der OCAD-Datei werden nicht gedruckt. Für diese Symbolnummern kennt das Programm kein passendes Symbol: …“ | Die Sätze haben kein Symbol mit dieser Nummer oder eines anderer Art (ein Liniensymbol für eine Fläche). Es wird nichts geraten. Wenn die Objekte wichtig sind, speichern Sie die Karte in OpenOrienteering Mapper als `.omap`. |
+| `ocd_mostly_unmapped` | „Hinweis: Nur 40 % der druckbaren Objekte der OCAD-Datei haben ein Symbol bekommen. Die Karte benutzt vermutlich eigene Symbolnummern. …“ | Weniger als die Hälfte der Objekte wird gedruckt. Die Karte folgt wahrscheinlich einem anderen Symbolsatz, etwa ISOM, oder den Nummern eines Vereins. Speichern Sie sie als `.omap` und drucken Sie diese Datei. |
 | `ocd_object_unsupported` | „Hinweis: 3 Objekte der OCAD-Datei werden nicht oder vereinfacht gedruckt. …“ | Grafiken, Bilder, Linientexte, Rechtecke, Objekte der Bahnlegung und Objekte ohne Koordinaten werden nicht gedruckt. Texte mit Rahmen oder Formatierung werden als einfacher Text gedruckt. Die Zahl schließt die Texte ein, die gedruckt werden, eine Karte mit nur solchen Texten bekommt den Hinweis also trotzdem. |
-| `ocd_objects_cut` | „Hinweis: Die OCAD-Datei ist nach … Objekten abgeschnitten. Objekte danach fehlen.“ | Der Objektindex der Datei endet in einer toten Verknüpfung, meist weil die Kopie unvollständig ist. Kopieren Sie die Datei neu oder speichern Sie sie in OCAD erneut. |
+| `ocd_objects_cut` | „Hinweis: Die OCAD-Datei ist nach 120 Objekten abgeschnitten. Die Objekte danach fehlen.“ | Der Objektindex der Datei endet in einer toten Verknüpfung, meist weil die Kopie unvollständig ist. Kopieren Sie die Datei neu oder speichern Sie sie in OCAD erneut. |
 | `ocd_template_ignored` | „Zur Information: Die OCAD-Datei hat 1 Hintergrundkarte. Das Programm druckt sie nicht.“ | Hintergrundkarten gehören nicht zum Druck. |
-| `ocd_hidden_ignored` | „Zur Information: … versteckte Objekte der OCAD-Datei werden weggelassen, wie OCAD sie bei seinem eigenen Druck weglässt.“ | Verborgene Objekte und Objekte verborgener Symbole werden nicht gedruckt, wie in OCAD. |
-| `ocd_sheet_objects_ignored` | „Zur Information: … Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsbalken, Fläche begehbaren Geländes) in der OCAD-Datei werden weggelassen.“ | Die Datei stammt von freemapper. Print setzt einen eigenen Titelblock und eine eigene Kontrollstrecke aufs Blatt, die Fläche begehbaren Geländes wird nicht gelesen. |
+| `ocd_hidden_ignored` | „Zur Information: 2 ausgeblendete Objekte der OCAD-Datei werden nicht gedruckt, wie auch OCAD sie nicht druckt.“ | Ausgeblendete Objekte und Objekte ausgeblendeter Symbole werden nicht gedruckt, wie in OCAD. |
+| `ocd_sheet_objects_ignored` | „Zur Information: 14 Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) werden nicht gedruckt.“ | Die Datei stammt von freemapper. freemapper-print setzt einen eigenen Titelblock und eine eigene Maßstabsleiste aufs Blatt, die Fläche für begehbares Gebiet wird nicht gelesen. |
+| `ocd_forest_symbols` | „Hinweis: Die Karte ist eine Waldkarte aus einer OCAD-Datei. Das Programm ordnet ihre Symbole den Sätzen für Sprint- und Schulkarten zu (ISSprOM 2019, Schulkarte 2019). Symbole, die nur Waldkarten haben, fehlen, und der Rest wird mit Sprintsymbolen gedruckt. …“ | Die Kartenart ist `forest`, und das Programm hat keinen ISOM-Satz. Speichern Sie die Karte in OpenOrienteering Mapper als `.omap` und drucken Sie diese Datei. Der Hinweis kommt vom Programm, nicht aus der Datei, er erscheint also auch bei einer `.ocd` ohne nicht zugeordnete Symbole. |
 
-Kennt eine Programmversion einen Code, der in dieser Tabelle fehlt, zeigt `check` eine Zeile mit dem Code und der
-Zahl der Objekte, und der Hinweis zählt als „Hinweis:“.
+Meldet ein neuerer Leser einen Code, der in dieser Tabelle fehlt, zeigt `check` eine Zeile mit dem Code, der Zahl der
+Objekte und den Symbolnummern. Sie beginnt mit „Zur Information:“, wenn der Leser den Code als Information kennzeichnet,
+und zählt dann nicht; sonst beginnt sie mit „Hinweis:“ und zählt.
 
 Das Programm lehnt eine OCAD-Datei in diesen Fällen ab, jeweils mit einem Satz: Das Dateiformat ist älter als 12
-(„OCAD-Dateiformat Version … wird nicht unterstützt“); kein Symbol steht in den Sätzen, und der Satz nennt die
+(„Das OCAD-Dateiformat in Version … wird nicht unterstützt“); kein Symbol steht in den Sätzen, und der Satz nennt die
 ersten 20 Nummern; die Datei enthält nur Grafiken, Bilder, Linientexte oder Objekte der Bahnlegung; sie hat keine
 Kartenobjekte zum Drucken; sie hat keinen brauchbaren Maßstabsparameter; oder sie ist beschädigt, und der Satz sagt,
 wo.
@@ -1960,7 +1969,7 @@ freemapper-print masks corridor stadtsprint --points "-92,2.3;-60,4.4;-28,-2.5;-
 
 | Option | Bedeutung |
 |---|---|
-| `--points <X,Y;X,Y;…>` | die Linie als Punkte in Karten-mm mit der y-Achse nach oben, wie OOMs Statusleiste sie zeigt, Dezimalstellen mit Punkt. Mindestens 2 verschiedene Punkte, höchstens 1000. Pflicht. |
+| `--points <X,Y;X,Y;…>` | die Linie als Punkte in Karten-mm mit der y-Achse nach oben, wie die Statusleiste des Kartenprogramms sie zeigt, Dezimalstellen mit Punkt. Mindestens 2 verschiedene Punkte, höchstens 1000. Pflicht. |
 | `--width <MM>` | Breite des Korridors, 1 bis 100 mm. Ohne Angabe 10. |
 | `--course <NAME>` | die Bahn, deren Layout den Druckmaßstab für die Breite gibt |
 | `--assign` | die Bahn aus `--course` wird mit dem Korridor gedruckt. Braucht `--course`. |

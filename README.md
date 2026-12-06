@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=Version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1102-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1110-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-87-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -81,7 +81,7 @@ Das kann es schon:
   schreiben; jede Änderung steht sofort in der Projektdatei, mit Rückgängig und Wiederholen;
 - `freemapper-print update` installiert das neueste signierte Release über das Programm, `--rollback` kehrt zurück, und eine tägliche Prüfung meldet eine neuere Version (ab Version 0.8.0; siehe Installation).
 - `check --json` und `export --json` geben das Ergebnis als ein JSON-Dokument mit einem Feld `version` aus, für Programme, die freemapper-print aufrufen; das Handbuch listet die Felder.
-- OCAD-Karten (`.ocd`, OCAD 12 und neuer) in jedem Befehl lesen, neben `.omap`: Die Symbole werden über ihre Nummer den eingebauten Sätzen (ISSprOM 2019, Schulkarte 2019) zugeordnet, und `check` nennt jedes Objekt, das wegfällt. Waldkarten nach ISOM, eigene Symbolsätze und die Objekte der OCAD-Bahnlegung werden noch nicht gelesen (siehe Handbuch, Kapitel 5).
+- OCAD-Karten (`.ocd`, OCAD 12 und neuer) in jedem Befehl lesen, neben `.omap`: Die Symbole werden über ihre Nummer den eingebauten Sätzen (ISSprOM 2019, Schulkarte 2019) zugeordnet, und `check` nennt jedes Objekt, das wegfällt. Eine Waldkarte nach ISOM wird gegen die Sprint- und Schulsätze gelesen und mit Sprintsymbolen gedruckt, deshalb warnt `check` davor. Eigene Symbolsätze fallen mit einem Hinweis weg. Die Objekte der OCAD-Bahnlegung werden nicht gelesen; die Bahnen kommen aus Purple Pen oder IOF-XML (siehe Handbuch, Kapitel 5).
 
 Geplant ist:
 
@@ -284,7 +284,7 @@ freemapper-print check stadtsprint
 die Bahn damit. Der Radius gilt in Millimetern auf dem Papier; `--controls` wählt Posten aus, `--radius-for 35=20`
 gibt einem Posten ein größeres Fenster. Zwischen zwei Fenstern bleiben mindestens 3 mm Papier (`--gap`); wo zwei
 Posten dafür zu nah beieinander liegen, werden beide Fenster kleiner, und der Befehl nennt sie. `masks corridor` legt einen Korridor von 12 mm Breite entlang der Punkte,
-in Karten-mm mit der y-Achse nach oben, wie die Statusleiste von OOM sie zeigt. Beide hängen eine Tabelle
+in Karten-mm mit der y-Achse nach oben, wie die Statusleiste des Kartenprogramms sie zeigt. Beide hängen eine Tabelle
 `[[masks]]` an die Projektdatei an; alles davor bleibt unverändert. `check` meldet danach Posten und
 Bahnaufdruck, die unter der Abdeckung liegen. Das [Handbuch](docs/manual/de.md#11-abdeckungen-für-fenster--und-korridor-ol)
 beschreibt die Abdeckungen, ihre Grenzen und das White-out aus Purple Pen.

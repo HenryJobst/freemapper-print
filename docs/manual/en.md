@@ -267,15 +267,21 @@ in OCAD 12 (2018) or later. The program tells them apart by their first bytes, n
 file is refused with its format version, and the message says to save the map in OCAD 12 or later, or as `.omap`.
 
 An OCAD file stores symbols as numbers. The program looks each number up in the symbol sets it carries, ISSprOM 2019
-for sprint maps and the school map 2019 for schoolyard maps, and prints the map with the colours and symbols of that
-set. Colours and symbol shapes of the file itself are not read. What this means:
+and the school map 2019, and prints the map with the colours and symbols of that set. The numbers in the file choose
+the set, not the map kind: the school map 2019 when the file has number 410.002 or more of its objects fit that set
+than ISSprOM 2019, otherwise ISSprOM 2019. Colours and symbol shapes of the file itself are not read. What this means:
 
 - A map drawn to the standard prints as it would from an `.omap`. A symbol whose number the sets do not know is left
   out, and `check` names its number and counts the objects. The program never guesses a symbol.
-- A map with its own symbol numbers, such as many forest maps drawn to ISOM, prints few objects. If fewer than half
-  of the objects get a symbol, `check` says so. If none gets one, the program refuses the file and names the
-  numbers it saw. Forest maps need symbol translation, which the program does not do yet. Open the map in
-  OpenOrienteering Mapper, save it as `.omap`, and print that file.
+- A map with its own symbol numbers, such as a club's own set, prints few objects. If fewer than half of the objects
+  get a symbol, `check` says so. If none gets one, the program refuses the file and names the numbers it saw. Open
+  the map in OpenOrienteering Mapper, save it as `.omap`, and print that file.
+- A forest map drawn to ISOM is read against the same two sets, because the program carries no ISOM set. ISOM shares
+  many numbers with ISSprOM (contours, water, vegetation, paths, buildings), so those objects print with sprint
+  symbols, and the symbols that only forest maps have are missing. Without a warning this would look like a finished
+  map, so `check` gives the note `ocd_forest_symbols` whenever the map kind is `forest` and the map is an OCAD file. For
+  a correct print, open the map in OpenOrienteering Mapper, save it as `.omap`, and print that file. Translating ISOM
+  symbols is not built yet.
 - An OCAD file has no paper frames and no map parts. `frames` and `init` treat it as a map without frames, with
   layouts from the print scale and the paper, and `frames` reports no frames without an error.
 - Freemapper's own sheet objects in a file that freemapper wrote (title, texts, scale bar, walkable-area fill) are
@@ -1591,11 +1597,13 @@ for objects without a symbol number. A list of more than 20 numbers ends with "a
 | `ocd_object_unsupported` | "Note: 3 objects of the OCAD file are not printed or print in a simpler form. …" | Graphics, images, line texts, rectangles, course-setting objects and objects without coordinates are not printed. Framed and formatted texts print as plain text. The count includes the texts that print, so a map with only framed texts still gets the note. |
 | `ocd_objects_cut` | "Note: The OCAD file is cut off after … objects. Objects after that point are missing." | The object index of the file ends in a dead link, usually because the copy is incomplete. Copy the file again or save it anew in OCAD. |
 | `ocd_template_ignored` | "Info: The OCAD file has 1 background map. The program does not print it." | Background maps are not part of the print. |
-| `ocd_hidden_ignored` | "Info: … hidden objects of the OCAD file are left out, as OCAD leaves it out of its own print." | Objects that are hidden, or whose symbol is hidden, are not printed, as in OCAD. |
-| `ocd_sheet_objects_ignored` | "Info: … objects of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out." | The file came from freemapper. Print puts its own title block and scale check bar on the sheet, and the walkable-area fill is not read. |
+| `ocd_hidden_ignored` | "Info: 2 hidden objects of the OCAD file are left out, as OCAD leaves them out of its own print." | Objects that are hidden, or whose symbol is hidden, are not printed, as in OCAD. |
+| `ocd_sheet_objects_ignored` | "Info: … objects of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out." | The file came from freemapper. freemapper-print puts its own title block and scale check bar on the sheet, and the walkable-area fill is not read. |
+| `ocd_forest_symbols` | "Note: The map is a forest map read from an OCAD file. The program matches its symbols against the sprint and school map sets (ISSprOM 2019, school map 2019), so symbols that only forest maps have are missing and the rest print with sprint symbols. …" | The map kind is `forest`, and the program has no ISOM set. Save the map as `.omap` in OpenOrienteering Mapper and print that file. The note comes from the program, not from the file, so it also shows for an `.ocd` that holds no unmapped symbol. |
 
-If a version of the program has a code this table lacks, `check` shows a line that names the code and the number of
-objects, and the note counts as a "Note:".
+If a newer reader reports a code this table lacks, `check` shows a line that names the code, the number of objects and
+the symbol numbers. It starts with "Info:" when the reader marks the code as information and does not count; otherwise it
+starts with "Note:" and counts.
 
 The program refuses an OCAD file in these cases, each with one sentence: the file format is older than 12
 ("OCAD file format version … is not supported"); none of the symbols is in the sets, and the sentence names the
@@ -1669,7 +1677,7 @@ Notes about one course sheet:
 | "course … has … masks, and a sheet applies at most 1000. The others are left out …" | Usually the course file has very many white-out areas. Merge them into a few larger ones in Purple Pen, or give the course a mask of its own in its assignment. |
 | "on the sheet of course …, controls … lie where the mask hides the map …" | The centre of these controls (the start, the finish or a map exchange too) lies in a masked area inside the map frame. Runners would see no map around the circle. On a window course a window is usually missing; add it to the mask. Also check that the assignment names the right mask. |
 | "on the sheet of course …, a marked route lies wholly or in part where the mask hides the map …" | The note counts by kind what of the overprint lies in a masked area: marked routes (taped legs between controls too), crossing points, forbidden routes, out-of-bounds boundaries, out-of-bounds areas, dangerous areas and texts from the course file. Everything is printed, but with no map under it. Widen the window or add one. If it is meant, say an out-of-bounds area at the edge, you can leave the note. Plain legs and control numbers do not count, because on a window course they cross masked areas anyway. |
-| "the mask … hides the whole map frame of course …, so the sheet shows no map at all." | No window of the mask lies in the map frame. Most often the points are written with y the wrong way. Masks take map mm with y pointing up, as OOM's status bar shows them, not as the `.omap` file stores them. |
+| "the mask … hides the whole map frame of course …, so the sheet shows no map at all." | No window of the mask lies in the map frame. Most often the points are written with y the wrong way. Masks take map mm with y pointing up, as the status bar of the mapping program shows them, not as the `.omap` file stores them. |
 | "on the sheet of course …, the element … covers part of the windows of the mask …" | A sheet element, most often the description box, or the footer lies over a window inside the map frame. On a window course the windows are the only map the runner has, so the element takes part of it away. Move the element by its anchor, or place the window elsewhere, with another radius or around another control. |
 | "Info: the mask … hides nothing in the map frame of course …" | For information only. The mask lies wholly beside the frame, or the frame lies wholly in one window. If that is not what you meant, check the points as for the note above. |
 | "Info: in the map frame of course …, the … white-out areas … of the course file hide nothing." | The same for white-out areas from Purple Pen, in one line per course with their count and ids (the first ten, the rest counted). A white-out area for all courses often lies beside the frame of most of them. |
@@ -1884,7 +1892,7 @@ freemapper-print masks corridor stadtsprint --points "-92,2.3;-60,4.4;-28,-2.5;-
 
 | Option | Meaning |
 |---|---|
-| `--points <X,Y;X,Y;…>` | the line as points in map mm with the y axis up, as OOM's status bar shows them, decimals with a point. At least 2 different points, at most 1000. Required. |
+| `--points <X,Y;X,Y;…>` | the line as points in map mm with the y axis up, as the status bar of the mapping program shows them, decimals with a point. At least 2 different points, at most 1000. Required. |
 | `--width <MM>` | width of the corridor, 1 to 100 mm. Default: 10. |
 | `--course <NAME>` | the course whose layout gives the print scale for the width |
 | `--assign` | the course of `--course` prints with the corridor. Needs `--course`. |

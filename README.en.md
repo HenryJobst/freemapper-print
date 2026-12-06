@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1102-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1110-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-87-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -79,7 +79,7 @@ What it does already:
 - `freemapper-print update` installs the newest signed release over the program, `--rollback` goes back, and a daily
   check reports a newer version (from version 0.8.0 on; see Installation).
 - `check --json` and `export --json` print the result as one JSON document with a `version` field, for programs that call freemapper-print; the manual lists the fields.
-- read OCAD maps (`.ocd`, OCAD 12 and later) in every command, next to `.omap`: symbols are matched by number to the built-in sets (ISSprOM 2019, school map 2019), and `check` names every object it leaves out. Forest maps drawn to ISOM, own symbol sets and OCAD's own course-setting objects are not read yet (see the manual, chapter 5).
+- read OCAD maps (`.ocd`, OCAD 12 and later) in every command, next to `.omap`: symbols are matched by number to the built-in sets (ISSprOM 2019, school map 2019), and `check` names every object it leaves out. A forest map drawn to ISOM is read against the sprint and school sets and prints with sprint symbols, so `check` warns about it. Own symbol sets are left out with a note. OCAD's course-setting objects are not read; courses come from Purple Pen or IOF XML (see the manual, chapter 5).
 
 Planned:
 
@@ -275,7 +275,7 @@ freemapper-print check stadtsprint
 `--assign` prints the course with it. The radius counts in millimetres on paper; `--controls` picks controls, and
 `--radius-for 35=20` gives one control a larger window. At least 3 mm of paper stays between two windows (`--gap`);
 where two controls are too close for that, both windows get smaller, and the command names them. `masks corridor` lays a corridor 12 mm wide along the
-points, in map mm with the y axis up, as OOM's status bar shows them. Both append a `[[masks]]` table to the
+points, in map mm with the y axis up, as the status bar of the mapping program shows them. Both append a `[[masks]]` table to the
 project file; everything before it stays unchanged. `check` then reports controls and overprint under the mask.
 The [manual](docs/manual/en.md#11-masks-for-window-and-corridor-orienteering) describes masks, their limits and
 Purple Pen's white-out.
