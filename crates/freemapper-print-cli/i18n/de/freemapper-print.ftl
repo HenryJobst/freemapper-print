@@ -14,7 +14,7 @@ help-lang = Sprache der Programmtexte: de oder en. Ohne Angabe entscheiden FREEM
 render-about = Schreibt eine Karte als PDF in einem exakten Druckmaßstab.
 render-after-size = Im PDF entspricht jeder Millimeter auf dem Papier genau der Kartenstrecke, die der Druckmaßstab vorgibt. In Originalgröße drucken.
 render-after-exit-codes = Exit-Codes: 0 bei Erfolg, 1, wenn die Karte nicht gelesen oder gedruckt werden kann, 2, wenn die Befehlszeile falsch ist.
-help-map = Die OOM-Kartendatei (.omap).
+help-map = Die Kartendatei: eine Karte aus OpenOrienteering Mapper (.omap) oder eine OCAD-Datei (.ocd, ab OCAD 12).
 help-out = Zu schreibende PDF-Datei. Eine vorhandene Datei wird überschrieben; ihr Ordner muss existieren.
 help-scale = Nenner des Druckmaßstabs, z. B. 4000 für 1:4000. Ohne Angabe gilt der Maßstab der Karte.
 help-paper = Blattformat.
@@ -27,7 +27,7 @@ init-about = Legt die Projektdatei einer Veranstaltung für eine Karte an.
 init-after-content = Mit --update muss die Projektdatei schon existieren; der Befehl trägt ein, was die Bahndatei Neues hat, und schreibt seinen Bericht auf stdout. Ohne --update: Die neue Datei hat ein Layout im Kartenmaßstab, auf A4 oder sonst A3, je nachdem, wo die Karte ohne Hinweise Platz findet, einen Titelblock, eine Kontrollstrecke und einen Vorschlag für die Äquidistanz, den Sie prüfen und bestätigen. Die Kartenart kommt aus --kind, aus der freemapper.toml neben der Karte oder aus der Kartendatei.
 init-after-exit-codes = Exit-Codes: 0 bei Erfolg, 1, wenn die Karte nicht gelesen werden kann, die Kartenart unbekannt ist oder die Projektdatei schon existiert (mit --update: wenn sich das Projekt oder seine Bahndatei nicht laden oder schreiben lässt), 2, wenn die Befehlszeile falsch ist oder --update eine andere Bahndatei nennt als die des Projekts.
 help-init-folder = Ordner für die neue freemapper-print.toml. Fehlt er, wird er angelegt. Mit --update: der Projektordner oder die Projektdatei.
-help-init-map = Die OOM-Kartendatei (.omap). Die Projektdatei speichert ihren Pfad relativ zu sich selbst.
+help-init-map = Die Kartendatei: eine Karte aus OpenOrienteering Mapper (.omap) oder eine OCAD-Datei (.ocd, ab OCAD 12). Die Projektdatei speichert ihren Pfad relativ zu sich selbst.
 help-init-title = Titel der Veranstaltung auf den Blättern. Ohne Angabe gilt der Dateiname der Karte.
 help-init-kind = Kartenart. Nur nötig, wenn keine freemapper.toml neben der Karte sie nennt.
 check-about = Zeichnet jedes Layout eines Projekts, mit Bahndatei jede Bahn, ohne eine Datei zu schreiben, und listet die Hinweise auf.
@@ -177,6 +177,46 @@ check-variations = { $course }: { $saturated ->
     } Varianten; gedruckt: { $printed }; erste Codes: { $codes }
 check-variations-none = keine
 check-course-file-notes = Die Bahndatei selbst hat Hinweise, siehe die Zeilen über der ersten Bahn.
+check-map-file-notes = Beim Lesen der Kartendatei ist etwas weggefallen, siehe die Zeilen ganz oben.
+
+## Import notes (OCAD files)
+
+ocd-number-graphic = Grafiken
+ocd-number-image = Bilder
+ocd-numbers-more = { $list } und { $more } weitere
+note-ocd-symbol-unmapped = Hinweis: { $count ->
+        [one] 1 Objekt der OCAD-Datei wird
+       *[other] { $count } Objekte der OCAD-Datei werden
+    } nicht gedruckt. Für diese Symbolnummern kennt das Programm kein passendes Symbol: { $symbols }.
+note-ocd-mostly-unmapped = Hinweis: Nur { $percent } % der druckbaren Objekte der OCAD-Datei haben ein Symbol bekommen. Die Karte benutzt vermutlich eigene Symbolnummern. Wer sie in OpenOrienteering Mapper als .omap speichert, kann diese Datei drucken.
+note-ocd-object-unsupported = Hinweis: { $count ->
+        [one] 1 Objekt der OCAD-Datei wird
+       *[other] { $count } Objekte der OCAD-Datei werden
+    } nicht oder vereinfacht gedruckt. Das betrifft Grafiken, Bilder, Linientexte, Rechtecke, Objekte der Bahnlegung, Objekte ohne Koordinaten sowie gerahmte oder formatierte Texte, die als einfacher Text erscheinen.
+note-ocd-objects-cut = Hinweis: Die OCAD-Datei ist nach { $count ->
+        [one] 1 Objekt
+       *[other] { $count } Objekten
+    } abgeschnitten. Die Objekte danach fehlen.
+note-ocd-template-ignored = Zur Information: { $count ->
+        [one] Die OCAD-Datei hat 1 Hintergrundkarte. Das Programm druckt sie nicht.
+       *[other] Die OCAD-Datei hat { $count } Hintergrundkarten. Das Programm druckt sie nicht.
+    }
+note-ocd-hidden-ignored = Zur Information: { $count ->
+        [one] 1 ausgeblendetes Objekt der OCAD-Datei bleibt
+       *[other] { $count } ausgeblendete Objekte der OCAD-Datei bleiben
+    } weg, so wie OCAD sie beim eigenen Druck weglässt.
+note-ocd-sheet-objects-ignored = Zur Information: { $count ->
+        [one] 1 Objekt
+       *[other] { $count } Objekte
+    } aus den eigenen Blattsymbolen von freemapper (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) bleiben in der OCAD-Datei weg.
+note-ocd-other = Hinweis: Der Import der OCAD-Datei meldet „{ $code }“ für { $count } Objekte (Symbole: { $symbols }).
+
+error-ocd-old-version = Das OCAD-Dateiformat in Version { $version } wird nicht unterstützt. Die Karte in OCAD 12 oder neuer oder als .omap speichern.
+error-ocd-nothing-maps = Kein Symbol dieser OCAD-Datei ({ $list }) gehört zum Satz ISSprOM 2019 oder Schulkarte 2019. Die Karte in OpenOrienteering Mapper als .omap speichern und diese Datei drucken.
+error-ocd-only-unsupported = Die OCAD-Datei enthält nur Grafiken, Bilder, Linientexte oder Objekte der Bahnlegung. Das Programm druckt nichts davon.
+error-ocd-empty = Die OCAD-Datei enthält keine Kartenobjekte zum Drucken.
+error-ocd-no-scale = Die OCAD-Datei hat keinen brauchbaren Maßstabsparameter.
+error-ocd-damaged = Die OCAD-Datei ist beschädigt: { $detail }.
 
 ## Blatthinweise
 
@@ -1015,7 +1055,7 @@ update-no-config-dir = Dieses System hat keinen Ordner für Einstellungen; setze
 ## Papierrahmen
 
 frames-about = Legt für jeden Papierrahmen, den freemapper zur Karte führt, ein Layout an und meldet, was es getan hat.
-frames-after-content = Die Rahmen stehen in templates/paper-frame.omap neben der Karte. Jeder wird zu einem Layout mit seinem Papier und seiner Ausrichtung, auf den Rahmen zentriert und im Kartenmaßstab gedruckt, sodass das gedruckte Blatt der Rahmen ist. Ein Layout, das einen Rahmen schon druckt, bleibt unberührt; kein Layout wird geändert oder ersetzt. Andere Papiere als A4 und A3 werden freie Seiten.
+frames-after-content = Die Rahmen stehen in templates/paper-frame.omap neben der Karte. Jeder wird zu einem Layout mit seinem Papier und seiner Ausrichtung, auf den Rahmen zentriert und im Kartenmaßstab gedruckt, sodass das gedruckte Blatt der Rahmen ist. Ein Layout, das einen Rahmen schon druckt, bleibt unberührt; kein Layout wird geändert oder ersetzt. Andere Papiere als A4 und A3 werden freie Seiten. Eine OCAD-Datei (.ocd) hat keine Rahmen, der Befehl fügt für sie kein Layout hinzu.
 help-frames-dry-run = Nur nennen, welche Layouts angelegt würden; nichts schreiben.
 frames-none = Die Karte hat keine Papierrahmen.
 frames-added = Layout { $layout } angelegt: { $width } × { $height } mm hoch, Druckmaßstab 1:{ $scale }.
@@ -1060,7 +1100,7 @@ editor-start-recent-empty = Noch keine zuletzt geöffneten Projekte.
 editor-start-open-heading = Projekt öffnen
 editor-start-open-button = Projektordner wählen…
 editor-start-create-heading = Projekt anlegen
-editor-start-map = Karte (.omap)
+editor-start-map = Karte (.omap oder .ocd)
 editor-start-courses = Bahnen (optional)
 editor-start-folder = Projektordner
 editor-start-none = Nichts gewählt

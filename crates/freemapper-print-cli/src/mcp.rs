@@ -47,7 +47,7 @@ pub(crate) const MAX_ENTRIES: usize = 200;
 const WEBSITE: &str = "https://github.com/HenryJobst/freemapper-print";
 
 const INSTRUCTIONS: &str = "freemapper-print prints orienteering maps from OpenOrienteering Mapper \
-files as PDFs at an exact scale, one sheet per course or per layout. A project is a folder with a \
+files (.omap) and OCAD files (.ocd, OCAD 12 or later) as PDFs at an exact scale, one sheet per course or per layout. A project is a folder with a \
 freemapper-print.toml that names the map, the optional course file (Purple Pen or IOF XML) and the \
 layouts. Start with project_info to see what a project holds, then check_project to see the notes \
 of every sheet, and list_descriptions where each course's control description went. init_project \
@@ -77,7 +77,7 @@ struct InitIn {
     /// Absolute path of the project folder. It is created when missing and must not hold a
     /// freemapper-print.toml yet.
     folder: String,
-    /// Absolute path of the map file (.omap or .xmap).
+    /// Absolute path of the map file (.omap, .xmap, or an OCAD file .ocd of OCAD 12 or later).
     map: String,
     /// The event title. Default: the title in the map's freemapper.toml, else the map's file name.
     title: Option<String>,
@@ -1156,7 +1156,9 @@ impl PrintServer {
                        (count_saturated is true when there are too many to count), first_codes and \
                        chosen (the codes that print); more_variations counts those left out. A course \
                        with forks or loops prints only the variations chosen for it, and \
-                       set_variations chooses them."
+                       set_variations chooses them. For an OCAD map (.ocd) map_file lists the notes of \
+                       the import (what was left out, by code such as ocd_symbol_unmapped); a \
+                       warning there sets needs_attention."
     )]
     async fn check_project(
         &self,
@@ -1202,7 +1204,7 @@ impl PrintServer {
                        an assignment per course. The tool refuses a folder that holds a project \
                        file already. Returns the layouts written, where the map kind came from, and the \
                        messages of init. The layouts name at most 200 courses in all; more_courses \
-                       counts the rest."
+                       counts the rest. map is an .omap or an OCAD file (.ocd, OCAD 12 or later)."
     )]
     async fn init_project(
         &self,
@@ -1841,7 +1843,8 @@ impl PrintServer {
                        naming it in courses fails the call. views adds a training view for this \
                        export, as the layout's view key does (see set_layout). At most 200 files and \
                        200 notes come back; more_files and more count the rest. When the client \
-                       cancels the call, the export stops after the sheet it is drawing."
+                       cancels the call, the export stops after the sheet it is drawing. For an OCAD \
+                       map (.ocd) the notes of the import come first in notes."
     )]
     async fn export_project(
         &self,

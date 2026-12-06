@@ -73,6 +73,8 @@ pub struct WrittenFile {
 /// `ControlFlow::Break(())` stops the export before the next sheet is drawn ([`OpError::ExportStopped`]).
 #[derive(Debug)]
 pub enum ExportProgress<'a> {
+    /// What the import of the map file left out, before anything is drawn; not sent for an `.omap`.
+    MapFileNotes(&'a [Notice]),
     /// The notes of the course file as a whole, before the first course is drawn.
     CourseFileNotes(&'a [Notice]),
     /// A page is drawn and, except for the single file, written.
@@ -88,6 +90,9 @@ pub struct ExportResult {
     pub mode: ExportMode,
     /// The output folder.
     pub out_dir: PathBuf,
+    /// What the import of the map file left out (an OCAD file); empty for an `.omap`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub map_file: Vec<Notice>,
     /// The notes of the course file as a whole; `None` when the export is not per course.
     pub course_file: Option<Vec<Notice>>,
     /// The pages, in the order they were drawn. Empty when the reader left out every course: then nothing is
@@ -171,11 +176,15 @@ pub fn export(
     };
     let mut pages: Vec<ExportedPage> = Vec::new();
     let mut course_file = None;
-    let mut stopped = false;
+    let map_file = Notice::imports(&map);
+    let mut stopped =
+        !map_file.is_empty() && progress(ExportProgress::MapFileNotes(&map_file)).is_break();
     match (&courses, selected) {
         (Some(courses), Some(selected)) => {
             let notes = course_file_notes(courses);
-            stopped = progress(ExportProgress::CourseFileNotes(&notes)).is_break();
+            if !stopped {
+                stopped = progress(ExportProgress::CourseFileNotes(&notes)).is_break();
+            }
             course_file = Some(notes);
             if !stopped && !selected.is_empty() {
                 let mut on_course = |done: ExportedCourse<'_>| {
@@ -211,6 +220,7 @@ pub fn export(
                 }
             }
         }
+        _ if stopped => {}
         _ => {
             export_layouts(&loaded, &map, &layouts, &out_dir, |done| {
                 let page = ExportedPage {
@@ -247,6 +257,7 @@ pub fn export(
     Ok(ExportResult {
         mode,
         out_dir,
+        map_file,
         course_file,
         pages,
         files,
@@ -324,6 +335,7 @@ mod tests {
             },
             &mut |progress| {
                 match progress {
+                    ExportProgress::MapFileNotes(_) => seen.push("map notes".to_string()),
                     ExportProgress::CourseFileNotes(notes) => {
                         seen.push(format!("notes {}", notes.len()));
                     }
@@ -415,6 +427,95 @@ mod tests {
         }
     }
 
+    /// A project over a fixture `.ocd` in `dir`: the project folder.
+    fn ocd_project(dir: &Path) -> PathBuf {
+        use crate::ops::init::{FileComments, InitArgs, init};
+        let map = dir.join("sprint.ocd");
+        std::fs::copy(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fixtures/ocd/sprint.ocd"
+            ),
+            &map,
+        )
+        .unwrap();
+        let folder = dir.join("event");
+        init(
+            &InitArgs {
+                folder: folder.clone(),
+                map,
+                title: None,
+                kind: Some(freemapper_print::scale::MapKind::Sprint),
+                courses: None,
+                sheet_lang: freemapper_print::project::SheetLang::En,
+            },
+            &|_, _, _| FileComments {
+                contour: String::new(),
+                footer: String::new(),
+            },
+            &mut |_| {},
+        )
+        .unwrap();
+        folder
+    }
+
+    #[test]
+    fn the_import_notes_of_an_ocd_come_before_the_first_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = ocd_project(dir.path());
+        let mut seen = Vec::new();
+        let result = export(
+            &ExportArgs {
+                project: folder,
+                ..ExportArgs::default()
+            },
+            &mut |progress| {
+                match progress {
+                    ExportProgress::MapFileNotes(notes) => {
+                        seen.push(format!("map notes {}", notes.len()));
+                    }
+                    ExportProgress::CourseFileNotes(_) => seen.push("course notes".into()),
+                    ExportProgress::Page { .. } => seen.push("page".into()),
+                }
+                ControlFlow::Continue(())
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            seen.first().map(String::as_str),
+            Some("map notes 2"),
+            "{seen:?}"
+        );
+        assert_eq!(seen.last().map(String::as_str), Some("page"));
+        let mut kinds: Vec<_> = result.map_file.iter().map(Notice::kind).collect();
+        kinds.sort_unstable();
+        assert_eq!(kinds, ["ocd_sheet_objects_ignored", "ocd_template_ignored"]);
+    }
+
+    #[test]
+    fn a_progress_that_stops_at_the_map_notes_draws_no_sheet() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = ocd_project(dir.path());
+        let err = export(
+            &ExportArgs {
+                project: folder.clone(),
+                ..ExportArgs::default()
+            },
+            &mut |progress| match progress {
+                ExportProgress::MapFileNotes(_) => ControlFlow::Break(()),
+                _ => ControlFlow::Continue(()),
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, OpError::ExportStopped { ref written } if written.is_empty()));
+        assert!(
+            !folder
+                .join("out")
+                .read_dir()
+                .is_ok_and(|mut d| d.next().is_some())
+        );
+    }
+
     #[test]
     fn a_progress_that_stops_ends_the_export_with_what_was_written() {
         let dir = viktoriapark_copy();
@@ -426,6 +527,7 @@ mod tests {
                     ..ExportArgs::default()
                 },
                 &mut |progress| match progress {
+                    ExportProgress::MapFileNotes(_) => ControlFlow::Continue(()),
                     ExportProgress::CourseFileNotes(_) if !at_notes => ControlFlow::Continue(()),
                     _ => ControlFlow::Break(()),
                 },

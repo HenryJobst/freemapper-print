@@ -14,7 +14,7 @@ help-lang = Language of the program texts: de or en. Without it, FREEMAPPER_LANG
 render-about = Render a map to a PDF at an exact print scale.
 render-after-size = The PDF has 1 mm on paper for the exact map distance at the print scale. Print it at actual size.
 render-after-exit-codes = Exit codes: 0 on success, 1 when the map cannot be read or printed, 2 when the command line is wrong.
-help-map = The OOM map file (.omap).
+help-map = The map file: an OpenOrienteering Mapper map (.omap) or an OCAD file (.ocd, OCAD 12 or later).
 help-out = PDF file to write. An existing file is overwritten; its folder must exist.
 help-scale = Print scale denominator, e.g. 4000 for 1:4000. The default is the scale of the map.
 help-paper = Paper size.
@@ -27,7 +27,7 @@ init-about = Create the project file of an event for a map.
 init-after-content = With --update, the project file must exist already; the command adds what the course file has new and prints its report on stdout. Without it, the new file has one layout at the map scale, on A4 or else A3, whichever shows the map without notes, a title block, a scale check bar and a proposed contour interval to confirm. The map kind comes from --kind, from freemapper.toml next to the map, or from the map file.
 init-after-exit-codes = Exit codes: 0 on success, 1 when the map cannot be read, the map kind is unknown or the project file exists already (with --update: when the project or its course file cannot be loaded or written), 2 when the command line is wrong or --update names a course file other than the project's.
 help-init-folder = Folder for the new freemapper-print.toml. Created if missing. With --update: the project folder or the project file.
-help-init-map = The OOM map file (.omap). The project file stores its path relative to itself.
+help-init-map = The map file: an OpenOrienteering Mapper map (.omap) or an OCAD file (.ocd, OCAD 12 or later). The project file stores its path relative to itself.
 help-init-title = Event title on the sheets. The default is the map's file name.
 help-init-kind = Map kind. Needed when no freemapper.toml next to the map names it.
 check-about = Draw every layout of a project, or every course when it has a course file, without writing a file, and list the notes.
@@ -177,6 +177,47 @@ check-variations = { $course }: { $saturated ->
     } variations; printed: { $printed }; first codes: { $codes }
 check-variations-none = none
 check-course-file-notes = The course file itself has notes: see the lines above the first course.
+check-map-file-notes = Reading the map file left something out, see the lines at the top.
+
+## Import notes (OCAD files)
+
+# The symbol numbers are the ones OCAD shows, with three decimals. $symbols is a list of them.
+ocd-number-graphic = graphics
+ocd-number-image = images
+ocd-numbers-more = { $list } and { $more } more
+note-ocd-symbol-unmapped = Note: { $count ->
+        [one] 1 object of the OCAD file is
+       *[other] { $count } objects of the OCAD file are
+    } not printed. The program has no matching symbol for these numbers: { $symbols }.
+note-ocd-mostly-unmapped = Note: Only { $percent } % of the printable objects of the OCAD file got a symbol, so the map probably uses its own symbol numbers. Save it as .omap in OpenOrienteering Mapper and print that file.
+note-ocd-object-unsupported = Note: { $count ->
+        [one] 1 object of the OCAD file is
+       *[other] { $count } objects of the OCAD file are
+    } not printed or print in a simpler form. This covers graphics, images, line texts, rectangles, course-setting objects, objects without coordinates, and framed or formatted texts, which print as plain text.
+note-ocd-objects-cut = Note: The OCAD file is cut off after { $count ->
+        [one] 1 object
+       *[other] { $count } objects
+    }. Objects after that point are missing.
+note-ocd-template-ignored = Info: { $count ->
+        [one] The OCAD file has 1 background map. The program does not print it.
+       *[other] The OCAD file has { $count } background maps. The program does not print them.
+    }
+note-ocd-hidden-ignored = Info: { $count ->
+        [one] 1 hidden object of the OCAD file is
+       *[other] { $count } hidden objects of the OCAD file are
+    } left out, as OCAD leaves it out of its own print.
+note-ocd-sheet-objects-ignored = Info: { $count ->
+        [one] 1 object
+       *[other] { $count } objects
+    } of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out.
+note-ocd-other = Note: The import of the OCAD file reports "{ $code }" for { $count } objects (symbols: { $symbols }).
+
+error-ocd-old-version = OCAD file format version { $version } is not supported. Save the map in OCAD 12 or later, or as .omap.
+error-ocd-nothing-maps = None of the symbols in this OCAD file ({ $list }) is in the ISSprOM 2019 or school map 2019 set. Save the map as .omap in OpenOrienteering Mapper and print that file.
+error-ocd-only-unsupported = The OCAD file holds only graphics, images, line texts or course-setting objects. The program prints none of these.
+error-ocd-empty = The OCAD file has no map objects to print.
+error-ocd-no-scale = The OCAD file has no usable scale parameter.
+error-ocd-damaged = The OCAD file is damaged: { $detail }.
 
 ## Sheet notes
 
@@ -1015,7 +1056,7 @@ update-no-config-dir = no configuration folder on this system; set FREEMAPPER_PR
 ## Paper frames
 
 frames-about = Add a layout for each paper frame freemapper keeps for the map, and report what it did.
-frames-after-content = The frames come from templates/paper-frame.omap next to the map. Each one becomes a layout of its paper and orientation, centred on the frame and printed at the map scale, so the printed sheet is the frame. A layout that prints a frame already is left alone; no layout is changed or replaced. Papers other than A4 and A3 become free pages.
+frames-after-content = The frames come from templates/paper-frame.omap next to the map. Each one becomes a layout of its paper and orientation, centred on the frame and printed at the map scale, so the printed sheet is the frame. A layout that prints a frame already is left alone; no layout is changed or replaced. Papers other than A4 and A3 become free pages. An OCAD file (.ocd) has no frames, so the command adds no layout for it.
 help-frames-dry-run = Only say which layouts would be added; write nothing.
 frames-none = The map has no paper frames.
 frames-added = Added layout { $layout }: { $width } × { $height } mm in portrait, print scale 1:{ $scale }.
@@ -1060,7 +1101,7 @@ editor-start-recent-empty = No recent projects yet.
 editor-start-open-heading = Open a project
 editor-start-open-button = Choose a project folder…
 editor-start-create-heading = Create a project
-editor-start-map = Map (.omap)
+editor-start-map = Map (.omap or .ocd)
 editor-start-courses = Courses (optional)
 editor-start-folder = Project folder
 editor-start-none = Nothing chosen

@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Runs the `freemapper-print` binary on OCAD files (`.ocd`, ADR 0087): the synthetic fixtures of
+//! `tests/fixtures/ocd` and, when `FREEMAPPER_PRINT_OCAD_LOCAL` names one, a real file (counts only).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use freemapper_print::omap::read::read_map_file;
+use freemapper_print::omap::{MapDocument, MapObjectKind};
+use freemapper_print::project::FILE_NAME;
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/ocd");
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(FIXTURES).join(name)
+}
+
+/// The binary with the program language `lang` forced, and the update check off.
+fn command(lang: &str) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_freemapper-print"));
+    cmd.env("FREEMAPPER_LANG", lang)
+        .env("FREEMAPPER_PRINT_UPDATE", "off")
+        .env("LANG", "C")
+        .env_remove("LC_ALL")
+        .env_remove("LC_MESSAGES");
+    cmd
+}
+
+fn run(lang: &str, args: &[&str]) -> Output {
+    command(lang).args(args).output().expect("run binary")
+}
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+/// A temp dir with the fixture `name` copied in as `maps/<name>`, and the project made by `init`.
+struct Event {
+    dir: tempfile::TempDir,
+    map: PathBuf,
+}
+
+impl Event {
+    fn new(name: &str) -> Event {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("maps")).unwrap();
+        let map = dir.path().join("maps").join(name);
+        std::fs::copy(fixture(name), &map).unwrap();
+        Event { dir, map }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.dir.path().join("event")
+    }
+
+    fn init(&self) -> Output {
+        run(
+            "en",
+            &[
+                "init",
+                self.folder().to_str().unwrap(),
+                "--map",
+                self.map.to_str().unwrap(),
+                "--title",
+                "Test",
+                "--kind",
+                "sprint",
+            ],
+        )
+    }
+}
+
+fn json(o: &Output) -> serde_json::Value {
+    serde_json::from_slice(&o.stdout)
+        .unwrap_or_else(|e| panic!("stdout is no JSON ({e}): {}", stderr(o)))
+}
+
+/// Object counts per symbol code of the objects a map draws, without freemapper's own parts.
+fn counts_by_code(doc: &MapDocument) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for part in &doc.parts {
+        if part.name == "base" || part.name == "peripheral information" {
+            continue;
+        }
+        for object in &part.objects {
+            let code = doc
+                .symbol_set
+                .code_of(object.symbol_id)
+                .unwrap_or("?")
+                .to_string();
+            *counts.entry(code).or_insert(0) += 1;
+        }
+    }
+    counts
+}
+
+/// The `/MediaBox` entries of a PDF, in file order.
+fn media_boxes(pdf: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(pdf);
+    text.match_indices("/MediaBox")
+        .map(|(i, _)| text[i..].split(']').next().unwrap_or("").to_string())
+        .collect()
+}
+
+#[test]
+fn render_ocd_and_omap_of_one_map_agree_in_structure() {
+    // Not byte-equal by design (core ADR 0051): the origin is rounded to whole metres, the colour tables differ and
+    // the walkable-area fill is not imported. So: the same sheet geometry and the same objects per symbol.
+    for name in ["sprint", "school"] {
+        let dir = tempfile::tempdir().unwrap();
+        let ocd = dir.path().join("a.pdf");
+        let omap = dir.path().join("b.pdf");
+        for (map, out) in [
+            (format!("{name}.ocd"), &ocd),
+            (format!("{name}.omap"), &omap),
+        ] {
+            let o = run(
+                "en",
+                &[
+                    "render",
+                    fixture(&map).to_str().unwrap(),
+                    "--out",
+                    out.to_str().unwrap(),
+                    "--kind",
+                    if name == "sprint" {
+                        "sprint"
+                    } else {
+                        "schoolyard"
+                    },
+                    "--paper",
+                    "a3",
+                ],
+            );
+            assert!(o.status.success(), "{map}: {}", stderr(&o));
+        }
+        let (a, b) = (std::fs::read(&ocd).unwrap(), std::fs::read(&omap).unwrap());
+        assert!(a.starts_with(b"%PDF"));
+        assert_eq!(
+            media_boxes(&a),
+            media_boxes(&b),
+            "{name}: page size and count"
+        );
+        let (da, db) = (
+            read_map_file(&fixture(&format!("{name}.ocd"))).unwrap(),
+            read_map_file(&fixture(&format!("{name}.omap"))).unwrap(),
+        );
+        assert_eq!(da.georef.scale_denominator, db.georef.scale_denominator);
+        assert_eq!(da.symbol_set.name, db.symbol_set.name, "{name}: symbol set");
+        let (ca, cb) = (counts_by_code(&da), counts_by_code(&db));
+        assert!(!cb.is_empty());
+        assert_eq!(ca, cb, "{name}: objects per symbol");
+    }
+}
+
+#[test]
+fn render_ocd_prints_its_import_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("a.pdf");
+    let o = run(
+        "en",
+        &[
+            "render",
+            fixture("sprint.ocd").to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--kind",
+            "sprint",
+        ],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(stderr(&o).contains("background map"), "{}", stderr(&o));
+}
+
+#[test]
+fn the_shapes_fixture_keeps_its_rotated_point() {
+    // Guards that the reader gives objects and not only a header.
+    let doc = read_map_file(&fixture("shapes.ocd")).unwrap();
+    assert!(doc.parts.iter().flat_map(|p| &p.objects).any(|o| matches!(
+        o.kind,
+        MapObjectKind::Point { rotation_rad } if rotation_rad > 0.1
+    )));
+}
+
+#[test]
+fn init_with_ocd_stores_the_ocd_path() {
+    let ev = Event::new("sprint.ocd");
+    let o = ev.init();
+    assert!(o.status.success(), "{}", stderr(&o));
+    let toml = std::fs::read_to_string(ev.folder().join(FILE_NAME)).unwrap();
+    let line = toml
+        .lines()
+        .find(|l| l.trim_start().starts_with("map ="))
+        .unwrap_or_else(|| panic!("no map line in:\n{toml}"));
+    assert!(line.contains("sprint.ocd"), "{line}");
+    assert!(!line.contains(".omap"), "{line}");
+    assert!(line.contains("../maps/"), "relative to the project: {line}");
+}
+
+#[test]
+fn check_lists_ocd_symbol_unmapped_with_numbers_and_count() {
+    let ev = Event::new("shapes.ocd");
+    assert!(ev.init().status.success());
+    let folder = ev.folder();
+    let folder = folder.to_str().unwrap();
+    for (lang, word) in [("en", "704.001"), ("de", "704.001")] {
+        let o = run(lang, &["check", folder, "--json"]);
+        let doc = json(&o);
+        assert_eq!(doc["version"], 1);
+        let notes = doc["map_file"].as_array().expect("map_file notes");
+        let note = notes
+            .iter()
+            .find(|n| n["kind"] == "ocd_symbol_unmapped")
+            .unwrap_or_else(|| panic!("{notes:?}"));
+        assert_eq!(note["severity"], "warning");
+        let message = note["message"].as_str().unwrap();
+        assert!(
+            message.contains(word) && message.contains("704.002"),
+            "{message}"
+        );
+        assert!(message.contains('2'), "the count: {message}");
+        assert_eq!(doc["needs_attention"], true);
+        assert_eq!(o.status.code(), Some(1));
+    }
+    // The text of each language, not a mix.
+    let en = json(&run("en", &["check", folder, "--json"]));
+    let de = json(&run("de", &["check", folder, "--json"]));
+    let pick = |d: &serde_json::Value| {
+        d["map_file"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["kind"] == "ocd_symbol_unmapped")
+            .unwrap()["message"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert!(pick(&en).contains("symbol"), "{}", pick(&en));
+    assert!(
+        pick(&de).contains("Symbol") && pick(&de).contains("nicht"),
+        "{}",
+        pick(&de)
+    );
+    // The text mode names them too.
+    let o = run("en", &["check", folder]);
+    assert!(stderr(&o).contains("704.001"), "{}", stderr(&o));
+}
+
+#[test]
+fn check_of_an_omap_has_no_map_file_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let map = dir.path().join("sprint.omap");
+    std::fs::copy(fixture("sprint.omap"), &map).unwrap();
+    let folder = dir.path().join("event");
+    let o = run(
+        "en",
+        &[
+            "init",
+            folder.to_str().unwrap(),
+            "--map",
+            map.to_str().unwrap(),
+            "--kind",
+            "sprint",
+        ],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let doc = json(&run("en", &["check", folder.to_str().unwrap(), "--json"]));
+    assert!(
+        doc.get("map_file").is_none(),
+        "additive only for imports: {doc}"
+    );
+}
+
+#[test]
+fn check_of_a_sprint_ocd_names_the_ignored_parts_as_info() {
+    let ev = Event::new("sprint.ocd");
+    assert!(ev.init().status.success());
+    let doc = json(&run(
+        "en",
+        &["check", ev.folder().to_str().unwrap(), "--json"],
+    ));
+    let notes = doc["map_file"].as_array().unwrap();
+    let kinds: Vec<_> = notes.iter().map(|n| n["kind"].as_str().unwrap()).collect();
+    assert!(kinds.contains(&"ocd_sheet_objects_ignored"), "{kinds:?}");
+    assert!(kinds.contains(&"ocd_template_ignored"), "{kinds:?}");
+    for n in notes {
+        if n["kind"] == "ocd_sheet_objects_ignored" || n["kind"] == "ocd_template_ignored" {
+            assert_eq!(n["severity"], "info", "{n}");
+        }
+    }
+}
+
+#[test]
+fn export_ocd_project_writes_pdf() {
+    let ev = Event::new("sprint.ocd");
+    assert!(ev.init().status.success());
+    let out = ev.dir.path().join("pdf");
+    std::fs::create_dir(&out).unwrap();
+    let o = run(
+        "en",
+        &[
+            "export",
+            ev.folder().to_str().unwrap(),
+            "--out-dir",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json(&o);
+    let file = doc["files"][0]["path"].as_str().expect("one file");
+    assert!(std::fs::read(file).unwrap().starts_with(b"%PDF"));
+    let kinds: Vec<_> = doc["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["kind"].as_str().unwrap())
+        .collect();
+    assert!(kinds.contains(&"ocd_template_ignored"), "{kinds:?}");
+}
+
+#[test]
+fn frames_on_ocd_adds_no_layout_and_no_error() {
+    let ev = Event::new("sprint.ocd");
+    // A template next to the map would give frames for an `.omap`; an `.ocd` has none.
+    let templates = ev.dir.path().join("maps/templates");
+    std::fs::create_dir(&templates).unwrap();
+    let frames = freemapper_contract::fixture("paper-frames").unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    frames.write_into(scratch.path()).unwrap();
+    std::fs::copy(
+        scratch.path().join("templates/paper-frame.omap"),
+        templates.join("paper-frame.omap"),
+    )
+    .unwrap();
+    let o = ev.init();
+    assert!(o.status.success(), "{}", stderr(&o));
+    let before = std::fs::read_to_string(ev.folder().join(FILE_NAME)).unwrap();
+    assert!(
+        !before.contains("frame-a4"),
+        "init added a frame layout:\n{before}"
+    );
+    let o = run("en", &["frames", ev.folder().to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let after = std::fs::read_to_string(ev.folder().join(FILE_NAME)).unwrap();
+    assert_eq!(before, after);
+    assert!(
+        !stderr(&o).to_lowercase().contains("error"),
+        "{}",
+        stderr(&o)
+    );
+}
+
+/// The bytes of a file with the OCAD magic and a format version below 12.
+fn old_ocad(version: u16) -> Vec<u8> {
+    let mut bytes = vec![0xAD, 0x0C, 0, 0];
+    bytes.extend(version.to_le_bytes());
+    bytes.resize(64, 0);
+    bytes
+}
+
+#[test]
+fn an_old_ocad_version_is_refused_in_the_program_language() {
+    let dir = tempfile::tempdir().unwrap();
+    let map = dir.path().join("old.ocd");
+    std::fs::write(&map, old_ocad(11)).unwrap();
+    let out = dir.path().join("a.pdf");
+    let args = [
+        "render",
+        map.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ];
+    let en = run("en", &args);
+    assert_eq!(en.status.code(), Some(1));
+    let text = stderr(&en);
+    assert!(
+        text.contains("version 11") && text.contains("OCAD 12"),
+        "{text}"
+    );
+    let de = run("de", &args);
+    let text = stderr(&de);
+    assert!(
+        text.contains("Version 11") && text.contains("OCAD 12"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("is not supported"),
+        "German text, not core's English: {text}"
+    );
+}
+
+#[test]
+fn a_file_with_a_lying_extension_still_reads_by_its_magic() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("really-ocd.omap");
+    let b = dir.path().join("really-omap.ocd");
+    std::fs::copy(fixture("sprint.ocd"), &a).unwrap();
+    std::fs::copy(fixture("sprint.omap"), &b).unwrap();
+    for (map, name) in [(&a, "a.pdf"), (&b, "b.pdf")] {
+        let out = dir.path().join(name);
+        let o = run(
+            "en",
+            &[
+                "render",
+                map.to_str().unwrap(),
+                "--out",
+                out.to_str().unwrap(),
+                "--kind",
+                "sprint",
+            ],
+        );
+        assert!(o.status.success(), "{}", stderr(&o));
+    }
+}
+
+/// A real OCAD file named by `FREEMAPPER_PRINT_OCAD_LOCAL`: counts only, never content (the file may not be
+/// published). Passes when the variable is unset.
+#[test]
+fn local_real_file_check() {
+    let Some(path) = std::env::var_os("FREEMAPPER_PRINT_OCAD_LOCAL") else {
+        eprintln!("FREEMAPPER_PRINT_OCAD_LOCAL is not set; skipped");
+        return;
+    };
+    let path = PathBuf::from(path);
+    let doc = read_map_file(&path).expect("the local OCAD file reads");
+    let objects: usize = doc.parts.iter().map(|p| p.objects.len()).sum();
+    eprintln!(
+        "local OCAD file: scale 1:{}, {} part(s), {} object(s), {} import note(s)",
+        doc.georef.scale_denominator,
+        doc.parts.len(),
+        objects,
+        doc.import_notes.len()
+    );
+    assert!(objects > 0);
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("local.pdf");
+    let o = run(
+        "en",
+        &[
+            "render",
+            path.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--kind",
+            "sprint",
+        ],
+    );
+    eprintln!(
+        "render: exit {:?}, {} line(s) on stderr",
+        o.status.code(),
+        stderr(&o).lines().count()
+    );
+    let _ = stdout(&o);
+    assert!(
+        o.status.success()
+            || stderr(&o).contains("overflow")
+            || stderr(&o).contains("past the frame"),
+        "render of the local file failed"
+    );
+}
