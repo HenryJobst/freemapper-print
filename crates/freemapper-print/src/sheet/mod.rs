@@ -880,6 +880,7 @@ mod tests {
                 .collect(),
             templates: Vec::new(),
             unknown_objects: 0,
+            import_notes: Vec::new(),
         }
     }
 
