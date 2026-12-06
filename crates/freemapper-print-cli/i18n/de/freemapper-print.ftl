@@ -228,7 +228,7 @@ note-ocd-other-info = Zur Information: Der Import der OCAD-Datei meldet „{ $co
         [one] 1 Objekt
        *[other] { $count } Objekte
     } (Symbole: { $symbols }).
-note-ocd-forest-symbols = Hinweis: Die Karte ist eine Waldkarte aus einer OCAD-Datei. Das Programm ordnet ihre Symbole den Sätzen für Sprint- und Schulkarten zu (ISSprOM 2019, Schulkarte 2019). Symbole, die nur Waldkarten haben, fehlen, und der Rest wird mit Sprintsymbolen gedruckt. ISOM-Symbole übersetzt das Programm noch nicht. Für einen richtigen Druck die Karte in OpenOrienteering Mapper als .omap speichern.
+note-ocd-forest-symbols = Hinweis: Die Karte ist eine Waldkarte aus einer OCAD-Datei. Das Programm ordnet ihre Symbole den Sätzen für Sprint- und Schulkarten zu (ISSprOM 2019, Schulkarte 2019). Symbole, die nur Waldkarten haben, fehlen, und der Rest wird mit Sprintsymbolen gedruckt. Das Übersetzen von ISOM-Symbolen ist für eine spätere Version geplant. Für einen richtigen Druck die Karte in OpenOrienteering Mapper als .omap speichern.
 
 error-ocd-old-version = Das OCAD-Dateiformat in Version { $version } wird nicht unterstützt. Die Karte in OCAD 12 oder neuer speichern, oder als .omap.
 error-ocd-nothing-maps = Kein Symbol dieser OCAD-Datei ({ $list }) gehört zum Satz ISSprOM 2019 oder Schulkarte 2019. Die Karte in OpenOrienteering Mapper als .omap speichern und diese Datei drucken.

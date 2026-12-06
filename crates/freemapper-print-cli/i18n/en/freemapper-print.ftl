@@ -229,7 +229,7 @@ note-ocd-other-info = Info: The import of the OCAD file reports "{ $code }" for 
         [one] 1 object
        *[other] { $count } objects
     } (symbols: { $symbols }).
-note-ocd-forest-symbols = Note: The map is a forest map read from an OCAD file. The program matches its symbols against the sprint and school map sets (ISSprOM 2019, school map 2019), so symbols that only forest maps have are missing and the rest print with sprint symbols. The program does not translate ISOM symbols yet. For a correct print, save the map as .omap in OpenOrienteering Mapper.
+note-ocd-forest-symbols = Note: The map is a forest map read from an OCAD file. The program matches its symbols against the sprint and school map sets (ISSprOM 2019, school map 2019), so symbols that only forest maps have are missing and the rest print with sprint symbols. Translating ISOM symbols is planned for a later version. For a correct print, save the map as .omap in OpenOrienteering Mapper.
 
 error-ocd-old-version = OCAD file format version { $version } is not supported. Save the map in OCAD 12 or later, or as .omap.
 error-ocd-nothing-maps = None of the symbols in this OCAD file ({ $list }) is in the ISSprOM 2019 or school map 2019 set. Save the map as .omap in OpenOrienteering Mapper and print that file.

@@ -620,3 +620,34 @@ fn render_of_an_ocd_as_forest_map_prints_the_warning() {
     );
     assert!(stderr(&o).contains("sprint symbols"), "{}", stderr(&o));
 }
+
+#[test]
+fn render_shows_the_import_notes_also_when_the_map_kind_cannot_be_told() {
+    // At 1:7500 an OCAD file has no kind (core names every set ISSprOM, so only 3000 to 5000 reads as sprint).
+    let dir = tempfile::tempdir().unwrap();
+    let mut bytes = std::fs::read(fixture("sprint.ocd")).unwrap();
+    let at = bytes
+        .windows(6)
+        .position(|w| w == b"\tm4000")
+        .expect("the scale field");
+    bytes[at..at + 6].copy_from_slice(b"\tm7500");
+    let map = dir.path().join("odd.ocd");
+    std::fs::write(&map, bytes).unwrap();
+    let out = dir.path().join("a.pdf");
+    let o = run(
+        "en",
+        &[
+            "render",
+            map.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+        ],
+    );
+    assert!(!o.status.success());
+    let text = stderr(&o);
+    assert!(text.contains("cannot tell the map kind"), "{text}");
+    assert!(
+        text.contains("background map"),
+        "the import notes come first: {text}"
+    );
+}

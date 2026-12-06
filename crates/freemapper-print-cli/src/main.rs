@@ -405,6 +405,10 @@ mod update;
 
 fn render(texts: &Texts, args: &RenderArgs) -> anyhow::Result<u8> {
     let map = read_map(texts, &args.map)?;
+    // What the import of an OCAD file left out comes first, also when the kind cannot be told; an `.omap` has none.
+    for note in ops::Notice::imports(&map) {
+        eprintln!("{}", note.describe(texts).message);
+    }
     let (kind, _) = ops::init::detect_kind(
         &map,
         &args.map,
@@ -412,8 +416,8 @@ fn render(texts: &Texts, args: &RenderArgs) -> anyhow::Result<u8> {
         &mut |error| sidecar_note(texts, error),
     )
     .map_err(|e| op_error(texts, e))?;
-    // What the import of an OCAD file left out comes first; an `.omap` has none.
-    for note in ops::Notice::map_file(&map, &args.map, kind) {
+    // The warning for a forest map needs the kind.
+    if let Some(note) = ops::Notice::forest_symbols(&args.map, kind) {
         eprintln!("{}", note.describe(texts).message);
     }
     let parent = match args.out.parent() {

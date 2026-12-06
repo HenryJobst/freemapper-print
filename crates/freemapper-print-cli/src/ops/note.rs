@@ -101,17 +101,21 @@ impl Notice {
     /// the file at `path`, with `kind` the map kind in use). Empty for an `.omap`.
     pub fn map_file(map: &MapDocument, path: &std::path::Path, kind: MapKind) -> Vec<Notice> {
         let mut notes = Notice::imports(map);
-        if kind == MapKind::Forest && freemapper_print::scale::is_ocad_file(path) {
-            notes.push(Notice {
-                course: None,
-                value: NoteValue::OcdForestSymbols,
-            });
-        }
+        notes.extend(Notice::forest_symbols(path, kind));
         notes
     }
 
+    /// The warning for a forest map read from an OCAD file, if `kind` is `forest` and the file at `path` has the
+    /// OCAD magic.
+    pub fn forest_symbols(path: &std::path::Path, kind: MapKind) -> Option<Notice> {
+        (kind == MapKind::Forest && freemapper_print::scale::is_ocad_file(path)).then_some(Notice {
+            course: None,
+            value: NoteValue::OcdForestSymbols,
+        })
+    }
+
     /// The notes of the import of `map`, in the order the reader gave them. Empty for an `.omap`.
-    fn imports(map: &MapDocument) -> Vec<Notice> {
+    pub fn imports(map: &MapDocument) -> Vec<Notice> {
         let unmapped = map
             .import_notes
             .iter()

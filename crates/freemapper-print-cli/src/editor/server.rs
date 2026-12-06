@@ -2358,6 +2358,29 @@ mod tests {
     }
 
     #[test]
+    fn check_of_a_forest_ocd_project_carries_the_forest_warning() {
+        use freemapper_print::scale::MapKind;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = crate::ops::testing::ocd_project(dir.path(), "sprint", MapKind::Forest);
+        let run = start_on(folder, true, Some("en"));
+        let (code, answer) = get(&run, "/api/check");
+        assert_eq!(code, 200, "{answer}");
+        let check = body_json(&answer);
+        let has = |notes: &serde_json::Value| {
+            notes
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["kind"] == "ocd_forest_symbols" && n["severity"] == "warning")
+        };
+        assert!(has(&check["map_file"]), "{check}");
+        assert_eq!(check["needs_attention"], true);
+        // The preview of a forest sheet at 1:4000 is refused by the renderer; the splice of the notes is the one the
+        // sprint test covers.
+        finish(run);
+    }
+
+    #[test]
     fn check_returns_the_notes_with_severity_and_needs_attention() {
         let run = start_on(viktoriapark(), true, Some("en"));
         let (code, answer) = get(&run, "/api/check");
