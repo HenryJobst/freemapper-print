@@ -325,6 +325,42 @@ pub(crate) mod testing {
         (folder, map)
     }
 
+    /// A project over the OCAD fixture `name` (`sprint`, `school` or `shapes`) in `dir`: the project folder. The
+    /// map is copied to `dir`, the project is made at `dir/event`.
+    pub fn ocd_project(
+        dir: &std::path::Path,
+        name: &str,
+        kind: freemapper_print::scale::MapKind,
+    ) -> PathBuf {
+        use crate::ops::init::{FileComments, InitArgs, init};
+        let map = dir.join(format!("{name}.ocd"));
+        std::fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/ocd")
+                .join(format!("{name}.ocd")),
+            &map,
+        )
+        .unwrap();
+        let folder = dir.join("event");
+        init(
+            &InitArgs {
+                folder: folder.clone(),
+                map,
+                title: None,
+                kind: Some(kind),
+                courses: None,
+                sheet_lang: freemapper_print::project::SheetLang::En,
+            },
+            &|_, _, _| FileComments {
+                contour: String::new(),
+                footer: String::new(),
+            },
+            &mut |_| {},
+        )
+        .unwrap();
+        folder
+    }
+
     /// Takes the `[[layouts]]` table with this id out of the project file's text.
     pub fn remove_layout(file: &std::path::Path, id: &str) {
         let text = std::fs::read_to_string(file).unwrap();

@@ -176,7 +176,7 @@ pub fn export(
     };
     let mut pages: Vec<ExportedPage> = Vec::new();
     let mut course_file = None;
-    let map_file = Notice::imports(&map);
+    let map_file = Notice::map_file(&map, &loaded.map_path(), kind);
     let mut stopped =
         !map_file.is_empty() && progress(ExportProgress::MapFileNotes(&map_file)).is_break();
     match (&courses, selected) {
@@ -322,6 +322,7 @@ fn out_dir(
 mod tests {
     use super::*;
     use crate::ops::testing::{variations_copy, variations_row, viktoriapark_copy};
+    use freemapper_print::scale::MapKind;
     use freemapper_print::variations::{SelectionError, VariationNote};
 
     #[test]
@@ -427,42 +428,10 @@ mod tests {
         }
     }
 
-    /// A project over a fixture `.ocd` in `dir`: the project folder.
-    fn ocd_project(dir: &Path) -> PathBuf {
-        use crate::ops::init::{FileComments, InitArgs, init};
-        let map = dir.join("sprint.ocd");
-        std::fs::copy(
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../tests/fixtures/ocd/sprint.ocd"
-            ),
-            &map,
-        )
-        .unwrap();
-        let folder = dir.join("event");
-        init(
-            &InitArgs {
-                folder: folder.clone(),
-                map,
-                title: None,
-                kind: Some(freemapper_print::scale::MapKind::Sprint),
-                courses: None,
-                sheet_lang: freemapper_print::project::SheetLang::En,
-            },
-            &|_, _, _| FileComments {
-                contour: String::new(),
-                footer: String::new(),
-            },
-            &mut |_| {},
-        )
-        .unwrap();
-        folder
-    }
-
     #[test]
     fn the_import_notes_of_an_ocd_come_before_the_first_page() {
         let dir = tempfile::tempdir().unwrap();
-        let folder = ocd_project(dir.path());
+        let folder = crate::ops::testing::ocd_project(dir.path(), "sprint", MapKind::Sprint);
         let mut seen = Vec::new();
         let result = export(
             &ExportArgs {
@@ -495,7 +464,7 @@ mod tests {
     #[test]
     fn a_progress_that_stops_at_the_map_notes_draws_no_sheet() {
         let dir = tempfile::tempdir().unwrap();
-        let folder = ocd_project(dir.path());
+        let folder = crate::ops::testing::ocd_project(dir.path(), "sprint", MapKind::Sprint);
         let err = export(
             &ExportArgs {
                 project: folder.clone(),

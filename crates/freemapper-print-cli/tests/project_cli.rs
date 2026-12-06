@@ -494,7 +494,7 @@ fn check_passes_with_added_north_lines_only() {
     let err = stderr(&o);
     assert_eq!(o.status.code(), Some(0), "{err}");
     assert!(err.contains("north lines"), "{err}");
-    assert!(err.contains("mapper's job in OOM"), "{err}");
+    assert!(err.contains("mapper's job in the mapping program"), "{err}");
 }
 
 // ---- export ----

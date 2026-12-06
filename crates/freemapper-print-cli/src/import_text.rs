@@ -49,14 +49,16 @@ fn more_text(texts: &Texts, list: &str, more: usize) -> String {
 }
 
 /// The message of one import note. `mapped_percent` is the share of printable objects that mapped, which only
-/// `ocd_mostly_unmapped` uses. A code this program does not know gets a generic line, so a newer core never hides
-/// a note.
+/// `ocd_mostly_unmapped` uses. A code this program does not know gets a generic line with its count, headed
+/// "Note:" or, when `info` is set, "Info:", so a newer core never hides a note and the text agrees with the
+/// severity of the note.
 pub(crate) fn import_message(
     texts: &Texts,
     code: &str,
     symbols: &[i32],
     count: usize,
     mapped_percent: Option<u32>,
+    info: bool,
 ) -> String {
     let mut a = FluentArgs::new();
     a.set("count", count);
@@ -77,10 +79,20 @@ pub(crate) fn import_message(
         other => {
             a.set("code", other.to_string());
             a.set("symbols", number_list(texts, symbols));
-            "note-ocd-other"
+            if info {
+                "note-ocd-other-info"
+            } else {
+                "note-ocd-other"
+            }
         }
     };
     texts.get(id, Some(&a))
+}
+
+/// The warning for a forest map read from an OCAD file: core matches the numbers against the sprint and school
+/// sets only (core ADR 0051), so the map prints with sprint symbols and forest symbols are missing.
+pub(crate) fn forest_message(texts: &Texts) -> String {
+    texts.plain("note-ocd-forest-symbols")
 }
 
 /// The text of a refusal of the OCAD reader in the program language. Core words these in English only; the
@@ -206,8 +218,8 @@ mod tests {
             ),
         ];
         for (code, symbols, count, percent, want_en, want_de) in cases {
-            let e = import_message(&en(), code, symbols, count, percent);
-            let d = import_message(&de(), code, symbols, count, percent);
+            let e = import_message(&en(), code, symbols, count, percent, false);
+            let d = import_message(&de(), code, symbols, count, percent, false);
             assert!(e.contains(want_en), "{code} en: {e}");
             assert!(d.contains(want_de), "{code} de: {d}");
             assert!(!e.contains("note-ocd"), "{code}: no message id in {e}");
@@ -218,7 +230,7 @@ mod tests {
 
     #[test]
     fn an_unknown_code_gets_a_generic_line() {
-        let text = import_message(&en(), "ocd_future_thing", &[501001], 4, None);
+        let text = import_message(&en(), "ocd_future_thing", &[501001], 4, None, false);
         assert!(
             text.contains("ocd_future_thing") && text.contains("501.001"),
             "{text}"
@@ -226,9 +238,79 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_info_code_says_info_and_counts() {
+        for (texts, head, one, many) in [
+            (en(), "Info:", "1 object", "3 objects"),
+            (de(), "Zur Information:", "1 Objekt ", "3 Objekte"),
+        ] {
+            let single = import_message(&texts, "ocd_future_thing", &[], 1, None, true);
+            let plural = import_message(&texts, "ocd_future_thing", &[], 3, None, true);
+            assert!(single.starts_with(head) && single.contains(one), "{single}");
+            assert!(
+                plural.starts_with(head) && plural.contains(many),
+                "{plural}"
+            );
+            let warning = import_message(&texts, "ocd_future_thing", &[], 3, None, false);
+            assert!(!warning.starts_with(head), "{warning}");
+        }
+    }
+
+    /// One object and many objects read right in both languages, for every code that counts objects.
+    #[test]
+    fn the_verb_agrees_with_the_count() {
+        for code in [
+            OCD_SYMBOL_UNMAPPED,
+            OCD_OBJECT_UNSUPPORTED,
+            OCD_HIDDEN_IGNORED,
+            OCD_SHEET_OBJECTS_IGNORED,
+        ] {
+            let one = import_message(&en(), code, &[1000], 1, None, false);
+            let many = import_message(&en(), code, &[1000], 2, None, false);
+            assert!(
+                one.contains(" is ") && !one.contains(" are "),
+                "{code}: {one}"
+            );
+            assert!(
+                many.contains(" are ") && !many.contains(" is "),
+                "{code}: {many}"
+            );
+            let one = import_message(&de(), code, &[1000], 1, None, false);
+            let many = import_message(&de(), code, &[1000], 2, None, false);
+            assert!(
+                one.contains(" wird ") && !one.contains(" werden "),
+                "{code}: {one}"
+            );
+            assert!(
+                many.contains(" werden ") && !many.contains(" wird "),
+                "{code}: {many}"
+            );
+        }
+        let hidden = import_message(&en(), OCD_HIDDEN_IGNORED, &[], 2, None, false);
+        assert!(hidden.contains("leaves them out"), "{hidden}");
+        let hidden = import_message(&en(), OCD_HIDDEN_IGNORED, &[], 1, None, false);
+        assert!(hidden.contains("leaves it out"), "{hidden}");
+    }
+
+    #[test]
+    fn the_forest_warning_names_the_sprint_sets_in_both_languages() {
+        let en = forest_message(&en());
+        assert!(
+            en.starts_with("Note:") && en.contains("ISSprOM 2019") && en.contains("sprint symbols"),
+            "{en}"
+        );
+        let de = forest_message(&de());
+        assert!(
+            de.starts_with("Hinweis:")
+                && de.contains("ISSprOM 2019")
+                && de.contains("Sprintsymbolen"),
+            "{de}"
+        );
+    }
+
+    #[test]
     fn long_number_lists_are_cut_after_twenty() {
         let symbols: Vec<i32> = (1..=25).map(|n| n * 1000).collect();
-        let text = import_message(&en(), OCD_SYMBOL_UNMAPPED, &symbols, 30, None);
+        let text = import_message(&en(), OCD_SYMBOL_UNMAPPED, &symbols, 30, None, false);
         assert!(
             text.contains("20.000") && !text.contains("21.000"),
             "{text}"

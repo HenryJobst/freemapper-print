@@ -108,7 +108,7 @@ pub fn read_paper_frames(map: &Path) -> Result<PaperFrames, FramesError> {
     let Some(dir) = map.parent() else {
         return Ok(PaperFrames::default());
     };
-    if is_ocad_file(map) {
+    if crate::scale::is_ocad_file(map) {
         return Ok(PaperFrames::default());
     }
     let file = dir.join(PAPER_FRAME_FILE);
@@ -127,16 +127,6 @@ pub fn read_paper_frames(map: &Path) -> Result<PaperFrames, FramesError> {
         }
     }
     Ok(found)
-}
-
-/// Whether the file at `path` starts with the OCAD magic. An unreadable file is not one; reading the map reports it.
-fn is_ocad_file(path: &Path) -> bool {
-    use std::io::Read;
-    let mut head = [0u8; 2];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut head))
-        .is_ok()
-        && crate::omap::ocd::is_ocd(&head)
 }
 
 fn tag<'a>(object: &'a MapObject, key: &str) -> Option<&'a str> {

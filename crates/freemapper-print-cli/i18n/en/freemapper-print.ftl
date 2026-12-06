@@ -31,7 +31,7 @@ help-init-map = The map file: an OpenOrienteering Mapper map (.omap) or an OCAD 
 help-init-title = Event title on the sheets. The default is the map's file name.
 help-init-kind = Map kind. Needed when no freemapper.toml next to the map names it.
 check-about = Draw every layout of a project, or every course when it has a course file, without writing a file, and list the notes.
-check-after-exit-codes = Exit codes: 0 when no layout or course has notes (notes marked Info do not count), 1 when the project or its course file cannot be loaded or a layout, a course or the course file has notes, 2 when the command line is wrong.
+check-after-exit-codes = Exit codes: 0 when no layout or course has notes (notes marked Info do not count), 1 when the project or its course file cannot be loaded or a layout, a course, the course file or the import of the map file has notes (warnings only; Info notes do not count), 2 when the command line is wrong.
 help-project = The project file freemapper-print.toml, or the folder that holds it.
 export-about = Write one PDF per layout, named after the layout id. With a course file, write one PDF per course, named after the course, on the layout its assignment names.
 export-after-exit-codes = Exit codes: 0 when every PDF is written, even with notes, 1 when the project or its course file cannot be loaded, the project file chooses a variation that cannot print, or a PDF cannot be drawn or written, 2 when the command line is wrong or names an unknown layout, course or variation code, or a course with forks or loops without a chosen variation.
@@ -214,14 +214,22 @@ note-ocd-template-ignored = Info: { $count ->
        *[other] The OCAD file has { $count } background maps. The program does not print them.
     }
 note-ocd-hidden-ignored = Info: { $count ->
-        [one] 1 hidden object of the OCAD file is
-       *[other] { $count } hidden objects of the OCAD file are
-    } left out, as OCAD leaves it out of its own print.
+        [one] 1 hidden object of the OCAD file is left out, as OCAD leaves it out of its own print.
+       *[other] { $count } hidden objects of the OCAD file are left out, as OCAD leaves them out of its own print.
+    }
 note-ocd-sheet-objects-ignored = Info: { $count ->
+        [one] 1 object of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file is left out.
+       *[other] { $count } objects of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out.
+    }
+note-ocd-other = Note: The import of the OCAD file reports "{ $code }" for { $count ->
         [one] 1 object
        *[other] { $count } objects
-    } of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out.
-note-ocd-other = Note: The import of the OCAD file reports "{ $code }" for { $count } objects (symbols: { $symbols }).
+    } (symbols: { $symbols }).
+note-ocd-other-info = Info: The import of the OCAD file reports "{ $code }" for { $count ->
+        [one] 1 object
+       *[other] { $count } objects
+    } (symbols: { $symbols }).
+note-ocd-forest-symbols = Note: The map is a forest map read from an OCAD file. The program matches its symbols against the sprint and school map sets (ISSprOM 2019, school map 2019), so symbols that only forest maps have are missing and the rest print with sprint symbols. The program does not translate ISOM symbols yet. For a correct print, save the map as .omap in OpenOrienteering Mapper.
 
 error-ocd-old-version = OCAD file format version { $version } is not supported. Save the map in OCAD 12 or later, or as .omap.
 error-ocd-nothing-maps = None of the symbols in this OCAD file ({ $list }) is in the ISSprOM 2019 or school map 2019 set. Save the map as .omap in OpenOrienteering Mapper and print that file.
@@ -257,7 +265,7 @@ missing-contour-value = a value for { $name }, the contour interval in metres
 note-north-lines-added = Info: the map has no north lines, so { $count ->
         [one] 1 line was
        *[other] { $count } lines were
-    } added. They run unbroken across the map frame. Breaking them at small features such as boulders or path ends is the mapper's job in OOM.
+    } added. They run unbroken across the map frame. Breaking them at small features such as boulders or path ends is the mapper's job in the mapping program.
 note-north-lines-without-symbol = Note: the map has neither north lines nor a usable line symbol 601, so { $count ->
         [one] 1 plain black line was
        *[other] { $count } plain black lines were
@@ -375,13 +383,13 @@ note-control-in-masked-area = Note: on the sheet of course "{ $course }", { $con
         [one] lies
        *[other] lie
     } where the mask hides the map, so runners find no map there. Add a window, or check that the course has the right mask.
-note-mask-covers-nothing = Info: the mask "{ $mask }" hides nothing in the map frame of course "{ $course }". If it should, check its points. They are map mm with y pointing up, as OOM shows them.
+note-mask-covers-nothing = Info: the mask "{ $mask }" hides nothing in the map frame of course "{ $course }". If it should, check its points. They are map mm with y pointing up, as the mapping program shows them.
 note-white-outs-cover-nothing = Info: in the map frame of course "{ $course }", { $count ->
         [one] the white-out area { $ids } of the course file hides nothing.
        *[other] the { $count } white-out areas { $ids } of the course file hide nothing.
     }
 note-element-covers-window = Note: on the sheet of course "{ $course }", the element { $id } covers part of the windows of the mask "{ $mask }". On a masked sheet only the windows show the map, and the element hides part of it. Move the element by its anchor, or place the window elsewhere.
-note-mask-leaves-no-window = Note: the mask "{ $mask }" hides the whole map frame of course "{ $course }", so the sheet shows no map at all. Check its windows and its points. They are map mm with y pointing up, as OOM shows them.
+note-mask-leaves-no-window = Note: the mask "{ $mask }" hides the whole map frame of course "{ $course }", so the sheet shows no map at all. Check its windows and its points. They are map mm with y pointing up, as the mapping program shows them.
 note-mask-check-limited = Note: on the sheet of course "{ $course }" the check against the mask reached its limit, so part of the overprint was not checked. Look at the sheet for course symbols with no map under them.
 note-course-value-unknown = Info: the text { $id } uses { $name }, but the course file has no value for course "{ $course }", so it prints empty.
 note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, run numbers accept with --course "{ $course }", --control { $control } and --sheet or --layout-wide.
@@ -584,7 +592,7 @@ masks-window-about = Add a mask for window orienteering: the map shows only in a
 masks-window-after-content = The radius is print mm on the sheet, at the print scale of the layout the course prints on, so a window looks the same at every scale. The mask stores it in map mm, though. After changing the print scale, delete the mask and run the command again. Without --controls every control of the course gets a window. --controls takes control codes separated by commas (31,32,35), or two control numbers joined by a dash (3-6) for the controls numbered 3 to 6 on the sheet; start and finish are not counted. The start and the finish always get a window, unless --no-start or --no-finish leaves it out. The windows do not overlap: at least the gap of --gap stays free between two of them. Two windows too close for that both get smaller, each in proportion to the radius it was asked for, and the command names them. No window shrinks below 5 mm radius; if the gap needs that, the command names the two controls and writes nothing. The new [[masks]] table goes to the end of the file as text, with a comment that says how it was made; with --assign the course's assignment gets the mask, or a new assignment follows the table. Everything before stays as it is, comments included. The program then loads the file again; if that fails, it puts the old content back.
 masks-after-exit-codes = Exit codes: 0 when the mask is written, 1 when the project, its map or its course file cannot be loaded or written, or the changed file does not load (the old content is put back), 2 when the command line is wrong: an unknown course or control, a value out of range, a mask id the file has already, a course that has another mask, two windows too close for the gap, or a corridor that turns too sharply for its width.
 masks-corridor-about = Add a mask for corridor orienteering: the map shows only in a corridor along a polyline you give. No rule says where a corridor goes, so the program does not draw one by itself.
-masks-corridor-after-content = The points are map mm with y pointing up, as OOM's status bar shows them, the same as centre_map_mm and the points under [[masks]]. The width is print mm on the sheet: at the print scale of the course's layout with --course, otherwise at the print scale all layouts share. The mask stores it in map mm, though. After changing the print scale, delete the mask and run the command again. The corridor runs half the width to each side of the polyline. Its ends are cut square, and turns up to 120° keep a pointed corner while sharper ones are cut off. The program refuses a corridor that turns back on itself, has a segment too short for the turn at its end, or comes back across itself; simplify the polyline there or reduce the width. The new [[masks]] table goes to the end of the file as text, as for masks window.
+masks-corridor-after-content = The points are map mm with y pointing up, as the status bar of the mapping program shows them, the same as centre_map_mm and the points under [[masks]]. The width is print mm on the sheet: at the print scale of the course's layout with --course, otherwise at the print scale all layouts share. The mask stores it in map mm, though. After changing the print scale, delete the mask and run the command again. The corridor runs half the width to each side of the polyline. Its ends are cut square, and turns up to 120° keep a pointed corner while sharper ones are cut off. The program refuses a corridor that turns back on itself, has a segment too short for the turn at its end, or comes back across itself; simplify the polyline there or reduce the width. The new [[masks]] table goes to the end of the file as text, as for masks window.
 help-masks-window-course = Name of the course, as in the course file. Its controls get the windows, and its layout gives the print scale.
 help-masks-controls = Which controls get a window: codes separated by commas (31,32,35) or control numbers as a range (3-6). Default: every control. The start and the finish get their window either way.
 help-masks-radius = Radius of every window in print mm, from 1 to 100. Default: 15.
@@ -1013,6 +1021,7 @@ editor-check-failed = The check failed.
 editor-check-clear = All sheets are fine.
 editor-check-attention = Some sheets need a look.
 editor-check-file = Course file
+editor-check-map-file = Map file
 editor-severity-info = Info
 editor-severity-warning = Warning
 editor-severity-error = Error

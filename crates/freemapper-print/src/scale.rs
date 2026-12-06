@@ -35,6 +35,17 @@ pub fn read_sidecar_contour_interval(map_path: &Path) -> Result<Option<f64>, Sid
     Ok(Sidecar::next_to(map_path)?.and_then(|s| s.contour_interval_m()))
 }
 
+/// Whether the file at `path` starts with the OCAD magic (the first two bytes, not the name). An unreadable file
+/// is not one; reading the map reports it.
+pub fn is_ocad_file(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 2];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && crate::omap::ocd::is_ocd(&head)
+}
+
 /// Infers the map kind: `freemapper.toml` next to the map wins; otherwise the symbol set name and
 /// scale decide. A `freemapper.toml` that cannot be used counts as missing; [`read_sidecar`] tells
 /// why.

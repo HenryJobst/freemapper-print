@@ -90,7 +90,7 @@ pub fn check(args: &CheckArgs) -> Result<CheckResult, OpError> {
     let logos = LogoCache::new();
     let mut result = CheckResult {
         map_scale: map.georef.scale_denominator,
-        map_file: Notice::imports(&map),
+        map_file: Notice::map_file(&map, &loaded.map_path(), loaded.project.map.kind),
         course_file: None,
         courses: Vec::new(),
         layouts: Vec::new(),

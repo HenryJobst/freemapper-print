@@ -549,3 +549,74 @@ fn check_text_for_warning_only_notes_has_no_zero_of_n_line() {
     assert!(!text.contains("with notes: 0"), "{text}");
     assert!(!text.contains("no notes."), "{text}");
 }
+
+/// `init` over `map` with `kind`, then `check --json` in `lang`.
+fn check_json_of(map: &Path, kind: &str, lang: &str) -> (Output, serde_json::Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("event");
+    let o = run(
+        "en",
+        &[
+            "init",
+            folder.to_str().unwrap(),
+            "--map",
+            map.to_str().unwrap(),
+            "--kind",
+            kind,
+        ],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let o = run(lang, &["check", folder.to_str().unwrap(), "--json"]);
+    let doc = json(&o);
+    (o, doc)
+}
+
+#[test]
+fn a_forest_map_read_from_an_ocd_warns_that_it_prints_with_sprint_symbols() {
+    // Core matches the numbers against the sprint and school sets only (ADR 0051), so an ISOM map would print
+    // with sprint symbols and no word: print says so whenever an `.ocd` is used as a forest map.
+    for (lang, word) in [("en", "sprint symbols"), ("de", "Sprintsymbolen")] {
+        let (o, doc) = check_json_of(&fixture("sprint.ocd"), "forest", lang);
+        let note = doc["map_file"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["kind"] == "ocd_forest_symbols")
+            .unwrap_or_else(|| panic!("{doc}"));
+        assert_eq!(note["severity"], "warning");
+        assert!(note["message"].as_str().unwrap().contains(word), "{note}");
+        assert_eq!(doc["needs_attention"], true);
+        assert_eq!(o.status.code(), Some(1));
+    }
+    // The same map as a sprint map has no such note, and neither has a forest `.omap`.
+    let (_, doc) = check_json_of(&fixture("sprint.ocd"), "sprint", "en");
+    let kinds: Vec<_> = doc["map_file"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["kind"].as_str().unwrap())
+        .collect();
+    assert!(!kinds.contains(&"ocd_forest_symbols"), "{kinds:?}");
+    let forest =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/maps/forest-sample.omap");
+    let (_, doc) = check_json_of(&forest, "forest", "en");
+    assert!(doc.get("map_file").is_none(), "{doc}");
+}
+
+#[test]
+fn render_of_an_ocd_as_forest_map_prints_the_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("a.pdf");
+    let o = run(
+        "en",
+        &[
+            "render",
+            fixture("sprint.ocd").to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--kind",
+            "forest",
+        ],
+    );
+    assert!(stderr(&o).contains("sprint symbols"), "{}", stderr(&o));
+}

@@ -405,10 +405,6 @@ mod update;
 
 fn render(texts: &Texts, args: &RenderArgs) -> anyhow::Result<u8> {
     let map = read_map(texts, &args.map)?;
-    // What the import of an OCAD file left out comes first; an `.omap` has none.
-    for note in ops::Notice::imports(&map) {
-        eprintln!("{}", note.describe(texts).message);
-    }
     let (kind, _) = ops::init::detect_kind(
         &map,
         &args.map,
@@ -416,6 +412,10 @@ fn render(texts: &Texts, args: &RenderArgs) -> anyhow::Result<u8> {
         &mut |error| sidecar_note(texts, error),
     )
     .map_err(|e| op_error(texts, e))?;
+    // What the import of an OCAD file left out comes first; an `.omap` has none.
+    for note in ops::Notice::map_file(&map, &args.map, kind) {
+        eprintln!("{}", note.describe(texts).message);
+    }
     let parent = match args.out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -3205,7 +3205,15 @@ fn import_note_line(
     note: &freemapper_print::omap::ImportNote,
     mapped_percent: Option<u32>,
 ) -> String {
-    import_text::import_message(texts, note.code, &note.symbols, note.count, mapped_percent)
+    let info = note.severity == freemapper_print::omap::ImportSeverity::Info;
+    import_text::import_message(
+        texts,
+        note.code,
+        &note.symbols,
+        note.count,
+        mapped_percent,
+        info,
+    )
 }
 
 /// The message for one note of a print report. No wildcard arm.
@@ -3303,6 +3311,7 @@ impl ops::Notice {
                 note,
                 mapped_percent,
             } => import_note_line(texts, note, *mapped_percent),
+            ops::NoteValue::OcdForestSymbols => import_text::forest_message(texts),
             ops::NoteValue::SheetFailed(err) => {
                 let message = printable(&format!("{:#}", export_error(texts, err)));
                 texts.get("error-line", Some(&args!("message" => message)))
@@ -3975,7 +3984,7 @@ mod tests {
                     "map.contour_interval_m",
                 ],
             ),
-            (SheetNote::NorthLinesAdded { count: 7 }, vec!["7", "OOM"]),
+            (SheetNote::NorthLinesAdded { count: 7 }, vec!["7"]),
             (
                 SheetNote::MapCropped {
                     overflow_mm: (0.0, 14.0),

@@ -2325,6 +2325,39 @@ mod tests {
     }
 
     #[test]
+    fn check_and_preview_of_an_ocd_project_carry_the_import_notes() {
+        use freemapper_print::scale::MapKind;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = crate::ops::testing::ocd_project(dir.path(), "shapes", MapKind::Sprint);
+        let run = start_on(folder, true, Some("en"));
+        let (code, answer) = get(&run, "/api/check");
+        assert_eq!(code, 200, "{answer}");
+        let check = body_json(&answer);
+        let kinds: Vec<&str> = check["map_file"]
+            .as_array()
+            .expect("map_file in the check")
+            .iter()
+            .map(|n| n["kind"].as_str().unwrap())
+            .collect();
+        assert!(kinds.contains(&"ocd_symbol_unmapped"), "{kinds:?}");
+        assert_eq!(check["needs_attention"], true);
+        // The preview of every sheet lists them, first.
+        let (code, answer) = get(&run, "/api/preview");
+        assert_eq!(code, 200, "{answer}");
+        let notes = body_json(&answer)["notes"].clone();
+        assert!(
+            notes
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["kind"] == "ocd_symbol_unmapped"
+                    && n["message"].as_str().unwrap().contains("704.001")),
+            "{notes}"
+        );
+        finish(run);
+    }
+
+    #[test]
     fn check_returns_the_notes_with_severity_and_needs_attention() {
         let run = start_on(viktoriapark(), true, Some("en"));
         let (code, answer) = get(&run, "/api/check");

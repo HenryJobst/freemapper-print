@@ -3110,6 +3110,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn check_and_export_of_an_ocd_project_return_the_import_notes() {
+        use freemapper_print::scale::MapKind;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = crate::ops::testing::ocd_project(dir.path(), "shapes", MapKind::Sprint);
+        let mut client = Client::start().await;
+        let check = client
+            .ok("check_project", json!({ "project": folder, "lang": "en" }))
+            .await;
+        let note = &check["map_file"][0];
+        assert_eq!(note["kind"], "ocd_symbol_unmapped", "{check}");
+        assert_eq!(note["severity"], "warning");
+        assert!(
+            note["message"].as_str().unwrap().contains("704.001"),
+            "{note}"
+        );
+        assert_eq!(check["needs_attention"], true);
+        let out = dir.path().join("pdf");
+        std::fs::create_dir(&out).unwrap();
+        let export = client
+            .ok(
+                "export_project",
+                json!({ "project": folder, "out_dir": out, "lang": "de" }),
+            )
+            .await;
+        assert_eq!(
+            export["notes"][0]["kind"], "ocd_symbol_unmapped",
+            "{export}"
+        );
+        assert!(
+            export["notes"][0]["message"]
+                .as_str()
+                .unwrap()
+                .contains("Symbolnummern"),
+            "{export}"
+        );
+        assert_eq!(export["files"].as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn init_project_writes_a_project_once() {
         let maps = viktoriapark_copy();
         let target = tempfile::tempdir().unwrap();
