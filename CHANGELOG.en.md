@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-06
+
 ### Added
 
 - Courses with forks and loops from Purple Pen print (ADR 0086, issue #22). Each chosen variation becomes a course of its own named `<course> <code>`, with its own sheet and PDF (`Gabel A.pdf`), the control numbers and control description of its route, and its length. The codes follow Purple Pen's letters; upper and lower case count. You choose the variations in three places: `variations = ["A", "B"]` on the course's `[[assignments]]` row, a team table from Purple Pen's IOF XML relay export under `[sources] assignments` (every variation a team runs), or `export --course Gabel --variant A` for one export, which replaces the other two. `--course "Gabel A"` exports one variation. A variation has no rows of its own: the course's layout, mask, description placement and number corrections apply to all its variations, and `numbers accept`, `descriptions set`/`accept` and `masks window --assign` given a variation write the course's row. These commands also reach a variation the project file does not choose; given the course name itself, `numbers accept`, `masks window` and `descriptions accept` stop with exit code 2 and name its first codes, and `descriptions --course Gabel` lists the chosen variations. At most 500 variations of one course and 2000 over all courses print per run.

@@ -7,6 +7,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.18.0] - 2026-12-06
+
 ### Hinzugefügt
 
 - Bahnen mit Gabelungen und Schleifen aus Purple Pen werden gedruckt (ADR 0086, Issue #22). Jede gewählte Variante wird eine eigene Bahn namens `<Bahn> <Code>`, mit eigenem Blatt und PDF (`Gabel A.pdf`), den Postennummern und der Postenbeschreibung ihres Wegs und ihrer Länge. Die Codes folgen den Buchstaben von Purple Pen; Groß- und Kleinschreibung zählt. Gewählt wird an drei Stellen: `variations = ["A", "B"]` in der Zuordnung `[[assignments]]` der Bahn, eine Staffelzuordnung aus dem IOF-XML-Staffelexport von Purple Pen unter `[sources] assignments` (jede Variante, die eine Mannschaft läuft) oder `export --course Gabel --variant A` für einen Export, das die beiden anderen ersetzt. `--course "Gabel A"` exportiert eine Variante. Eine Variante hat keine eigenen Einträge: Layout, Abdeckung, Platzierung der Beschreibung und Nummernkorrekturen der Bahn gelten für alle ihre Varianten, und `numbers accept`, `descriptions set`/`accept` und `masks window --assign` schreiben bei einer Variante den Eintrag der Bahn. Diese Befehle erreichen auch eine Variante, die die Projektdatei nicht wählt; mit dem Namen der Bahn selbst enden `numbers accept`, `masks window` und `descriptions accept` mit Exit-Code 2 und nennen ihre ersten Codes, und `descriptions --course Gabel` listet die gewählten Varianten. Je Lauf werden von einer Bahn höchstens 500 Varianten gedruckt, von allen Bahnen zusammen höchstens 2000.
