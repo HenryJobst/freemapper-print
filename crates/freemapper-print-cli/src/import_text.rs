@@ -273,23 +273,137 @@ mod tests {
         assert!(read_error_text(&texts, &OmapError::Xml("x".into())).is_none());
     }
 
-    /// The messages core really writes, not our copies of them: a reworded core text makes this fail.
+    /// The bytes of the shapes fixture with every live object changed by `edit(record_start, bytes)`.
+    fn shapes_with_objects(edit: impl Fn(usize, &mut Vec<u8>)) -> Vec<u8> {
+        let mut bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/ocd/shapes.ocd"
+        ))
+        .unwrap();
+        let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+        // One object block of 256 entries of 40 bytes after its 4-byte link, as the fixture has.
+        let block = u32_at(&bytes, 12) as usize;
+        for n in 0..256 {
+            let entry = block + 4 + n * 40;
+            if u32_at(&bytes, entry + 16) != 0 || u32_at(&bytes, entry + 20) != 0 {
+                edit(entry, &mut bytes);
+            }
+        }
+        bytes
+    }
+
+    /// The refusal core writes for `bytes`, read from a file.
+    fn core_refusal(bytes: &[u8]) -> OmapError {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("crafted.ocd");
+        std::fs::write(&file, bytes).unwrap();
+        freemapper_print::omap::read::read_map_file(&file).unwrap_err()
+    }
+
+    /// The six refusals core really writes, from crafted files, not our copies of them: a reworded core text
+    /// leaves the user with English, so each one must reach its German text here.
     #[test]
     fn the_matched_texts_are_the_ones_core_writes() {
-        let dir = tempfile::tempdir().unwrap();
-        let old = dir.path().join("old.ocd");
-        let mut bytes = vec![0xAD, 0x0C, 0, 0, 11, 0];
-        bytes.resize(64, 0);
-        std::fs::write(&old, bytes).unwrap();
-        let err = freemapper_print::omap::read::read_map_file(&old).unwrap_err();
-        let got = read_error_text(&de(), &err).expect("the version refusal is matched");
-        assert!(got.contains("Version 11"), "{got}");
-        let cut = dir.path().join("cut.ocd");
-        let mut bytes = vec![0xAD, 0x0C, 0, 0, 12, 0];
-        bytes.resize(20, 0);
-        std::fs::write(&cut, bytes).unwrap();
-        let err = freemapper_print::omap::read::read_map_file(&cut).unwrap_err();
-        let got = read_error_text(&en(), &err).expect("the damage refusal is matched");
-        assert!(got.starts_with("The OCAD file is damaged:"), "{got}");
+        let set_sym = |sym: i32| {
+            move |entry: usize, b: &mut Vec<u8>| {
+                let pos =
+                    u32::from_le_bytes(b[entry + 16..entry + 20].try_into().unwrap()) as usize;
+                b[pos..pos + 4].copy_from_slice(&sym.to_le_bytes());
+            }
+        };
+        let version_11 = {
+            let mut b = vec![0xAD, 0x0C, 0, 0, 11, 0];
+            b.resize(64, 0);
+            b
+        };
+        let cut = {
+            let mut b = vec![0xAD, 0x0C, 0, 0, 12, 0];
+            b.resize(20, 0);
+            b
+        };
+        // Every object with a number no set knows.
+        let nothing_maps = shapes_with_objects(set_sym(888_000));
+        // Every object of a kind the reader leaves out (line text, object type 6).
+        let only_unsupported = shapes_with_objects(|entry, b| {
+            let pos = u32::from_le_bytes(b[entry + 16..entry + 20].try_into().unwrap()) as usize;
+            b[pos + 4] = 6;
+        });
+        // Every index entry marked deleted.
+        let empty = shapes_with_objects(|entry, b| b[entry + 30] = 0);
+        // The scale field `m` of the parameter string renamed.
+        let no_scale = {
+            let mut b = std::fs::read(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fixtures/ocd/shapes.ocd"
+            ))
+            .unwrap();
+            let at = b
+                .windows(2)
+                .position(|w| w == b"\tm")
+                .expect("a scale field");
+            b[at + 1] = b'q';
+            b
+        };
+        for (name, bytes, want_core, want_de, want_en) in [
+            (
+                "version",
+                version_11,
+                "OCAD file format version 11 is not supported",
+                "Version 11",
+                "version 11",
+            ),
+            (
+                "nothing maps",
+                nothing_maps,
+                "None of the symbols in this OCAD file (888.000",
+                "888.000",
+                "888.000",
+            ),
+            (
+                "only unsupported",
+                only_unsupported,
+                "holds only graphics",
+                "nur Grafiken",
+                "only graphics",
+            ),
+            (
+                "empty",
+                empty,
+                "has no map objects to print",
+                "keine Kartenobjekte",
+                "no map objects",
+            ),
+            (
+                "no scale",
+                no_scale,
+                "has no usable scale parameter",
+                "Maßstabsparameter",
+                "scale parameter",
+            ),
+            (
+                "damaged",
+                cut,
+                "The OCAD file is damaged:",
+                "beschädigt",
+                "damaged",
+            ),
+        ] {
+            let err = core_refusal(&bytes);
+            assert!(
+                err.to_string().contains(want_core),
+                "{name}: core now says {err}"
+            );
+            let de = read_error_text(&de(), &err)
+                .unwrap_or_else(|| panic!("{name}: no German for {err}"));
+            let en = read_error_text(&en(), &err)
+                .unwrap_or_else(|| panic!("{name}: no English for {err}"));
+            assert!(de.contains(want_de), "{name}: {de}");
+            assert!(en.contains(want_en), "{name}: {en}");
+            assert_ne!(
+                de,
+                err.to_string(),
+                "{name}: the German text is core's English one"
+            );
+        }
     }
 }
