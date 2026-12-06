@@ -101,11 +101,16 @@ pub enum FramesError {
 }
 
 /// Reads the paper frames next to the map at `map`: `templates/paper-frame.omap` in the map's folder. A map
-/// without that file has no frames and gives an empty result.
+/// without that file has no frames and gives an empty result. An OCAD file (found by its first bytes, not its
+/// name) has no frames either: it has no tags to know a frame by, and its coordinates are not those of the
+/// template map (ADR 0087).
 pub fn read_paper_frames(map: &Path) -> Result<PaperFrames, FramesError> {
     let Some(dir) = map.parent() else {
         return Ok(PaperFrames::default());
     };
+    if is_ocad_file(map) {
+        return Ok(PaperFrames::default());
+    }
     let file = dir.join(PAPER_FRAME_FILE);
     if !file.is_file() {
         return Ok(PaperFrames::default());
@@ -122,6 +127,16 @@ pub fn read_paper_frames(map: &Path) -> Result<PaperFrames, FramesError> {
         }
     }
     Ok(found)
+}
+
+/// Whether the file at `path` starts with the OCAD magic. An unreadable file is not one; reading the map reports it.
+fn is_ocad_file(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 2];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && crate::omap::ocd::is_ocd(&head)
 }
 
 fn tag<'a>(object: &'a MapObject, key: &str) -> Option<&'a str> {
@@ -298,6 +313,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let found = read_paper_frames(&dir.path().join("map.omap")).unwrap();
         assert_eq!(found, PaperFrames::default());
+    }
+
+    #[test]
+    fn an_ocad_file_has_no_frames_even_beside_a_template() {
+        let dir = tempfile::tempdir().unwrap();
+        let ocad = fixture("paper-frames")
+            .unwrap()
+            .write_into(dir.path())
+            .unwrap();
+        // The template is there; only the map next to it differs. The magic decides, not the name.
+        let mut bytes = vec![0xAD, 0x0C, 0, 0, 12, 0];
+        bytes.resize(64, 0);
+        std::fs::write(&ocad, &bytes).unwrap();
+        assert_eq!(read_paper_frames(&ocad).unwrap(), PaperFrames::default());
+        // The same folder with a map that is no OCAD file still finds its frames.
+        std::fs::write(&ocad, b"<map/>").unwrap();
+        assert!(!read_paper_frames(&ocad).unwrap().frames.is_empty());
     }
 
     #[test]
