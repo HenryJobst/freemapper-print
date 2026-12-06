@@ -7,6 +7,10 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- Takes freemapper-core v0.37.0 (course data for freemapper-courseplan). The printed PDFs of all examples stay byte for byte the same.
+
 ## [0.18.0] - 2026-12-06
 
 ### Added

@@ -800,6 +800,7 @@ pub(crate) mod tests {
                 bends: Vec::new(),
                 gaps: Vec::new(),
                 marked_route: false,
+                flag_part: None,
             })
             .collect();
         FittedEvent {
@@ -808,6 +809,9 @@ pub(crate) mod tests {
                 id: None,
                 name: "Lang".into(),
                 family: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
                 kind: CourseKind::Normal,
                 legs,
                 stops,
@@ -1331,6 +1335,7 @@ pub(crate) mod tests {
                 bends: Vec::new(),
                 gaps: Vec::new(),
                 marked_route: false,
+                flag_part: None,
             },
         );
         let b = boxed(&ev, 6.0);

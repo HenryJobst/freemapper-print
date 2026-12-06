@@ -782,12 +782,16 @@ mod tests {
                 id: None,
                 name: "A".into(),
                 family: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
                 kind: CourseKind::Normal,
                 legs: (1..stops.len())
                     .map(|_| Leg {
                         bends: vec![],
                         gaps: vec![],
                         marked_route: false,
+                        flag_part: None,
                     })
                     .collect(),
                 stops: stops
