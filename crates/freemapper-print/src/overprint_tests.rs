@@ -49,6 +49,7 @@ fn leg() -> Leg<MapCoord> {
         bends: Vec::new(),
         gaps: Vec::new(),
         marked_route: false,
+        flag_part: None,
     }
 }
 
@@ -58,6 +59,9 @@ fn course(kind: CourseKind, stops: Vec<Stop>) -> Course<MapCoord> {
         id: None,
         name: "A".into(),
         family: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
         kind,
         legs,
         stops,

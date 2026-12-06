@@ -7,6 +7,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Übernimmt freemapper-core v0.37.0 (Bahndaten für freemapper-courseplan). Die gedruckten PDFs aller Beispiele bleiben Byte für Byte gleich.
+
 ## [0.18.0] - 2026-12-06
 
 ### Hinzugefügt
