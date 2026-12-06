@@ -81,7 +81,7 @@ Stable kinds and severities, in `check`, `check --json`, `export --json` and MCP
 | `stale_variations` | warning | `variations` on a course without forks or loops (fix wave) |
 
 The first five come from the spec; `course_variations_unreadable`, `variation_name_taken` and
-`variation_control_not_visited` were added while building. An error note stops `export` with exit code 1 before
+`variation_control_not_visited` were added while building, the rest in the fix wave. An error note stops `export` with exit code 1 before
 anything is written. `check` exits 1 on a warning or an error. `check --json` and `check_project` gain the field
 `variations` (per variation course `course`, `count`, `first_codes` and `chosen`); `project_info` and `list_courses`
 gain `variation_courses`. `version` stays 1, because the fields and kinds are additions.
@@ -232,7 +232,7 @@ gain `variation_courses`. `version` stays 1, because the fields and kinds are ad
   ` <code>` (`variation_file_stem`); a code of half the limit or more is cut with the rest, as before. A name within
   the limit gives the same stem as before.
 - Ruling: an empty or blank code in `variations` stops the project from loading (`assignments[i].variations[j]` must
-  not be empty), and an empty `--variant` or `variants` code is `SelectionError::EmptyCode` (`error-variant-empty`).
+  not be empty), and an empty or blank `--variant` or `variants` code is `SelectionError::EmptyCode` (`error-variant-empty`).
 - Ruling: `CourseVariations` gains `count_saturated` (true when `count` is `u64::MAX`), so a JSON reader that
   cannot hold 18446744073709551615 exactly still knows. `check --json`, `check_project`, `list_courses` and
   `project_info` carry it; `version` stays 1. The two names of the object (`variations`, `variation_courses`) stay;
@@ -262,3 +262,7 @@ gain `variation_courses`. `version` stays 1, because the fields and kinds are ad
   print.
 - The kinds of notes listed in ADR 0085 gain `course_variations_unreadable`, the eight `variation_*` kinds and
   `stale_variation_row` and `stale_variations`; `course_variations` now means "no variation chosen".
+- Ruling: `split_known_name` tries only the spaces within the last `MAX_CODE_CHARS + 1` characters of a team-table
+  course name, since a longer code is never looked up; one name costs a bounded number of prefix hashes. The names
+  of rows are not capped in number: each distinct row name costs one scan of the variation courses, and the project
+  file is the user's own.

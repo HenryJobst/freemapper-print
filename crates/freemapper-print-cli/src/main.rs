@@ -2665,7 +2665,6 @@ fn variation_note_line(texts: &Texts, note: &VariationNote) -> String {
             "note-variation-family-unknown",
             Some(&args!(
                 "families" => quoted_list(texts, families),
-                "count" => families.len() + more,
                 "more" => *more,
             )),
         ),

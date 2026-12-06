@@ -2652,6 +2652,14 @@ mod tests {
             msg.contains("assignments[0].variations[1]") && msg.contains("must not be empty"),
             "{msg}"
         );
+        let (_d, path) = temp_project(&format!(
+            "{HEAD}\n[[layouts]]\nid = \"a\"\n\n[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a\"\nvariations = [\"A\", \" \"]\n"
+        ));
+        let blank = load(&path).unwrap_err().to_string();
+        assert!(
+            blank.contains("assignments[0].variations[1]") && blank.contains("must not be empty"),
+            "{blank}"
+        );
     }
 
     #[test]

@@ -444,6 +444,9 @@ mod tests {
         assert_eq!(loaded.project.assignments[1].variations, ["CAB"]);
         // An empty list takes the choice back.
         assert!(set("Gabel", &[]).unwrap().assignment.variations.is_empty());
+        let loaded = crate::ops::load_project(dir.path()).unwrap();
+        assert!(loaded.project.assignments[0].variations.is_empty());
+        assert_eq!(loaded.project.assignments[0].mask.as_deref(), Some("w"));
         let refused = |course: &str, codes: &[&str]| match set(course, codes) {
             Err(OpError::SetVariations(e)) => e,
             other => panic!("{other:?}"),
@@ -454,6 +457,7 @@ mod tests {
         ));
         assert!(matches!(refused("Gabel", &["C"]), S::UnknownVariant { .. }));
         assert!(matches!(refused("Gabel", &[""]), S::EmptyCode));
+        assert!(matches!(refused("Gabel", &[" "]), S::EmptyCode));
         let many: Vec<String> = (0..=freemapper_print::variations::MAX_CHOSEN_VARIATIONS)
             .map(|i| format!("A{i}"))
             .collect();

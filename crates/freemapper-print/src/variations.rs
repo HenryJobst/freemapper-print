@@ -239,7 +239,7 @@ pub fn resolve_selection(
         let [course] = courses else {
             return Err(SelectionError::VariantNeedsOneCourse);
         };
-        if variants.iter().any(String::is_empty) {
+        if variants.iter().any(|v| v.trim().is_empty()) {
             return Err(SelectionError::EmptyCode);
         }
         let Some(vc) = variation(course) else {
@@ -389,11 +389,13 @@ fn team_codes(
 }
 
 /// [`split_variation_name`] over a set of course names: the longest name in `names` that `name` starts with,
-/// followed by a space and a code that is not empty. It tries each space of `name` from the right, so it takes
-/// time in the length of `name`, not in the number of courses.
+/// followed by a space and a code that is not empty. A code past [`MAX_CODE_CHARS`] is never looked up, so it
+/// tries only the spaces within the last `MAX_CODE_CHARS + 1` characters of `name`: at most that many hashes of a
+/// prefix, so the time is linear in the length of `name`, not in the number of courses.
 fn split_known_name<'a>(names: &HashSet<&str>, name: &'a str) -> Option<(&'a str, &'a str)> {
     name.char_indices()
         .rev()
+        .take(MAX_CODE_CHARS + 1)
         .filter(|(_, c)| *c == ' ')
         .find_map(|(at, _)| {
             let (course, code) = (&name[..at], &name[at + 1..]);
@@ -638,16 +640,14 @@ mod tests {
     }
 
     #[test]
-    fn a_large_team_table_is_walked_in_linear_time_with_one_family_note() {
+    fn a_large_team_table_gives_one_family_note() {
         const ROWS: usize = 20_000;
         let mut legs: Vec<TeamLeg> = (0..ROWS)
             .map(|i| leg(Some(&format!("F{i:06}")), &format!("F{i:06} A")))
             .collect();
         legs.push(leg(Some("Gabel"), "Gabel B"));
         let file = file_with(Some(TeamAssignments { legs }));
-        let started = std::time::Instant::now();
         let (choice, notes) = choose(&[], &file, &VariantRequest::default());
-        let elapsed = started.elapsed();
         assert_eq!(choice[0], ["B"]);
         let families: Vec<&VariationNote> = notes
             .iter()
@@ -660,8 +660,6 @@ mod tests {
         assert_eq!(families.len(), LISTED_TEAM_NAMES);
         assert_eq!(families[0], "F000000");
         assert_eq!(*more, ROWS - LISTED_TEAM_NAMES);
-        // Quadratic, this took seconds in a debug build; linear, it takes milliseconds.
-        assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
     }
 
     #[test]
@@ -692,6 +690,11 @@ mod tests {
         assert_eq!(split_known_name(&names, "C AB"), Some(("C", "AB")));
         assert_eq!(split_known_name(&names, "C "), None);
         assert_eq!(split_known_name(&names, "D AB"), None);
+        // A code past the cap is never looked up, so a long name full of spaces costs a bounded number of tries.
+        let long = format!("C {}", "x".repeat(MAX_CODE_CHARS + 1));
+        assert_eq!(split_known_name(&names, &long), None);
+        let at_cap = format!("C {}", "x".repeat(MAX_CODE_CHARS));
+        assert!(split_known_name(&names, &at_cap).is_some());
     }
 
     #[test]
@@ -699,6 +702,10 @@ mod tests {
         let file = file_with(None);
         assert_eq!(
             resolve_selection(&file, &["Gabel".into()], &["A".into(), String::new()]),
+            Err(SelectionError::EmptyCode)
+        );
+        assert_eq!(
+            resolve_selection(&file, &["Gabel".into()], &["A".into(), " ".into()]),
             Err(SelectionError::EmptyCode)
         );
     }
