@@ -87,15 +87,15 @@ The core rulings are in core ADR 0051. The following were made in print.
   each — core has no error codes, only a free string — a reworded core text falls back to English and the pinning
   test fails.
 - Ruling: `read_paper_frames` returns no frames for a file with the OCAD magic, also beside
-  `templates/paper-frame.omap` — spec: an `.ocd` has no frames, no error — none.
+  `templates/paper-frame.omap` — spec: an `.ocd` has no frames, no error — no cost if wrong.
 - Ruling: `init` does not print the import notes, `check` does — brief and coordinator decision — a person who only
   runs `init` learns of dropped symbols at the first `check`.
 - Ruling: the browse API kind stays `omap` and only its extension list grows; the page label says ".omap or .ocd" —
-  the existing page test pins the kind name — none.
+  the existing page test pins the kind name — no cost if wrong.
 - Ruling: no `agent-` twins for the import notes and refusals — they name no flags or commands, so the CLI text serves
   agents too — if an agent needs a tool name in the text, add twins later.
 - Ruling: `ExportProgress::MapFileNotes` is sent only when there are import notes, and a stop answered there ends the
-  export before any sheet is drawn — keeps the cancel contract — none.
+  export before any sheet is drawn — keeps the cancel contract — no cost if wrong.
 - Ruling: `local_real_file_check` prints counts only and accepts a render that fails only for overflow — a real map
   may not fit the default paper — an unrelated render failure on a real map is masked only if its text contains
   "overflow" or "past the frame".
@@ -106,23 +106,30 @@ The core rulings are in core ADR 0051. The following were made in print.
   objects with framed and formatted texts that print as plain text, so print cannot tell the two apart — a map whose
   only note is framed texts exits `check` with 1 although everything printed. The text says "not printed or print in
   a simpler form".
-- Ruling: a core pin of v0.38.0 with `[patch]` never reaching `main` — CLAUDE.md — none.
+- Ruling: a core pin of v0.38.0 with `[patch]` never reaching `main` — CLAUDE.md — no cost if wrong.
 - Ruling: the e2e start tests select the map button by its label "Map (.omap or .ocd)" — the label changed in Task 6
   and the two start tests timed out on the old text — a later label change needs the tests changed again.
-- Ruling: the spec status is "Implemented", as for the variations spec — convention in `docs/superpowers/specs` —
-  none.
-- Ruling: the manual quotes the notes and refusals from the catalogs, cut with "…" where a text goes on, and a test
-  of the catalog ids keeps the ids themselves true — the catalog is the source — a reworded catalog line makes the
-  quote loose until the manual is edited. [Replaces the first version, which quoted rewordings.]
+- Ruling: the spec status is "Implemented", as for the variations spec — convention in `docs/superpowers/specs` — no cost if wrong.
+- Ruling: the manual quotes the notes and refusals from the catalogs, cut with "…" where a text goes on; no test
+  checks the quotes, they are kept by hand against the catalog — the catalog is the source — a reworded catalog line
+  makes the quote loose until the manual is edited. [Replaces the first version, which quoted rewordings.]
 - Ruling: a forest map read from an `.ocd` gets the warning `ocd_forest_symbols` (print's own code, not core's), shown
   in `check`, `export`, `render` and the editor, and it is a warning for the exit code of `check`. The trigger is the
   map kind `forest` together with the OCAD magic of the map file — print knows both, core's document does not carry
   the origin of the data, and the kind is the one fact that says a forest map (the scale cannot: 1:5000 is both) —
   an ISOM map used with `--kind sprint` prints with sprint symbols and no warning, but then the person has said it is a
-  sprint map and `check` reports the scale against the sprint standard.
+  sprint map and `check` reports the scale against the sprint standard. The same holds for an ISOM map at 1:5000
+  without a `freemapper.toml`: core names every `.ocd` set ISSprOM, so `infer_kind` reads 3000 to 5000 as sprint and
+  says nothing. From 1:7500 on the kind cannot be told, the person passes `--kind forest`, and the warning shows.
+- Ruling: `render` prints the import notes before it looks for the map kind, so a kind error does not hide them,
+  and the forest note after it, because only then is the kind known — `render` of an `.ocd` of 1:7500 shows the
+  other notes and then the kind error — the forest note itself is missing from a run that fails on the kind.
 - Ruling: the editor shows the import notes in "Check all" (list "Map file", before the course file) and puts them
   first in the notes of every preview — the person who starts from the start page never runs `check` — the preview
   lists them for every sheet, which repeats them.
+- Ruling: "ISOM symbol translation" is worded as planned for a later version in the notes, the manual and the
+  changelog, not as "not built yet" — the spec keeps stage 2 open and makes no date — a reader may take "planned" for
+  a promise.
 - Ruling: tests cover the editor API (`api/check`, `api/preview`), the page script and the MCP tools (`check_project`,
   `export_project`) with an `.ocd` project — the first review found no test outside the CLI — the browser itself
   is not driven over an `.ocd`.
@@ -133,12 +140,12 @@ The core rulings are in core ADR 0051. The following were made in print.
   them to a neutral place needs a core release and a new generator run; if the user wants that, the cost is one core
   tag and a bump here.
 - Ruling: `check --help` and `export --help` name the map file in their exit-code lines (`check-after-exit-codes`), in
-  German and English — a warning-only `.ocd` exits 1 — none.
+  German and English — a warning-only `.ocd` exits 1 — no cost if wrong.
 - Ruling: plural-aware selectors cover the verb and the pronoun in every note ("1 object ... is left out", "N objects
   ... are left out, as OCAD leaves them out"), and the generic line counts "1 object" — one unit test per language
-  fails on "1 objects" — none.
+  fails on "1 objects" — no cost if wrong.
 - Ruling: German terms follow the repo: "ausgeblendet" (not "versteckt" or "verborgen"), "Maßstabsleiste" (not
-  "Maßstabsbalken"), "freemapper-print" (not "Print") — the catalog and glossary already use them — none.
+  "Maßstabsbalken"), "freemapper-print" (not "Print") — the catalog and glossary already use them — no cost if wrong.
 - Ruling: older notes and help texts say "the mapping program" ("Kartenprogramm") instead of "OOM" where the map may
   come from OCAD (north lines, masks, corridor points) — the map may be an OCAD file now — the points are still
   read off the program's status bar, which differs between the two programs.
@@ -146,7 +153,7 @@ The core rulings are in core ADR 0051. The following were made in print.
   school map 2019 when 410.002 occurs or more objects map in it than in ISSprOM 2019 — a `--kind schoolyard` on an
   ISSprOM-numbered file keeps ISSprOM.
 - Ruling: "later" is dropped from the statement about OCAD course-setting objects in the READMEs — courses come from
-  Purple Pen or IOF XML, and the spec rules the objects out — none.
+  Purple Pen or IOF XML, and the spec rules the objects out — no cost if wrong.
 - Ruling: `AGENTS.md` names `.ocd` in its intro, in both workflows, in the rows of `check_project` and
   `export_project`, and has troubleshooting entries for the OCAD refusals — an agent that reads only one table
   misses nothing.

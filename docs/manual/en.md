@@ -279,9 +279,11 @@ than ISSprOM 2019, otherwise ISSprOM 2019. Colours and symbol shapes of the file
 - A forest map drawn to ISOM is read against the same two sets, because the program carries no ISOM set. ISOM shares
   many numbers with ISSprOM (contours, water, vegetation, paths, buildings), so those objects print with sprint
   symbols, and the symbols that only forest maps have are missing. Without a warning this would look like a finished
-  map, so `check` gives the note `ocd_forest_symbols` whenever the map kind is `forest` and the map is an OCAD file. For
-  a correct print, open the map in OpenOrienteering Mapper, save it as `.omap`, and print that file. Translating ISOM
-  symbols is not built yet.
+  map, so `check`, `export`, `render` and the editor give the note `ocd_forest_symbols` whenever the map kind is `forest`
+  and the map is an OCAD file. The note hangs on the map kind: an ISOM map at 1:5000 without a `freemapper.toml` is
+  taken for a sprint map and gets no warning, and neither does one you label `--kind sprint`. From 1:7500 on the
+  program cannot tell the kind, you pass `--kind forest`, and the warning shows. For a correct print, open the map in OpenOrienteering Mapper, save it as `.omap`, and print that file. Translating ISOM
+  symbols is planned for a later version.
 - An OCAD file has no paper frames and no map parts. `frames` and `init` treat it as a map without frames, with
   layouts from the print scale and the paper, and `frames` reports no frames without an error.
 - Freemapper's own sheet objects in a file that freemapper wrote (title, texts, scale bar, walkable-area fill) are
