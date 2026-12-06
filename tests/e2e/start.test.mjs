@@ -123,7 +123,7 @@ test("the start page creates a project and reopens it from the list", { skip, ti
   await page.getByText("No recent projects yet.").waitFor();
   assert.equal(await page.locator("#start-body button:has-text('Create project')").isDisabled(), true);
 
-  await page.locator(".start-pick", { hasText: "Map (.omap)" }).getByRole("button", { name: "Choose…" }).click();
+  await page.locator(".start-pick", { hasText: "Map (.omap or .ocd)" }).getByRole("button", { name: "Choose…" }).click();
   await pickFromDocuments(page, "luebeck.omap");
   // The default folder arrives with the answer of `api/start/defaults`, a moment after the picker closes.
   await page.waitForFunction(() => document.querySelector("#start-body input[type=text]")?.value, null, { timeout: TIMEOUT });
@@ -153,7 +153,7 @@ test("a folder that holds a project is offered for opening, not overwritten", { 
   const run = await begin();
   const { page } = await openPage(run.url);
   await page.locator("#start-view").waitFor({ timeout: TIMEOUT });
-  await page.locator(".start-pick", { hasText: "Map (.omap)" }).getByRole("button", { name: "Choose…" }).click();
+  await page.locator(".start-pick", { hasText: "Map (.omap or .ocd)" }).getByRole("button", { name: "Choose…" }).click();
   await pickFromDocuments(page, "luebeck.omap");
   await page.locator("#start-body input[type=text]").fill(path.join(documents, "freemapper", name));
   await page.getByRole("button", { name: "Create project" }).click();
