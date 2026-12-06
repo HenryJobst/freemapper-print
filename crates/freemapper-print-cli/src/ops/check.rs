@@ -26,6 +26,9 @@ pub struct CheckArgs {
 pub struct CheckResult {
     /// The scale of the map file (the `1:n` the sheets are measured against).
     pub map_scale: u32,
+    /// What the import of the map file left out (an OCAD file); empty for an `.omap`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub map_file: Vec<Notice>,
     /// The notes of the course file as a whole; `None` when the project names no course file.
     pub course_file: Option<Vec<Notice>>,
     /// One sheet per course of the course file, in file order; empty without a course file.
@@ -43,6 +46,13 @@ impl CheckResult {
         self.course_file
             .iter()
             .flatten()
+            .any(|n| n.severity() != super::note::Severity::Info)
+    }
+
+    /// A note of the import of the map file asks the user to look (an info note does not).
+    pub fn map_file_needs_attention(&self) -> bool {
+        self.map_file
+            .iter()
             .any(|n| n.severity() != super::note::Severity::Info)
     }
 }
@@ -80,6 +90,7 @@ pub fn check(args: &CheckArgs) -> Result<CheckResult, OpError> {
     let logos = LogoCache::new();
     let mut result = CheckResult {
         map_scale: map.georef.scale_denominator,
+        map_file: Notice::map_file(&map, &loaded.map_path(), loaded.project.map.kind),
         course_file: None,
         courses: Vec::new(),
         layouts: Vec::new(),

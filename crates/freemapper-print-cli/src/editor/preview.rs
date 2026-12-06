@@ -17,7 +17,7 @@ use freemapper_print::sheet::{
 };
 use serde::Serialize;
 
-use crate::ops::{OpError, Sheet, load_project, read_courses, read_map};
+use crate::ops::{Notice, OpError, Sheet, load_project, read_courses, read_map};
 
 /// How near (mm on paper) a click must be to the centre of a control number to pick it.
 const NUMBER_REACH_MM: f64 = 2.5;
@@ -200,12 +200,17 @@ fn finish(
         kinds.push((id.clone(), "control_descriptions"));
     }
     kinds.push((FOOTER_ID.to_owned(), "footer"));
-    let sheet = Sheet::new(
+    let mut sheet = Sheet::new(
         course,
         layout,
         report.clone(),
         loaded.project.map.kind,
         map.georef.scale_denominator,
+    );
+    // What the import of an OCAD file left out shows with every sheet, as the person sees no other check.
+    sheet.notes.splice(
+        0..0,
+        Notice::map_file(map, &loaded.map_path(), loaded.project.map.kind),
     );
     Drawn {
         page,

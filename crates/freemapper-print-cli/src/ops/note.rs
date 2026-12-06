@@ -7,6 +7,8 @@
 use freemapper_print::course::{CourseNote, FitNote};
 use freemapper_print::courses::{CorrectionScope, MaskNote, Stale};
 use freemapper_print::export::ExportError;
+use freemapper_print::omap::ocd::{OCD_MOSTLY_UNMAPPED, OCD_SYMBOL_UNMAPPED};
+use freemapper_print::omap::{ImportNote, ImportSeverity, MapDocument};
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::SheetNote;
@@ -55,6 +57,15 @@ pub enum NoteValue {
     Print(PrintNote),
     /// The sheet could not be drawn.
     SheetFailed(ExportError),
+    /// A forest map read from an OCAD file: core matches its numbers against the sprint and school sets only, so
+    /// forest symbols are missing and the rest prints with sprint symbols (code `ocd_forest_symbols`, a warning).
+    OcdForestSymbols,
+    /// What the import of the map file left out (an OCAD file, ADR 0087). `mapped_percent` is the share of the
+    /// printable objects that mapped, for the code `ocd_mostly_unmapped` only.
+    Import {
+        note: ImportNote,
+        mapped_percent: Option<u32>,
+    },
 }
 
 impl Notice {
@@ -85,9 +96,57 @@ impl Notice {
         }
     }
 
+    /// The notes about the map file of a project or a `render`: what the import of an OCAD file left out, in the
+    /// order the reader gave them, and the warning for a forest map read from an OCAD file (found by the magic of
+    /// the file at `path`, with `kind` the map kind in use). Empty for an `.omap`.
+    pub fn map_file(map: &MapDocument, path: &std::path::Path, kind: MapKind) -> Vec<Notice> {
+        let mut notes = Notice::imports(map);
+        notes.extend(Notice::forest_symbols(path, kind));
+        notes
+    }
+
+    /// The warning for a forest map read from an OCAD file, if `kind` is `forest` and the file at `path` has the
+    /// OCAD magic.
+    pub fn forest_symbols(path: &std::path::Path, kind: MapKind) -> Option<Notice> {
+        (kind == MapKind::Forest && freemapper_print::scale::is_ocad_file(path)).then_some(Notice {
+            course: None,
+            value: NoteValue::OcdForestSymbols,
+        })
+    }
+
+    /// The notes of the import of `map`, in the order the reader gave them. Empty for an `.omap`.
+    pub fn imports(map: &MapDocument) -> Vec<Notice> {
+        let unmapped = map
+            .import_notes
+            .iter()
+            .find(|n| n.code == OCD_SYMBOL_UNMAPPED)
+            .map_or(0, |n| n.count);
+        map.import_notes
+            .iter()
+            .map(|note| {
+                // `count` of `ocd_mostly_unmapped` is mapped plus unmapped objects (core ADR 0051), so the
+                // share needs the count of the unmapped note too.
+                let mapped_percent =
+                    (note.code == OCD_MOSTLY_UNMAPPED && note.count > 0).then(|| {
+                        let mapped = note.count.saturating_sub(unmapped);
+                        u32::try_from(mapped * 100 / note.count).unwrap_or(100)
+                    });
+                Notice {
+                    course: None,
+                    value: NoteValue::Import {
+                        note: note.clone(),
+                        mapped_percent,
+                    },
+                }
+            })
+            .collect()
+    }
+
     /// A stable snake_case name of the kind of note.
     pub fn kind(&self) -> &'static str {
         match &self.value {
+            NoteValue::Import { note, .. } => note.code,
+            NoteValue::OcdForestSymbols => "ocd_forest_symbols",
             NoteValue::Sheet(note) => sheet_note_kind(note).0,
             NoteValue::Print(note) => note.kind(),
             NoteValue::SheetFailed(_) => "sheet_failed",
@@ -100,6 +159,12 @@ impl Notice {
             NoteValue::Sheet(note) if note.is_error() => Severity::Error,
             NoteValue::Sheet(_) | NoteValue::Print(_) => Severity::Warning,
             NoteValue::SheetFailed(_) => Severity::Error,
+            NoteValue::OcdForestSymbols => Severity::Warning,
+            NoteValue::Import { note, .. } => match note.severity {
+                ImportSeverity::Info => Severity::Info,
+                // A severity of a later core version asks to look until this program knows it.
+                _ => Severity::Warning,
+            },
         }
     }
 }

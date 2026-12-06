@@ -64,6 +64,9 @@ pub(crate) struct CheckOut {
     map_scale: u32,
     /// A note other than info, or a sheet that could not be drawn: the CLI's `check` exits with 1.
     pub(crate) needs_attention: bool,
+    /// What the import of the map file left out (an OCAD file, ADR 0087); left out for an `.omap`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    map_file: Vec<Note>,
     /// The notes of the course file as a whole; `None` without a course file.
     course_file: Option<Vec<Note>>,
     /// The first sheets of the courses, then of the layouts without a course, the limit in all.
@@ -116,7 +119,8 @@ pub(crate) struct ExportOut {
     /// How many files were written past the limit.
     #[serde(skip_serializing_if = "is_zero")]
     more_files: usize,
-    /// The notes of the course file, then those of each sheet in the order drawn.
+    /// The notes of the map file's import (an OCAD file), then those of the course file, then those of each sheet
+    /// in the order drawn.
     notes: Vec<Note>,
     /// How many notes were left out past the limit.
     #[serde(skip_serializing_if = "is_zero")]
@@ -179,11 +183,14 @@ pub(crate) fn export_out(
     let mut file_budget = NoteBudget::new(max_files);
     let files = file_budget.take(files);
     let mut budget = NoteBudget::new(max_notes);
-    let mut notes = result
-        .course_file
-        .as_ref()
-        .map(|n| budget.describe(texts, n))
-        .unwrap_or_default();
+    let mut notes = budget.describe(texts, &result.map_file);
+    notes.extend(
+        result
+            .course_file
+            .as_ref()
+            .map(|n| budget.describe(texts, n))
+            .unwrap_or_default(),
+    );
     for page in &result.pages {
         notes.extend(budget.describe(texts, &page.sheet.notes));
     }
@@ -271,6 +278,7 @@ pub(crate) fn check_out(
 ) -> CheckOut {
     let mut budget = NoteBudget::new(max_notes);
     let mut sheets = NoteBudget::new(max_sheets);
+    let map_file = budget.describe(texts, &result.map_file);
     let course_file = result
         .course_file
         .as_ref()
@@ -292,11 +300,13 @@ pub(crate) fn check_out(
     CheckOut {
         map_scale: result.map_scale,
         needs_attention: result.course_file_needs_attention()
+            || result.map_file_needs_attention()
             || result
                 .courses
                 .iter()
                 .chain(&result.layouts)
                 .any(|s| s.needs_attention()),
+        map_file,
         course_file,
         courses,
         layouts,
@@ -318,6 +328,7 @@ mod tests {
     fn many_notes(count: usize) -> ops::check::CheckResult {
         ops::check::CheckResult {
             map_scale: 15000,
+            map_file: Vec::new(),
             course_file: Some(
                 (0..count)
                     .map(|_| {
@@ -378,6 +389,7 @@ mod tests {
         let result = ops::export::ExportResult {
             mode: ops::export::ExportMode::Courses,
             out_dir: PathBuf::from("out"),
+            map_file: Vec::new(),
             course_file: Some(notices(250)),
             pages: Vec::new(),
             files: Vec::new(),

@@ -151,6 +151,7 @@ mod tests {
         "note-",
         "number-",
         "numbers-",
+        "ocd-",
         "overflow-",
         "quoted-",
         "reminder-",
@@ -373,6 +374,10 @@ mod tests {
     fn sample_args() -> FluentArgs<'static> {
         let mut args = FluentArgs::new();
         for name in [
+            "symbols",
+            "percent",
+            "list",
+            "version",
             "message",
             "severity",
             "n",

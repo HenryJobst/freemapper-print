@@ -182,6 +182,7 @@ export async function check(notices) {
       list.append(noteItem(note, `${sheet}: `));
     }
   };
+  add(t("editor-check-map-file"), data.map_file ?? []);
   add(t("editor-check-file"), data.course_file ?? []);
   for (const sheet of [...data.courses, ...data.layouts]) add(sheet.course ?? sheet.layout, sheet.notes);
   notices.replaceChildren(summary, list);

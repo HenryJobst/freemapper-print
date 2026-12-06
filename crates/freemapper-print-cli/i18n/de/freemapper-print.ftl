@@ -14,7 +14,7 @@ help-lang = Sprache der Programmtexte: de oder en. Ohne Angabe entscheiden FREEM
 render-about = Schreibt eine Karte als PDF in einem exakten Druckmaßstab.
 render-after-size = Im PDF entspricht jeder Millimeter auf dem Papier genau der Kartenstrecke, die der Druckmaßstab vorgibt. In Originalgröße drucken.
 render-after-exit-codes = Exit-Codes: 0 bei Erfolg, 1, wenn die Karte nicht gelesen oder gedruckt werden kann, 2, wenn die Befehlszeile falsch ist.
-help-map = Die OOM-Kartendatei (.omap).
+help-map = Die Kartendatei: eine Karte aus OpenOrienteering Mapper (.omap) oder eine OCAD-Datei (.ocd, ab OCAD 12).
 help-out = Zu schreibende PDF-Datei. Eine vorhandene Datei wird überschrieben; ihr Ordner muss existieren.
 help-scale = Nenner des Druckmaßstabs, z. B. 4000 für 1:4000. Ohne Angabe gilt der Maßstab der Karte.
 help-paper = Blattformat.
@@ -27,11 +27,11 @@ init-about = Legt die Projektdatei einer Veranstaltung für eine Karte an.
 init-after-content = Mit --update muss die Projektdatei schon existieren; der Befehl trägt ein, was die Bahndatei Neues hat, und schreibt seinen Bericht auf stdout. Ohne --update: Die neue Datei hat ein Layout im Kartenmaßstab, auf A4 oder sonst A3, je nachdem, wo die Karte ohne Hinweise Platz findet, einen Titelblock, eine Kontrollstrecke und einen Vorschlag für die Äquidistanz, den Sie prüfen und bestätigen. Die Kartenart kommt aus --kind, aus der freemapper.toml neben der Karte oder aus der Kartendatei.
 init-after-exit-codes = Exit-Codes: 0 bei Erfolg, 1, wenn die Karte nicht gelesen werden kann, die Kartenart unbekannt ist oder die Projektdatei schon existiert (mit --update: wenn sich das Projekt oder seine Bahndatei nicht laden oder schreiben lässt), 2, wenn die Befehlszeile falsch ist oder --update eine andere Bahndatei nennt als die des Projekts.
 help-init-folder = Ordner für die neue freemapper-print.toml. Fehlt er, wird er angelegt. Mit --update: der Projektordner oder die Projektdatei.
-help-init-map = Die OOM-Kartendatei (.omap). Die Projektdatei speichert ihren Pfad relativ zu sich selbst.
+help-init-map = Die Kartendatei: eine Karte aus OpenOrienteering Mapper (.omap) oder eine OCAD-Datei (.ocd, ab OCAD 12). Die Projektdatei speichert ihren Pfad relativ zu sich selbst.
 help-init-title = Titel der Veranstaltung auf den Blättern. Ohne Angabe gilt der Dateiname der Karte.
 help-init-kind = Kartenart. Nur nötig, wenn keine freemapper.toml neben der Karte sie nennt.
 check-about = Zeichnet jedes Layout eines Projekts, mit Bahndatei jede Bahn, ohne eine Datei zu schreiben, und listet die Hinweise auf.
-check-after-exit-codes = Exit-Codes: 0, wenn kein Layout und keine Bahn Hinweise hat (Hinweise „Zur Information“ zählen nicht), 1, wenn das Projekt oder seine Bahndatei nicht geladen werden kann oder ein Layout, eine Bahn oder die Bahndatei Hinweise hat, 2, wenn die Befehlszeile falsch ist.
+check-after-exit-codes = Exit-Codes: 0, wenn kein Layout und keine Bahn Hinweise hat (Hinweise „Zur Information“ zählen nicht), 1, wenn das Projekt oder seine Bahndatei nicht geladen werden kann oder ein Layout, eine Bahn, die Bahndatei oder das Lesen der Kartendatei Hinweise hat (nur Warnungen, Hinweise „Zur Information“ zählen nicht), 2, wenn die Befehlszeile falsch ist.
 help-project = Die Projektdatei freemapper-print.toml oder der Ordner, in dem sie liegt.
 export-about = Schreibt je Layout ein PDF, benannt nach der Layout-ID. Mit Bahndatei schreibt es je Bahn ein PDF, benannt nach der Bahn, auf dem Layout, das ihre Zuordnung nennt.
 export-after-exit-codes = Exit-Codes: 0, wenn alle PDFs geschrieben sind, auch mit Hinweisen, 1, wenn das Projekt oder seine Bahndatei nicht geladen werden kann, die Projektdatei eine Variante wählt, die nicht gedruckt werden kann, oder ein PDF nicht gezeichnet oder geschrieben werden kann, 2, wenn die Befehlszeile falsch ist oder ein unbekanntes Layout, eine unbekannte Bahn, einen unbekannten Variantencode oder eine Bahn mit Gabelungen oder Schleifen ohne gewählte Variante nennt.
@@ -149,6 +149,10 @@ check-clean = { $count ->
         [one] 1 Layout
        *[other] { $count } Layouts
     } geprüft, keine Hinweise.
+check-clean-info-only = { $count ->
+        [one] 1 Layout
+       *[other] { $count } Layouts
+    } geprüft, keine Hinweise außer den Informationen zur Kartendatei.
 check-with-notes = Layouts mit Hinweisen: { $count } von { $total }.
 report-course-summary = { $out } für Bahn „{ $course }“ auf Layout { $layout } geschrieben: { $paper } { $orientation }, Druckmaßstab 1:{ $print_scale }, Kartenmaßstab 1:{ $map_scale }, Geometriefaktor { $geometry }, Symbolfaktor { $symbol }.
 report-course-page = Seite { $page }, Bahn „{ $course }“ auf Layout { $layout }: { $paper } { $orientation }, Druckmaßstab 1:{ $print_scale }, Kartenmaßstab 1:{ $map_scale }, Geometriefaktor { $geometry }, Symbolfaktor { $symbol }.
@@ -164,6 +168,13 @@ check-courses-clean = { $count ->
         [one] 1 Layoutblatt
        *[other] { $layouts } Layoutblätter
     } geprüft, keine Hinweise.
+check-courses-clean-info-only = { $count ->
+        [one] 1 Bahn
+       *[other] { $count } Bahnen
+    } und { $layouts ->
+        [one] 1 Layoutblatt
+       *[other] { $layouts } Layoutblätter
+    } geprüft, keine Hinweise außer den Informationen zur Kartendatei.
 check-courses-with-notes = Mit Hinweisen: { $count } von { $total ->
         [one] 1 Bahn
        *[other] { $total } Bahnen
@@ -177,6 +188,54 @@ check-variations = { $course }: { $saturated ->
     } Varianten; gedruckt: { $printed }; erste Codes: { $codes }
 check-variations-none = keine
 check-course-file-notes = Die Bahndatei selbst hat Hinweise, siehe die Zeilen über der ersten Bahn.
+check-map-file-notes = Beim Lesen der Kartendatei ist etwas weggefallen, siehe die Zeilen ganz oben.
+
+## Import notes (OCAD files)
+
+ocd-number-graphic = Grafiken
+ocd-number-image = Bilder
+ocd-numbers-more = { $list } und { $more } weitere
+note-ocd-symbol-unmapped = Hinweis: { $count ->
+        [one] 1 Objekt der OCAD-Datei wird
+       *[other] { $count } Objekte der OCAD-Datei werden
+    } nicht gedruckt. Für diese Symbolnummern kennt das Programm kein passendes Symbol: { $symbols }.
+note-ocd-mostly-unmapped = Hinweis: Nur { $percent } % der druckbaren Objekte der OCAD-Datei haben ein Symbol bekommen. Die Karte benutzt vermutlich eigene Symbolnummern. Wer sie in OpenOrienteering Mapper als .omap speichert, kann die .omap-Datei drucken.
+note-ocd-object-unsupported = Hinweis: { $count ->
+        [one] 1 Objekt der OCAD-Datei wird
+       *[other] { $count } Objekte der OCAD-Datei werden
+    } nicht oder vereinfacht gedruckt. Das betrifft Grafiken, Bilder, Linientexte, Rechtecke, Objekte der Bahnlegung, Objekte ohne Koordinaten sowie gerahmte oder formatierte Texte, die als einfacher Text erscheinen.
+note-ocd-objects-cut = Hinweis: Die OCAD-Datei ist nach { $count ->
+        [one] 1 Objekt
+       *[other] { $count } Objekten
+    } abgeschnitten. Die Objekte danach fehlen.
+note-ocd-template-ignored = Zur Information: { $count ->
+        [one] Die OCAD-Datei hat 1 Hintergrundkarte. Das Programm druckt sie nicht.
+       *[other] Die OCAD-Datei hat { $count } Hintergrundkarten. Das Programm druckt sie nicht.
+    }
+note-ocd-hidden-ignored = Zur Information: { $count ->
+        [one] 1 ausgeblendetes Objekt der OCAD-Datei wird
+       *[other] { $count } ausgeblendete Objekte der OCAD-Datei werden
+    } nicht gedruckt, wie auch OCAD sie nicht druckt.
+note-ocd-sheet-objects-ignored = Zur Information: { $count ->
+        [one] 1 Objekt aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) wird
+       *[other] { $count } Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) werden
+    } nicht gedruckt.
+note-ocd-other = Hinweis: Der Import der OCAD-Datei meldet „{ $code }“ für { $count ->
+        [one] 1 Objekt
+       *[other] { $count } Objekte
+    } (Symbole: { $symbols }).
+note-ocd-other-info = Zur Information: Der Import der OCAD-Datei meldet „{ $code }“ für { $count ->
+        [one] 1 Objekt
+       *[other] { $count } Objekte
+    } (Symbole: { $symbols }).
+note-ocd-forest-symbols = Hinweis: Die Karte ist eine Waldkarte aus einer OCAD-Datei. Das Programm ordnet ihre Symbole den Sätzen für Sprint- und Schulkarten zu (ISSprOM 2019, Schulkarte 2019). Symbole, die nur Waldkarten haben, fehlen, und der Rest wird mit Sprintsymbolen gedruckt. Das Übersetzen von ISOM-Symbolen ist für eine spätere Version geplant. Für einen richtigen Druck die Karte in OpenOrienteering Mapper als .omap speichern.
+
+error-ocd-old-version = Das OCAD-Dateiformat in Version { $version } wird nicht unterstützt. Die Karte in OCAD 12 oder neuer speichern, oder als .omap.
+error-ocd-nothing-maps = Kein Symbol dieser OCAD-Datei ({ $list }) gehört zum Satz ISSprOM 2019 oder Schulkarte 2019. Die Karte in OpenOrienteering Mapper als .omap speichern und diese Datei drucken.
+error-ocd-only-unsupported = Die OCAD-Datei enthält nur Grafiken, Bilder, Linientexte oder Objekte der Bahnlegung. Das Programm druckt nichts davon.
+error-ocd-empty = Die OCAD-Datei enthält keine Kartenobjekte zum Drucken.
+error-ocd-no-scale = Die OCAD-Datei hat keinen brauchbaren Maßstabsparameter.
+error-ocd-damaged = Die OCAD-Datei ist beschädigt: { $detail }.
 
 ## Blatthinweise
 
@@ -205,7 +264,7 @@ missing-contour-value = ein Wert für { $name }, die Äquidistanz in Metern
 note-north-lines-added = Zur Information: Die Karte hat keine Nordlinien, deshalb { $count ->
         [one] wurde 1 Linie
        *[other] wurden { $count } Linien
-    } ergänzt. Sie laufen ohne Unterbrechung über den Kartenausschnitt. Sie an kleinen Objekten wie Steinen oder Wegenden zu unterbrechen, ist Aufgabe des Kartografen in OOM.
+    } ergänzt. Sie laufen ohne Unterbrechung über den Kartenausschnitt. Sie an kleinen Objekten wie Steinen oder Wegenden zu unterbrechen, ist Aufgabe des Kartografen im Kartenprogramm.
 note-north-lines-without-symbol = Hinweis: Die Karte hat weder Nordlinien noch ein brauchbares Liniensymbol 601, deshalb { $count ->
         [one] wurde 1 schlichte schwarze Linie
        *[other] wurden { $count } schlichte schwarze Linien
@@ -323,13 +382,13 @@ note-control-in-masked-area = Hinweis: Auf dem Blatt der Bahn „{ $course }“ 
         [one] liegt
        *[other] liegen
     } { $controls } dort, wo die Abdeckung die Karte verbirgt. Die Läufer finden dort keine Karte. Ergänzen Sie ein Fenster, oder prüfen Sie, ob die Bahn die richtige Abdeckung hat.
-note-mask-covers-nothing = Zur Information: Die Abdeckung „{ $mask }“ verbirgt im Kartenausschnitt der Bahn „{ $course }“ nichts. Falls sie es soll, prüfen Sie ihre Punkte. Sie sind Karten-mm mit der y-Achse nach oben, wie OOM sie anzeigt.
+note-mask-covers-nothing = Zur Information: Die Abdeckung „{ $mask }“ verbirgt im Kartenausschnitt der Bahn „{ $course }“ nichts. Falls sie es soll, prüfen Sie ihre Punkte. Sie sind Karten-mm mit der y-Achse nach oben, wie das Kartenprogramm sie anzeigt.
 note-white-outs-cover-nothing = Zur Information: Im Kartenausschnitt der Bahn „{ $course }“ { $count ->
         [one] verbirgt die Abdeckfläche { $ids } aus der Bahndatei nichts.
        *[other] verbergen die { $count } Abdeckflächen { $ids } aus der Bahndatei nichts.
     }
 note-element-covers-window = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt das Element { $id } einen Teil der Fenster der Abdeckung „{ $mask }“ ab. Auf einem Blatt mit Abdeckung zeigen nur die Fenster die Karte, und das Element verbirgt einen Teil davon. Versetzen Sie das Element über seinen Anker, oder legen Sie das Fenster anders.
-note-mask-leaves-no-window = Hinweis: Die Abdeckung „{ $mask }“ verbirgt den ganzen Kartenausschnitt der Bahn „{ $course }“, das Blatt zeigt also gar keine Karte. Prüfen Sie ihre Fenster und ihre Punkte. Sie sind Karten-mm mit der y-Achse nach oben, wie OOM sie anzeigt.
+note-mask-leaves-no-window = Hinweis: Die Abdeckung „{ $mask }“ verbirgt den ganzen Kartenausschnitt der Bahn „{ $course }“, das Blatt zeigt also gar keine Karte. Prüfen Sie ihre Fenster und ihre Punkte. Sie sind Karten-mm mit der y-Achse nach oben, wie das Kartenprogramm sie anzeigt.
 note-mask-check-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Prüfung gegen die Abdeckung ihre Grenze erreicht, ein Teil des Bahnaufdrucks blieb ungeprüft. Suchen Sie auf dem Blatt nach Bahnsymbolen ohne Karte darunter.
 note-course-value-unknown = Zur Information: Der Text { $id } nutzt { $name }, die Bahndatei hat für die Bahn „{ $course }“ aber keinen Wert. Der Platzhalter bleibt leer.
 note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit --course „{ $course }“, --control { $control } und --sheet oder --layout-wide auf.
@@ -532,7 +591,7 @@ masks-window-about = Fügt eine Abdeckung für Fenster-OL hinzu: Die Karte bleib
 masks-window-after-content = Der Radius ist in Druck-mm auf dem Blatt angegeben, im Druckmaßstab des Layouts, auf dem die Bahn gedruckt wird. So sieht ein Fenster in jedem Maßstab gleich aus. Die Abdeckung speichert ihn aber in Karten-mm. Ändern Sie später den Druckmaßstab, löschen Sie die Abdeckung und rufen Sie den Befehl noch einmal auf. Ohne --controls bekommt jeder Posten der Bahn ein Fenster. --controls nimmt Postencodes mit Kommas dazwischen (31,32,35) oder zwei Postennummern mit einem Bindestrich (3-6) für die Posten, die auf dem Blatt die Nummern 3 bis 6 tragen; Start und Ziel zählen dabei nicht mit. Start und Ziel bekommen immer ein Fenster, außer mit --no-start und --no-finish. Die Fenster überlappen nicht: Zwischen zweien bleibt mindestens der Abstand von --gap frei. Liegen zwei Fenster dafür zu nah, werden beide kleiner, jedes im Verhältnis zu seinem gewünschten Radius, und der Befehl nennt sie. Kein Fenster wird kleiner als 5 mm Radius; bräuchte der Abstand das, nennt der Befehl die beiden Posten und schreibt nichts. Die neue Tabelle [[masks]] kommt als Text ans Ende der Datei, mit einem Kommentar, wie sie entstand; mit --assign bekommt die Zuordnung der Bahn die Abdeckung, oder nach der Tabelle folgt eine neue Zuordnung. Alles davor bleibt unverändert, auch die Kommentare. Danach lädt das Programm die Datei neu; schlägt das fehl, stellt es den alten Inhalt wieder her.
 masks-after-exit-codes = Rückgabewerte: 0, wenn die Abdeckung geschrieben ist; 1, wenn sich das Projekt, seine Karte oder seine Bahndatei nicht laden oder schreiben lässt oder die geänderte Datei nicht lädt (der alte Inhalt wird wiederhergestellt); 2, wenn die Befehlszeile falsch ist: eine unbekannte Bahn oder ein unbekannter Posten, ein Wert außerhalb des Bereichs, eine ID, die die Datei schon hat, eine Bahn mit einer anderen Abdeckung, zwei Fenster, die für den Abstand zu nah liegen, oder ein Korridor, der für seine Breite zu scharf abbiegt.
 masks-corridor-about = Fügt eine Abdeckung für Korridor-OL hinzu: Die Karte bleibt nur in einem Korridor entlang einer Linie sichtbar, die Sie angeben. Keine Regel legt fest, wo ein Korridor verläuft, deshalb zeichnet das Programm keinen von sich aus.
-masks-corridor-after-content = Die Punkte sind Karten-mm mit der y-Achse nach oben, wie OOMs Statusleiste sie zeigt, genau wie centre_map_mm und die Punkte unter [[masks]]. Die Breite ist in Druck-mm auf dem Blatt angegeben: mit --course im Druckmaßstab des Layouts dieser Bahn, sonst im Druckmaßstab, den alle Layouts gemeinsam haben. Die Abdeckung speichert sie aber in Karten-mm. Ändern Sie später den Druckmaßstab, löschen Sie die Abdeckung und rufen Sie den Befehl noch einmal auf. Der Korridor reicht die halbe Breite zu jeder Seite der Linie. Seine Enden sind gerade abgeschnitten; Knicke bis 120° behalten eine spitze Ecke, schärfere werden abgeschrägt. Das Programm lehnt einen Korridor ab, der auf sich selbst zurückläuft, ein Stück hat, das für den Knick an seinem Ende zu kurz ist, oder sich selbst kreuzt; vereinfachen Sie dann die Linie dort oder verringern Sie die Breite. Die neue Tabelle [[masks]] kommt als Text ans Ende der Datei, wie bei masks window.
+masks-corridor-after-content = Die Punkte sind Karten-mm mit der y-Achse nach oben, wie die Statusleiste des Kartenprogramms sie zeigt, genau wie centre_map_mm und die Punkte unter [[masks]]. Die Breite ist in Druck-mm auf dem Blatt angegeben: mit --course im Druckmaßstab des Layouts dieser Bahn, sonst im Druckmaßstab, den alle Layouts gemeinsam haben. Die Abdeckung speichert sie aber in Karten-mm. Ändern Sie später den Druckmaßstab, löschen Sie die Abdeckung und rufen Sie den Befehl noch einmal auf. Der Korridor reicht die halbe Breite zu jeder Seite der Linie. Seine Enden sind gerade abgeschnitten; Knicke bis 120° behalten eine spitze Ecke, schärfere werden abgeschrägt. Das Programm lehnt einen Korridor ab, der auf sich selbst zurückläuft, ein Stück hat, das für den Knick an seinem Ende zu kurz ist, oder sich selbst kreuzt; vereinfachen Sie dann die Linie dort oder verringern Sie die Breite. Die neue Tabelle [[masks]] kommt als Text ans Ende der Datei, wie bei masks window.
 help-masks-window-course = Name der Bahn, wie in der Bahndatei. Ihre Posten bekommen die Fenster, und ihr Layout gibt den Druckmaßstab vor.
 help-masks-controls = Welche Posten ein Fenster bekommen: Codes mit Kommas dazwischen (31,32,35) oder Postennummern als Bereich (3-6). Ohne Angabe jeder Posten. Start und Ziel bekommen ihr Fenster in jedem Fall.
 help-masks-radius = Radius jedes Fensters in Druck-mm, von 1 bis 100. Ohne Angabe 15.
@@ -961,6 +1020,7 @@ editor-check-failed = Die Prüfung ist fehlgeschlagen.
 editor-check-clear = Alle Blätter sind in Ordnung.
 editor-check-attention = Einige Blätter brauchen einen Blick.
 editor-check-file = Bahndatei
+editor-check-map-file = Kartendatei
 editor-severity-info = Info
 editor-severity-warning = Warnung
 editor-severity-error = Fehler
@@ -1015,7 +1075,7 @@ update-no-config-dir = Dieses System hat keinen Ordner für Einstellungen; setze
 ## Papierrahmen
 
 frames-about = Legt für jeden Papierrahmen, den freemapper zur Karte führt, ein Layout an und meldet, was es getan hat.
-frames-after-content = Die Rahmen stehen in templates/paper-frame.omap neben der Karte. Jeder wird zu einem Layout mit seinem Papier und seiner Ausrichtung, auf den Rahmen zentriert und im Kartenmaßstab gedruckt, sodass das gedruckte Blatt der Rahmen ist. Ein Layout, das einen Rahmen schon druckt, bleibt unberührt; kein Layout wird geändert oder ersetzt. Andere Papiere als A4 und A3 werden freie Seiten.
+frames-after-content = Die Rahmen stehen in templates/paper-frame.omap neben der Karte. Jeder wird zu einem Layout mit seinem Papier und seiner Ausrichtung, auf den Rahmen zentriert und im Kartenmaßstab gedruckt, sodass das gedruckte Blatt der Rahmen ist. Ein Layout, das einen Rahmen schon druckt, bleibt unberührt; kein Layout wird geändert oder ersetzt. Andere Papiere als A4 und A3 werden freie Seiten. Eine OCAD-Datei (.ocd) hat keine Rahmen, der Befehl fügt für sie kein Layout hinzu.
 help-frames-dry-run = Nur nennen, welche Layouts angelegt würden; nichts schreiben.
 frames-none = Die Karte hat keine Papierrahmen.
 frames-added = Layout { $layout } angelegt: { $width } × { $height } mm hoch, Druckmaßstab 1:{ $scale }.
@@ -1060,7 +1120,7 @@ editor-start-recent-empty = Noch keine zuletzt geöffneten Projekte.
 editor-start-open-heading = Projekt öffnen
 editor-start-open-button = Projektordner wählen…
 editor-start-create-heading = Projekt anlegen
-editor-start-map = Karte (.omap)
+editor-start-map = Karte (.omap oder .ocd)
 editor-start-courses = Bahnen (optional)
 editor-start-folder = Projektordner
 editor-start-none = Nichts gewählt

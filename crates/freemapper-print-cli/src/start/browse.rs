@@ -13,7 +13,7 @@ use crate::text::Texts;
 /// Which files a listing shows besides the folders.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kinds {
-    /// `.omap` files.
+    /// Map files: `.omap` and `.ocd`.
     Omap,
     /// `.ppen` and `.xml` files.
     Courses,
@@ -24,7 +24,7 @@ pub enum Kinds {
 impl Kinds {
     fn extensions(self) -> &'static [&'static str] {
         match self {
-            Kinds::Omap => &["omap"],
+            Kinds::Omap => &["omap", "ocd"],
             Kinds::Courses => &["ppen", "xml"],
             Kinds::Folder => &[],
         }
@@ -271,6 +271,7 @@ mod tests {
         fs::create_dir(p.join(".hidden-folder")).unwrap();
         fs::write(p.join("zeta.omap"), "").unwrap();
         fs::write(p.join("Alpha.OMAP"), "").unwrap();
+        fs::write(p.join("Club.OCD"), "").unwrap();
         fs::write(p.join("course.ppen"), "").unwrap();
         fs::write(p.join("courses.xml"), "").unwrap();
         fs::write(p.join("notes.txt"), "").unwrap();
@@ -285,7 +286,7 @@ mod tests {
         assert_eq!(l.dir.as_deref(), Some(dir.path()));
         assert_eq!(l.parent.as_deref(), dir.path().parent());
         assert_eq!(names(&l.folders), ["A-folder", "b-folder"]);
-        assert_eq!(names(&l.files), ["Alpha.OMAP", "zeta.omap"]);
+        assert_eq!(names(&l.files), ["Alpha.OMAP", "Club.OCD", "zeta.omap"]);
         assert!(l.places.is_empty());
         assert_eq!(
             l.files[0].path,
@@ -294,14 +295,17 @@ mod tests {
     }
 
     #[test]
-    fn omap_kind_shows_only_omap() {
+    fn browse_lists_ocd_files_for_kind_omap() {
         let dir = sample();
         let l = browse(Some(dir.path()), Kinds::Omap, &en()).unwrap();
-        assert!(
-            l.files
-                .iter()
-                .all(|f| f.name.to_lowercase().ends_with(".omap"))
-        );
+        assert!(names(&l.files).contains(&"Club.OCD"), "{:?}", l.files);
+        assert!(l.files.iter().all(|f| {
+            let name = f.name.to_lowercase();
+            name.ends_with(".omap") || name.ends_with(".ocd")
+        }));
+        // Other kinds do not list them.
+        let l = browse(Some(dir.path()), Kinds::Courses, &en()).unwrap();
+        assert!(!names(&l.files).contains(&"Club.OCD"));
     }
 
     #[test]

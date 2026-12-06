@@ -215,6 +215,9 @@ result" instead of "Run check to see the result".
   each) that takes almost two minutes. A tool that writes and is cancelled while it waits for another write
   changes nothing. Closing the connection counts as a cancel: a write sent just before the agent closes it may be
   left out. After such a session, `project_info` shows what the file holds.
+- A map may be an `.omap` or an OCAD `.ocd`. After `init_project` on an `.ocd`, call `check_project` before the first
+  export: `init_project` does not report what the import leaves out, and `check_project` returns it in `map_file`.
+  It sets `needs_attention` for a warning there. The assistant tells the person which symbols are left out.
 - Standard output belongs to the protocol. Errors of the server itself go to standard error.
 
 What no tool changes, such as `[event]`, `[print]` or an existing correction under `[[numbers]]`, the agent
@@ -256,6 +259,48 @@ The work takes three commands:
 
 The example [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.en.md)
 shows the whole way with every command and its output.
+
+### Map files: `.omap` and OCAD `.ocd`
+
+Wherever a command takes a map, it takes an OpenOrienteering Mapper map (`.omap`) or an OCAD file (`.ocd`) saved
+in OCAD 12 (2018) or later. The program tells them apart by their first bytes, not by the file name. An older OCAD
+file is refused with its format version, and the message says to save the map in OCAD 12 or later, or as `.omap`.
+
+An OCAD file stores symbols as numbers. The program looks each number up in the symbol sets it carries, ISSprOM 2019
+and the school map 2019, and prints the map with the colours and symbols of that set. The numbers in the file choose
+the set, not the map kind: the school map 2019 when the file has number 410.002 or more of its objects fit that set
+than ISSprOM 2019, otherwise ISSprOM 2019. Colours and symbol shapes of the file itself are not read. What this means:
+
+- A map drawn to the standard prints as it would from an `.omap`. A symbol whose number the sets do not know is left
+  out, and `check` names its number and counts the objects. The program never guesses a symbol.
+- A map with its own symbol numbers, such as a club's own set, prints few objects. If fewer than half of the objects
+  get a symbol, `check` says so. If none gets one, the program refuses the file and names the numbers it saw. Open
+  the map in OpenOrienteering Mapper, save it as `.omap`, and print that file.
+- A forest map drawn to ISOM is read against the same two sets, because the program carries no ISOM set. ISOM shares
+  many numbers with ISSprOM (contours, water, vegetation, paths, buildings), so those objects print with sprint
+  symbols, and the symbols that only forest maps have are missing. Without a warning this would look like a finished
+  map, so `check`, `export`, `render` and the editor give the note `ocd_forest_symbols` whenever the map kind is `forest`
+  and the map is an OCAD file. The note hangs on the map kind: an ISOM map at 1:5000 without a `freemapper.toml` is
+  taken for a sprint map and gets no warning, and neither does one you label `--kind sprint`. From 1:7500 on the
+  program cannot tell the kind, you pass `--kind forest`, and the warning shows. For a correct print, open the map in OpenOrienteering Mapper, save it as `.omap`, and print that file. Translating ISOM
+  symbols is planned for a later version.
+- An OCAD file has no paper frames and no map parts. `frames` and `init` treat it as a map without frames, with
+  layouts from the print scale and the paper, and `frames` reports no frames without an error.
+- Freemapper's own sheet objects in a file that freemapper wrote (title, texts, scale bar, walkable-area fill) are
+  left out, so such a file prints without the walkable-area fill. A centred or right-aligned text that freemapper wrote
+  loses its alignment.
+- Rotated area patterns, double-line gaps and virtual borders are not read. Background maps (templates) of the
+  OCAD file are not printed. Graphics, images, line texts, rectangles and objects of OCAD's course setting are not
+  printed either. Courses come from Purple Pen or IOF XML as before.
+- Texts with a frame or a format print as plain text.
+
+The sheet is printed at the same scale and with the same checks as for an `.omap`, and it is exact only at actual
+size (100 %), as always.
+
+`init` does not print what the import leaves out. After `init` on an `.ocd`, run `check` before the first
+`export`: it lists the import notes (chapter 10, "Notes about OCAD files") before the notes of the sheets. `check` exits 1
+when one of them is a "Note:", also when every sheet is clean. Most real club maps have a symbol the sets do not
+know, so expect exit code 1 and read the notes before you export. `export` itself ends with 0 as before.
 
 ### Creating the project file: `init`
 
@@ -334,7 +379,7 @@ print_scale = 4000
 | | `date` | date as `YYYY-MM-DD` without quotes, for `{date}` |
 | | `organiser` | organiser, for `{organiser}` |
 | | `lang` | sheet language `de` or `en`: "15.05.2027" or "15 May 2027", "2,5 m" or "2.5 m", "Erstellt mit" or "Created with" |
-| `[sources]` | `map` | path to the OOM map (`.omap`) |
+| `[sources]` | `map` | path to the map (`.omap` or OCAD `.ocd`) |
 | `[map]` | `kind` | map kind: `sprint`, `schoolyard` or `forest`. It decides how the symbols grow at another print scale (chapter 9) and how far apart north lines lie. |
 | | `contour_interval_m` | contour interval in metres, larger than 0 and at most 100 |
 | `[print]` | `copyright` | copyright lines, one per line. Without the key the program takes the map notes. |
@@ -356,7 +401,8 @@ line per layout with paper, orientation, scale and factors, followed by the note
 layout, no notes." or "Layouts with notes: 1 of 2."
 
 The exit code is 0 when no layout has anything to report, and 1 when one has a note or cannot be drawn. Lines that
-start with "Info:", for added north lines and an intended crop (`map_frame.crop`), do not count. A script can
+start with "Info:", for added north lines and an intended crop (`map_frame.crop`), do not count. For an OCAD file the notes
+about the map file count in the same way (chapter 10, "Notes about OCAD files"). A script can
 therefore run `check` before `export`. A note never stops the export; the one exception is an error about the
 variations of a course with forks or loops (chapter 8). Some notes are expected, such as the overflow
 of a map larger than the sheet. Chapter 10 explains each note.
@@ -414,6 +460,7 @@ and may change, so a program reads the other fields.
 | `map_scale` | The scale denominator of the map. |
 | `needs_attention` | `true` when a note is not Info or a sheet could not be drawn. The exit code is 1 then. |
 | `course_file` | The notes about the course file as a whole, a list of notes; `null` without a course file. |
+| `map_file` | The import notes about the map file, a list of notes. Only for an OCAD file that has such notes; otherwise left out, so the document of an `.omap` project does not change. A note with severity `warning` sets `needs_attention`. |
 | `courses` | One sheet per course. |
 | `layouts` | Each layout once as a sheet without a course, as `export --layout` writes it. With a course file the courses are drawn on their layouts as well, in `courses`. |
 | `variations` | The courses with forks or loops, each with `course`, `count` (the number of variations), `count_saturated`, `first_codes` (at most ten) and `chosen` (the codes that print, in the order chosen). An empty list without such courses. `count_saturated` is `true` when there are more variations than a 64-bit number holds; `count` is then 18446744073709551615, which a JavaScript reader cannot hold exactly. `variation_courses` of `project_info` and `list_courses` has the same fields. |
@@ -432,7 +479,7 @@ left of the page), `cell_mm`, `auto` and `fallback`. A note has `kind` (a stable
 | `version` | The version of the document. |
 | `out_dir` | The folder the PDFs went to. |
 | `files` | The PDFs written, in the order written. |
-| `notes` | The notes of the course file, then those of each sheet in the order drawn. |
+| `notes` | The import notes of an OCAD file, then the notes of the course file, then those of each sheet in the order drawn. |
 | `reminder` | The reminder to print at actual size; left out when nothing was written. |
 | `message` | Why nothing was written, when the course file has no course to export. Otherwise left out. |
 
@@ -442,7 +489,7 @@ left of the page), `cell_mm`, `auto` and `fallback`. A note has `kind` (a stable
 
 Notes of a sheet that has no course carry `course: null`, so in a project without a course file all notes do. The texts of `message` and `reminder` use the wording of the command line, with its switches (`--out-dir`, say), not the wording of the MCP tools.
 
-The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
+The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from an OCAD file (`map_file` in `check`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (chapter 10, "Notes about OCAD files"). Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
 
 Three kinds mean that a course is left out of the print: `course_variations` (a course with forks or loops and no variation chosen), `course_variations_unreadable` (forks or loops the program cannot read) and `course_alternative_controls` (alternative controls at one stop). They come as notes with severity `warning` and the name of the course in `course`. With a course file they are in `course_file` of `check` and in `notes` of `export`; the course has no sheet in `courses`, and no file in `files`. A chosen variation prints as a course of its own named `<course> <code>`, with a sheet in `courses` and a file in `files`. `course_forked` only informs: the variants of a fork in IOF XML each print as a sheet of their own.
 
@@ -1537,6 +1584,34 @@ missing key the line is that of the table it belongs in. These messages are in E
 about `hide_parts = ["base"]` (see "The base area of sprint maps" in chapter 6), which comes in German too. The rules for masks and their
 messages are in chapter 11.
 
+### Notes about OCAD files
+
+These notes come from reading an `.ocd` map. They concern the file, not a sheet, so `check` prints them once, before
+the notes of the layouts, and `export --json` puts them first in `notes`. In `check --json` they are in `map_file`.
+`init` does not print them. Each line that starts with "Note:" makes `check` end with exit code 1; a line that starts
+with "Info:" does not. The symbol numbers are the ones OCAD shows, such as `704.001`; "graphics" and "images" stand
+for objects without a symbol number. A list of more than 20 numbers ends with "and N more".
+
+| Kind | Note (shortened) | Meaning and fix |
+|---|---|---|
+| `ocd_symbol_unmapped` | "Note: 12 objects of the OCAD file are not printed. The program has no matching symbol for these numbers: …" | The sets have no symbol with this number, or one of another kind (a line symbol for an area). Nothing is guessed. If the objects matter, save the map as `.omap` in OpenOrienteering Mapper. |
+| `ocd_mostly_unmapped` | "Note: Only 40 % of the printable objects of the OCAD file got a symbol, so the map probably uses its own symbol numbers. …" | Fewer than half of the objects print. The map likely follows another symbol set, such as ISOM, or a club's own numbers. Save it as `.omap` and print that file. |
+| `ocd_object_unsupported` | "Note: 3 objects of the OCAD file are not printed or print in a simpler form. …" | Graphics, images, line texts, rectangles, course-setting objects and objects without coordinates are not printed. Framed and formatted texts print as plain text. The count includes the texts that print, so a map with only framed texts still gets the note. |
+| `ocd_objects_cut` | "Note: The OCAD file is cut off after … objects. Objects after that point are missing." | The object index of the file ends in a dead link, usually because the copy is incomplete. Copy the file again or save it anew in OCAD. |
+| `ocd_template_ignored` | "Info: The OCAD file has 1 background map. The program does not print it." | Background maps are not part of the print. |
+| `ocd_hidden_ignored` | "Info: 2 hidden objects of the OCAD file are left out, as OCAD leaves them out of its own print." | Objects that are hidden, or whose symbol is hidden, are not printed, as in OCAD. |
+| `ocd_sheet_objects_ignored` | "Info: … objects of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out." | The file came from freemapper. freemapper-print puts its own title block and scale check bar on the sheet, and the walkable-area fill is not read. |
+| `ocd_forest_symbols` | "Note: The map is a forest map read from an OCAD file. The program matches its symbols against the sprint and school map sets (ISSprOM 2019, school map 2019), so symbols that only forest maps have are missing and the rest print with sprint symbols. …" | The map kind is `forest`, and the program has no ISOM set. Save the map as `.omap` in OpenOrienteering Mapper and print that file. The note comes from the program, not from the file, so it also shows for an `.ocd` that holds no unmapped symbol. |
+
+If a newer reader reports a code this table lacks, `check` shows a line that names the code, the number of objects and
+the symbol numbers. It starts with "Info:" when the reader marks the code as information and does not count; otherwise it
+starts with "Note:" and counts.
+
+The program refuses an OCAD file in these cases, each with one sentence: the file format is older than 12
+("OCAD file format version … is not supported"); none of the symbols is in the sets, and the sentence names the
+first 20 numbers; the file holds only graphics, images, line texts or course-setting objects; it has no map
+objects to print; it has no usable scale parameter; or it is damaged, and the sentence says where.
+
 ### Notes about courses
 
 These notes appear when the project has a course file. Notes about the course file itself come once, before the
@@ -1604,7 +1679,7 @@ Notes about one course sheet:
 | "course … has … masks, and a sheet applies at most 1000. The others are left out …" | Usually the course file has very many white-out areas. Merge them into a few larger ones in Purple Pen, or give the course a mask of its own in its assignment. |
 | "on the sheet of course …, controls … lie where the mask hides the map …" | The centre of these controls (the start, the finish or a map exchange too) lies in a masked area inside the map frame. Runners would see no map around the circle. On a window course a window is usually missing; add it to the mask. Also check that the assignment names the right mask. |
 | "on the sheet of course …, a marked route lies wholly or in part where the mask hides the map …" | The note counts by kind what of the overprint lies in a masked area: marked routes (taped legs between controls too), crossing points, forbidden routes, out-of-bounds boundaries, out-of-bounds areas, dangerous areas and texts from the course file. Everything is printed, but with no map under it. Widen the window or add one. If it is meant, say an out-of-bounds area at the edge, you can leave the note. Plain legs and control numbers do not count, because on a window course they cross masked areas anyway. |
-| "the mask … hides the whole map frame of course …, so the sheet shows no map at all." | No window of the mask lies in the map frame. Most often the points are written with y the wrong way. Masks take map mm with y pointing up, as OOM's status bar shows them, not as the `.omap` file stores them. |
+| "the mask … hides the whole map frame of course …, so the sheet shows no map at all." | No window of the mask lies in the map frame. Most often the points are written with y the wrong way. Masks take map mm with y pointing up, as the status bar of the mapping program shows them, not as the `.omap` file stores them. |
 | "on the sheet of course …, the element … covers part of the windows of the mask …" | A sheet element, most often the description box, or the footer lies over a window inside the map frame. On a window course the windows are the only map the runner has, so the element takes part of it away. Move the element by its anchor, or place the window elsewhere, with another radius or around another control. |
 | "Info: the mask … hides nothing in the map frame of course …" | For information only. The mask lies wholly beside the frame, or the frame lies wholly in one window. If that is not what you meant, check the points as for the note above. |
 | "Info: in the map frame of course …, the … white-out areas … of the course file hide nothing." | The same for white-out areas from Purple Pen, in one line per course with their count and ids (the first ten, the rest counted). A white-out area for all courses often lies beside the frame of most of them. |
@@ -1819,7 +1894,7 @@ freemapper-print masks corridor stadtsprint --points "-92,2.3;-60,4.4;-28,-2.5;-
 
 | Option | Meaning |
 |---|---|
-| `--points <X,Y;X,Y;…>` | the line as points in map mm with the y axis up, as OOM's status bar shows them, decimals with a point. At least 2 different points, at most 1000. Required. |
+| `--points <X,Y;X,Y;…>` | the line as points in map mm with the y axis up, as the status bar of the mapping program shows them, decimals with a point. At least 2 different points, at most 1000. Required. |
 | `--width <MM>` | width of the corridor, 1 to 100 mm. Default: 10. |
 | `--course <NAME>` | the course whose layout gives the print scale for the width |
 | `--assign` | the course of `--course` prints with the corridor. Needs `--course`. |
@@ -2001,7 +2076,7 @@ The start page has three parts:
 - **Recent projects.** The last ten projects you created or opened here, newest first, with the folder name and
   the path. One click opens the project in the editor. A project whose file is gone is not listed.
 - **Open a project.** Choose the folder that holds `freemapper-print.toml`.
-- **Create a project.** Choose the map (`.omap`), if you like a course file (`.ppen` or IOF XML 3.0, `.xml`),
+- **Create a project.** Choose the map (`.omap` or `.ocd`), if you like a course file (`.ppen` or IOF XML 3.0, `.xml`),
   and the project folder. The page proposes `Documents\freemapper\<map name>-<date>`, in the folder where
   freemapper keeps its maps. You can change it. The date is the UTC date, so shortly after midnight local time
   the folder can carry the previous day. If the folder exists already, a number follows (`-2`, `-3`). If it holds

@@ -397,6 +397,7 @@ macro_rules! args {
 
 // After `args!`, which it uses.
 mod editor;
+mod import_text;
 mod mcp;
 mod report;
 // The self-update (ADR 0060); after `args!`, which its command uses.
@@ -404,6 +405,10 @@ mod update;
 
 fn render(texts: &Texts, args: &RenderArgs) -> anyhow::Result<u8> {
     let map = read_map(texts, &args.map)?;
+    // What the import of an OCAD file left out comes first, also when the kind cannot be told; an `.omap` has none.
+    for note in ops::Notice::imports(&map) {
+        eprintln!("{}", note.describe(texts).message);
+    }
     let (kind, _) = ops::init::detect_kind(
         &map,
         &args.map,
@@ -411,6 +416,10 @@ fn render(texts: &Texts, args: &RenderArgs) -> anyhow::Result<u8> {
         &mut |error| sidecar_note(texts, error),
     )
     .map_err(|e| op_error(texts, e))?;
+    // The warning for a forest map needs the kind.
+    if let Some(note) = ops::Notice::forest_symbols(&args.map, kind) {
+        eprintln!("{}", note.describe(texts).message);
+    }
     let parent = match args.out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -512,6 +521,18 @@ fn read_map(texts: &Texts, path: &Path) -> anyhow::Result<MapDocument> {
     ops::read_map(path).map_err(|e| op_error(texts, e))
 }
 
+/// `source`, with the text of a refusal of the OCAD reader in the program language where it is known (core words
+/// them in English only).
+fn localized_read_error(texts: &Texts, source: anyhow::Error) -> anyhow::Error {
+    match source
+        .downcast_ref::<freemapper_print::omap::OmapError>()
+        .and_then(|e| import_text::read_error_text(texts, e))
+    {
+        Some(text) => anyhow!(text),
+        None => source,
+    }
+}
+
 /// The message for an op that stopped. A wrong command line, such as an unknown course, is a [`UsageError`]
 /// (exit code 2).
 fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
@@ -530,7 +551,7 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             "error-load-project",
             Some(&args!("path" => path.display().to_string())),
         )),
-        E::ReadMap { path, source } => source.context(texts.get(
+        E::ReadMap { path, source } => localized_read_error(texts, source).context(texts.get(
             "error-read-map",
             Some(&args!("path" => path.display().to_string())),
         )),
@@ -1874,15 +1895,28 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
         print_json(&doc)?;
         return Ok(u8::from(needs_attention));
     }
+    for note in &result.map_file {
+        eprintln!("{}", note.describe(texts).message);
+    }
+    let map_notes = result.map_file_needs_attention();
     let Some(file_notes) = &result.course_file else {
         let total = result.layouts.len();
         let with_notes = print_checks(texts, &result.layouts);
-        if with_notes == 0 {
-            eprintln!(
-                "{}",
-                texts.get("check-clean", Some(&args!("count" => total)))
-            );
+        if map_notes {
+            eprintln!("{}", texts.plain("check-map-file-notes"));
+        }
+        if with_notes == 0 && !map_notes {
+            // Info notes of the map file do not count, but "no notes" would follow them as a contradiction.
+            let id = if result.map_file.is_empty() {
+                "check-clean"
+            } else {
+                "check-clean-info-only"
+            };
+            eprintln!("{}", texts.get(id, Some(&args!("count" => total))));
             return Ok(0);
+        }
+        if with_notes == 0 {
+            return Ok(1);
         }
         eprintln!(
             "{}",
@@ -1907,15 +1941,23 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
     if file_notes {
         eprintln!("{}", texts.plain("check-course-file-notes"));
     }
-    if with_notes == 0 && layouts_with_notes == 0 && !file_notes {
+    if map_notes {
+        eprintln!("{}", texts.plain("check-map-file-notes"));
+    }
+    if with_notes == 0 && layouts_with_notes == 0 && !file_notes && !map_notes {
+        let id = if result.map_file.is_empty() {
+            "check-courses-clean"
+        } else {
+            "check-courses-clean-info-only"
+        };
         eprintln!(
             "{}",
-            texts.get(
-                "check-courses-clean",
-                Some(&args!("count" => total, "layouts" => layouts))
-            )
+            texts.get(id, Some(&args!("count" => total, "layouts" => layouts)))
         );
         Ok(0)
+    } else if with_notes == 0 && layouts_with_notes == 0 && !file_notes {
+        // Only the map file has notes; the line above says so, and "0 of N courses" would contradict it.
+        Ok(1)
     } else {
         eprintln!(
             "{}",
@@ -2023,6 +2065,11 @@ fn export(texts: &Texts, args: &ExportArgs) -> anyhow::Result<u8> {
                 return std::ops::ControlFlow::Continue(());
             }
             match progress {
+                ExportProgress::MapFileNotes(notes) => {
+                    for note in notes {
+                        eprintln!("{}", note.describe(texts).message);
+                    }
+                }
                 ExportProgress::CourseFileNotes(notes) => {
                     for note in notes {
                         eprintln!("{}", note.describe(texts).message);
@@ -3156,6 +3203,23 @@ fn print_notes(
         .collect()
 }
 
+/// The message of one note of the import of the map file; `mapped_percent` is the share that mapped.
+fn import_note_line(
+    texts: &Texts,
+    note: &freemapper_print::omap::ImportNote,
+    mapped_percent: Option<u32>,
+) -> String {
+    let info = note.severity == freemapper_print::omap::ImportSeverity::Info;
+    import_text::import_message(
+        texts,
+        note.code,
+        &note.symbols,
+        note.count,
+        mapped_percent,
+        info,
+    )
+}
+
 /// The message for one note of a print report. No wildcard arm.
 fn print_note_line(texts: &Texts, note: &ops::note::PrintNote) -> String {
     use ops::note::PrintNote as P;
@@ -3247,6 +3311,11 @@ impl ops::Notice {
         let message = match &self.value {
             ops::NoteValue::Sheet(note) => sheet_note_line(texts, note),
             ops::NoteValue::Print(note) => print_note_line(texts, note),
+            ops::NoteValue::Import {
+                note,
+                mapped_percent,
+            } => import_note_line(texts, note, *mapped_percent),
+            ops::NoteValue::OcdForestSymbols => import_text::forest_message(texts),
             ops::NoteValue::SheetFailed(err) => {
                 let message = printable(&format!("{:#}", export_error(texts, err)));
                 texts.get("error-line", Some(&args!("message" => message)))
@@ -3688,6 +3757,7 @@ mod tests {
         };
         let checked = ops::check::CheckResult {
             map_scale: 15000,
+            map_file: Vec::new(),
             course_file: Some(notices()),
             courses: Vec::new(),
             layouts: Vec::new(),
@@ -3699,6 +3769,7 @@ mod tests {
         let exported = ops::export::ExportResult {
             mode: ops::export::ExportMode::Courses,
             out_dir: PathBuf::from("out"),
+            map_file: Vec::new(),
             course_file: Some(notices()),
             pages: Vec::new(),
             files: Vec::new(),
@@ -3917,7 +3988,7 @@ mod tests {
                     "map.contour_interval_m",
                 ],
             ),
-            (SheetNote::NorthLinesAdded { count: 7 }, vec!["7", "OOM"]),
+            (SheetNote::NorthLinesAdded { count: 7 }, vec!["7"]),
             (
                 SheetNote::MapCropped {
                     overflow_mm: (0.0, 14.0),

@@ -479,3 +479,13 @@ fn a_started_answer_to_create_or_open_switches_to_the_editor() {
     assert!(START_JS.contains("answer.status === 409 && answer.data?.started"));
     assert_eq!(START_JS.matches("answer.data?.started").count(), 2);
 }
+
+#[test]
+fn check_all_lists_the_notes_of_the_map_file_before_those_of_the_course_file() {
+    let map = EXPORTER_JS
+        .find(r#"data.map_file ?? []"#)
+        .expect("map_file is listed");
+    let course = EXPORTER_JS.find(r#"data.course_file ?? []"#).unwrap();
+    assert!(map < course);
+    assert!(EXPORTER_JS.contains(r#"t("editor-check-map-file")"#));
+}

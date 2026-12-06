@@ -7,9 +7,16 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Liest OCAD-Dateien (`.ocd`, OCAD 12 und neuer) in jedem Befehl, der eine `.omap` nahm: `render`, `init`, `check`, `export`, `frames`, den Editor, die Startseite und die MCP-Werkzeuge (ADR 0087, Issue #25). Das Programm erkennt die Datei an den ersten Bytes, nicht am Namen. Die Symbole werden über ihre Nummer den eingebauten Sätzen zugeordnet, ISSprOM 2019 und Schulkarte 2019, und die Karte druckt mit den Farben und Symbolen dieses Satzes. Ein Symbol, das die Sätze nicht kennen, fällt weg und wird genannt, nie geraten. Eine Datei mit einem Format älter als OCAD 12, eine, in der kein Objekt ein Symbol bekommt, und eine beschädigte lehnt das Programm mit einem Satz ab, der sagt, was zu tun ist.
+- Importhinweise mit festen Arten: `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut` und `ocd_forest_symbols` (Warnungen), `ocd_template_ignored`, `ocd_hidden_ignored` und `ocd_sheet_objects_ignored` (Information), auf Deutsch und Englisch. `check` gibt sie einmal vor den Hinweisen der Blätter aus, `export --json` setzt sie an den Anfang von `notes`, und `check --json` und `check_project` führen sie in der neuen Liste `map_file`, die fehlt, wenn sie leer ist. `version` bleibt 1. Eine Warnung dort setzt `needs_attention`, `check` endet bei einer OCAD-Karte mit nicht zugeordneten Symbolen also mit Exit-Code 1, auch wenn alle Blätter in Ordnung sind. `init` gibt die Hinweise nicht aus: Rufen Sie vor dem ersten `export` `check` auf.
+- Grenzen, alle im Handbuch genannt (Kapitel 5): Karten mit eigenen Symbolnummern drucken wenige Objekte oder werden abgelehnt, und eine Waldkarte nach ISOM wird gegen die Sprint- und Schulsätze gelesen und mit Sprintsymbolen gedruckt, deshalb warnt `check` (`ocd_forest_symbols`), wenn die Kartenart `forest` ist; der Ausweg ist in beiden Fällen, die Karte in OpenOrienteering Mapper als `.omap` zu speichern; eine OCAD-Datei hat keine Papierrahmen, `frames` meldet also keine; Hintergrundkarten, Grafiken, Bilder und die Objekte der OCAD-Bahnlegung werden nicht gedruckt; Texte mit Rahmen oder Formatierung werden als einfacher Text gedruckt; gedrehte Flächenmuster werden nicht gelesen. Eine Datei, die freemapper geschrieben hat, druckt ohne ihre Blattobjekte und ohne die Fläche für begehbares Gebiet, und zentrierte oder rechtsbündige Texte verlieren ihre Ausrichtung.
+
 ### Geändert
 
-- Übernimmt freemapper-core v0.37.0 (Bahndaten für freemapper-courseplan). Die gedruckten PDFs aller Beispiele bleiben Byte für Byte gleich.
+- Die Hilfetexte, die Startseite und die Beschreibungen der MCP-Werkzeuge sagen „Kartendatei“ und nennen `.ocd` neben `.omap`. Die Dateiauswahl listet beide.
+- Übernimmt freemapper-core v0.38.0, das OCAD-Dateien liest, nach v0.37.0 (Bahndaten für freemapper-courseplan). Die gedruckten PDFs aller Beispiele bleiben Byte für Byte gleich.
 
 ## [0.18.0] - 2026-12-06
 

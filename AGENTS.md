@@ -5,7 +5,7 @@ orienteering map on paper. It ships in every release archive next to the program
 [README.en.md](README.en.md) (English) or [README.md](README.md) (German); the [user manual](docs/manual/en.md)
 has the details. The suite website is <https://freemapper.de/en/>.
 
-freemapper-print turns a finished OpenOrienteering Mapper map (`.omap`) and, if there are any, the courses from
+freemapper-print turns a finished OpenOrienteering Mapper map (`.omap`) or OCAD map (`.ocd`) and, if there are any, the courses from
 Purple Pen (`.ppen`) or from any program that writes IOF XML 3.0 into exact-scale vector PDFs: 1 mm on paper is the
 exact map distance at the print scale. One project file per event, `freemapper-print.toml`, holds the layouts
 (paper, frame, passe-partout), the sheet elements (title block, texts, logos, scale check bar, credit line), the
@@ -16,7 +16,13 @@ course the description can go where the layout puts it, to a fixed spot, or to a
 Tell the person before you start:
 
 - It prints finished maps. It does not draw a map, and it does not design courses; for the first use freemapper
-  and Purple Pen. It reads `.omap` maps, not OCAD files.
+  and Purple Pen. It reads `.omap` maps and OCAD files (`.ocd`, OCAD 12 or later;
+  older ones are refused). An `.ocd` map is read by symbol number against the built-in sets (ISSprOM 2019, school map
+  2019; the numbers in the file choose the set, not the map kind), so a symbol the sets do not know is left out and
+  `check` names it. Say so before you start, and tell the person what is left out once `check` has run. Maps with their
+  own symbol numbers print few objects. A forest map drawn to ISOM is matched against the same sets and prints with
+  sprint symbols, and forest symbols are missing; `check` warns (`ocd_forest_symbols`) when the map kind is `forest`.
+  For both, the way out is to save the map as `.omap` in OpenOrienteering Mapper. An `.ocd` has no paper frames.
 - Map kinds are `sprint`, `schoolyard` and `forest`. A print scale larger than the map scale enlarges the symbols
   as the standard prescribes. A scale that is not standard for the kind (a reduction) prints with a warning and
   is for training only.
@@ -164,7 +170,11 @@ fields do not raise it, so ignore fields you do not know. Read the codes (`kind`
 error stdout is empty and the message is text on stderr, so read stdout only after exit code 0 (for `check` also 1).
 `check` exits 1 when `needs_attention` is true and then prints the document; exit 1 with an empty stdout is an error.
 `paper` is left out for a layout with its own `page_mm`; `print.page_mm` (`[width, height]` in mm) is the real size.
-`out_dir` and the file paths are absolute. A course that is left out of the print comes as a note of kind
+`out_dir` and the file paths are absolute. For an `.ocd` map, `check --json` has the list `map_file` (notes about the
+import; left out when empty) and `export --json` puts the same notes first in `notes`. The kinds are
+`ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut` and `ocd_forest_symbols` (warnings),
+`ocd_template_ignored`, `ocd_hidden_ignored` and `ocd_sheet_objects_ignored` (info). A warning there sets
+`needs_attention`. The field is additive, so `version` stays 1. A course that is left out of the print comes as a note of kind
 `course_variations` (forks or loops, no variation chosen), `course_variations_unreadable` (forks or loops the
 program cannot read) or `course_alternative_controls` in `course_file` (`check`) or `notes` (`export`), with the
 course in `course`. A printed variation is a course of its own named `<course> <code>`. `check --json` has
@@ -214,12 +224,15 @@ controls are listed by `check` and `export`, or read them from the course file.
 
 ### Workflow
 
-1. Ask for the map file (`.omap`) and, if there is one, the course file. Both must be on the computer; you need
-   their absolute paths.
+1. Ask for the map file (`.omap` or `.ocd`) and, if there is one, the course file. Both must be on the computer; you
+   need their absolute paths.
 2. New event: `init` with `--map` and `--courses`. Existing project: read `freemapper-print.toml`. The course file has a new course, also at a new scale: `init --update`, then `check`.
 3. `check`. Read every note to the person in plain words; do not paste the list. Warnings about a number that
    sits badly, a control under a mask or a map that does not fit the courses are worth a decision. Do not
-   export yet if `check` exits 1, unless the person says so.
+   export yet if `check` exits 1, unless the person says so. An `.ocd` map is the exception to
+   how you read the exit code: `init` prints no import notes, so `check` is where they appear, and it exits 1 for
+   a warning there (an unmapped symbol is common) even when every sheet is clean. Read the import notes, tell the
+   person which symbols or objects are left out, and export once they accept that. `export` itself exits 0.
 4. Adjust: `masks window`, `masks corridor` (with `--assign`), `numbers accept`, `descriptions set`, or edit the
    project file for layouts, elements and the `variations` of a course with forks or loops (ask the person which
    codes). Run `check` again.
@@ -260,7 +273,7 @@ the `more_*` fields count the rest.
 | Tool | Parameters (besides `project`, `lang`) | What it does |
 |---|---|---|
 | `project_info` | none | Title, map kind and scale, the map and course file, layouts with their elements, courses with layout and masks (printed variations included), mask variants, assignments, and `variation_courses` (as in `list_courses`). |
-| `check_project` | none | Draws every sheet in memory and returns the notes (`kind`, `severity` `info`/`warning`/`error`, `course`, `message`) and `needs_attention`. A course with a `[[description_placements]]` row also gets `description`: `rect_mm` (`x`, `y`, `width`, `height`, mm from the top left of the page), `cell_mm`, `auto`, and `fallback` (true when `warn` placed it). `variations` lists the courses with forks or loops with `course`, `count`, `count_saturated`, `first_codes` and `chosen`; `more_variations` counts the rest. |
+| `check_project` | none | Draws every sheet in memory and returns the notes (`kind`, `severity` `info`/`warning`/`error`, `course`, `message`) and `needs_attention`. A course with a `[[description_placements]]` row also gets `description`: `rect_mm` (`x`, `y`, `width`, `height`, mm from the top left of the page), `cell_mm`, `auto`, and `fallback` (true when `warn` placed it). `variations` lists the courses with forks or loops with `course`, `count`, `count_saturated`, `first_codes` and `chosen`; `more_variations` counts the rest. For an `.ocd` map `map_file` lists the import notes (kind, severity, message), and a warning there sets `needs_attention`. |
 | `list_courses` | none | The courses that print, in file order, with number of controls, layout and masks; a printed variation is one of them. `variation_courses` lists each course with forks or loops: `course`, `count` (number of variations), `first_codes` (at most ten) and `chosen` (the codes that print; empty means it does not print). `more_variation_courses` counts past 200. |
 | `init_project` | `folder`, `map`; optional `courses`, `kind` (`sprint`, `schoolyard`, `forest`), `title` | Writes a new `freemapper-print.toml`. Refuses a folder that has one. With a course file: one layout per print scale and an assignment per course. |
 | `update_project` | optional `courses`, `dry_run` | Like `init --update`: adds a layout per print scale that no course layout (`crop = true`) has and an assignment per course that the project lacks, from `[sources] courses`; changes nothing else and removes nothing, and an assigned course whose scale changed stays. `courses` only for a project without a course file; a different file is refused. Returns the added layouts and assignments (`course`, `layout`), `present`, the stale entries, `sources_added` and `messages`; lists are capped at 200, `more_*` count the rest. `dry_run` writes nothing. |
@@ -276,17 +289,20 @@ the `more_*` fields count the rest.
 | `set_element` | `id`, `kind`, `anchor`; optional `layout`, `lines`, `size_pt`, `file`, `width_mm`, `cell_mm`, `box_white` | Adds or replaces a sheet element. `kind`: `title_block`, `text`, `logo`, `scale_check_bar`, `credit_line`, `copyright_line`, `control_descriptions`. Without `layout` it is shared by all layouts. `anchor`: `to` (`page` or `map_frame`), `corner`, `offset_mm`. |
 | `check_update` | none | Whether a newer version exists, with the version numbers, the release date and the release notes. |
 | `install_update` | optional `confirm` | Installs the newest release over this program. Without `confirm: true` it returns an error and installs nothing. The running server keeps the old version until the assistant restarts it; tell the person to restart it. |
-| `export_project` | `out_dir`; optional `courses`, `layouts`, `single_file`, `views` (training view for this export, as `--view`), `variants` (codes of a course with forks or loops, with exactly one entry in `courses`; replace the project's choice for this export) | Writes the PDFs into `out_dir`, which must exist. Replaces PDFs of the same name. Returns files with size, notes and the reminder to print at actual size. `courses` also takes `"<course> <code>"` for one variation. A course with forks or loops and no chosen variation, or a project file that chooses a code the course lacks, is a tool error. |
+| `export_project` | `out_dir`; optional `courses`, `layouts`, `single_file`, `views` (training view for this export, as `--view`), `variants` (codes of a course with forks or loops, with exactly one entry in `courses`; replace the project's choice for this export) | Writes the PDFs into `out_dir`, which must exist. Replaces PDFs of the same name. Returns files with size, notes and the reminder to print at actual size. `courses` also takes `"<course> <code>"` for one variation. A course with forks or loops and no chosen variation, or a project file that chooses a code the course lacks, is a tool error. For an `.ocd` map the import notes come first in `notes`. |
 
 ### Workflow
 
 The same steps as over the command line, with the tools:
 
-1. Ask for the map file (`.omap`) and, if there is one, the course file (absolute paths).
+1. Ask for the map file (`.omap` or `.ocd`) and, if there is one, the course file (absolute paths).
 2. New event: `init_project` with `map` and `courses`. Existing project: `project_info`. The course file has a new course, also at a new scale: `update_project`, then `check_project`.
 3. `check_project`. Read every note to the person in plain words; do not paste the list. Warnings about a number
    that sits badly, a control under a mask or a map that does not fit the courses are worth a decision. When
-   `needs_attention` is true, do not export yet unless the person says so.
+   `needs_attention` is true, do not export yet unless the person says so. For an `.ocd` map `init_project` reports no
+   import notes, so `check_project` is where `map_file` shows them, and a warning there sets `needs_attention` even
+   when every sheet is clean. Read them, tell the person which symbols or objects are left out, and export once they
+   accept that.
 4. Adjust: `set_layout`, `set_element`, `masks_window` or `masks_corridor` (with `assign`), `numbers_accept`,
    `set_description_placement`. For a course with forks or loops, ask the person which variations to print and
    write them with `set_variations`; take the codes from `list_courses` or `check_project`, do not guess them.
@@ -324,6 +340,8 @@ Rules:
   1:4000. A print that is scaled to fit is wrong.
 - Look at the PDF before printing, and read the notes of `check_project`: a number that crowds a leg, a control
   under a mask, a map that cuts off at the frame.
+- For an `.ocd` map, name the symbol numbers and object counts that `check` reports as left out, and say that
+  background maps, graphics, images and OCAD's course-setting objects are not printed. A symbol is never guessed.
 - Colour printing is best; the base area of sprint maps and the purple overprint rely on it.
 - For window and corridor orienteering, say which controls got a window and how large it is on paper, and which
   windows came out smaller to keep the gap.
@@ -339,6 +357,13 @@ Rules:
 - "exists already; init does not overwrite it": the folder has a project file. Use `project_info` instead, or
   another folder.
 - "cannot tell the map kind from the file; pass --kind sprint, --kind schoolyard or --kind forest": pass `kind`.
+- "OCAD file format version … is not supported": the `.ocd` is older than OCAD 12. Ask the person to save the map in
+  OCAD 12 or later, or as `.omap` in OpenOrienteering Mapper.
+- "None of the symbols in this OCAD file (…) is in the ISSprOM 2019 or school map 2019 set": the map uses its own
+  symbol numbers. Ask the person to save it as `.omap` in OpenOrienteering Mapper. The program never guesses a symbol.
+- "The OCAD file holds only graphics, images, line texts or course-setting objects", "has no map objects to print",
+  "has no usable scale parameter" or "is damaged": the `.ocd` has nothing the program prints or cannot be read. Ask
+  for the file again, or for an `.omap` of the map. The messages come in the language of `lang`.
 - "the folder … for the PDFs does not exist; create it first": create `out_dir`.
 - "not enough disk space for …": free space or choose another folder. A full disk leaves no half-written PDF.
 - "a link leads out of the project folder, so nothing is written there": replace the link with a real folder.

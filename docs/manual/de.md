@@ -219,6 +219,10 @@ Eingabe: „Mit check_project sehen Sie das Ergebnis“ statt „Mit check sehen
   und abgebrochen wird, während es auf einen anderen Schreibvorgang wartet, ändert nichts. Das Schließen der
   Verbindung zählt als Abbruch: Ein Schreibaufruf, den der Agent kurz davor schickt, kann ausbleiben. Nach so
   einer Sitzung zeigt `project_info`, was in der Datei steht.
+- Eine Karte darf eine `.omap` oder eine OCAD-`.ocd` sein. Nach `init_project` mit einer `.ocd` ruft der Agent vor
+  dem ersten Export `check_project` auf: `init_project` meldet nicht, was der Import weglässt, `check_project` liefert
+  es in `map_file` und setzt bei einer Warnung dort `needs_attention`. Der Agent sagt der Person, welche Symbole
+  fehlen.
 - Die Standardausgabe gehört dem Protokoll. Fehler des Servers selbst stehen auf der Standardfehlerausgabe.
 
 Was kein Werkzeug ändert, etwa `[event]`, `[print]` oder eine vorhandene Korrektur unter `[[numbers]]`, ändert
@@ -262,6 +266,53 @@ Der Ablauf hat drei Befehle:
 
 Das Beispiel [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.md)
 zeigt den ganzen Weg mit allen Befehlen und Ausgaben.
+
+### Kartendateien: `.omap` und OCAD-`.ocd`
+
+Überall, wo ein Befehl eine Karte nimmt, nimmt er eine Karte von OpenOrienteering Mapper (`.omap`) oder eine
+OCAD-Datei (`.ocd`), gespeichert in OCAD 12 (2018) oder neuer. Das Programm unterscheidet sie an den ersten Bytes,
+nicht am Dateinamen. Eine ältere OCAD-Datei lehnt es mit ihrer Formatversion ab; die Meldung rät, die Karte in
+OCAD 12 oder neuer zu speichern, oder als `.omap`.
+
+Eine OCAD-Datei speichert Symbole als Nummern. Das Programm schlägt jede Nummer in den Symbolsätzen nach, die es
+mitbringt, ISSprOM 2019 und die Schulkarte 2019, und druckt die Karte mit den Farben und Symbolen dieses Satzes. Die
+Nummern in der Datei wählen den Satz, nicht die Kartenart: Die Schulkarte 2019 gilt, wenn die Datei die Nummer 410.002
+hat oder mehr ihrer Objekte zu diesem Satz passen als zu ISSprOM 2019, sonst ISSprOM 2019. Farben und Symbolformen der
+Datei selbst liest es nicht. Das heißt:
+
+- Eine Karte, die nach der Norm gezeichnet ist, druckt wie aus einer `.omap`. Ein Symbol, dessen Nummer die Sätze
+  nicht kennen, fällt weg, und `check` nennt seine Nummer und zählt die Objekte. Das Programm rät kein Symbol.
+- Eine Karte mit eigenen Symbolnummern, etwa der eigene Symbolsatz eines Vereins, druckt nur wenige Objekte. Bekommen
+  weniger als die Hälfte der Objekte ein Symbol, sagt `check` das. Bekommt keines ein Symbol, lehnt das Programm die
+  Datei ab und nennt die Nummern, die es gesehen hat. Öffnen Sie die Karte in OpenOrienteering Mapper, speichern Sie
+  sie als `.omap` und drucken Sie diese Datei.
+- Eine Waldkarte nach ISOM wird gegen dieselben zwei Sätze gelesen, weil das Programm keinen ISOM-Satz mitbringt. ISOM
+  teilt viele Nummern mit ISSprOM (Höhenlinien, Gewässer, Vegetation, Wege, Gebäude), diese Objekte werden daher mit
+  Sprintsymbolen gedruckt, und die Symbole, die nur Waldkarten haben, fehlen. Ohne Warnung sähe das wie eine fertige
+  Karte aus, deshalb geben `check`, `export`, `render` und der Editor den Hinweis `ocd_forest_symbols`, sobald die Kartenart
+  `forest` ist und die Karte eine OCAD-Datei. Der Hinweis hängt an der Kartenart: Eine ISOM-Karte im Maßstab 1:5000
+  ohne `freemapper.toml` erkennt das Programm als Sprintkarte, und dann kommt keine Warnung; ebenso, wenn Sie
+  `--kind sprint` angeben. Ab 1:7500 erkennt es die Kartenart nicht, Sie geben `--kind forest` an, und die Warnung
+  erscheint. Für einen richtigen Druck öffnen Sie die Karte in OpenOrienteering Mapper, speichern sie als `.omap`
+  und drucken diese Datei. Das Übersetzen von ISOM-Symbolen ist für eine spätere Version geplant.
+- Eine OCAD-Datei hat keine Papierrahmen und keine Kartenteile. `frames` und `init` behandeln sie als Karte ohne
+  Rahmen, mit Layouts aus Druckmaßstab und Papier, und `frames` meldet ohne Fehler, dass es keine Rahmen gibt.
+- Blattobjekte von freemapper in einer Datei, die freemapper geschrieben hat (Titel, Texte, Maßstabsleiste,
+  Fläche für begehbares Gebiet), werden weggelassen. Eine solche Datei druckt deshalb ohne die Fläche für begehbares
+  Gebiet. Ein zentrierter oder rechtsbündiger Text, den freemapper geschrieben hat, verliert seine Ausrichtung.
+- Gedrehte Flächenmuster, Lücken in Doppellinien und virtuelle Ränder werden nicht gelesen. Hintergrundkarten
+  (Vorlagen) der OCAD-Datei werden nicht gedruckt. Grafiken, Bilder, Linientexte, Rechtecke und Objekte der
+  OCAD-Bahnlegung auch nicht. Die Bahnen kommen wie bisher aus Purple Pen oder IOF-XML.
+- Texte mit Rahmen oder Formatierung werden als einfacher Text gedruckt.
+
+Das Blatt wird im selben Maßstab und mit denselben Prüfungen gedruckt wie bei einer `.omap`, und es stimmt wie immer
+nur in Originalgröße (100 %).
+
+`init` gibt nicht aus, was der Import weglässt. Rufen Sie nach `init` mit einer `.ocd` vor dem ersten `export` `check`
+auf: Es listet die Importhinweise (Kapitel 10, „Hinweise zu OCAD-Dateien“) vor den Hinweisen der Blätter auf. `check`
+endet mit Exit-Code 1, wenn einer davon ein „Hinweis:“ ist, auch wenn alle Blätter in Ordnung sind. Die meisten
+echten Vereinskarten haben ein Symbol, das die Sätze nicht kennen. Rechnen Sie also mit Exit-Code 1 und lesen Sie
+die Hinweise, bevor Sie exportieren. `export` selbst endet wie bisher mit 0.
 
 ### Die Projektdatei anlegen: `init`
 
@@ -340,7 +391,7 @@ print_scale = 4000
 | | `date` | Datum als `JJJJ-MM-TT` ohne Anführungszeichen, für `{date}` |
 | | `organiser` | Ausrichter, für `{organiser}` |
 | | `lang` | Blattsprache `de` oder `en`: „15.05.2027“ oder „15 May 2027“, „2,5 m“ oder „2.5 m“, „Erstellt mit“ oder „Created with“ |
-| `[sources]` | `map` | Pfad zur OOM-Karte (`.omap`) |
+| `[sources]` | `map` | Pfad zur Karte (`.omap` oder OCAD-`.ocd`) |
 | `[map]` | `kind` | Kartenart: `sprint`, `schoolyard` oder `forest`. Sie bestimmt, wie die Symbole bei einem anderen Druckmaßstab wachsen (Kapitel 9) und wie weit Nordlinien auseinanderliegen. |
 | | `contour_interval_m` | Äquidistanz in Metern, größer als 0 und höchstens 100 |
 | `[print]` | `copyright` | Quellenangaben, eine je Zeile. Ohne den Schlüssel nimmt das Programm die Kartennotizen. |
@@ -363,7 +414,8 @@ Zum Schluss steht „1 Layout geprüft, keine Hinweise.“ oder „Layouts mit H
 
 Der Exit-Code ist 0, wenn kein Layout etwas zu melden hat, und 1, wenn eines einen Hinweis hat oder sich nicht
 zeichnen lässt. Zeilen, die mit „Zur Information:“ beginnen, für ergänzte Nordlinien und einen gewollten
-Beschnitt (`map_frame.crop`), zählen nicht. So kann ein Skript `check` vor `export` setzen. Ein Hinweis hält den
+Beschnitt (`map_frame.crop`), zählen nicht. Bei einer OCAD-Datei zählen die Hinweise zur Kartendatei ebenso
+(Kapitel 10, „Hinweise zu OCAD-Dateien“). So kann ein Skript `check` vor `export` setzen. Ein Hinweis hält den
 Export nicht auf; die einzige Ausnahme ist ein Fehler zu den Varianten einer Bahn mit Gabelungen oder Schleifen
 (Kapitel 8). Manche Hinweise sind gewollt, etwa der Überstand einer Karte, die größer
 ist als das Blatt. Kapitel 10 erklärt jeden Hinweis.
@@ -424,6 +476,7 @@ Felder, die er nicht kennt, übergehen. Feldnamen, `kind` und `severity` bleiben
 | `map_scale` | Der Maßstabsnenner der Karte. |
 | `needs_attention` | `true`, wenn ein Hinweis nicht „Zur Information“ ist oder ein Blatt sich nicht zeichnen ließ. Der Exit-Code ist dann 1. |
 | `course_file` | Die Hinweise zur Bahndatei als Ganzes, eine Liste von Hinweisen; `null` ohne Bahndatei. |
+| `map_file` | Die Importhinweise zur Kartendatei, eine Liste von Hinweisen. Nur bei einer OCAD-Datei mit solchen Hinweisen, sonst fehlt das Feld, das Dokument eines `.omap`-Projekts ändert sich also nicht. Ein Hinweis mit Schweregrad `warning` setzt `needs_attention`. |
 | `courses` | Ein Blatt je Bahn. |
 | `layouts` | Jedes Layout einmal als Blatt ohne Bahn, wie `export --layout` es schreibt. Bei einer Bahndatei werden die Bahnen zusätzlich auf ihren Layouts gezeichnet, in `courses`. |
 | `variations` | Die Bahnen mit Gabelungen oder Schleifen, jede mit `course`, `count` (Zahl der Varianten), `count_saturated`, `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden, in der gewählten Reihenfolge). Ohne solche Bahnen eine leere Liste. `count_saturated` ist `true`, wenn es mehr Varianten gibt, als eine 64-Bit-Zahl fasst; `count` ist dann 18446744073709551615, und ein Leser in JavaScript kann diese Zahl nicht genau halten. `variation_courses` von `project_info` und `list_courses` hat dieselben Felder. |
@@ -442,7 +495,7 @@ von links oben auf der Seite), `cell_mm`, `auto` und `fallback`. Ein Hinweis hat
 | `version` | Die Version des Dokuments. |
 | `out_dir` | Der Ordner, in den die PDFs kamen. |
 | `files` | Die geschriebenen PDFs in der Reihenfolge des Schreibens. |
-| `notes` | Die Hinweise zur Bahndatei, dann die jedes Blatts in der Reihenfolge des Zeichnens. |
+| `notes` | Die Importhinweise einer OCAD-Datei, dann die Hinweise zur Bahndatei, dann die jedes Blatts in der Reihenfolge des Zeichnens. |
 | `reminder` | Der Hinweis, in Originalgröße zu drucken; fehlt, wenn nichts geschrieben wurde. |
 | `message` | Warum nichts geschrieben wurde, wenn die Bahndatei keine Bahn zum Exportieren hat. Sonst fehlt es. |
 
@@ -452,7 +505,7 @@ außerdem `layout`, `paper` und `print` und, außer bei einem Layout ohne Bahn, 
 
 Hinweise eines Blatts ohne Bahn tragen `course: null`, in einem Projekt ohne Bahndatei also alle. Die Texte von `message` und `reminder` benutzen die Wörter der Kommandozeile mit ihren Schaltern (etwa `--out-dir`), nicht die der MCP-Werkzeuge.
 
-Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
+Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise einer OCAD-Datei (bei `check` in `map_file`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (Kapitel 10, „Hinweise zu OCAD-Dateien“). Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
 
 Drei Namen bedeuten, dass eine Bahn nicht gedruckt wird: `course_variations` (eine Bahn mit Gabelungen oder Schleifen, von der keine Variante gewählt ist), `course_variations_unreadable` (Gabelungen oder Schleifen, die das Programm nicht lesen kann) und `course_alternative_controls` (alternative Posten an einer Station). Sie kommen als Hinweise mit dem Schweregrad `warning` und dem Namen der Bahn in `course`. Bei einer Bahndatei stehen sie bei `check` in `course_file`, bei `export` in `notes`; die Bahn hat kein Blatt in `courses` und keine Datei in `files`. Eine gewählte Variante wird als eigene Bahn `<Bahn> <Code>` gedruckt, mit einem Blatt in `courses` und einer Datei in `files`. `course_forked` informiert nur: Die Varianten einer Gabelung in IOF-XML drucken je ein eigenes Blatt.
 
@@ -1598,6 +1651,36 @@ Schlüssel, etwa ``freemapper-print.toml:24:1: field `layouts[1].elements[0].wid
 und sind vorerst Englisch. Nur die Meldung zu `hide_parts = ["base"]` (siehe „Die Grundfläche von Sprintkarten“ in
 Kapitel 6) kommt schon auf Deutsch. Die Regeln für Abdeckungen und ihre Meldungen stehen in Kapitel 11.
 
+### Hinweise zu OCAD-Dateien
+
+Diese Hinweise entstehen beim Lesen einer `.ocd`-Karte. Sie betreffen die Datei, nicht ein Blatt. `check` gibt sie
+deshalb einmal aus, vor den Hinweisen der Layouts, und `export --json` setzt sie an den Anfang von `notes`. Bei
+`check --json` stehen sie in `map_file`. `init` gibt sie nicht aus. Jede Zeile, die mit „Hinweis:“ beginnt, lässt
+`check` mit Exit-Code 1 enden; eine Zeile, die mit „Zur Information:“ beginnt, nicht. Die Symbolnummern sind die,
+die OCAD anzeigt, etwa `704.001`; „Grafiken“ und „Bilder“ stehen für Objekte ohne Symbolnummer. Eine Liste mit mehr
+als 20 Nummern endet mit „und N weitere“.
+
+| Art | Hinweis (gekürzt) | Bedeutung und Abhilfe |
+|---|---|---|
+| `ocd_symbol_unmapped` | „Hinweis: 12 Objekte der OCAD-Datei werden nicht gedruckt. Für diese Symbolnummern kennt das Programm kein passendes Symbol: …“ | Die Sätze haben kein Symbol mit dieser Nummer oder eines anderer Art (ein Liniensymbol für eine Fläche). Es wird nichts geraten. Wenn die Objekte wichtig sind, speichern Sie die Karte in OpenOrienteering Mapper als `.omap`. |
+| `ocd_mostly_unmapped` | „Hinweis: Nur 40 % der druckbaren Objekte der OCAD-Datei haben ein Symbol bekommen. Die Karte benutzt vermutlich eigene Symbolnummern. …“ | Weniger als die Hälfte der Objekte wird gedruckt. Die Karte folgt wahrscheinlich einem anderen Symbolsatz, etwa ISOM, oder den Nummern eines Vereins. Speichern Sie sie als `.omap` und drucken Sie diese Datei. |
+| `ocd_object_unsupported` | „Hinweis: 3 Objekte der OCAD-Datei werden nicht oder vereinfacht gedruckt. …“ | Grafiken, Bilder, Linientexte, Rechtecke, Objekte der Bahnlegung und Objekte ohne Koordinaten werden nicht gedruckt. Texte mit Rahmen oder Formatierung werden als einfacher Text gedruckt. Die Zahl schließt die Texte ein, die gedruckt werden, eine Karte mit nur solchen Texten bekommt den Hinweis also trotzdem. |
+| `ocd_objects_cut` | „Hinweis: Die OCAD-Datei ist nach 120 Objekten abgeschnitten. Die Objekte danach fehlen.“ | Der Objektindex der Datei endet in einer toten Verknüpfung, meist weil die Kopie unvollständig ist. Kopieren Sie die Datei neu oder speichern Sie sie in OCAD erneut. |
+| `ocd_template_ignored` | „Zur Information: Die OCAD-Datei hat 1 Hintergrundkarte. Das Programm druckt sie nicht.“ | Hintergrundkarten gehören nicht zum Druck. |
+| `ocd_hidden_ignored` | „Zur Information: 2 ausgeblendete Objekte der OCAD-Datei werden nicht gedruckt, wie auch OCAD sie nicht druckt.“ | Ausgeblendete Objekte und Objekte ausgeblendeter Symbole werden nicht gedruckt, wie in OCAD. |
+| `ocd_sheet_objects_ignored` | „Zur Information: 14 Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) werden nicht gedruckt.“ | Die Datei stammt von freemapper. freemapper-print setzt einen eigenen Titelblock und eine eigene Maßstabsleiste aufs Blatt, die Fläche für begehbares Gebiet wird nicht gelesen. |
+| `ocd_forest_symbols` | „Hinweis: Die Karte ist eine Waldkarte aus einer OCAD-Datei. Das Programm ordnet ihre Symbole den Sätzen für Sprint- und Schulkarten zu (ISSprOM 2019, Schulkarte 2019). Symbole, die nur Waldkarten haben, fehlen, und der Rest wird mit Sprintsymbolen gedruckt. …“ | Die Kartenart ist `forest`, und das Programm hat keinen ISOM-Satz. Speichern Sie die Karte in OpenOrienteering Mapper als `.omap` und drucken Sie diese Datei. Der Hinweis kommt vom Programm, nicht aus der Datei, er erscheint also auch bei einer `.ocd` ohne nicht zugeordnete Symbole. |
+
+Meldet ein neuerer Leser einen Code, der in dieser Tabelle fehlt, zeigt `check` eine Zeile mit dem Code, der Zahl der
+Objekte und den Symbolnummern. Sie beginnt mit „Zur Information:“, wenn der Leser den Code als Information kennzeichnet,
+und zählt dann nicht; sonst beginnt sie mit „Hinweis:“ und zählt.
+
+Das Programm lehnt eine OCAD-Datei in diesen Fällen ab, jeweils mit einem Satz: Das Dateiformat ist älter als 12
+(„Das OCAD-Dateiformat in Version … wird nicht unterstützt“); kein Symbol steht in den Sätzen, und der Satz nennt die
+ersten 20 Nummern; die Datei enthält nur Grafiken, Bilder, Linientexte oder Objekte der Bahnlegung; sie hat keine
+Kartenobjekte zum Drucken; sie hat keinen brauchbaren Maßstabsparameter; oder sie ist beschädigt, und der Satz sagt,
+wo.
+
 ### Hinweise zu den Bahnen
 
 Diese Hinweise erscheinen, wenn das Projekt eine Bahndatei hat. Hinweise zur Bahndatei selbst stehen einmal vor
@@ -1889,7 +1972,7 @@ freemapper-print masks corridor stadtsprint --points "-92,2.3;-60,4.4;-28,-2.5;-
 
 | Option | Bedeutung |
 |---|---|
-| `--points <X,Y;X,Y;…>` | die Linie als Punkte in Karten-mm mit der y-Achse nach oben, wie OOMs Statusleiste sie zeigt, Dezimalstellen mit Punkt. Mindestens 2 verschiedene Punkte, höchstens 1000. Pflicht. |
+| `--points <X,Y;X,Y;…>` | die Linie als Punkte in Karten-mm mit der y-Achse nach oben, wie die Statusleiste des Kartenprogramms sie zeigt, Dezimalstellen mit Punkt. Mindestens 2 verschiedene Punkte, höchstens 1000. Pflicht. |
 | `--width <MM>` | Breite des Korridors, 1 bis 100 mm. Ohne Angabe 10. |
 | `--course <NAME>` | die Bahn, deren Layout den Druckmaßstab für die Breite gibt |
 | `--assign` | die Bahn aus `--course` wird mit dem Korridor gedruckt. Braucht `--course`. |
@@ -2084,7 +2167,7 @@ Die Startseite hat drei Teile:
   mit Ordnername und Pfad. Ein Klick öffnet das Projekt im Editor. Ein Projekt, dessen Datei fehlt, steht nicht
   in der Liste.
 - **Projekt öffnen.** Wählen Sie den Ordner, in dem `freemapper-print.toml` liegt.
-- **Projekt anlegen.** Wählen Sie die Karte (`.omap`), wenn Sie möchten eine Bahndatei (`.ppen` oder IOF-XML 3.0,
+- **Projekt anlegen.** Wählen Sie die Karte (`.omap` oder `.ocd`), wenn Sie möchten eine Bahndatei (`.ppen` oder IOF-XML 3.0,
   `.xml`) und den Projektordner. Die Seite schlägt `Dokumente\freemapper\<Kartenname>-<Datum>` vor, den Ordner,
   in dem auch freemapper seine Karten ablegt. Sie können ihn ändern. Das Datum ist das UTC-Datum; kurz nach
   Mitternacht Ortszeit kann der Ordner daher den Vortag tragen. Gibt es den Ordner schon, hängt das Programm eine
