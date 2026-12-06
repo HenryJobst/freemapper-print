@@ -25,7 +25,7 @@ OpenOrienteering Mapper (OOM), and freemapper-print puts the finished map on pap
 
 What it does already:
 
-- print a finished OOM map (`.omap`) at the exact scale as a vector PDF, on A6 to A2 or a page size of your choice, also at a different scale
+- print a finished OOM map (`.omap`) or OCAD map (`.ocd`) at the exact scale as a vector PDF, on A6 to A2 or a page size of your choice, also at a different scale
   with the symbol sizes the standard prescribes (for example 1:3000 for the youngest classes with symbols at
   133 %);
 - one project file per event with any number of layouts: created with `init`, checked with `check`, written as
@@ -79,10 +79,11 @@ What it does already:
 - `freemapper-print update` installs the newest signed release over the program, `--rollback` goes back, and a daily
   check reports a newer version (from version 0.8.0 on; see Installation).
 - `check --json` and `export --json` print the result as one JSON document with a `version` field, for programs that call freemapper-print; the manual lists the fields.
+- read OCAD maps (`.ocd`, OCAD 12 and later) in every command, next to `.omap`: symbols are matched by number to the built-in sets (ISSprOM 2019, school map 2019), and `check` names every object it leaves out. Forest maps drawn to ISOM, own symbol sets and OCAD's own course-setting objects are not read yet (see the manual, chapter 5).
 
 Planned:
 
-- OCAD maps, later.
+- translating the symbols of an OCAD file that the built-in sets do not know, later.
 
 The program needs no OCAD and runs on macOS, Linux and Windows.
 
@@ -219,6 +220,8 @@ freemapper-print init citysprint --map rummelsburg.omap --title "Stadtsprint Rum
 freemapper-print check citysprint
 freemapper-print export citysprint
 ```
+
+The map may be an OCAD file (`--map rummelsburg.ocd`). `init` does not report what the import leaves out, so run `check` before the first `export` and read its notes.
 
 `init` creates the project file `freemapper-print.toml` in the folder `citysprint`: one layout at the map's
 scale on A4 or A3, a title block, a scale check bar and a proposed contour interval for you to check against the

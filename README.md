@@ -25,7 +25,7 @@ gezeichnet wird in OpenOrienteering Mapper (OOM), und freemapper-print bringt di
 
 Das kann es schon:
 
-- eine fertige Karte aus OOM (`.omap`) im exakten Druckmaßstab als Vektor-PDF ausgeben, auf A6 bis A2 oder einer frei gewählten Seitengröße, auch in
+- eine fertige Karte aus OOM (`.omap`) oder OCAD (`.ocd`) im exakten Druckmaßstab als Vektor-PDF ausgeben, auf A6 bis A2 oder einer frei gewählten Seitengröße, auch in
   einem anderen Maßstab mit den Symbolgrößen, die die Norm vorschreibt (zum Beispiel 1:3000 für die jüngsten
   Klassen mit Symbolen auf 133 %);
 - eine Projektdatei je Veranstaltung mit beliebig vielen Layouts: angelegt mit `init`, geprüft mit `check`, als
@@ -81,10 +81,11 @@ Das kann es schon:
   schreiben; jede Änderung steht sofort in der Projektdatei, mit Rückgängig und Wiederholen;
 - `freemapper-print update` installiert das neueste signierte Release über das Programm, `--rollback` kehrt zurück, und eine tägliche Prüfung meldet eine neuere Version (ab Version 0.8.0; siehe Installation).
 - `check --json` und `export --json` geben das Ergebnis als ein JSON-Dokument mit einem Feld `version` aus, für Programme, die freemapper-print aufrufen; das Handbuch listet die Felder.
+- OCAD-Karten (`.ocd`, OCAD 12 und neuer) in jedem Befehl lesen, neben `.omap`: Die Symbole werden über ihre Nummer den eingebauten Sätzen (ISSprOM 2019, Schulkarte 2019) zugeordnet, und `check` nennt jedes Objekt, das wegfällt. Waldkarten nach ISOM, eigene Symbolsätze und die Objekte der OCAD-Bahnlegung werden noch nicht gelesen (siehe Handbuch, Kapitel 5).
 
 Geplant ist:
 
-- später OCAD-Karten.
+- die Symbole einer OCAD-Datei übersetzen, die die eingebauten Sätze nicht kennen, später.
 
 Das Programm braucht kein OCAD und läuft auf macOS, Linux und Windows.
 
@@ -224,6 +225,8 @@ freemapper-print init stadtsprint --map rummelsburg.omap --title "Stadtsprint Ru
 freemapper-print check stadtsprint
 freemapper-print export stadtsprint
 ```
+
+Die Karte darf eine OCAD-Datei sein (`--map rummelsburg.ocd`). `init` meldet nicht, was der Import weglässt. Rufen Sie deshalb vor dem ersten `export` `check` auf und lesen Sie die Hinweise.
 
 `init` legt im Ordner `stadtsprint` die Projektdatei `freemapper-print.toml` an: ein Layout im Maßstab der
 Karte auf A4 oder A3, einen Titelblock, eine Kontrollstrecke und einen Vorschlag für die Äquidistanz, den Sie an
