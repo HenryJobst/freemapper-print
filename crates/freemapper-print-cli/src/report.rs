@@ -69,6 +69,12 @@ pub(crate) struct CheckOut {
     /// The first sheets of the courses, then of the layouts without a course, the limit in all.
     courses: Vec<SheetOut>,
     layouts: Vec<SheetOut>,
+    /// The courses with forks or loops: their number of variations, first codes and the codes that print. The first
+    /// ones up to the sheet limit.
+    variations: Vec<freemapper_print::variations::CourseVariations>,
+    /// How many courses with forks or loops were left out past the limit.
+    #[serde(skip_serializing_if = "is_zero")]
+    more_variations: usize,
     /// How many sheets were left out past the limit.
     #[serde(skip_serializing_if = "is_zero")]
     more_sheets: usize,
@@ -294,6 +300,8 @@ pub(crate) fn check_out(
         course_file,
         courses,
         layouts,
+        variations: result.variations.iter().take(max_sheets).cloned().collect(),
+        more_variations: result.variations.len().saturating_sub(max_sheets),
         more_sheets: sheets.cut,
         more_sheets_needing_attention,
         more: budget.cut,
@@ -324,6 +332,7 @@ mod tests {
             ),
             courses: Vec::new(),
             layouts: Vec::new(),
+            variations: Vec::new(),
         }
     }
 

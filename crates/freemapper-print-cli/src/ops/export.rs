@@ -6,15 +6,15 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use freemapper_print::export::{
-    ExportedCourse, export_courses, export_courses_single_file, export_layouts, select_courses,
-    select_layouts,
+    ExportedCourse, SelectError, export_courses, export_courses_single_file, export_layouts,
+    select_courses, select_layouts,
 };
 use freemapper_print::output;
 use freemapper_print::project::LoadedProject;
 use serde::Serialize;
 
 use super::check::course_file_notes;
-use super::{Notice, OpError, Sheet, load_project, read_courses, read_map};
+use super::{Notice, OpError, Sheet, load_project, read_courses_with, read_map};
 
 /// What to export.
 #[derive(Debug, Clone, Default)]
@@ -24,8 +24,11 @@ pub struct ExportArgs {
     /// Layout ids: these layouts as such, without courses. Empty: courses if the project has a course file,
     /// else every layout.
     pub layouts: Vec<String>,
-    /// Course names; empty for every course. Needs a course file.
+    /// Course names; empty for every course. Needs a course file. A course with forks or loops selects its chosen
+    /// variations, `<course> <code>` one variation.
     pub courses: Vec<String>,
+    /// Variation codes of the one course in `courses`; they replace the project's choice for this export.
+    pub variants: Vec<String>,
     /// All courses as the pages of one PDF. Needs a course file.
     pub single_file: bool,
     /// The output folder, which must exist; `None` for `out` next to the project file, created if missing.
@@ -101,6 +104,12 @@ pub fn export(
     args: &ExportArgs,
     progress: &mut dyn FnMut(ExportProgress<'_>) -> ControlFlow<()>,
 ) -> Result<ExportResult, OpError> {
+    // Variants belong to the one course they choose for; without it they would go unused.
+    if !args.variants.is_empty() && args.courses.is_empty() {
+        return Err(OpError::Selection(
+            freemapper_print::variations::SelectionError::VariantNeedsOneCourse,
+        ));
+    }
     let mut loaded = load_project(&args.project)?;
     let view_dir = apply_views(&mut loaded, &args.views)?;
     let layouts =
@@ -110,23 +119,48 @@ pub fn export(
         })?;
     let map = read_map(&loaded.map_path())?;
     // Layouts asked for by id are exported as such, without courses, also when the project has a course file.
-    let courses = if args.layouts.is_empty() {
-        read_courses(&loaded, &map)?
+    let read = if args.layouts.is_empty() {
+        read_courses_with(&loaded, &map, &args.courses, &args.variants)?
     } else {
         None
+    };
+    let (courses, names) = match read {
+        Some((courses, names)) => (Some(courses), names),
+        None => (None, Vec::new()),
     };
     if courses.is_none() && (!args.courses.is_empty() || args.single_file) {
         return Err(OpError::ExportNeedsCourseFile);
     }
     let selected = match &courses {
-        Some(courses) => Some(select_courses(courses, &args.courses).map_err(|unknown| {
-            OpError::UnknownCourse {
+        Some(courses) => Some(select_courses(courses, &names).map_err(|err| match err {
+            SelectError::Unknown(unknown) => OpError::UnknownCourse {
                 name: unknown.name,
                 known: unknown.known,
-            }
+            },
+            SelectError::NothingChosen {
+                course,
+                count,
+                first_codes,
+            } => OpError::NothingChosen {
+                course,
+                count,
+                first_codes,
+            },
         })?),
         None => None,
     };
+    // A choice of the project file that cannot print as asked stops the export before anything is written.
+    if let Some(courses) = &courses {
+        let errors: Vec<_> = courses
+            .variation_notes
+            .iter()
+            .filter(|n| n.is_error())
+            .cloned()
+            .collect();
+        if !errors.is_empty() {
+            return Err(OpError::VariationChoice(errors));
+        }
+    }
     let out_dir = out_dir(args.out_dir.as_deref(), &loaded, view_dir.as_deref())?;
     let map_scale = map.georef.scale_denominator;
     let kind = loaded.project.map.kind;
@@ -276,7 +310,8 @@ fn out_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ops::testing::viktoriapark_copy;
+    use crate::ops::testing::{variations_copy, variations_row, viktoriapark_copy};
+    use freemapper_print::variations::{SelectionError, VariationNote};
 
     #[test]
     fn viktoriapark_exports_its_course_and_reports_each_page() {
@@ -417,6 +452,63 @@ mod tests {
             "{err:?}"
         );
         assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+    }
+
+    fn export_err(dir: &std::path::Path, courses: &[&str], variants: &[&str]) -> OpError {
+        export(
+            &ExportArgs {
+                project: dir.to_path_buf(),
+                courses: courses.iter().map(|c| c.to_string()).collect(),
+                variants: variants.iter().map(|c| c.to_string()).collect(),
+                ..ExportArgs::default()
+            },
+            &mut |_| ControlFlow::Continue(()),
+        )
+        .unwrap_err()
+    }
+
+    #[test]
+    fn a_course_without_chosen_variations_is_nothing_chosen() {
+        let dir = variations_copy("luebeck-variations.ppen", false, "");
+        let err = export_err(dir.path(), &["Schleife"], &[]);
+        assert!(
+            matches!(&err, OpError::NothingChosen { course, count: 6, first_codes }
+                if course == "Schleife" && first_codes.len() == 6),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn an_unknown_project_code_stops_before_anything_is_written() {
+        let dir = variations_copy(
+            "luebeck-variations.ppen",
+            false,
+            &variations_row("Gabel", &["C"]),
+        );
+        let err = export_err(dir.path(), &[], &[]);
+        let OpError::VariationChoice(notes) = &err else {
+            panic!("{err:?}");
+        };
+        assert_eq!(
+            notes,
+            &[VariationNote::Unknown {
+                course: "Gabel".into(),
+                code: "C".into(),
+                valid: vec!["A".into(), "B".into()],
+            }]
+        );
+        assert!(!dir.path().join("out").exists());
+        // `--variant` replaces the project's choice, so the wrong code no longer counts.
+        let err = export_err(dir.path(), &["Gabel"], &["Z"]);
+        assert!(
+            matches!(&err, OpError::Selection(SelectionError::UnknownVariant { code, .. }) if code == "Z"),
+            "{err:?}"
+        );
+        let err = export_err(dir.path(), &["Kurz"], &["A"]);
+        assert!(
+            matches!(&err, OpError::Selection(SelectionError::VariantOnPlainCourse { course }) if course == "Kurz"),
+            "{err:?}"
+        );
     }
 
     #[test]

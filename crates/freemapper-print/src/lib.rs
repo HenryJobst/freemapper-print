@@ -18,6 +18,7 @@ pub mod print;
 pub mod project;
 pub mod scale;
 pub mod sheet;
+pub mod variations;
 
 // The map model, the course model and the number placement come from freemapper-core (ADR 0043), under the
 // module names they had here.

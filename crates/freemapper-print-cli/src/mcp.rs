@@ -97,7 +97,8 @@ struct InitIn {
 struct WindowIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// The course whose controls get a window.
+    /// The course whose controls get a window; for a course with forks or loops one of its variations, such as
+    /// "Gabel A".
     course: String,
     /// The controls with a window, by code ("31,32") or by place in the course ("2-5"). Default: all.
     controls: Option<String>,
@@ -162,7 +163,7 @@ enum ScopeIn {
 struct AcceptIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// The course.
+    /// The course; for a course with forks or loops one of its variations, such as "Gabel A".
     course: String,
     /// The control code.
     control: String,
@@ -485,7 +486,8 @@ struct DescriptionIn {
 struct DescriptionsListIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// Only this course of the course file. Default: every course.
+    /// Only this course of the course file, a variation such as "Gabel A", or the printed variations of a
+    /// course with forks or loops. Default: every course.
     course: Option<String>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
     lang: Option<String>,
@@ -559,6 +561,24 @@ struct AssignIn {
     lang: Option<String>,
 }
 
+/// The arguments of `set_variations`.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct VariationsIn {
+    /// Absolute path of freemapper-print.toml or of the folder that holds it.
+    project: String,
+    /// A course with forks or loops of the course file, by its name (not a variation such as "Gabel A").
+    course: String,
+    /// The variation codes that print, such as "A" or "CAB", in this order; upper and lower case count. They
+    /// replace the codes the course's row has. Left out or empty: the row chooses none.
+    #[serde(default)]
+    codes: Vec<String>,
+    /// The layout the course prints on. Left out: the layout it prints on now.
+    layout: Option<String>,
+    /// Language of the messages: "de" or "en". Default: the language the server started with.
+    lang: Option<String>,
+}
+
 /// The arguments of `export_project`, as the CLI's `export`.
 #[derive(Deserialize, rmcp::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -580,6 +600,10 @@ struct ExportIn {
     /// view a layout carries.
     #[serde(default)]
     views: Vec<String>,
+    /// Codes of the variations of the one course in courses that are exported, such as "A" or "CAB". Only
+    /// with exactly one course that has forks or loops; they replace the codes of the project file.
+    #[serde(default)]
+    variants: Vec<String>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
     lang: Option<String>,
 }
@@ -647,6 +671,11 @@ struct CoursesOut {
     /// How many courses were left out past [`MAX_ENTRIES`].
     #[serde(skip_serializing_if = "is_zero")]
     more_courses: usize,
+    /// The courses with forks or loops, up to [`MAX_ENTRIES`]: `course`, `count`, `first_codes`, `chosen`.
+    variation_courses: Vec<freemapper_print::variations::CourseVariations>,
+    /// How many courses with forks or loops were left out past [`MAX_ENTRIES`].
+    #[serde(skip_serializing_if = "is_zero")]
+    more_variation_courses: usize,
 }
 
 /// The result of `project_info`: the project with at most [`MAX_ENTRIES`] courses, mask variants and assignments.
@@ -656,6 +685,8 @@ struct InfoOut {
     info: ops::project::ProjectInfo,
     #[serde(skip_serializing_if = "is_zero")]
     more_courses: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    more_variation_courses: usize,
     #[serde(skip_serializing_if = "is_zero")]
     more_masks: usize,
     #[serde(skip_serializing_if = "is_zero")]
@@ -672,6 +703,7 @@ fn cap<T>(items: &mut Vec<T>, max: usize) -> usize {
 fn info_out(mut info: ops::project::ProjectInfo, max: usize) -> InfoOut {
     InfoOut {
         more_courses: cap(&mut info.courses, max),
+        more_variation_courses: cap(&mut info.variation_courses, max),
         more_masks: cap(&mut info.masks, max),
         more_assignments: cap(&mut info.assignments, max),
         info,
@@ -679,11 +711,13 @@ fn info_out(mut info: ops::project::ProjectInfo, max: usize) -> InfoOut {
 }
 
 fn courses_out(info: ops::project::ProjectInfo, max: usize) -> CoursesOut {
-    let mut courses = info.courses;
+    let (mut courses, mut variation_courses) = (info.courses, info.variation_courses);
     CoursesOut {
         courses_file: info.courses_file,
         more_courses: cap(&mut courses, max),
         courses,
+        more_variation_courses: cap(&mut variation_courses, max),
+        variation_courses,
     }
 }
 
@@ -1088,9 +1122,13 @@ impl PrintServer {
     #[tool(
         description = "What a project holds: title, map kind and scale, the map and course file it \
                        reads, the layouts with their elements, the courses with the layout and masks \
-                       each prints with, the mask variants and the assignments. At most 200 courses, \
-                       200 mask variants and 200 assignments come back; more_courses, more_masks and \
-                       more_assignments count the rest."
+                       each prints with, the mask variants and the assignments. A course with forks or \
+                       loops is not in courses under its own name; each of its printed variations is, \
+                       named like \"Gabel A\". variation_courses lists the courses with forks or loops \
+                       with course, count, count_saturated, first_codes and chosen (the codes that \
+                       print). At most 200 entries of each list come back; more_courses, \
+                       more_variation_courses, \
+                       more_masks and more_assignments count the rest."
     )]
     async fn project_info(
         &self,
@@ -1111,9 +1149,14 @@ impl PrintServer {
                        return the notes of each sheet. With a course file there is one sheet per \
                        course, then one per layout without a course. Each note has kind, severity \
                        (info, warning or error), course and message. needs_attention is true when a \
-                       note is more than info or a sheet could not be drawn, on any sheet. At most 200 \
-                       sheets and 200 notes come back; more_sheets and more count the rest, and \
-                       more_sheets_needing_attention counts the sheets left out that need attention."
+                       note is more than info or a sheet could not be drawn, on any sheet. At most \
+                       200 sheets and 200 notes come back; more_sheets and more count the rest, and \
+                       more_sheets_needing_attention counts the sheets left out that need attention. \
+                       variations lists the courses with forks or loops: course, count \
+                       (count_saturated is true when there are too many to count), first_codes and \
+                       chosen (the codes that print); more_variations counts those left out. A course \
+                       with forks or loops prints only the variations chosen for it, and \
+                       set_variations chooses them."
     )]
     async fn check_project(
         &self,
@@ -1130,10 +1173,14 @@ impl PrintServer {
     }
 
     #[tool(
-        description = "The courses of the project's course file in file order, each with its number \
-                       of controls, the layout it prints on and the masks its sheet applies. The list \
-                       is empty when the project has no course file. At most 200 courses come back; \
-                       more_courses counts the rest."
+        description = "The courses of the project's course file that print, in file order, each \
+                       with its number of controls, the layout it prints on and the masks its sheet \
+                       applies. The list is empty when the project has no course file. A course with \
+                       forks or loops is not in it under its own name; each of its printed variations \
+                       is, named like \"Gabel A\". variation_courses lists the courses with forks or \
+                       loops with course, count, first_codes (at most ten) and chosen, the codes that \
+                       print; none chosen means the course does not print. At most 200 entries of each \
+                       list come back; more_courses and more_variation_courses count the rest."
     )]
     async fn list_courses(
         &self,
@@ -1694,8 +1741,10 @@ impl PrintServer {
                        (rect_mm from the top left of the page, cell_mm, auto, and fallback true \
                        when no spot was free and warn printed it anyway; null when the box is left \
                        out or goes on a back page) and the notes about it. messages holds the lines \
-                       of descriptions list. course limits it to one course. At most 200 courses \
-                       come back; more_courses counts the rest."
+                       of descriptions list. course limits it to one course; the name of a course \
+                       with forks or loops gives its printed variations, and a variation such as \
+                       \"Gabel A\" works also when the project does not choose it. At most 200 \
+                       courses come back; more_courses counts the rest."
     )]
     async fn list_descriptions(
         &self,
@@ -1745,16 +1794,54 @@ impl PrintServer {
     }
 
     #[tool(
+        description = "Choose the variations of a course with forks or loops that print: writes \
+                       variations = [codes] on the course's [[assignments]] row, which keeps its mask. \
+                       codes replace the codes the row has; an empty list takes the choice back. Each \
+                       code must be a variation of the course; list_courses gives the count and the \
+                       first codes, and upper and lower case count. A team table under [sources] \
+                       assignments still adds its codes. layout moves the course to another layout as \
+                       well. Returns the assignment and change: added, changed or unchanged."
+    )]
+    async fn set_variations(
+        &self,
+        Parameters(args): Parameters<VariationsIn>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let VariationsIn {
+            project,
+            course,
+            codes,
+            layout,
+            lang,
+        } = args;
+        self.write(&context, lang.as_deref(), &project, move |texts, path| {
+            let result = ops::edit::set_variations(&ops::edit::VariationsArgs {
+                project: path.to_path_buf(),
+                course,
+                codes,
+                layout,
+            })
+            .map_err(|e| op_message(texts, e))?;
+            json(texts, &result)
+        })
+        .await
+    }
+
+    #[tool(
         description = "Write the PDFs of a project into out_dir, as the export command does. Without \
                        a course file it writes one PDF per layout, with one a PDF per course, named \
                        after the course. single_file puts the courses on the pages of one PDF \
                        instead. layouts prints the named layouts without courses and does not go \
-                       with courses or single_file. The tool replaces a PDF of the same name in \
-                       out_dir. Returns the files with their size, the notes of the sheets and the \
-                       reminder to print at actual size. views adds a training view for this export, as the layout's \
-                       view key does (see set_layout). At most 200 files and 200 notes come \
-                       back; more_files and more count the rest. When the client cancels the call, the export stops after the sheet \
-                       it is drawing."
+                       with courses, single_file or variants. The tool replaces a PDF of the same \
+                       name in out_dir. courses also takes one variation of a course with forks or \
+                       loops by its name, such as \"Gabel A\". variants names variations by code, \
+                       such as A or CAB: it needs exactly one entry in courses, and for this export \
+                       its codes replace those of the project file and the team table. A course \
+                       with forks or loops and no chosen variation is left out with a warning, and \
+                       naming it in courses fails the call. views adds a training view for this \
+                       export, as the layout's view key does (see set_layout). At most 200 files and \
+                       200 notes come back; more_files and more count the rest. When the client \
+                       cancels the call, the export stops after the sheet it is drawing."
     )]
     async fn export_project(
         &self,
@@ -1768,6 +1855,7 @@ impl PrintServer {
             layouts,
             single_file,
             views,
+            variants,
             lang,
         } = args;
         let (texts, path) = match self.prepare(lang.as_deref(), &project) {
@@ -1810,6 +1898,7 @@ impl PrintServer {
                     single_file,
                     out_dir: Some(out_dir),
                     views,
+                    variants,
                 },
                 &mut |progress| {
                     if let ops::export::ExportProgress::Page { mode, page } = &progress
@@ -2229,12 +2318,13 @@ mod tests {
                 "set_description_placement",
                 "set_element",
                 "set_layout",
+                "set_variations",
                 "update_project",
             ]
         );
         let required = |name: &str| match name {
             "init_project" => json!(["folder", "map"]),
-            "masks_window" | "assign_mask" => json!(["project", "course"]),
+            "masks_window" | "assign_mask" | "set_variations" => json!(["project", "course"]),
             "masks_corridor" => json!(["project", "points"]),
             "numbers_accept" => json!(["project", "course", "control", "scope"]),
             "set_layout" => json!(["project", "id"]),
@@ -2950,6 +3040,7 @@ mod tests {
                 json!({ "project": "p", "id": "t", "kind": "text", "anchor": anchor }),
             ),
             ("assign_mask", json!({ "project": "p", "course": "A" })),
+            ("set_variations", json!({ "project": "p", "course": "A" })),
             ("update_project", json!({ "project": "p" })),
             (
                 "update_project",
@@ -3794,6 +3885,61 @@ mod tests {
     }
 
     #[test]
+    fn variation_courses_are_capped_and_the_agent_texts_name_the_tools() {
+        let dir = crate::ops::testing::variations_copy("luebeck-variations.ppen", false, "");
+        let info = ops::project::info(&ops::project::InfoArgs {
+            project: dir.path().to_path_buf(),
+        })
+        .unwrap();
+        assert_eq!(info.variation_courses.len(), 2);
+        // The base name of a course with forks or loops is never one of the courses.
+        assert!(
+            info.courses
+                .iter()
+                .all(|c| c.name != "Gabel" && c.name != "Schleife")
+        );
+        let list = serde_json::to_value(courses_out(info.clone(), 1)).unwrap();
+        assert_eq!(
+            list["variation_courses"].as_array().unwrap().len(),
+            1,
+            "{list}"
+        );
+        assert_eq!(list["variation_courses"][0]["course"], "Gabel", "{list}");
+        assert_eq!(list["more_variation_courses"], 1, "{list}");
+        let capped = serde_json::to_value(info_out(info, 1)).unwrap();
+        assert_eq!(capped["more_variation_courses"], 1, "{capped}");
+        for lang in crate::text::available() {
+            let texts = Texts::for_agent(&lang);
+            let many = crate::variation_note_line(
+                &texts,
+                &freemapper_print::variations::VariationNote::Unchosen {
+                    course: "Acht".into(),
+                    count: 40_320,
+                    codes: Vec::new(),
+                },
+            );
+            assert!(many.contains("check_project"), "{many}");
+            assert!(many.contains("export_project"), "{many}");
+            assert!(!many.contains("--variant"), "{many}");
+            let too_many = op_message(
+                &texts,
+                ops::OpError::Selection(
+                    freemapper_print::variations::SelectionError::TooManyVariants {
+                        course: "Acht".into(),
+                        given: 501,
+                        max: 500,
+                    },
+                ),
+            );
+            assert!(
+                too_many.contains("variants") && too_many.contains("501"),
+                "{too_many}"
+            );
+            assert!(!too_many.contains("--variant"), "{too_many}");
+        }
+    }
+
+    #[test]
     fn long_lists_of_info_check_and_init_are_capped() {
         let dir = luebeck_copy();
         let info = ops::project::info(&ops::project::InfoArgs {
@@ -3894,6 +4040,7 @@ mod tests {
                 single_file: false,
                 out_dir: Some(out.path().to_path_buf()),
                 views: Vec::new(),
+                variants: Vec::new(),
             },
             &mut |_| ControlFlow::Continue(()),
         )

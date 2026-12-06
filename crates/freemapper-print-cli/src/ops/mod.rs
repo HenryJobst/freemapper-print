@@ -21,13 +21,14 @@ pub mod project;
 
 use std::path::{Path, PathBuf};
 
-use freemapper_print::courses::{LoadedCourses, load_courses};
+use freemapper_print::courses::{LoadedCourses, fit_course_file, load_courses, read_course_file};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::omap::read::read_map_file;
 use freemapper_print::print::{Orientation, Paper, PrintReport};
 use freemapper_print::project::{LayoutSpec, LoadedProject};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::SheetReport;
+use freemapper_print::variations::resolve_selection;
 use serde::Serialize;
 
 pub use error::OpError;
@@ -83,6 +84,107 @@ pub fn read_courses(
     map: &MapDocument,
 ) -> Result<Option<LoadedCourses>, OpError> {
     load_courses(loaded, map).map_err(|err| OpError::Courses(anyhow::Error::new(err)))
+}
+
+/// The course file of the project, read and fitted to `map` with what a run asks of the variations, and the
+/// names to select; `None` when the project names no course file. `courses` and `variants` are the selection
+/// of the run ([`resolve_selection`]): `variants` replace the project's choice for the one course of `courses`,
+/// and `<course> <code>` in `courses` adds that variation.
+pub fn read_courses_with(
+    loaded: &LoadedProject,
+    map: &MapDocument,
+    courses: &[String],
+    variants: &[String],
+) -> Result<Option<(LoadedCourses, Vec<String>)>, OpError> {
+    let courses_error = |err| OpError::Courses(anyhow::Error::new(err));
+    let Some(file) = read_course_file(loaded).map_err(courses_error)? else {
+        return Ok(None);
+    };
+    let selection = resolve_selection(&file, courses, variants).map_err(OpError::Selection)?;
+    let fitted = fit_course_file(loaded, map, file, &selection.request).map_err(courses_error)?;
+    Ok(Some((fitted, selection.names)))
+}
+
+/// The course file of the project, read and fitted to `map` so that the course `name` gets a sheet: a variation
+/// `<course> <code>` that the project file does not choose is chosen for this run, as `export --course` does.
+/// `None` when the project names no course file. A code the course lacks is [`OpError::Selection`].
+pub fn read_courses_for(
+    loaded: &LoadedProject,
+    map: &MapDocument,
+    name: &str,
+) -> Result<Option<LoadedCourses>, OpError> {
+    Ok(read_courses_with(loaded, map, &[name.to_string()], &[])?.map(|(courses, _)| courses))
+}
+
+/// The event course `name` for a command that draws its sheet. The name of a course with forks or loops is
+/// [`OpError::NeedsVariation`], which names its first codes; any other unknown name is a usage error that lists
+/// the event courses, printed variations included.
+pub fn sheet_course<'a>(
+    courses: &'a LoadedCourses,
+    name: &str,
+) -> Result<&'a freemapper_print::course::Course<freemapper_print::omap::MapCoord>, OpError> {
+    if let Some(course) = courses.event.courses.iter().find(|c| c.name == name) {
+        return Ok(course);
+    }
+    if let Some(v) = courses.variations.iter().find(|v| v.course == name) {
+        return Err(OpError::NeedsVariation {
+            course: v.course.clone(),
+            first_codes: v.first_codes.clone(),
+        });
+    }
+    Err(OpError::UnknownCourse {
+        name: name.to_string(),
+        known: courses
+            .event
+            .courses
+            .iter()
+            .map(|c| c.name.clone())
+            .collect(),
+    })
+}
+
+/// The course names of the event, then each course with forks or loops not among them: what a selection may
+/// name.
+pub fn known_course_names(courses: &LoadedCourses) -> Vec<String> {
+    let mut known: Vec<String> = courses
+        .event
+        .courses
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
+    for v in &courses.variations {
+        if !known.contains(&v.course) {
+            known.push(v.course.clone());
+        }
+    }
+    known
+}
+
+/// The event course `name`, or a usage error that lists the courses.
+pub fn event_course<'a>(
+    courses: &'a LoadedCourses,
+    name: &str,
+) -> Result<&'a freemapper_print::course::Course<freemapper_print::omap::MapCoord>, OpError> {
+    courses
+        .event
+        .courses
+        .iter()
+        .find(|c| c.name == name)
+        .ok_or_else(|| OpError::UnknownCourse {
+            name: name.to_string(),
+            known: known_course_names(courses),
+        })
+}
+
+/// The course whose project rows a command given `name` writes: for a printed variation its course with forks
+/// or loops, for such a course its own name, else the event course `name`. Any other name is a usage error that
+/// lists the courses. Load `courses` with [`read_courses_for`], so that a variation the project does not choose
+/// counts too.
+pub fn settings_course(courses: &LoadedCourses, name: &str) -> Result<String, OpError> {
+    if courses.variations.iter().any(|v| v.course == name) {
+        return Ok(name.to_string());
+    }
+    event_course(courses, name).map(|c| courses.settings_name(&c.name).to_string())
 }
 
 /// The page size, scales and factors of a printed page: what the first line about a sheet names.
@@ -275,6 +377,50 @@ pub(crate) mod testing {
             std::fs::copy(viktoriapark().join(name), dir.path().join(name)).unwrap();
         }
         dir
+    }
+
+    /// A project in a temporary folder on the Lübeck map with the course file `ppen` of the library's fixtures
+    /// (`luebeck-variations.ppen`: `Kurz`, `Gabel` with codes A and B, `Schleife` with six), the team table
+    /// `luebeck-teams.xml` when `teams`, one layout `a4` and `rows` after it.
+    pub fn variations_copy(ppen: &str, teams: bool, rows: &str) -> tempfile::TempDir {
+        let fixtures = PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../freemapper-print/tests/fixtures/courses"
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::copy(
+            luebeck().join("luebeck.omap"),
+            dir.path().join("luebeck.omap"),
+        )
+        .unwrap();
+        std::fs::copy(fixtures.join(ppen), dir.path().join("courses.ppen")).unwrap();
+        let mut sources = "map = \"luebeck.omap\"\ncourses = \"courses.ppen\"\n".to_string();
+        if teams {
+            std::fs::copy(
+                fixtures.join("luebeck-teams.xml"),
+                dir.path().join("teams.xml"),
+            )
+            .unwrap();
+            sources.push_str("assignments = \"teams.xml\"\n");
+        }
+        std::fs::write(
+            dir.path().join(freemapper_print::project::FILE_NAME),
+            format!(
+                "format = 1\n[event]\ntitle = \"Staffel\"\n[sources]\n{sources}[map]\nkind = \"sprint\"\n\
+                 [[layouts]]\nid = \"a4\"\n{rows}"
+            ),
+        )
+        .unwrap();
+        dir
+    }
+
+    /// The `[[assignments]]` row of `course` on layout `a4` with the variation codes `codes`.
+    pub fn variations_row(course: &str, codes: &[&str]) -> String {
+        let list: Vec<String> = codes.iter().map(|c| format!("\"{c}\"")).collect();
+        format!(
+            "[[assignments]]\ncourse = \"{course}\"\nlayout = \"a4\"\nvariations = [{}]\n",
+            list.join(", ")
+        )
     }
 
     /// A copy of the Lübeck courses example (courses A and B on `a4-4000`, C on `a3-3000`) in a temporary folder.

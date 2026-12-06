@@ -11,7 +11,7 @@ use freemapper_print::project::{self, LoadedProject};
 use freemapper_print::sheet::{LogoCache, SheetNote};
 use serde::Serialize;
 
-use super::{OpError, load_project, read_courses, read_map};
+use super::{OpError, load_project, read_courses_for, read_map, sheet_course};
 
 /// Where a correction applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,23 +66,11 @@ pub struct AcceptResult {
 pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses(&loaded, &map)? else {
+    // A variation the project does not choose gets its sheet for this run.
+    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
         return Err(OpError::NumbersNeedCourseFile);
     };
-    let course = courses
-        .event
-        .courses
-        .iter()
-        .find(|c| c.name == args.course)
-        .ok_or_else(|| OpError::UnknownCourse {
-            name: args.course.clone(),
-            known: courses
-                .event
-                .courses
-                .iter()
-                .map(|c| c.name.clone())
-                .collect(),
-        })?;
+    let course = sheet_course(&courses, &args.course)?;
     let mut known: Vec<String> = Vec::new();
     for stop in &course.stops {
         if !known.contains(&stop.control) {
@@ -96,9 +84,11 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
             known,
         });
     }
-    let layout = layout_for(&loaded.project, &course.name).0;
+    // A variation has no rows of its own: its correction is the one of its course with forks or loops.
+    let settings = courses.settings_name(&course.name);
+    let layout = layout_for(&loaded.project, settings).0;
     let scope = match args.scope {
-        AcceptScope::Sheet => Scope::Course(course.name.clone()),
+        AcceptScope::Sheet => Scope::Course(settings.to_string()),
         AcceptScope::Layout => Scope::Layout(layout.id.clone()),
     };
     let exists = loaded.project.numbers.iter().any(|n| {
@@ -149,11 +139,17 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
     let direction = (direction * 10.0).round() / 10.0;
     let gap = (gap * 100.0).round() / 100.0;
     // The course file's own position (level 2), so that `check` notices when the file moves the number.
-    let base_seen = freemapper_print::numbers::resolve(course, &courses.event, &loaded, &layout.id)
-        .into_iter()
-        .find(|n| n.control == args.control)
-        .and_then(|n| n.base)
-        .map(freemapper_print::course::NumberPlacement::from);
+    let base_seen = freemapper_print::numbers::resolve(
+        course,
+        &courses.event,
+        &loaded,
+        &layout.id,
+        courses.settings_name(&course.name),
+    )
+    .into_iter()
+    .find(|n| n.control == args.control)
+    .and_then(|n| n.base)
+    .map(freemapper_print::course::NumberPlacement::from);
     let (scope_layout, scope_course) = match &scope {
         Scope::Layout(l) => (Some(l.clone()), None),
         Scope::Course(c) => (None, Some(c.clone())),
@@ -211,11 +207,14 @@ fn layout_conflicts(
     let logos = LogoCache::new();
     let mut blocked = Vec::new();
     for c in &courses.event.courses {
-        let on_layout = layout_for(&loaded.project, &c.name).0.id == layout_id;
+        let settings = courses.settings_name(&c.name);
+        let on_layout = layout_for(&loaded.project, settings).0.id == layout_id;
         let visits = c.stops.iter().any(|s| s.control == correction.control);
-        let own = loaded.project.numbers.iter().any(|n| {
-            n.control == correction.control && n.course.as_deref() == Some(c.name.as_str())
-        });
+        let own = loaded
+            .project
+            .numbers
+            .iter()
+            .any(|n| n.control == correction.control && n.course.as_deref() == Some(settings));
         if !on_layout || !visits || own {
             continue;
         }

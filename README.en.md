@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-979-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1080-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-85-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-86-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -39,6 +39,10 @@ What it does already:
   setting) in the project file, and read them again on every run;
 - one sheet per course, with the course overprint in purple, split into lower and upper purple, and the control
   description from Purple Pen files (IOF XML has no descriptions);
+- courses with forks and loops from Purple Pen (relays, mass starts): each chosen variation prints as a sheet and a
+  PDF of its own, `<course> <code>`, with the control numbers and control description of its own route. The
+  variations to print come from the course's assignment in the project file (over MCP the tool `set_variations`
+  writes it), from Purple Pen's relay team table, or from `export --variant`;
 - control numbers where the course file puts them, or placed by the program so that they leave legs, circles and
   the map's point and line symbols free; `check` suggests a better place, `numbers accept` writes it into the
   project;
@@ -65,7 +69,7 @@ What it does already:
   of the courses it applies to;
 - `check` warns about controls, mandatory legs, out-of-bounds areas and other course overprint that lie under a
   mask;
-- an MCP server (`freemapper-print mcp`) with seventeen tools, through which an AI agent such as Claude Code reads
+- an MCP server (`freemapper-print mcp`) with eighteen tools, through which an AI agent such as Claude Code reads
   and checks a project, enters masks, number positions, description placements, layouts and sheet elements, and writes the PDFs;
 - messages and help in German and English; a full disk leaves no half-written PDF, and the program never writes
   through a link at the target.
@@ -252,8 +256,9 @@ program searches, and a back page when none is free. `descriptions` shows where 
 
 `export` writes one PDF per course into the folder `out`, named after the course. `--course <NAME>` (repeatable)
 exports only those courses, `--single-file` writes all courses into one PDF with a page per course, and `--layout`
-exports a layout without courses. The [manual](docs/manual/en.md#8-courses) goes through the project file keys, the
-fit errors and the notes.
+exports a layout without courses. For a course with forks or loops, `--course Gabel --variant A --variant B`
+exports those two variations; `check` lists the codes. The [manual](docs/manual/en.md#8-courses) goes through the
+project file keys, the fit errors and the notes.
 
 ### Window and corridor orienteering
 

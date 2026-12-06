@@ -22,8 +22,10 @@ use serde::Serialize;
 pub use freemapper_print::project::Change;
 
 use super::edit::edit_error;
-use super::masks::find_course;
-use super::{Notice, OpError, load_project, read_courses, read_map};
+use super::{
+    Notice, OpError, load_project, read_courses, read_courses_for, read_map, settings_course,
+    sheet_course,
+};
 
 /// Where a description goes, as `set` takes it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -241,10 +243,11 @@ fn write_row(
 pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses(&loaded, &map)? else {
+    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
-    let course = find_course(&courses, &args.course)?.name.clone();
+    // A variation has no row of its own: the row of its course with forks or loops places its box.
+    let course = settings_course(&courses, &args.course)?;
     check_cell(args.cell_mm)?;
     let mut row = loaded
         .project
@@ -301,15 +304,17 @@ pub fn pinned_cell(cell_mm: f64, min_cell_mm: f64) -> Option<f64> {
 pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<DescriptionSet, OpError> {
     let loaded = load_project(project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses(&loaded, &map)? else {
+    let Some(courses) = read_courses_for(&loaded, &map, course)? else {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
-    let course = find_course(&courses, course)?;
+    let course = sheet_course(&courses, course)?;
+    // The spot is found on the sheet of `course`; the row is the one of its course with forks or loops.
+    let settings = courses.settings_name(&course.name).to_string();
     let refuse = |reason| OpError::DescriptionNotAccepted {
-        course: course.name.clone(),
+        course: settings.clone(),
         reason,
     };
-    let Some(old) = loaded.project.description_placement(&course.name) else {
+    let Some(old) = loaded.project.description_placement(&settings) else {
         return Err(refuse(Refusal::NoRow));
     };
     if matches!(old.at, DescriptionAt::Fixed(_)) {
@@ -324,7 +329,7 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
         .ok_or_else(|| refuse(Refusal::NoSpot))?;
     let anchor = page_anchor(found.rect, report.print.page_mm);
     let row = DescriptionPlacement {
-        course: course.name.clone(),
+        course: settings.clone(),
         at: DescriptionAt::Fixed(anchor),
         fallback: old.fallback,
         cell_mm: pinned_cell(found.cell_mm, loaded.project.print.min_cell_mm()),
@@ -336,11 +341,32 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
 pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLine>, OpError> {
     let loaded = load_project(project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses(&loaded, &map)? else {
+    let read = match &course {
+        Some(name) => read_courses_for(&loaded, &map, name)?,
+        None => read_courses(&loaded, &map)?,
+    };
+    let Some(courses) = read else {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
     let wanted: Vec<_> = match &course {
-        Some(name) => vec![find_course(&courses, name)?],
+        // The name of a course with forks or loops lists its printed variations, in the order chosen.
+        Some(name) => match courses.variations.iter().find(|v| &v.course == name) {
+            Some(v)
+                if !v.chosen.is_empty()
+                    && !courses.event.courses.iter().any(|c| &c.name == name) =>
+            {
+                let names: Vec<String> = v
+                    .chosen
+                    .iter()
+                    .map(|code| freemapper_print::course::variation_name(name, code))
+                    .collect();
+                names
+                    .iter()
+                    .filter_map(|n| courses.event.courses.iter().find(|c| &c.name == n))
+                    .collect()
+            }
+            _ => vec![sheet_course(&courses, name)?],
+        },
         None => courses.event.courses.iter().collect(),
     };
     let logos = LogoCache::new();
@@ -348,8 +374,9 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
     for c in wanted {
         let (_, report) =
             course_sheet_report(&loaded, &map, &courses, c, &logos).map_err(OpError::Export)?;
-        let row = loaded.project.description_placement(&c.name);
-        let id = box_id(&loaded, layout_for(&loaded.project, &c.name).0);
+        let settings = courses.settings_name(&c.name);
+        let row = loaded.project.description_placement(settings);
+        let id = box_id(&loaded, layout_for(&loaded.project, settings).0);
         lines.push(DescriptionLine {
             course: c.name.clone(),
             row: row.cloned(),

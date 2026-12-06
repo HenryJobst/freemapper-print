@@ -20,8 +20,10 @@ Tell the person before you start:
 - Map kinds are `sprint`, `schoolyard` and `forest`. A print scale larger than the map scale enlarges the symbols
   as the standard prescribes. A scale that is not standard for the kind (a reduction) prints with a warning and
   is for training only.
-- A course with alternative controls at one stop or with forks and loops (Purple Pen variations) is left out with
-  a note. Purple Pen's IOF XML export writes each variation as a course of its own.
+- A course with forks and loops (Purple Pen variations) prints only the variations someone chooses, one sheet and
+  one PDF per variation, named `<course> <code>`. Without a choice it is left out with a note that gives the
+  number of variations and, up to 50, their codes. A course with alternative controls at one stop (IOF XML) is
+  left out with a note.
 - There is no automatic corridor for corridor orienteering, because no rule says where it runs. The person or
   you supply the line.
 - The PDF is only exact if it is printed at actual size (100 %, no "fit to page").
@@ -119,7 +121,7 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 | `init <folder> --map <file>` | Creates the project file. `--title`, `--kind sprint\|schoolyard\|forest`, `--courses <.ppen or .xml>`. |
 | `init <folder> --update` | Takes what is new in the project's course file into an existing project: a layout per print scale that no course layout (`crop = true`) has, an assignment per course without one; nothing else changes, and an assigned course whose scale changed stays (delete its assignment in the file, run it again). `--courses` only if the project has no course file (a different file is refused, exit 2), `--dry-run`. The report goes to stdout; it also lists stale entries and removes none. `--map`, `--title`, `--kind` are refused. |
 | `check <project>` | Draws every layout or course without writing a file and lists the notes. `--json` prints the result as one JSON document (below). |
-| `export <project>` | One PDF per layout, or per course with a course file. `--layout <id>`, `--course <name>` (repeatable), `--single-file`, `--view <view>` (as for `render`; the PDFs then go to `out/<view>` unless you give `--out-dir`), `--out-dir <dir>` (default: `out` next to the project file, created if missing), `--json` (the files and notes as one JSON document, below). |
+| `export <project>` | One PDF per layout, or per course with a course file. `--layout <id>`, `--course <name>` (repeatable; `"<course> <code>"` is one variation of a course with forks or loops), `--variant <code>` (repeatable, with exactly one `--course`: only these variations of that course, instead of the project's choice), `--single-file`, `--view <view>` (as for `render`; the PDFs then go to `out/<view>` unless you give `--out-dir`), `--out-dir <dir>` (default: `out` next to the project file, created if missing), `--json` (the files and notes as one JSON document, below). |
 | `masks window <project> --course <name>` | `--controls`, `--radius`, `--radius-for CODE=MM`, `--gap`, `--no-start`, `--no-finish`, `--id`, `--assign`. Windows never overlap: `--gap` mm on paper (default 3) stay between two, and windows too close for that get a smaller radius, down to 5 mm. |
 | `masks corridor <project> --points "x,y;x,y"` | `--width`, `--id`, `--course`, `--assign`. |
 | `frames <project>` | Adds a layout for each paper frame of the map (`templates/paper-frame.omap`, A6 to A2) that no layout prints yet; `init` does it for a new project. `--dry-run` only reports. It never changes a layout. |
@@ -135,7 +137,10 @@ freemapper-print export <folder> --out-dir /path/to/pdfs
 to stderr, `check` and `export` included. Stdout holds the list of `descriptions`, the report of `init --update` and
 the JSON document of `check --json` and `export --json`; errors go to stderr. Exit codes: 0 on success; 1 when a file cannot be loaded, drawn or written, when `check` finds notes
 (notes marked Info do not count) or when `init` finds an existing project file; 2 when the command line is wrong,
-for example an unknown layout, course or control; 10 when `update --check` finds a newer version. `export` exits 0 when every PDF is written, even with notes.
+for example an unknown layout, course, control or variation code, or a course with forks or loops and no variation
+chosen; 10 when `update --check` finds a newer version. `export` exits 0 when every PDF is written, even with notes,
+and 1 without writing anything when the project file chooses a variation that cannot print (a note of severity
+`error`).
 
 After `init`, `check`, `export` and `render` the program may print one line on stderr that a newer version exists. Pass
 it on to the person in your own words and ask before you run `update --yes`; do not update on your own. In mode `install` the person has asked for updates
@@ -159,14 +164,48 @@ fields do not raise it, so ignore fields you do not know. Read the codes (`kind`
 error stdout is empty and the message is text on stderr, so read stdout only after exit code 0 (for `check` also 1).
 `check` exits 1 when `needs_attention` is true and then prints the document; exit 1 with an empty stdout is an error.
 `paper` is left out for a layout with its own `page_mm`; `print.page_mm` (`[width, height]` in mm) is the real size.
-`out_dir` and the file paths are absolute. A course that is left out of the print (forks or loops, alternative
-controls at one stop) comes as a note of kind `course_variations` or `course_alternative_controls` in `course_file`
-(`check`) or `notes` (`export`), with the course in `course`. The manual (chapter 5) lists every field and every
-`kind`.
+`out_dir` and the file paths are absolute. A course that is left out of the print comes as a note of kind
+`course_variations` (forks or loops, no variation chosen), `course_variations_unreadable` (forks or loops the
+program cannot read) or `course_alternative_controls` in `course_file` (`check`) or `notes` (`export`), with the
+course in `course`. A printed variation is a course of its own named `<course> <code>`. `check --json` has
+`variations`: per course with forks or loops its `course`, `count`, `count_saturated` (true when there are too many
+to count), `first_codes` (at most ten) and `chosen` (the codes that print). The notes about choosing have kinds
+starting with `variation_`; `variation_unknown`, `variation_too_many`, `variation_too_many_in_all` and
+`variation_name_taken` are errors that stop `export`. `stale_variation_row` means a row of the project file names a
+variation and has no effect. The manual (chapters 5 and 8) lists
+every field and every `kind`.
+
+### Forks and loops
+
+A Purple Pen course with forks or loops has variations, each named `<course> <code>` by the letters of its
+branches in running order (`Gabel A`, `Schleife CAB`). Codes are case-sensitive. Only chosen variations print, and
+there are three ways to choose:
+
+- `variations = ["A", "B"]` on the course's `[[assignments]]` row in the project file (edit the file; over MCP,
+  `set_variations`);
+- a team table: `assignments = "teams.xml"` under `[sources]`, the IOF XML 3.0 relay export of Purple Pen; every
+  variation a team runs counts as chosen, added to the row's codes;
+- `export --course "Gabel" --variant B --variant A` (exactly one `--course`; replaces the row and the team table
+  for this export), or `export --course "Gabel A"` for one variation. Over MCP: `export_project` with `variants`
+  and one entry in `courses`.
+
+Get the codes from the note of an unchosen course, from the `check` line of the course, from `check --json`
+`variations` or from `variation_courses` of `list_courses`; do not guess them. A variation has no rows of its own:
+the course's layout, mask, description placement and number corrections apply to every variation, and commands
+given a variation name (`numbers accept`, `descriptions set`/`accept`, `masks window --assign`) write the course's
+row. `masks window --course "Gabel A" --assign` builds windows around variation A and gives them to every variation
+of `Gabel`; run `check` for controls of other variations under the mask. These commands also take a variation the
+project file does not choose. `numbers accept`, `masks window` and `descriptions accept` refuse the course name
+itself (exit 2, the message names its first codes); `descriptions --course Gabel` lists the chosen variations. Never
+write a row for a variation (`course = "Gabel A"`): it has no effect, and `check` warns. A code in `variations` that
+the course lacks stops `export` with exit 1, even when `--course` selects another course. At most 500 variations of
+one course and 2000 over all courses print in one run. A team-table code the course lacks
+is a warning; the export goes on. The manual, chapter 8 "Forks and loops", has the details.
 
 ### What the command line does not cover
 
-The MCP tools `project_info`, `list_courses`, `set_layout`, `set_element` and `assign_mask` have no command. Over
+The MCP tools `project_info`, `list_courses`, `set_layout`, `set_element`, `assign_mask` and `set_variations` have
+no command. Over
 the command line you do their work in the project file `freemapper-print.toml`, which is plain text with
 comments: read it for the layouts, elements, masks and assignments; edit it for layout, element and assignment
 changes. [The manual](docs/manual/en.md) (chapters 5 to 8) lists every key. Edit with care, keep the comments,
@@ -182,7 +221,8 @@ controls are listed by `check` and `export`, or read them from the course file.
    sits badly, a control under a mask or a map that does not fit the courses are worth a decision. Do not
    export yet if `check` exits 1, unless the person says so.
 4. Adjust: `masks window`, `masks corridor` (with `--assign`), `numbers accept`, `descriptions set`, or edit the
-   project file for layouts and elements. Run `check` again.
+   project file for layouts, elements and the `variations` of a course with forks or loops (ask the person which
+   codes). Run `check` again.
 5. `export` into a folder the person names (it must exist). Tell them where the PDFs are.
 
 An export of many courses can take a while. A command that runs longer than your default command timeout needs
@@ -219,14 +259,15 @@ the `more_*` fields count the rest.
 
 | Tool | Parameters (besides `project`, `lang`) | What it does |
 |---|---|---|
-| `project_info` | none | Title, map kind and scale, the map and course file, layouts with their elements, courses with layout and masks, mask variants, assignments. |
-| `check_project` | none | Draws every sheet in memory and returns the notes (`kind`, `severity` `info`/`warning`/`error`, `course`, `message`) and `needs_attention`. A course with a `[[description_placements]]` row also gets `description`: `rect_mm` (`x`, `y`, `width`, `height`, mm from the top left of the page), `cell_mm`, `auto`, and `fallback` (true when `warn` placed it). |
-| `list_courses` | none | The courses in file order with number of controls, layout and masks. |
+| `project_info` | none | Title, map kind and scale, the map and course file, layouts with their elements, courses with layout and masks (printed variations included), mask variants, assignments, and `variation_courses` (as in `list_courses`). |
+| `check_project` | none | Draws every sheet in memory and returns the notes (`kind`, `severity` `info`/`warning`/`error`, `course`, `message`) and `needs_attention`. A course with a `[[description_placements]]` row also gets `description`: `rect_mm` (`x`, `y`, `width`, `height`, mm from the top left of the page), `cell_mm`, `auto`, and `fallback` (true when `warn` placed it). `variations` lists the courses with forks or loops with `course`, `count`, `count_saturated`, `first_codes` and `chosen`; `more_variations` counts the rest. |
+| `list_courses` | none | The courses that print, in file order, with number of controls, layout and masks; a printed variation is one of them. `variation_courses` lists each course with forks or loops: `course`, `count` (number of variations), `first_codes` (at most ten) and `chosen` (the codes that print; empty means it does not print). `more_variation_courses` counts past 200. |
 | `init_project` | `folder`, `map`; optional `courses`, `kind` (`sprint`, `schoolyard`, `forest`), `title` | Writes a new `freemapper-print.toml`. Refuses a folder that has one. With a course file: one layout per print scale and an assignment per course. |
 | `update_project` | optional `courses`, `dry_run` | Like `init --update`: adds a layout per print scale that no course layout (`crop = true`) has and an assignment per course that the project lacks, from `[sources] courses`; changes nothing else and removes nothing, and an assigned course whose scale changed stays. `courses` only for a project without a course file; a different file is refused. Returns the added layouts and assignments (`course`, `layout`), `present`, the stale entries, `sources_added` and `messages`; lists are capped at 200, `more_*` count the rest. `dry_run` writes nothing. |
 | `masks_window` | `course`; optional `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | Round windows around the controls of a course. `controls`: codes `"31,32"` or places `"2-5"`. `radius` in mm on paper (1 to 100, default 15), `radius_for`: `["35=20"]`. `gap` in mm on paper between the edges of two windows (1 to 100, default 3); `reduced` in the result lists the windows that got smaller to keep it. Two controls too close even for 5 mm windows are refused with a message that says what to leave out. |
 | `masks_corridor` | `points` (`"x,y;x,y;…"`, map mm, y up, at least 2); optional `width` (mm on paper, 1 to 100, default 10), `course`, `id`, `assign` | A corridor along a line. `course` gives the print scale for the width; `assign` needs it. |
 | `assign_mask` | `course`; optional `mask`, `layout` | Sets the mask a course prints with (a `[[masks]]` id or `whiteout-<n>`); without `mask` the course prints without one. |
+| `set_variations` | `course`; optional `codes`, `layout` | Writes `variations = [codes]` on the assignment of a course with forks or loops: the variations that print, in order, checked against the course file (case-sensitive, at most 500). The row keeps its mask; an empty list takes the choice back. The team table still adds its codes. |
 | `numbers_accept` | `course`, `control`, `scope` (`sheet` or `layout_wide`); optional `direction` (degrees, 0 = east, counter-clockwise) with `gap` (mm on paper, above 0 up to 10) | Fixes where a control number is printed. Without `direction` and `gap` it takes the proposal of `check_project`. |
 | `list_descriptions` | optional `course` | What `descriptions` lists: per course its `row` (`null` when the layout's element places the box), `placed` (as `check_project`'s `description`, or `null`) and the notes about the box, plus the CLI lines in `messages`. |
 | `set_description_placement` | `course`; optional `at` (`"auto"`, `{to, corner, offset_mm}` or the `--at` text `CORNER[:X,Y][:page\|:frame]`), `fallback` (`warn`, `omit`, `back`), `cell_mm` (4 to 10), `accept`, `dry_run` | Where the course's control description goes, as `descriptions set` and `descriptions accept`. `auto` searches a free spot; `fallback` says what happens when there is none (print anyway and warn, leave it out, or print it on a back page). `accept: true` alone pins the spot `auto` found. Keys left out keep their value. `dry_run` checks everything and writes nothing. |
@@ -235,7 +276,7 @@ the `more_*` fields count the rest.
 | `set_element` | `id`, `kind`, `anchor`; optional `layout`, `lines`, `size_pt`, `file`, `width_mm`, `cell_mm`, `box_white` | Adds or replaces a sheet element. `kind`: `title_block`, `text`, `logo`, `scale_check_bar`, `credit_line`, `copyright_line`, `control_descriptions`. Without `layout` it is shared by all layouts. `anchor`: `to` (`page` or `map_frame`), `corner`, `offset_mm`. |
 | `check_update` | none | Whether a newer version exists, with the version numbers, the release date and the release notes. |
 | `install_update` | optional `confirm` | Installs the newest release over this program. Without `confirm: true` it returns an error and installs nothing. The running server keeps the old version until the assistant restarts it; tell the person to restart it. |
-| `export_project` | `out_dir`; optional `courses`, `layouts`, `single_file`, `views` (training view for this export, as `--view`) | Writes the PDFs into `out_dir`, which must exist. Replaces PDFs of the same name. Returns files with size, notes and the reminder to print at actual size. |
+| `export_project` | `out_dir`; optional `courses`, `layouts`, `single_file`, `views` (training view for this export, as `--view`), `variants` (codes of a course with forks or loops, with exactly one entry in `courses`; replace the project's choice for this export) | Writes the PDFs into `out_dir`, which must exist. Replaces PDFs of the same name. Returns files with size, notes and the reminder to print at actual size. `courses` also takes `"<course> <code>"` for one variation. A course with forks or loops and no chosen variation, or a project file that chooses a code the course lacks, is a tool error. |
 
 ### Workflow
 
@@ -247,9 +288,11 @@ The same steps as over the command line, with the tools:
    that sits badly, a control under a mask or a map that does not fit the courses are worth a decision. When
    `needs_attention` is true, do not export yet unless the person says so.
 4. Adjust: `set_layout`, `set_element`, `masks_window` or `masks_corridor` (with `assign`), `numbers_accept`,
-   `set_description_placement`.
+   `set_description_placement`. For a course with forks or loops, ask the person which variations to print and
+   write them with `set_variations`; take the codes from `list_courses` or `check_project`, do not guess them.
    Run `check_project` again after changes.
-5. `export_project` into a folder the person names (it must exist). Tell them where the PDFs are.
+5. `export_project` into a folder the person names (it must exist). Tell them where the PDFs are. To print other
+   variations for one export only, pass them as `variants` with the course as the one entry in `courses`.
 
 Rules:
 
@@ -284,6 +327,8 @@ Rules:
 - Colour printing is best; the base area of sprint maps and the purple overprint rely on it.
 - For window and corridor orienteering, say which controls got a window and how large it is on paper, and which
   windows came out smaller to keep the gap.
+- For a course with forks or loops, say which variations got a PDF and which courses were left out because no
+  variation was chosen.
 - A course whose description went to a back page has a PDF of two pages. Tell them to print it double-sided if the
   description belongs on the back of the map. A description with cells under 5 mm is below the standard; say so.
 

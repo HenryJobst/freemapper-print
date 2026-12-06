@@ -112,7 +112,7 @@ put a file `.mcp.json` into the folder you start Claude Code in, for example the
 `command` is the absolute path of the program, wherever you unpacked it (README, section "Installation"). On
 Windows it reads like `C:\\Users\\name\\freemapper-print\\freemapper-print.exe`, with double backslashes because
 the file is JSON. `--lang en` picks English messages; without it the system language applies, as on the command
-line. After the next start of Claude Code, `/mcp` shows the server with its seventeen tools.
+line. After the next start of Claude Code, `/mcp` shows the server with its eighteen tools.
 
 ### Let the agent set it up
 
@@ -130,9 +130,9 @@ project folder or the file `freemapper-print.toml` in it.
 
 | Tool | Like | Required | Optional | Result |
 |---|---|---|---|---|
-| `project_info` | | `project` | | title, map kind and scale, map and course file, layouts with their elements, courses with layout and masks, the masks and the assignments |
-| `check_project` | `check` | `project` | | the notes of each sheet with `kind`, `severity` (`info`, `warning`, `error`), `course` and `message`; `needs_attention` is true when `check` would end with exit code 1. A course with a `[[description_placements]]` row also gets `description`: the box as `rect_mm` (`x`, `y`, `width`, `height` in mm from the top left of the page), `cell_mm`, `auto` and `fallback` (true when `warn` placed the box) |
-| `list_courses` | | `project` | | the courses of the course file with number of controls, layout and masks |
+| `project_info` | | `project` | | title, map kind and scale, map and course file, layouts with their elements, courses with layout and masks, the masks and the assignments; `variation_courses` lists the courses with forks or loops (chapter 8) |
+| `check_project` | `check` | `project` | | the notes of each sheet with `kind`, `severity` (`info`, `warning`, `error`), `course` and `message`; `needs_attention` is true when `check` would end with exit code 1. A course with a `[[description_placements]]` row also gets `description`: the box as `rect_mm` (`x`, `y`, `width`, `height` in mm from the top left of the page), `cell_mm`, `auto` and `fallback` (true when `warn` placed the box). `variations` lists the courses with forks or loops with `course`, `count`, `count_saturated`, `first_codes` and `chosen` |
+| `list_courses` | | `project` | | the courses that print with number of controls, layout and masks, printed variations included; `variation_courses` lists each course with forks or loops with `course`, `count` (number of variations), `count_saturated`, `first_codes` (at most ten) and `chosen` (the codes that print) |
 | `list_descriptions` | `descriptions` | `project` | `course` | per course its `row` from `[[description_placements]]` (`null` when the layout's element places the box), `placed` (the box as `check_project` reports it under `description`, or `null`) and the notes about the box; `messages` holds the lines `descriptions` prints |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | the layouts written, where the map kind came from, and the messages of `init` |
 | `update_project` | `init --update` | `project` | `courses`, `dry_run` | the layouts and assignments added (with `dry_run`: that would be), the courses already present, the stale entries and the messages of `init --update` |
@@ -143,8 +143,9 @@ project folder or the file `freemapper-print.toml` in it.
 | `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `hide_parts`, `view`, `hide_shared` | the layout as the file now holds it, and `change` |
 | `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | the element and `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | the assignment and `change` |
+| `set_variations` | | `project`, `course` | `codes`, `layout` | writes `variations` on the assignment of a course with forks or loops (chapter 8); the assignment and `change` |
 | `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `accept`, `dry_run` | the row as the file now holds it (or would hold it, with `dry_run`), `change` and the message |
-| `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views` | the PDFs written with their size, the notes of the sheets and the reminder to print at actual size |
+| `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | the PDFs written with their size, the notes of the sheets and the reminder to print at actual size |
 | `check_update` | `update --check` | | | whether a newer version exists, with the version numbers and the release notes |
 | `install_update` | `update --yes` | | `confirm` | Installs only with `confirm` set to `true`; without it the tool returns an error. Installs the newest release and says that the running server keeps the old version until it is restarted |
 
@@ -197,11 +198,14 @@ result" instead of "Run check to see the result".
 - When the project file is a link, the server does not change it and says so. The command line replaces the link
   with a file in that case, which an agent would not notice. A project folder that is a link works.
 - `export_project` writes into `out_dir`, a folder that exists already. It replaces a PDF of the same name there.
-  `layouts` does not go with `courses` or `single_file`.
+  `layouts` does not go with `courses` or `single_file`. `variants` needs exactly one entry in `courses` (chapter 8,
+  "Forks and loops").
 - Results stay small for large course files. `export_project` lists at most 200 files, `check_project` 200
   sheets, `project_info` 200 courses, mask variants and assignments, `list_courses` 200 courses, and
   `init_project` 200 course names over its layouts. `check_project` and `export_project` return at most 200
-  notes. `more_files`, `more_sheets`, `more_courses`, `more_masks`, `more_assignments` and `more` count the rest.
+  notes. `project_info` and `list_courses` list at most 200 courses with forks or loops, and `check_project` as
+  many as it lists sheets. `more_files`, `more_sheets`, `more_courses`, `more_variation_courses`,
+  `more_variations`, `more_masks`, `more_assignments` and `more` count the rest.
   `needs_attention` covers every sheet, also those left out, and `more_sheets_needing_attention` counts the sheets
   left out that need attention.
 - Only `export_project` can be cancelled. When the agent cancels the call, the export stops after the sheet it is
@@ -353,7 +357,8 @@ layout, no notes." or "Layouts with notes: 1 of 2."
 
 The exit code is 0 when no layout has anything to report, and 1 when one has a note or cannot be drawn. Lines that
 start with "Info:", for added north lines and an intended crop (`map_frame.crop`), do not count. A script can
-therefore run `check` before `export`. A note never stops the export. Some notes are expected, such as the overflow
+therefore run `check` before `export`. A note never stops the export; the one exception is an error about the
+variations of a course with forks or loops (chapter 8). Some notes are expected, such as the overflow
 of a map larger than the sheet. Chapter 10 explains each note.
 
 ### Writing the PDFs: `export`
@@ -411,6 +416,7 @@ and may change, so a program reads the other fields.
 | `course_file` | The notes about the course file as a whole, a list of notes; `null` without a course file. |
 | `courses` | One sheet per course. |
 | `layouts` | Each layout once as a sheet without a course, as `export --layout` writes it. With a course file the courses are drawn on their layouts as well, in `courses`. |
+| `variations` | The courses with forks or loops, each with `course`, `count` (the number of variations), `count_saturated`, `first_codes` (at most ten) and `chosen` (the codes that print, in the order chosen). An empty list without such courses. `count_saturated` is `true` when there are more variations than a 64-bit number holds; `count` is then 18446744073709551615, which a JavaScript reader cannot hold exactly. `variation_courses` of `project_info` and `list_courses` has the same fields. |
 
 A sheet has `outcome` (`drawn`, or `failed` when it could not be drawn), `course` (`null` for a layout), `layout`,
 `paper` and `print` (both left out when `failed`; `paper` is also left out when the layout sets its own `page_mm`, because a nominal paper would name the wrong size), `needs_attention`, `description` (only for a course with a
@@ -436,9 +442,11 @@ left of the page), `cell_mm`, `auto` and `fallback`. A note has `kind` (a stable
 
 Notes of a sheet that has no course carry `course: null`, so in a project without a course file all notes do. The texts of `message` and `reminder` use the wording of the command line, with its switches (`--out-dir`, say), not the wording of the MCP tools.
 
-The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
+The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_map_issue_as_start`, `course_variations`. Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
 
-Two kinds mean that a course is left out of the print: `course_variations` (forks or loops, Purple Pen variations) and `course_alternative_controls` (alternative controls at one stop). They come as notes with severity `warning` and the name of the course in `course`. With a course file they are in `course_file` of `check` and in `notes` of `export`; the course has no sheet in `courses`, and no file in `files`. `course_forked` only informs: the variants of a fork each print as a sheet of their own.
+Three kinds mean that a course is left out of the print: `course_variations` (a course with forks or loops and no variation chosen), `course_variations_unreadable` (forks or loops the program cannot read) and `course_alternative_controls` (alternative controls at one stop). They come as notes with severity `warning` and the name of the course in `course`. With a course file they are in `course_file` of `check` and in `notes` of `export`; the course has no sheet in `courses`, and no file in `files`. A chosen variation prints as a course of its own named `<course> <code>`, with a sheet in `courses` and a file in `files`. `course_forked` only informs: the variants of a fork in IOF XML each print as a sheet of their own.
+
+`variation_unknown`, `variation_too_many`, `variation_too_many_in_all` and `variation_name_taken` have severity `error`: the project chooses something that cannot print, and `export` stops before it writes anything (exit code 1, empty stdout). `variation_family_unknown` and `variation_control_not_visited` are `info`, the others `warning`.
 
 The exit codes are the same as without `--json`. `check` ends with 1 when `needs_attention` is true, and it then prints the document. Exit code 1 with an empty stdout is an error, not a result. `export` ends with 0
 once the PDFs are written, also with notes. When something goes wrong, for example a project that does not load or a
@@ -772,9 +780,9 @@ If your program offers both, the `.ppen` gives the fuller sheet.
 
 Not everything in a file is printed yet:
 
-- A course with variations (forks and loops in Purple Pen) is left out, and so is a course with alternative
-  controls at one stop. `check` says which. Purple Pen's IOF XML export writes each variation as a course of its
-  own, which prints as a sheet of its own.
+- A course with forks or loops (Purple Pen variations) prints only the variations you choose; without a choice it
+  is left out, and `check` says how to choose (see "Forks and loops" below).
+- A course with alternative controls at one stop is left out. `check` says which.
 - An element the program does not know is skipped, with a note.
 
 White-out areas print as masks of the courses they belong to, each on its own, also where they overlap (ADR 0045).
@@ -1153,7 +1161,10 @@ With a course file, `export` writes one PDF per course into the folder `out`, na
 Characters that a file name cannot hold become `-`. Names that differ only in case get " (2)".
 
 - `--course <NAME>` exports only the named course. It can be repeated. A name the file does not have is an error
-  that lists the courses it does have, with exit code 2.
+  that lists the courses it does have, with exit code 2. For a course with forks or loops it exports the chosen
+  variations, and `--course "<NAME> <CODE>"` exports one variation.
+- `--variant <CODE>` exports only these variations of the one course that `--course` names (see "Forks and loops"
+  below).
 - `--single-file` writes all courses into one PDF, one page per course, each on the paper of its layout. The file
   is named after the event title with " - all courses" ("- alle Bahnen" on German sheets). It cannot be combined
   with `--layout`. A course whose description goes on a back page takes two pages there, as in its own PDF.
@@ -1162,6 +1173,131 @@ Characters that a file name cannot hold become `-`. Names that differ only in ca
 - `--out-dir` works as before.
 
 A project without a course file exports exactly as in chapter 5.
+
+### Forks and loops
+
+A Purple Pen course with forks or loops (Purple Pen calls them variations) stands for many routes. A fork lets
+the runner take one of its branches; a loop sends the runner round every branch, in some order. Each route through
+the course is a variation, named by its code: the letters of the branches it takes, in running order. The program
+gives the letters by Purple Pen's rule (`A` to `Z`, then `a` to `z`), so the codes match Purple Pen's.
+Upper and lower case count. A course "Gabel" with one fork of two branches has the variations `Gabel A` and
+`Gabel B`; a loop of three branches gives six orders, `ABC` to `CBA`.
+
+Only the variations you choose print. A course without a choice is left out, and `check` says how many variations
+it has, lists their codes (when there are at most 50) and names the ways to choose. For each such course `check`
+also prints a line with the count, the variations that print and the first codes:
+
+```text
+Gabel: 2 variations; printed: none; first codes: A, B
+```
+
+There are three ways to choose:
+
+1. On the course's `[[assignments]]` row in the project file:
+
+   ```toml
+   [[assignments]]
+   course = "Gabel"
+   layout = "a4-4000"
+   variations = ["A", "B"]
+   ```
+
+   Over MCP the tool `set_variations` writes this key. The codes belong on the row of the course itself. A row
+   for a variation, such as `course = "Gabel A"`, has no effect, and `check` warns about it
+   (`stale_variation_row`), as it does about `variations` on a course without forks or loops (`stale_variations`).
+
+2. From a team table. For a relay, Purple Pen's IOF XML 3.0 export says which team runs which variation on which
+   leg. Name that file under `[sources]`:
+
+   ```toml
+   [sources]
+   map = "map.omap"
+   courses = "courses.ppen"
+   assignments = "teams.xml"
+   ```
+
+   Every variation a team runs counts as chosen. The program reads the file again on every `check` and `export`,
+   like the course file. Codes from the row and from the team table add up: first the row, then the team table
+   in its order, each code once.
+
+3. On the command line, for one export:
+
+   ```sh
+   freemapper-print export relay --course Gabel --variant B --variant A
+   freemapper-print export relay --course "Gabel A"
+   ```
+
+   `--variant` names codes of the one course that `--course` names. It needs exactly one `--course`, can be
+   repeated, and replaces the codes of the project file and the team table for this export. `--course "Gabel A"`
+   exports that one variation, also when the project file does not choose it. If the course file has a plain
+   course named "Gabel A", `--course` takes that one. `--course Gabel` alone exports the variations chosen for
+   the course, in the order chosen. If none is chosen, that is an error with exit code 2 that names the count and
+   the first codes. Over MCP, `export_project` takes `variants` with exactly one entry in `courses`, and
+   `courses` takes `"Gabel A"` too.
+
+Each chosen variation prints as a course sheet of its own, named `<course> <code>`: in the title block
+(`{course}`), in the file name (`Gabel A.pdf`) and in the lines of `check` and `export`. Its control numbers and its
+control description follow its own route, and `{length_km}` is the length of its legs. With `--single-file` the
+pages of a course's variations follow the order chosen. Two codes that differ only in case, such as `Ab` and
+`AB`, get two files, the second with " (2)".
+
+A variation has no rows of its own in the project file. The assignment (layout and mask), the placement of the
+description and the number corrections of the course apply to every variation of it. A command that writes such a
+row writes the course's row, also when you give it a variation:
+
+- `numbers accept --course "Gabel A" --control 32 --sheet --direction 90 --gap 1` writes the correction for
+  course "Gabel", so it applies to every variation that visits control 32. A correction for a control that a
+  variation does not visit has no effect on its sheet, and `check` says so as Info.
+- `masks window --course "Gabel A" --assign` builds the windows around the controls of variation A and gives the
+  mask to course "Gabel", so `Gabel B` prints with the same windows. If B visits a control outside them, `check`
+  reports it as a control under the mask; add a window for it to the `[[masks]]` table by hand (chapter 11).
+- `descriptions set`, `masks corridor --course` and `assign_mask` also take the course name itself. `numbers
+  accept`, `descriptions accept` and `masks window` work on a sheet and take a variation. A variation that the
+  project file does not choose gets its sheet for that one command, as with `export --course "Gabel A"`. Given
+  the course name itself, they stop with exit code 2 and name its first codes. `descriptions --course Gabel`
+  lists the variations chosen for the course.
+
+`init --courses` and `init --update` write an assignment for a course with forks or loops as for any other
+course, without `variations`. Add the codes yourself.
+
+What happens when a choice does not fit:
+
+- A code in `variations` that the course does not have is an error. `check` reports it as an error, and `export`
+  writes nothing and ends with exit code 1, also when `--course` selects another course, because the project file
+  itself is wrong. The message lists valid codes. The same holds for more than 500 chosen variations of one
+  course, and for a variation whose name another course of the file already has; rename one of them in Purple
+  Pen.
+- A code from the team table that the course does not have is a warning. The export goes on, and `check` ends with
+  exit code 1, because a team may run a variation that has no map. Usually the team table is older than the course
+  file; export it again from Purple Pen. Rows of the team table that give no variation (a name without a code, or
+  a course the file does not have) are a warning too, with their number and the first ten names. Course families
+  in the team table that the course file does not have give one Info line, which names the first ten.
+- `--variant` with a code the course does not have, on a course without forks or loops, or without exactly one
+  `--course` ends with exit code 2.
+
+A course prints at most 500 variations per run, and all courses together at most 2000. More than 2000 is an
+error: nothing of it prints, and `export` stops. Purple Pen's own sample files are the test of the letters.
+A course whose forks or loops have a shape these samples do not show, such as a loop inside a loop, is left out
+with a note that names the shape, and so is a course whose structure the program cannot follow. The other courses
+print. Choosing all variations at once is not possible; give the codes. Purple Pen's random assignment of
+variations to relay teams is not built in; it comes from the team table or not at all.
+
+The notes about courses with forks or loops, with their `kind` for `--json` and MCP:
+
+| `kind` | Severity | Meaning |
+|---|---|---|
+| `course_variations` | warning | No variation of the course is chosen, so it does not print. |
+| `course_variations_unreadable` | warning | The program cannot read the course's forks or loops; the reason follows. |
+| `variation_unknown` | error | The project file chooses a code the course does not have. |
+| `variation_too_many` | error | More than 500 variations of one course are chosen; none of them prints. |
+| `variation_assignments_unmatched` | warning | The team table assigns a code the course does not have. |
+| `variation_family_unknown` | info | The team table names courses that are not courses with forks or loops in the course file; one note names the first ten and counts the rest. |
+| `variation_team_rows_unmatched` | warning | Rows of the team table give no variation: a course name without a code, or a course the file does not have. |
+| `variation_too_many_in_all` | error | More than 2000 variations are chosen over all courses together; none of them prints. |
+| `variation_name_taken` | error | A variation has the name of another course of the file. |
+| `variation_control_not_visited` | info | A number correction of the course names a control this variation does not visit. |
+| `stale_variation_row` | warning | A row of the project file (`[[assignments]]`, `[[numbers]]`, `[[description_placements]]`) names a variation; it has no effect. Write it for the course. |
+| `stale_variations` | warning | The assignment of a course without forks or loops lists `variations`; they have no effect. |
 
 ### Starting from a course file: `init --courses`
 
@@ -1369,8 +1505,9 @@ These notes come from `render`, `check` and `export`:
 ## 10. Messages and what to do
 
 This chapter explains the notes about the sheets of a layout and of a course. The notes about printing the map
-itself are in chapter 9. None of them stops the export. Each line that starts with "Note:" makes `check` end with exit code 1;
-a line that starts with "Info:" does not.
+itself are in chapter 9. None of them stops the export, except the lines starting with "Error:" about the variations a
+project file chooses (see "Notes about courses"). Each line that starts with "Note:" or "Error:" makes `check` end
+with exit code 1; a line that starts with "Info:" does not.
 
 | Note (shortened) | Meaning and fix |
 |---|---|
@@ -1420,7 +1557,18 @@ the exit code.
 | "Info: the course file has no control descriptions." | The file is IOF XML, or a `.ppen` without descriptions. |
 | "the course file contains the element …, which this version does not read. It is left out." | The element is missing on the sheets. Look at what it is in your course-setting program. |
 | "Info: the course file has white-out areas. Each one hides the map on the courses it belongs to, unless a course's assignment names a mask of its own." | For information only. Purple Pen's white-out hides the map on the courses it belongs to in Purple Pen. Check on the sheets that this is what you want; a mask of its own in the assignment replaces it for that course. |
-| "course … has forks or loops (Purple Pen variations) … the course is left out" | The course is missing on purpose. Export the courses from Purple Pen as IOF XML, which writes each variation as a course of its own. |
+| "course … has … variations (forks or loops in Purple Pen) and none is chosen, so it does not print. …" | Choose the variations to print: `variations = ["…"]` on the course's assignment, `export --course "…" --variant CODE`, or a team table under `[sources] assignments` (chapter 8, "Forks and loops"). With up to 50 variations the note lists the codes; otherwise `check` shows the first ten in its line for the course. |
+| "course … has forks or loops that this program cannot read, so it does not print: …" | The reason follows. Either the structure in the file is broken (open it in Purple Pen and save it again), or the course has a shape whose letters the program has no Purple Pen sample for, such as a loop inside a loop. Purple Pen's IOF XML export writes each variation as a course of its own, without control descriptions. |
+| "Error: the project file chooses variation … of course …, and the course has no such variation. …" | Nothing is exported until you fix the code in `variations`. The message lists valid codes; upper and lower case count. |
+| "Error: … variations are chosen over all courses together, and at most 2000 print in one run …" | Choose fewer, or split the team table and export in several runs. |
+| "Error: … variations of course … are chosen, and at most 500 print in one run …" | Choose fewer, or export them in several runs with `--variant`. |
+| "Error: variation … of course … has the same name as another course of the course file …" | Two courses would print under one name. Rename one of them in Purple Pen. |
+| "the team table assigns …, and course … has no such variation. …" | The team table is probably older than the course file. Export it again from Purple Pen. The other variations print. |
+| "Info: the team table names … as courses with forks or loops, and the course file has no such course …" | The rows of those courses are ignored. Check that the team table belongs to this course file. |
+| "the team table has … rows without a variation of a course with forks or loops: …" | Those rows name a course without a code, or a course the course file does not have. Export the team table again from Purple Pen. |
+| "the project file has a … row for …, a variation of course …. …" | Rows belong to the course, not to a variation. Move the keys to the row of the course and delete the row of the variation. |
+| "the [[assignments]] row of course … has variations = […], but the course has no forks or loops …" | Delete the `variations` key of that course. |
+| "Info: variation … does not visit control …, so the number correction of its course for that control has no effect on it." | For information only. The correction applies to the variations that visit the control. |
 | "course … offers alternative controls at one stop … the course is left out" | This version cannot print them. Split the course in the course-setting program. |
 | "Info: courses … are the variants of fork …. Each prints as a sheet of its own." | For information only. |
 | "Info: the map issue point … is used as the start." | A map issue is read as a start, so its row in the description box is missing. |
@@ -1489,9 +1637,25 @@ The reasons from the fit are the errors of the section on coordinates in chapter
 - "control … lies … m from where its lat/lng put it (20 m allowed); the course file does not match the map's georeferencing"
 - "controls … have only lat/lng and cannot be placed: …"
 
-Errors of `export` and `numbers accept` about names:
+Errors of `export`, `numbers accept`, `masks window` and `descriptions` about names:
 
 - "the course file has no course …; its courses are …": the name in `--course` is not in the file.
+- "course … has … variations and none is chosen; the first codes are …": `--course` names a course with forks or
+  loops, and no variation is chosen. Give `--variant`, or choose codes in the project file.
+- "--variant needs exactly one --course": give one `--course` with `--variant`.
+- "course … has no forks or loops, so it has no variations for --variant": `--variant` only goes with a course
+  that has forks or loops.
+- "course … has no variation …; valid codes include …": the code in `--variant` or in `--course "<course> <code>"`
+  does not exist. Upper and lower case count.
+- "course … has forks or loops that this program cannot read, so none of its variations can print": see the note
+  of the same name.
+- "--variant asks for … variations of course …, and at most 500 print in one run": split the export.
+- "a variation code is empty": an empty `--variant ""` or an empty code for `set_variations`.
+- "course … has forks or loops, so name one of its variations, such as …": `numbers accept`, `masks window` and
+  `descriptions accept` draw a sheet, and a course with forks or loops has one per variation. Give a variation,
+  such as `--course "Gabel A"`.
+- "… Nothing was exported.": the project file chooses a variation that cannot print (see the notes about courses).
+  The exit code is 1.
 - "--course and --single-file need a course file, and the project names none under [sources] courses": add the
   `courses` key.
 - "the course … has no control …; its controls are …": the code for `numbers accept` is not in the course.

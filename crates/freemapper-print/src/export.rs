@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use crate::course::Course;
+use crate::course::{Course, variation_name};
 use crate::courses::{LoadedCourses, layout_for};
 use crate::omap::{MapCoord, MapDocument};
 use crate::output::{OutputError, write_project_pdf};
@@ -20,7 +20,7 @@ use crate::render::page::RenderedPage;
 use crate::render::pdf::{MultiPagePdf, PdfError, PdfMeta, write_pdf};
 use crate::sheet::{
     LogoCache, SheetError, SheetReport, course_file_stem, render_course_sheet,
-    render_description_back, render_sheet,
+    render_description_back, render_sheet, variation_file_stem,
 };
 
 /// A layout id asked for that the project does not have.
@@ -37,8 +37,24 @@ pub struct UnknownLayout {
 #[error("the course file has no course `{name}`; its courses are {}", known.join(", "))]
 pub struct UnknownCourse {
     pub name: String,
-    /// The names of the courses, in file order.
+    /// The names of the courses, in file order (printed variations included), then the names of the variation
+    /// courses.
     pub known: Vec<String>,
+}
+
+/// Why a selection of courses cannot be drawn.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SelectError {
+    #[error(transparent)]
+    Unknown(UnknownCourse),
+    /// The selection names a variation course of which no variation prints. `first_codes` are its first codes,
+    /// at most [`crate::variations::FIRST_CODES`].
+    #[error("course {course} has {count} variations and none is chosen")]
+    NothingChosen {
+        course: String,
+        count: u64,
+        first_codes: Vec<String>,
+    },
 }
 
 /// Why a layout or course could not be exported. Sheets before it are written already. The message names
@@ -242,29 +258,67 @@ pub fn export_layouts<'a, R: Proceed>(
 }
 
 /// The courses named in `names`, in that order and each once; every course in file order when `names` is
-/// empty. Names match exactly.
+/// empty, the printed variations among them. Names match exactly. A course of the event wins; the name of a
+/// variation course selects its printed variations in the order chosen ([`SelectError::NothingChosen`] when none
+/// prints).
 pub fn select_courses<'a>(
     courses: &'a LoadedCourses,
     names: &[String],
-) -> Result<Vec<&'a Course<MapCoord>>, UnknownCourse> {
+) -> Result<Vec<&'a Course<MapCoord>>, SelectError> {
     let all = &courses.event.courses;
     if names.is_empty() {
         return Ok(all.iter().collect());
     }
     let mut selected: Vec<&Course<MapCoord>> = Vec::new();
-    for name in names {
-        let course = all
-            .iter()
-            .find(|c| &c.name == name)
-            .ok_or_else(|| UnknownCourse {
-                name: name.clone(),
-                known: all.iter().map(|c| c.name.clone()).collect(),
-            })?;
-        if !selected.iter().any(|c| std::ptr::eq(*c, course)) {
+    let mut seen: HashSet<*const Course<MapCoord>> = HashSet::new();
+    let mut add = |course: &'a Course<MapCoord>| {
+        if seen.insert(std::ptr::from_ref(course)) {
             selected.push(course);
+        }
+    };
+    for name in names {
+        if let Some(course) = all.iter().find(|c| &c.name == name) {
+            add(course);
+            continue;
+        }
+        let Some(v) = courses.variations.iter().find(|v| &v.course == name) else {
+            return Err(SelectError::Unknown(UnknownCourse {
+                name: name.clone(),
+                known: known_courses(courses),
+            }));
+        };
+        if v.chosen.is_empty() {
+            return Err(SelectError::NothingChosen {
+                course: v.course.clone(),
+                count: v.count,
+                first_codes: v.first_codes.clone(),
+            });
+        }
+        for code in &v.chosen {
+            let variation = variation_name(&v.course, code);
+            // `chosen` lists only codes that print, so each is a course of the event.
+            if let Some(course) = all.iter().find(|c| c.name == variation) {
+                add(course);
+            }
         }
     }
     Ok(selected)
+}
+
+/// The names a selection may use: the courses of the event in order, then each variation course not among them.
+fn known_courses(courses: &LoadedCourses) -> Vec<String> {
+    let mut known: Vec<String> = courses
+        .event
+        .courses
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
+    for v in &courses.variations {
+        if !known.contains(&v.course) {
+            known.push(v.course.clone());
+        }
+    }
+    known
 }
 
 /// The file stem of each course of the course file, in file order ([`course_file_stem`]), and the lower-case
@@ -276,7 +330,14 @@ fn course_stems(courses: &LoadedCourses) -> (Vec<String>, HashSet<String>) {
         .event
         .courses
         .iter()
-        .map(|c| course_file_stem(&c.name, &mut taken))
+        .map(|c| {
+            let base = courses.settings_name(&c.name);
+            match c.name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
+                // A printed variation keeps its code when the name is cut.
+                Some(code) if base != c.name => variation_file_stem(base, code, &mut taken),
+                _ => course_file_stem(&c.name, &mut taken),
+            }
+        })
         .collect();
     (stems, taken)
 }
@@ -309,7 +370,8 @@ pub fn single_file_path(
     out_dir.join(format!("{stem}.pdf"))
 }
 
-/// Draws `course` on its layout ([`layout_for`]), counted by [`live_pages`] while it exists.
+/// Draws `course` on the layout of its project rows ([`layout_for`], [`LoadedCourses::settings_name`]), counted by
+/// [`live_pages`] while it exists.
 fn course_page<'a>(
     project: &'a LoadedProject,
     map: &MapDocument,
@@ -317,7 +379,7 @@ fn course_page<'a>(
     course: &Course<MapCoord>,
     logos: &LogoCache,
 ) -> Result<(TrackedPage, &'a LayoutSpec, SheetReport), ExportError> {
-    let (layout, _) = layout_for(&project.project, &course.name);
+    let (layout, _) = layout_for(&project.project, courses.settings_name(&course.name));
     let (page, report) = render_course_sheet(project, map, courses, course, layout, logos)
         .map_err(|error| ExportError::CourseSheet {
             course: course.name.clone(),
@@ -722,8 +784,35 @@ mod tests {
             ["D/H 12", "Kurz"]
         );
         let err = select_courses(&courses, &["kurz".to_string()]).unwrap_err();
-        assert_eq!(err.known, ["Kurz", "D/H 12"]);
+        let SelectError::Unknown(unknown) = &err else {
+            panic!("{err:?}")
+        };
+        assert_eq!(unknown.known, ["Kurz", "D/H 12"]);
         assert!(err.to_string().contains("`kurz`"), "{err}");
+    }
+
+    #[test]
+    fn variations_differing_only_in_case_get_distinct_files() {
+        let (_d, _p, _m, mut courses) = crate::sheet::course_sheet::course_project(TWO_PAPERS);
+        courses.event.courses[0].name = "X Ab".into();
+        courses.event.courses[1].name = "X AB".into();
+        courses
+            .variations
+            .push(crate::variations::CourseVariations {
+                course: "X".into(),
+                count: 52 * 52,
+                count_saturated: false,
+                first_codes: Vec::new(),
+                chosen: vec!["Ab".into(), "AB".into()],
+                controls: Vec::new(),
+                print_scale_hint: None,
+            });
+        let paths = course_pdf_paths(&courses, Path::new("/out"));
+        assert_eq!(paths.len(), 2);
+        assert_ne!(paths[0], paths[1]);
+        let lower = |p: &PathBuf| p.to_string_lossy().to_lowercase();
+        assert_ne!(lower(&paths[0]), lower(&paths[1]), "{paths:?}");
+        assert_eq!(paths[0], Path::new("/out/X Ab.pdf"));
     }
 
     #[test]

@@ -10,6 +10,7 @@ use freemapper_print::overprint::control_count;
 use freemapper_print::print::{Orientation, Paper};
 use freemapper_print::project::{Assignment, ElementKind, ElementSpec};
 use freemapper_print::scale::MapKind;
+use freemapper_print::variations::CourseVariations;
 use serde::Serialize;
 
 use super::{OpError, load_project, read_courses, read_map};
@@ -39,6 +40,9 @@ pub struct ProjectInfo {
     pub layouts: Vec<LayoutInfo>,
     /// The courses of the course file in file order; empty without one.
     pub courses: Vec<CourseInfo>,
+    /// The courses with forks or loops the reader can walk, in file order: how many variations each has, the first
+    /// codes and the codes that print. They are not in `courses`; a variation prints as `<course> <code>`.
+    pub variation_courses: Vec<CourseVariations>,
     /// The mask variants: the project file's `[[masks]]`, then the white-outs of the course file.
     pub masks: Vec<MaskInfo>,
     /// The `[[assignments]]` as written.
@@ -117,7 +121,9 @@ pub fn info(args: &InfoArgs) -> Result<ProjectInfo, OpError> {
         })
         .collect();
     let mut course_infos = Vec::new();
+    let mut variation_courses = Vec::new();
     if let Some(courses) = &courses {
+        variation_courses = courses.variations.clone();
         masks.extend(courses.white_outs.iter().map(|w| MaskInfo {
             id: w.mask.id.clone(),
             source: MaskSource::WhiteOut,
@@ -130,7 +136,10 @@ pub fn info(args: &InfoArgs) -> Result<ProjectInfo, OpError> {
             .map(|c| CourseInfo {
                 name: c.name.clone(),
                 controls: control_count(c, &courses.event),
-                layout: layout_for(project, &c.name).0.id.clone(),
+                layout: layout_for(project, courses.settings_name(&c.name))
+                    .0
+                    .id
+                    .clone(),
                 masks: mask_for(project, courses, &c.name)
                     .iter()
                     .map(|m| match m {
@@ -161,6 +170,7 @@ pub fn info(args: &InfoArgs) -> Result<ProjectInfo, OpError> {
             })
             .collect(),
         courses: course_infos,
+        variation_courses,
         masks,
         assignments: project.assignments.clone(),
     })

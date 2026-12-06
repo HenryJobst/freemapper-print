@@ -28,6 +28,7 @@ use freemapper_print::sheet::{
     FooterContent, LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason,
     SheetNote,
 };
+use freemapper_print::variations::VariationNote;
 
 use text::{Lang, Texts, detect_lang};
 
@@ -158,6 +159,8 @@ struct ExportArgs {
     layout: Vec<String>,
     #[arg(long = "course", value_name = "NAME")]
     course: Vec<String>,
+    #[arg(long = "variant", value_name = "CODE", requires = "course")]
+    variant: Vec<String>,
     #[arg(long)]
     single_file: bool,
     #[arg(long, value_name = "DIR")]
@@ -562,6 +565,55 @@ fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("name" => printable(&name), "known" => quoted_list(texts, &known))),
         ))
         .into(),
+        E::Selection(err) => UsageError(selection_error(texts, &err)).into(),
+        E::NeedsVariation {
+            course,
+            first_codes,
+        } => UsageError(texts.get(
+            "error-needs-variation",
+            Some(&args!(
+                "course" => printable(&course),
+                "code" => printable(first_codes.first().map_or("A", String::as_str)),
+                "codes" => code_list(&first_codes),
+            )),
+        ))
+        .into(),
+        E::SetVariations(err) => UsageError(set_variations_error(texts, &err)).into(),
+        E::NothingChosen {
+            course,
+            count,
+            first_codes,
+        } => {
+            let (count, saturated) = variation_count(count);
+            UsageError(texts.get(
+                "error-nothing-chosen",
+                Some(&args!(
+                    "course" => printable(&course),
+                    "count" => count,
+                    "saturated" => saturated,
+                    "codes" => code_list(&first_codes),
+                )),
+            ))
+            .into()
+        }
+        E::VariationChoice(notes) => {
+            // The error line says "Error:" once; the notes, which start with it too, follow without it.
+            let prefix = texts.get("error-line", Some(&args!("message" => "")));
+            let lines: Vec<String> = notes
+                .iter()
+                .map(|n| {
+                    let line = variation_note_line(texts, n);
+                    match line.strip_prefix(prefix.as_str()) {
+                        Some(rest) => rest.to_string(),
+                        None => line,
+                    }
+                })
+                .collect();
+            anyhow!(texts.get(
+                "error-variation-choice",
+                Some(&args!("notes" => lines.join(" "))),
+            ))
+        }
         E::ExportNeedsCourseFile => UsageError(texts.plain("error-no-course-file")).into(),
         E::OutDirMissing { path } => anyhow!(texts.get(
             "error-out-dir-missing",
@@ -1844,6 +1896,9 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
     for note in file_notes {
         eprintln!("{}", note.describe(texts).message);
     }
+    for line in variation_lines(texts, &result.variations) {
+        eprintln!("{line}");
+    }
     let file_notes = result.course_file_needs_attention();
     let total = result.courses.len();
     let with_notes = print_checks(texts, &result.courses);
@@ -1876,6 +1931,35 @@ fn check(texts: &Texts, args: &CheckArgs) -> anyhow::Result<u8> {
         );
         Ok(1)
     }
+}
+
+/// One line per course with forks or loops for `check`: how many variations it has, which print and its first
+/// codes.
+fn variation_lines(
+    texts: &Texts,
+    variations: &[freemapper_print::variations::CourseVariations],
+) -> Vec<String> {
+    variations
+        .iter()
+        .map(|v| {
+            let (count, saturated) = variation_count(v.count);
+            let printed = if v.chosen.is_empty() {
+                texts.plain("check-variations-none")
+            } else {
+                code_list(&v.chosen)
+            };
+            texts.get(
+                "check-variations",
+                Some(&args!(
+                    "course" => printable(&v.course),
+                    "count" => count,
+                    "saturated" => saturated,
+                    "printed" => printed,
+                    "codes" => code_list(&v.first_codes),
+                )),
+            )
+        })
+        .collect()
 }
 
 /// The lines about a page `export` drew.
@@ -1928,6 +2012,7 @@ fn export(texts: &Texts, args: &ExportArgs) -> anyhow::Result<u8> {
             project: args.project.clone(),
             layouts: args.layout.clone(),
             courses: args.course.clone(),
+            variants: args.variant.clone(),
             single_file: args.single_file,
             out_dir: args.out_dir.clone(),
             views: args.view.clone(),
@@ -2499,6 +2584,233 @@ fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
         SheetNote::Fit(note) => fit_note_line(texts, note),
         SheetNote::Stale(stale) => stale_line(texts, stale),
         SheetNote::Mask(note) => mask_note_line(texts, note),
+        SheetNote::Variation(note) => variation_note_line(texts, note),
+    }
+}
+
+/// The message for a remark about the choice of course variations. No wildcard arm.
+fn variation_note_line(texts: &Texts, note: &VariationNote) -> String {
+    match note {
+        VariationNote::Unchosen {
+            course,
+            count,
+            codes,
+        } => {
+            let (count, saturated) = variation_count(*count);
+            if codes.is_empty() {
+                texts.get(
+                    "note-course-variations-many",
+                    Some(&args!(
+                        "course" => printable(course),
+                        "count" => count,
+                        "saturated" => saturated,
+                    )),
+                )
+            } else {
+                texts.get(
+                    "note-course-variations",
+                    Some(&args!(
+                        "course" => printable(course),
+                        "count" => count,
+                        "codes" => code_list(codes),
+                    )),
+                )
+            }
+        }
+        VariationNote::Unreadable { course, reason } => texts.get(
+            "note-course-variations-unreadable",
+            Some(&args!(
+                "course" => printable(course),
+                "reason" => variation_error_text(texts, reason),
+            )),
+        ),
+        VariationNote::Unknown {
+            course,
+            code,
+            valid,
+        } => texts.get(
+            "note-variation-unknown",
+            Some(&args!(
+                "course" => printable(course),
+                "code" => printable(code),
+                "valid" => code_list(valid),
+            )),
+        ),
+        VariationNote::TooMany {
+            course,
+            chosen,
+            max,
+        } => texts.get(
+            "note-variation-too-many",
+            Some(&args!(
+                "course" => printable(course),
+                "count" => *chosen,
+                "max" => *max,
+            )),
+        ),
+        VariationNote::AssignmentsUnmatched { course, codes } => {
+            let names: Vec<String> = codes
+                .iter()
+                .map(|code| freemapper_print::course::variation_name(course, code))
+                .collect();
+            texts.get(
+                "note-variation-assignments-unmatched",
+                Some(&args!(
+                    "course" => printable(course),
+                    "names" => quoted_list(texts, &names),
+                )),
+            )
+        }
+        VariationNote::FamilyUnknown { families, more } => texts.get(
+            "note-variation-family-unknown",
+            Some(&args!(
+                "families" => quoted_list(texts, families),
+                "more" => *more,
+            )),
+        ),
+        VariationNote::TeamRowsUnmatched { rows, courses } => texts.get(
+            "note-variation-team-rows-unmatched",
+            Some(&args!("rows" => *rows, "names" => quoted_list(texts, courses))),
+        ),
+        VariationNote::TooManyInAll { chosen, max } => texts.get(
+            "note-variation-too-many-in-all",
+            Some(&args!("count" => *chosen, "max" => *max)),
+        ),
+        VariationNote::NameTaken { course, name } => texts.get(
+            "note-variation-name-taken",
+            Some(&args!("course" => printable(course), "name" => printable(name))),
+        ),
+        VariationNote::ControlNotVisited { course, control } => texts.get(
+            "note-variation-control-not-visited",
+            Some(&args!("course" => printable(course), "control" => printable(control))),
+        ),
+    }
+}
+
+/// The number of variations as the texts take it: the digits, and `yes` in `saturated` when the count reached
+/// `u64::MAX` and so stands for "more than can be counted".
+fn variation_count(count: u64) -> (String, &'static str) {
+    (
+        count.to_string(),
+        if count == u64::MAX { "yes" } else { "no" },
+    )
+}
+
+/// Variation codes, each made printable, joined by commas.
+fn code_list(codes: &[String]) -> String {
+    codes
+        .iter()
+        .map(|c| printable(c))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Why the reader cannot walk the forks and loops of a course, in the user's language. The core error is
+/// `#[non_exhaustive]`: a case added there later shows its English text until it gets one here.
+fn variation_error_text(texts: &Texts, error: &freemapper_print::course::VariationError) -> String {
+    use freemapper_print::course::VariationError as V;
+    match error {
+        V::UnknownKind { value, .. } => texts.get(
+            "note-variation-reason-unknown-kind",
+            Some(&args!("value" => printable(value))),
+        ),
+        V::MissingEnd { .. } => texts.plain("note-variation-reason-missing-end"),
+        V::MissingBranches { .. } => texts.plain("note-variation-reason-missing-branches"),
+        V::BranchesWithoutVariation { .. } => {
+            texts.plain("note-variation-reason-branches-without-variation")
+        }
+        V::Undefined { .. } => texts.plain("note-variation-reason-undefined"),
+        V::Mismatch { .. } => texts.plain("note-variation-reason-mismatch"),
+        V::Unreachable { .. } => texts.plain("note-variation-reason-unreachable"),
+        V::UsedTwice { .. } => texts.plain("note-variation-reason-used-twice"),
+        V::TooManyBranches => texts.get(
+            "note-variation-reason-too-many-branches",
+            Some(&args!("max" => freemapper_print::course::MAX_BRANCH_LETTERS)),
+        ),
+        V::TooDeep => texts.get(
+            "note-variation-reason-too-deep",
+            Some(&args!("max" => freemapper_print::course::MAX_SPLIT_DEPTH)),
+        ),
+        V::Unverified { shape } => texts.get(
+            "note-variation-reason-unverified",
+            Some(&args!("shape" => shape_text(texts, *shape))),
+        ),
+        V::Score => texts.plain("note-variation-reason-score"),
+        V::Control { .. } => texts.plain("note-variation-reason-control"),
+        V::TooManyStops => texts.get(
+            "note-variation-reason-too-many-stops",
+            Some(&args!("max" => freemapper_print::course::model::MAX_STOPS_PER_COURSE)),
+        ),
+        V::TooLarge => texts.plain("note-variation-reason-too-large"),
+        other => other.to_string(),
+    }
+}
+
+/// A shape of forks and loops whose letters no Purple Pen sample confirms. `Shape` is `#[non_exhaustive]`, so a
+/// new one shows core's English text until it gets one here.
+fn shape_text(texts: &Texts, shape: freemapper_print::course::Shape) -> String {
+    use freemapper_print::course::Shape as S;
+    match shape {
+        S::LoopInLoopBody => texts.plain("note-variation-shape-loop-in-loop"),
+        S::TwoForksInLoopBody => texts.plain("note-variation-shape-two-forks-in-loop"),
+        S::SplitInForkInLoopBody => texts.plain("note-variation-shape-split-in-fork-in-loop"),
+        S::DeepNesting => texts.plain("note-variation-shape-deep-nesting"),
+        S::LoopAtEnd => texts.plain("note-variation-shape-loop-at-end"),
+        S::LoopAtStart => texts.plain("note-variation-shape-loop-at-start"),
+        other => other.to_string(),
+    }
+}
+
+/// The message for a selection of courses and variants that cannot be used.
+fn selection_error(texts: &Texts, error: &freemapper_print::variations::SelectionError) -> String {
+    use freemapper_print::variations::SelectionError as S;
+    match error {
+        S::VariantNeedsOneCourse => texts.plain("error-variant-needs-one-course"),
+        S::EmptyCode => texts.plain("error-variant-empty"),
+        S::VariantOnPlainCourse { course } => texts.get(
+            "error-variant-plain-course",
+            Some(&args!("course" => printable(course))),
+        ),
+        S::VariantOnRefusedCourse { course } => texts.get(
+            "error-variant-refused-course",
+            Some(&args!("course" => printable(course))),
+        ),
+        S::UnknownVariant {
+            course,
+            code,
+            valid,
+        } => texts.get(
+            "error-variant-unknown",
+            Some(&args!(
+                "course" => printable(course),
+                "code" => printable(code),
+                "valid" => code_list(valid),
+            )),
+        ),
+        S::TooManyVariants { course, given, max } => texts.get(
+            "error-variant-too-many",
+            Some(&args!("course" => printable(course), "count" => *given, "max" => *max)),
+        ),
+    }
+}
+
+/// The message for codes that `set_variations` cannot write: the selection's messages, except where those name
+/// `--variant` or `variants`.
+fn set_variations_error(
+    texts: &Texts,
+    error: &freemapper_print::variations::SelectionError,
+) -> String {
+    use freemapper_print::variations::SelectionError as S;
+    match error {
+        S::VariantOnPlainCourse { course } => texts.get(
+            "error-variations-plain-course",
+            Some(&args!("course" => printable(course))),
+        ),
+        S::TooManyVariants { course, given, max } => texts.get(
+            "error-variations-too-many",
+            Some(&args!("course" => printable(course), "count" => *given, "max" => *max)),
+        ),
+        other => selection_error(texts, other),
     }
 }
 
@@ -2634,7 +2946,7 @@ fn course_note_line(texts: &Texts, note: &CourseNote) -> String {
             Some(&args!("code" => printable(code))),
         ),
         CourseNote::Variations(course) => texts.get(
-            "note-course-variations",
+            "note-course-variations-left-out",
             Some(&args!("course" => printable(course))),
         ),
     }
@@ -2720,6 +3032,22 @@ fn stale_line(texts: &Texts, stale: &Stale) -> String {
         Stale::Mask { course, mask } => texts.get(
             "note-stale-mask",
             Some(&args!("course" => printable(course), "mask" => printable(mask))),
+        ),
+        Stale::VariationRow {
+            table,
+            course,
+            base,
+        } => texts.get(
+            "note-stale-variation-row",
+            Some(&args!(
+                "table" => table.to_string(),
+                "course" => printable(course),
+                "base" => printable(base),
+            )),
+        ),
+        Stale::VariationsOnPlainCourse { course } => texts.get(
+            "note-stale-variations",
+            Some(&args!("course" => printable(course))),
         ),
     }
 }
@@ -3023,6 +3351,7 @@ fn localised_command(texts: &Texts) -> clap::Command {
                 .mut_arg("project", |a| a.help(texts.plain("help-project")))
                 .mut_arg("layout", |a| a.help(texts.plain("help-layout")))
                 .mut_arg("course", |a| a.help(texts.plain("help-course")))
+                .mut_arg("variant", |a| a.help(texts.plain("help-variant")))
                 .mut_arg("single_file", |a| a.help(texts.plain("help-single-file")))
                 .mut_arg("out_dir", |a| a.help(texts.plain("help-out-dir")))
                 .mut_arg("view", |a| a.help(texts.plain("help-view-export")))
@@ -3362,6 +3691,7 @@ mod tests {
             course_file: Some(notices()),
             courses: Vec::new(),
             layouts: Vec::new(),
+            variations: Vec::new(),
         };
         let doc = serde_json::to_value(check_document(&texts, &checked)).unwrap();
         assert_eq!(doc["course_file"].as_array().unwrap().len(), 250);
@@ -3927,6 +4257,34 @@ mod tests {
                 vec!["Kurz", "whiteout-9"],
             ),
             (
+                SheetNote::Stale(Stale::VariationRow {
+                    table: freemapper_print::courses::RowTable::Assignment,
+                    course: s("Gabel A"),
+                    base: s("Gabel"),
+                }),
+                vec!["Gabel A", "[[assignments]]"],
+            ),
+            (
+                SheetNote::Stale(Stale::VariationRow {
+                    table: freemapper_print::courses::RowTable::Correction,
+                    course: s("Gabel B"),
+                    base: s("Gabel"),
+                }),
+                vec!["Gabel B", "[[numbers]]"],
+            ),
+            (
+                SheetNote::Stale(Stale::VariationRow {
+                    table: freemapper_print::courses::RowTable::DescriptionPlacement,
+                    course: s("Gabel C"),
+                    base: s("Gabel"),
+                }),
+                vec!["Gabel C", "[[description_placements]]"],
+            ),
+            (
+                SheetNote::Stale(Stale::VariationsOnPlainCourse { course: s("Kurz") }),
+                vec!["Kurz", "variations"],
+            ),
+            (
                 SheetNote::NumberConflict(NumberConflict {
                     course: s("Kurz"),
                     control: s("31"),
@@ -4048,6 +4406,195 @@ mod tests {
                 assert!(seen.insert(line.clone()), "two notes share {line}");
                 for f in fields {
                     assert!(line.contains(f), "{}: {f} missing in {line}", lang.code());
+                }
+            }
+        }
+    }
+
+    /// Every note about the variations has its own text in each language, with what it names, and the prefix of
+    /// its weight: an error stops the export.
+    #[test]
+    fn every_variation_note_has_its_own_text() {
+        use freemapper_print::course::{Shape, VariationError as V};
+        let s = |t: &str| t.to_string();
+        let mut notes: Vec<(VariationNote, Vec<&str>)> = vec![
+            (
+                VariationNote::Unchosen {
+                    course: s("Schleife"),
+                    count: 6,
+                    codes: vec![s("ABC"), s("ACB")],
+                },
+                vec![
+                    "Schleife",
+                    "6 ",
+                    "ABC, ACB",
+                    "--variant",
+                    "variations",
+                    "[sources] assignments",
+                ],
+            ),
+            (
+                VariationNote::Unchosen {
+                    course: s("Acht"),
+                    count: 40320,
+                    codes: Vec::new(),
+                },
+                vec!["Acht", "40320", "--variant"],
+            ),
+            (
+                VariationNote::Unchosen {
+                    course: s("Riesig"),
+                    count: u64::MAX,
+                    codes: Vec::new(),
+                },
+                vec!["Riesig", "18"],
+            ),
+            (
+                VariationNote::Unknown {
+                    course: s("Gabel"),
+                    code: s("abc"),
+                    valid: vec![s("A"), s("B")],
+                },
+                vec!["Gabel", "abc", "A, B"],
+            ),
+            (
+                VariationNote::TooMany {
+                    course: s("Gabel"),
+                    chosen: 501,
+                    max: 500,
+                },
+                vec!["Gabel", "501", "500"],
+            ),
+            (
+                VariationNote::AssignmentsUnmatched {
+                    course: s("Gabel"),
+                    codes: vec![s("C"), s("D")],
+                },
+                vec!["Gabel C", "Gabel D"],
+            ),
+            (
+                VariationNote::FamilyUnknown {
+                    families: vec![s("Staffel")],
+                    more: 0,
+                },
+                vec!["Staffel"],
+            ),
+            (
+                VariationNote::FamilyUnknown {
+                    families: vec![s("F1"), s("F2")],
+                    more: 99_998,
+                },
+                vec!["F1", "F2", "99998"],
+            ),
+            (
+                VariationNote::TeamRowsUnmatched {
+                    rows: 3,
+                    courses: vec![s("Gabel"), s("Unbekannt X")],
+                },
+                vec!["3", "Gabel", "Unbekannt X"],
+            ),
+            (
+                VariationNote::TeamRowsUnmatched {
+                    rows: 30,
+                    courses: vec![s("Gabel")],
+                },
+                vec!["30", "Gabel"],
+            ),
+            (
+                VariationNote::TooManyInAll {
+                    chosen: 2001,
+                    max: 2000,
+                },
+                vec!["2001", "2000"],
+            ),
+            (
+                VariationNote::NameTaken {
+                    course: s("Gabel"),
+                    name: s("Gabel A"),
+                },
+                vec!["Gabel", "Gabel A", "Purple Pen"],
+            ),
+            (
+                VariationNote::ControlNotVisited {
+                    course: s("Gabel B"),
+                    control: s("34"),
+                },
+                vec!["Gabel B", "34"],
+            ),
+        ];
+        let reasons = [
+            V::UnknownKind {
+                id: 7,
+                value: s("split"),
+            },
+            V::MissingEnd { id: 7 },
+            V::MissingBranches { id: 7 },
+            V::BranchesWithoutVariation { id: 7 },
+            V::Undefined { id: 7 },
+            V::Mismatch { id: 7 },
+            V::Unreachable { id: 7 },
+            V::UsedTwice { id: 7 },
+            V::TooManyBranches,
+            V::TooDeep,
+            V::Unverified {
+                shape: Shape::LoopInLoopBody,
+            },
+            V::Unverified {
+                shape: Shape::TwoForksInLoopBody,
+            },
+            V::Unverified {
+                shape: Shape::SplitInForkInLoopBody,
+            },
+            V::Unverified {
+                shape: Shape::DeepNesting,
+            },
+            V::Unverified {
+                shape: Shape::LoopAtEnd,
+            },
+            V::Unverified {
+                shape: Shape::LoopAtStart,
+            },
+            V::Score,
+            V::Control { id: 7 },
+            V::TooManyStops,
+            V::TooLarge,
+        ];
+        for reason in reasons {
+            notes.push((
+                VariationNote::Unreadable {
+                    course: s("Wirr"),
+                    reason,
+                },
+                vec!["Wirr"],
+            ));
+        }
+        for lang in text::available() {
+            let texts = Texts::new(&lang);
+            let mut seen = std::collections::HashSet::new();
+            let (info, note_word, error) = match lang.code().as_str() {
+                "de" => ("Zur Information: ", "Hinweis: ", "Fehler: "),
+                _ => ("Info: ", "Note: ", "Error: "),
+            };
+            for (note, fields) in &notes {
+                let line = variation_note_line(&texts, note);
+                let prefix = if note.is_info() {
+                    info
+                } else if note.is_error() {
+                    error
+                } else {
+                    note_word
+                };
+                assert!(line.starts_with(prefix), "{line}");
+                assert!(!line.contains("note-") && !line.contains('{'), "{line}");
+                assert!(seen.insert(line.clone()), "two notes share {line}");
+                for f in fields {
+                    assert!(line.contains(f), "{}: {f} missing in {line}", lang.code());
+                }
+                // The reason is in the language of the texts, not core's English.
+                if let (VariationNote::Unreadable { reason, .. }, "de") =
+                    (note, lang.code().as_str())
+                {
+                    assert!(!line.contains(&reason.to_string()), "{line}");
                 }
             }
         }

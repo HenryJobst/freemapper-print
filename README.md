@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=Version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-979-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1080-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-85-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-86-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -39,6 +39,11 @@ Das kann es schon:
   in der Projektdatei verknüpfen und bei jedem Lauf neu lesen;
 - ein Blatt je Bahn, mit dem Bahnaufdruck in Violett, aufgeteilt in unteres und oberes Violett, und der
   Postenbeschreibung aus Purple-Pen-Dateien (IOF-XML kennt keine Beschreibungen);
+- Bahnen mit Gabelungen und Schleifen aus Purple Pen (Staffeln, Massenstarts): Jede gewählte Variante wird als
+  eigenes Blatt und eigenes PDF gedruckt, `<Bahn> <Code>`, mit den Postennummern und der Postenbeschreibung ihres
+  eigenen Wegs. Welche Varianten gedruckt werden, steht in der Zuordnung der Bahn in der Projektdatei (über MCP
+  schreibt sie das Werkzeug `set_variations`), in der Staffelzuordnung von Purple Pen oder kommt von
+  `export --variant`;
 - Postennummern dort, wo die Bahndatei sie hinsetzt, oder vom Programm so platziert, dass sie Strecken, Kreise und
   die Punkt- und Liniensymbole der Karte frei lassen; `check` schlägt einen besseren Platz vor, `numbers accept`
   schreibt ihn ins Projekt;
@@ -67,7 +72,7 @@ Das kann es schon:
   Abdeckung der Bahnen, für die es gilt;
 - `check` warnt vor Posten, Pflichtstrecken, Sperrgebieten und anderem Bahnaufdruck, die unter einer Abdeckung
   liegen;
-- einen MCP-Server (`freemapper-print mcp`) mit siebzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
+- einen MCP-Server (`freemapper-print mcp`) mit achtzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
   liest, prüft, Abdeckungen, Postennummern, die Lage der Postenbeschreibung, Layouts und Blattelemente einträgt und die PDFs schreibt;
 - Meldungen und Hilfe auf Deutsch und Englisch; ein volles Laufwerk hinterlässt kein halbes PDF, und das Programm
   schreibt nie durch einen Link am Ziel.
@@ -259,8 +264,10 @@ Programm sucht, und eine Rückseite, wenn keiner frei ist. `descriptions` zeigt,
 
 `export` schreibt je Bahn ein PDF in den Ordner `out`, benannt nach der Bahn. `--course <NAME>` (wiederholbar)
 exportiert nur diese Bahnen, `--single-file` schreibt alle Bahnen in ein PDF mit einer Seite je Bahn, und
-`--layout` exportiert ein Layout ohne Bahnen. Das [Handbuch](docs/manual/de.md#8-bahnen) geht die Schlüssel der
-Projektdatei, die Einpassungsfehler und die Hinweise durch.
+`--layout` exportiert ein Layout ohne Bahnen. Bei einer Bahn mit Gabelungen oder Schleifen exportiert
+`--course Gabel --variant A --variant B` diese beiden Varianten; `check` nennt die Codes. Das
+[Handbuch](docs/manual/de.md#8-bahnen) geht die Schlüssel der Projektdatei, die Einpassungsfehler und die Hinweise
+durch.
 
 ### Fenster- und Korridor-OL
 

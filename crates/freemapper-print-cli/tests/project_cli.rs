@@ -2947,3 +2947,614 @@ fn export_json_paths_are_absolute() {
     let file = Path::new(doc["files"][0]["path"].as_str().unwrap());
     assert!(file.is_absolute() && file.exists(), "{doc}");
 }
+
+// ---- course variations ----
+
+const VARIATION_FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../freemapper-print/tests/fixtures/courses"
+);
+
+/// A project on the Lübeck map with the library's course file `ppen` (`luebeck-variations.ppen`: `Kurz`, `Gabel`
+/// with codes A and B, `Schleife` with six), the team table `luebeck-teams.xml` when `teams`, one layout `a4`, and
+/// `rows` after it. Returns the folder; the project file is in it.
+fn variation_project(ppen: &str, teams: bool, rows: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(LUEBECK, dir.path().join("luebeck.omap")).unwrap();
+    std::fs::copy(
+        Path::new(VARIATION_FIXTURES).join(ppen),
+        dir.path().join("courses.ppen"),
+    )
+    .unwrap();
+    let mut sources = "map = \"luebeck.omap\"\ncourses = \"courses.ppen\"\n".to_string();
+    if teams {
+        std::fs::copy(
+            Path::new(VARIATION_FIXTURES).join("luebeck-teams.xml"),
+            dir.path().join("teams.xml"),
+        )
+        .unwrap();
+        sources.push_str("assignments = \"teams.xml\"\n");
+    }
+    std::fs::write(
+        dir.path().join(FILE_NAME),
+        format!(
+            "format = 1\n[event]\ntitle = \"Staffel\"\n[sources]\n{sources}[map]\nkind = \"sprint\"\n\
+             [[layouts]]\nid = \"a4\"\n{rows}"
+        ),
+    )
+    .unwrap();
+    dir
+}
+
+/// The assignment of `course` to layout `a4` with the variation codes `codes`.
+fn variation_row(course: &str, codes: &[&str]) -> String {
+    let list: Vec<String> = codes.iter().map(|c| format!("\"{c}\"")).collect();
+    format!(
+        "[[assignments]]\ncourse = \"{course}\"\nlayout = \"a4\"\nvariations = [{}]\n",
+        list.join(", ")
+    )
+}
+
+/// `export` of the project in `dir` with `extra` arguments into `dir/out`, which it creates first.
+fn export_variations(lang: &str, dir: &Path, extra: &[&str]) -> Output {
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut args = vec![
+        "export",
+        dir.to_str().unwrap(),
+        "--out-dir",
+        out.to_str().unwrap(),
+    ];
+    args.extend_from_slice(extra);
+    run(lang, &args)
+}
+
+#[test]
+fn export_variant_writes_one_pdf_per_code() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations(
+        "en",
+        dir.path(),
+        &["--course", "Gabel", "--variant", "B", "--variant", "A"],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        files_in(&dir.path().join("out")),
+        ["Gabel A.pdf", "Gabel B.pdf"]
+    );
+    // Written in the order asked for.
+    let err = stderr(&o);
+    assert!(
+        err.find("Gabel B.pdf").unwrap() < err.find("Gabel A.pdf").unwrap(),
+        "{err}"
+    );
+}
+
+#[test]
+fn export_course_shorthand_writes_that_variation() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations("en", dir.path(), &["--course", "Schleife CAB"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(files_in(&dir.path().join("out")), ["Schleife CAB.pdf"]);
+}
+
+#[test]
+fn export_plain_name_wins_over_shorthand() {
+    // No choice for `Gabel`: `Gabel A` is the plain course. Had the shorthand added code A to `Gabel`, the
+    // variation would clash with the plain course and the export would stop.
+    let dir = variation_project("luebeck-variations-clash.ppen", false, "");
+    let o = export_variations("en", dir.path(), &["--course", "Gabel A"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(files_in(&dir.path().join("out")), ["Gabel A.pdf"]);
+    // Its stops are the plain course's (S1, 31, F1), not those of path A (S1, 31, 32, 34, F1).
+    let o = run(
+        "en",
+        &[
+            "numbers",
+            "accept",
+            dir.path().to_str().unwrap(),
+            "--course",
+            "Gabel A",
+            "--control",
+            "34",
+            "--sheet",
+            "--direction",
+            "0",
+            "--gap",
+            "1",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(stderr(&o).contains("has no control 34"), "{}", stderr(&o));
+    // Choosing A for `Gabel` as well would print two sheets of one name: an error, nothing written.
+    let dir = variation_project(
+        "luebeck-variations-clash.ppen",
+        false,
+        &variation_row("Gabel", &["A"]),
+    );
+    let o = export_variations("en", dir.path(), &[]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let err = stderr(&o);
+    assert!(
+        err.contains(
+            "variation \"Gabel A\" of course \"Gabel\" has the same name as another course"
+        ),
+        "{err}"
+    );
+    assert!(files_in(&dir.path().join("out")).is_empty());
+    let o = run("en", &["check", dir.path().to_str().unwrap(), "--json"]);
+    let doc = json_of(&o);
+    let kinds: Vec<&str> = doc["course_file"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["kind"].as_str().unwrap())
+        .collect();
+    assert!(kinds.contains(&"variation_name_taken"), "{doc}");
+}
+
+#[test]
+fn export_variant_without_exactly_one_course_exits_2() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations("en", dir.path(), &["--variant", "A"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    let o = export_variations(
+        "en",
+        dir.path(),
+        &["--course", "Gabel", "--course", "Kurz", "--variant", "A"],
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("--variant needs exactly one --course"),
+        "{}",
+        stderr(&o)
+    );
+    assert!(files_in(&dir.path().join("out")).is_empty());
+}
+
+#[test]
+fn export_variant_on_plain_course_exits_2() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations("en", dir.path(), &["--course", "Kurz", "--variant", "A"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("course \"Kurz\" has no forks or loops"),
+        "{}",
+        stderr(&o)
+    );
+}
+
+#[test]
+fn export_unknown_variant_exits_2_and_lists_codes() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    for (lang, says) in [
+        ("en", "course \"Schleife\" has no variation abc"),
+        ("de", "die Bahn „Schleife“ hat keine Variante abc"),
+    ] {
+        let o = export_variations(
+            lang,
+            dir.path(),
+            &["--course", "Schleife", "--variant", "abc"],
+        );
+        assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+        let err = stderr(&o);
+        assert!(err.contains(says), "{err}");
+        assert!(err.contains("ABC, ACB, BAC, BCA, CAB, CBA"), "{err}");
+    }
+    assert!(files_in(&dir.path().join("out")).is_empty());
+}
+
+#[test]
+fn export_stops_on_an_unknown_project_code() {
+    let dir = variation_project(
+        "luebeck-variations.ppen",
+        false,
+        &variation_row("Gabel", &["C"]),
+    );
+    for (lang, prefix, says, valid, nothing) in [
+        (
+            "en",
+            "Error: ",
+            "the project file chooses variation C of course \"Gabel\"",
+            "include A, B",
+            "Nothing was exported.",
+        ),
+        (
+            "de",
+            "Fehler: ",
+            "Die Projektdatei wählt die Variante C der Bahn „Gabel“",
+            "unter anderem A, B",
+            "Es wurde nichts exportiert.",
+        ),
+    ] {
+        let o = export_variations(lang, dir.path(), &[]);
+        assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+        let err = stderr(&o);
+        assert!(
+            err.contains(says) && err.contains(valid) && err.contains(nothing),
+            "{err}"
+        );
+        // The error line says its prefix once, not again before the note.
+        assert_eq!(err.matches(prefix).count(), 1, "{err}");
+        assert!(err.starts_with(&format!("{prefix}{}", &says[..3])), "{err}");
+    }
+    assert!(files_in(&dir.path().join("out")).is_empty());
+}
+
+#[test]
+fn export_variant_with_single_file_writes_the_pages_in_chosen_order() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations(
+        "en",
+        dir.path(),
+        &[
+            "--course",
+            "Gabel",
+            "--variant",
+            "B",
+            "--variant",
+            "A",
+            "--single-file",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    // One file, named after the event title.
+    let files = files_in(&dir.path().join("out"));
+    assert!(
+        files.len() == 1 && files[0].starts_with("Staffel"),
+        "{files:?}"
+    );
+    let err = stderr(&o);
+    let (b, a) = (
+        err.find("course \"Gabel B\"").unwrap(),
+        err.find("course \"Gabel A\"").unwrap(),
+    );
+    assert!(b < a, "{err}");
+    let pdf = std::fs::read(dir.path().join("out").join(&files[0])).unwrap();
+    let text = String::from_utf8_lossy(&pdf);
+    let i = text.find("/Count ").unwrap() + 7;
+    assert!(text[i..].starts_with("2"), "two pages");
+}
+
+#[test]
+fn export_base_without_choice_exits_2_naming_the_count() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations("en", dir.path(), &["--course", "Schleife"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    let err = stderr(&o);
+    assert!(
+        err.contains("course \"Schleife\" has 6 variations and none is chosen")
+            && err.contains("ABC, ACB"),
+        "{err}"
+    );
+}
+
+#[test]
+fn check_shows_counts_first_codes_and_unchosen_note() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    for (lang, note, line) in [
+        (
+            "en",
+            "course \"Schleife\" has 6 variations (forks or loops in Purple Pen) and none is chosen",
+            "Schleife: 6 variations; printed: none; first codes: ABC, ACB, BAC, BCA, CAB, CBA",
+        ),
+        (
+            "de",
+            "Die Bahn „Schleife“ hat 6 Varianten",
+            "Schleife: 6 Varianten; gedruckt: keine; erste Codes: ABC, ACB, BAC, BCA, CAB, CBA",
+        ),
+    ] {
+        let o = run(lang, &["check", dir.path().to_str().unwrap()]);
+        assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+        let err = stderr(&o);
+        assert!(err.contains(note), "{err}");
+        assert!(err.contains("ABC, ACB, BAC, BCA, CAB, CBA. "), "{err}");
+        assert!(err.contains(line), "{err}");
+        assert!(!err.contains("Unchosen"), "{err}");
+    }
+}
+
+#[test]
+fn stale_team_table_warns_and_export_goes_on() {
+    let dir = variation_project("luebeck-variations.ppen", true, "");
+    let o = run("en", &["check", dir.path().to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let err = stderr(&o);
+    assert!(err.contains("the team table assigns \"Gabel C\""), "{err}");
+    assert!(
+        err.contains("Info: the team table names \"Staffel\" as courses with forks or loops"),
+        "{err}"
+    );
+    let o = export_variations("en", dir.path(), &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        files_in(&dir.path().join("out")),
+        ["Gabel A.pdf", "Gabel B.pdf", "Kurz.pdf", "Schleife ABC.pdf"]
+    );
+}
+
+/// The text of the project file from the first line `header` on.
+fn tail_from(dir: &Path, header: &str) -> String {
+    let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+    let at = text
+        .find(header)
+        .unwrap_or_else(|| panic!("no {header} in\n{text}"));
+    text[at..].to_string()
+}
+
+#[test]
+fn numbers_accept_on_a_variation_writes_the_base_row() {
+    let dir = variation_project(
+        "luebeck-variations.ppen",
+        false,
+        &variation_row("Gabel", &["A", "B"]),
+    );
+    let o = run(
+        "en",
+        &[
+            "numbers",
+            "accept",
+            dir.path().to_str().unwrap(),
+            "--course",
+            "Gabel B",
+            "--control",
+            "31",
+            "--sheet",
+            "--direction",
+            "90",
+            "--gap",
+            "1",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let numbers = tail_from(dir.path(), "[[numbers]]");
+    assert!(numbers.contains("course = \"Gabel\"\n"), "{numbers}");
+    assert!(!numbers.contains("Gabel B"), "{numbers}");
+}
+
+#[test]
+fn descriptions_set_on_a_variation_writes_the_base_row() {
+    let dir = variation_project(
+        "luebeck-variations.ppen",
+        false,
+        &variation_row("Gabel", &["A", "B"]),
+    );
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            "set",
+            dir.path().to_str().unwrap(),
+            "--course",
+            "Gabel A",
+            "--at",
+            "auto",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let rows = tail_from(dir.path(), "[[description_placements]]");
+    assert!(rows.contains("course = \"Gabel\"\n"), "{rows}");
+    assert!(!rows.contains("Gabel A"), "{rows}");
+}
+
+#[test]
+fn masks_assign_on_a_variation_writes_the_base_row() {
+    let dir = variation_project(
+        "luebeck-variations.ppen",
+        false,
+        &variation_row("Gabel", &["A", "B"]),
+    );
+    let o = run(
+        "en",
+        &[
+            "masks",
+            "window",
+            dir.path().to_str().unwrap(),
+            "--course",
+            "Gabel A",
+            "--assign",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let loaded = project::load(&dir.path().join(FILE_NAME)).unwrap();
+    let rows: Vec<_> = loaded
+        .project
+        .assignments
+        .iter()
+        .map(|a| (a.course.as_str(), a.mask.is_some(), a.variations.len()))
+        .collect();
+    assert_eq!(rows, [("Gabel", true, 2)]);
+}
+
+#[test]
+fn check_json_has_variations_and_note_kinds() {
+    let dir = variation_project(
+        "luebeck-variations.ppen",
+        false,
+        &variation_row("Gabel", &["C"]),
+    );
+    let o = run("en", &["check", dir.path().to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert_eq!(doc["version"], 1);
+    let gabel = &doc["variations"][0];
+    assert_eq!(gabel["course"], "Gabel");
+    assert_eq!(gabel["count"], 2);
+    assert_eq!(gabel["first_codes"], serde_json::json!(["A", "B"]));
+    assert_eq!(gabel["chosen"], serde_json::json!([]));
+    assert!(gabel.get("controls").is_none(), "{gabel}");
+    assert_eq!(doc["variations"][1]["course"], "Schleife");
+    let notes = doc["course_file"].as_array().unwrap();
+    let find = |kind: &str| {
+        notes
+            .iter()
+            .find(|n| n["kind"] == kind)
+            .unwrap_or_else(|| panic!("no {kind} in {doc}"))
+    };
+    assert_eq!(find("variation_unknown")["severity"], "error");
+    assert_eq!(find("variation_unknown")["course"], "Gabel");
+    assert_eq!(find("course_variations")["severity"], "warning");
+}
+
+#[test]
+fn sheet_commands_reach_a_variation_the_project_does_not_choose() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let project = dir.path().to_str().unwrap();
+    let o = run(
+        "en",
+        &[
+            "numbers",
+            "accept",
+            project,
+            "--course",
+            "Gabel A",
+            "--control",
+            "32",
+            "--sheet",
+            "--direction",
+            "90",
+            "--gap",
+            "1",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let o = run("en", &["descriptions", project, "--course", "Gabel B"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(stdout(&o).contains("Gabel B"), "{}", stdout(&o));
+    let o = run(
+        "en",
+        &[
+            "masks",
+            "window",
+            project,
+            "--course",
+            "Schleife CAB",
+            "--assign",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            "set",
+            project,
+            "--course",
+            "Gabel B",
+            "--at",
+            "auto",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let loaded = project::load(&dir.path().join(FILE_NAME)).unwrap();
+    // The rows are the base courses'; no command chose a variation in the file.
+    assert_eq!(loaded.project.numbers[0].course.as_deref(), Some("Gabel"));
+    let rows: Vec<_> = loaded
+        .project
+        .assignments
+        .iter()
+        .map(|a| (a.course.as_str(), a.variations.len()))
+        .collect();
+    assert_eq!(rows, [("Schleife", 0)]);
+    assert_eq!(loaded.project.description_placements[0].course, "Gabel");
+}
+
+#[test]
+fn sheet_commands_refuse_the_name_of_a_course_with_forks_or_loops() {
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    let project = dir.path().to_str().unwrap();
+    let cases: [&[&str]; 3] = [
+        &[
+            "numbers",
+            "accept",
+            project,
+            "--course",
+            "Gabel",
+            "--control",
+            "32",
+            "--sheet",
+        ],
+        &["masks", "window", project, "--course", "Gabel"],
+        &["descriptions", "accept", project, "--course", "Gabel"],
+    ];
+    for args in cases {
+        let o = run("en", args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {}", stderr(&o));
+        let err = stderr(&o);
+        assert!(
+            err.contains("course \"Gabel\" has forks or loops")
+                && err.contains("\"Gabel A\"")
+                && err.contains("A, B"),
+            "{err}"
+        );
+        assert!(!err.contains("its courses are"), "{err}");
+    }
+    let o = run("de", cases[0]);
+    assert!(
+        stderr(&o).contains("„Gabel“ hat Gabelungen oder Schleifen"),
+        "{}",
+        stderr(&o)
+    );
+    // A code the course lacks names the valid ones.
+    let o = run("en", &["masks", "window", project, "--course", "Gabel C"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("course \"Gabel\" has no variation C"),
+        "{}",
+        stderr(&o)
+    );
+    // `descriptions` lists the printed variations of the course for its name, and refuses it without a choice.
+    let o = run("en", &["descriptions", project, "--course", "Gabel"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    let chosen = variation_project(
+        "luebeck-variations.ppen",
+        false,
+        &variation_row("Gabel", &["B", "A"]),
+    );
+    let o = run(
+        "en",
+        &[
+            "descriptions",
+            chosen.path().to_str().unwrap(),
+            "--course",
+            "Gabel",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let out = stdout(&o);
+    assert!(
+        out.find("Gabel B").unwrap() < out.find("Gabel A").unwrap(),
+        "{out}"
+    );
+    assert!(!out.contains("Kurz"), "{out}");
+}
+
+#[test]
+fn check_warns_about_rows_of_a_variation() {
+    let rows = format!(
+        "{}[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\n{}",
+        variation_row("Gabel", &["A"]),
+        variation_row("Kurz", &["A"]),
+    );
+    let dir = variation_project("luebeck-variations.ppen", false, &rows);
+    let o = run("en", &["check", dir.path().to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let doc = json_of(&o);
+    let notes = doc["course_file"].as_array().unwrap();
+    let find = |kind: &str| {
+        notes
+            .iter()
+            .find(|n| n["kind"] == kind)
+            .unwrap_or_else(|| panic!("no {kind} in {doc}"))
+    };
+    let row = find("stale_variation_row");
+    assert_eq!(row["severity"], "warning");
+    assert_eq!(row["course"], "Gabel A");
+    let message = row["message"].as_str().unwrap();
+    assert!(
+        message.contains("[[assignments]]") && message.contains("course \"Gabel\""),
+        "{message}"
+    );
+    assert_eq!(find("stale_variations")["course"], "Kurz");
+    assert_eq!(doc["variations"][0]["count_saturated"], false);
+}

@@ -1122,6 +1122,7 @@ pub(super) async fn post_export(
                 single_file: request.single_file,
                 out_dir: Some(out_dir),
                 views: Vec::new(),
+                variants: Vec::new(),
             },
             &mut |progress| {
                 if let ops::export::ExportProgress::Page { page, .. } = &progress {

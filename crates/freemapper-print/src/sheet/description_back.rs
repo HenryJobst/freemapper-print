@@ -43,7 +43,13 @@ pub fn render_description_back(
         control_count(course, event),
         project.project.event.lang,
     );
-    let plan = box_plan(project, layout, course, event);
+    let plan = box_plan(
+        project,
+        layout,
+        course,
+        courses.settings_name(&course.name),
+        event,
+    );
     let start_mm = match plan {
         BoxPlan::Auto { start_mm, .. }
         | BoxPlan::Fixed {

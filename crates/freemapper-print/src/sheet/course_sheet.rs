@@ -68,16 +68,18 @@ pub enum BoxPlan {
     },
 }
 
-/// The plan for the description box of `course` on `layout`. A row's size is its `cell_mm`, else that of the
-/// layout's first `control_descriptions` element, else the rule profile's. A course from IOF XML or without any
-/// descriptions keeps [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
+/// The plan for the description box of `course` on `layout`, by the row of `settings`, the course whose project
+/// rows apply ([`LoadedCourses::settings_name`]). A row's size is its `cell_mm`, else that of the layout's first
+/// `control_descriptions` element, else the rule profile's. A course from IOF XML or without any descriptions keeps
+/// [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
 pub(super) fn box_plan(
     project: &LoadedProject,
     layout: &LayoutSpec,
     course: &Course<MapCoord>,
+    settings: &str,
     event: &FittedEvent,
 ) -> BoxPlan {
-    let Some(row) = project.project.description_placement(&course.name) else {
+    let Some(row) = project.project.description_placement(settings) else {
         return BoxPlan::Element;
     };
     if event.source.format == SourceFormat::IofXml || !has_descriptions(course, event) {
@@ -202,6 +204,8 @@ pub fn render_course_sheet(
     logos: &LogoCache,
 ) -> Result<(RenderedPage, SheetReport), SheetError> {
     let event = &courses.event;
+    // A printed variation takes the rows of its variation course.
+    let settings = courses.settings_name(&course.name);
     let lang = project.project.event.lang;
     let values = CourseValues::new(
         &course.name,
@@ -217,7 +221,7 @@ pub fn render_course_sheet(
         course,
         event,
         header: description_header(project, course, &values),
-        plan: box_plan(project, layout, course, event),
+        plan: box_plan(project, layout, course, settings, event),
     };
     let (mut page, mut report, mut rects, on_top) = render_body(
         project,
@@ -247,7 +251,7 @@ pub fn render_course_sheet(
     let placed = place_on_sheet(
         course,
         event,
-        resolve(course, event, project, &layout.id),
+        resolve(course, event, project, &layout.id, settings),
         &page,
         to_page,
         &rects,
@@ -444,10 +448,7 @@ pub fn render_course_sheet(
     // A box element that could not draw has noted why already; a row draws a box without an element, so a row
     // for a course without descriptions says that instead of the missing element.
     if source.plan == BoxPlan::Element && description_element(project, layout).is_none() {
-        let row = project
-            .project
-            .description_placement(&course.name)
-            .is_some();
+        let row = project.project.description_placement(settings).is_some();
         notes.push(SheetNote::NoDescriptionBox {
             course: course.name.clone(),
             reason: if event.source.format == SourceFormat::IofXml {
@@ -459,11 +460,20 @@ pub fn render_course_sheet(
             },
         });
     }
-    if let (default, Some(_)) = layout_for(&project.project, &course.name)
+    // The note is about the assignment row of `settings`, so of the variations of a course with forks or loops only
+    // the first chosen one says it; the others would repeat the same line.
+    let first_of_its_course = courses
+        .variations
+        .iter()
+        .find(|v| v.course == settings)
+        .and_then(|v| v.chosen.first())
+        .is_none_or(|code| crate::course::variation_name(settings, code) == course.name);
+    if let (default, Some(_)) = layout_for(&project.project, settings)
         && default.id == layout.id
+        && first_of_its_course
     {
         notes.push(SheetNote::DefaultLayout {
-            course: course.name.clone(),
+            course: settings.to_string(),
             layout: layout.id.clone(),
         });
     }
@@ -852,13 +862,24 @@ pub fn page_to_map_mm(page_mm: Pt, centre_mm: Pt, factor: f64, (x, y): Pt) -> Pt
 }
 
 /// The notes of the course file as a whole, once per run: what the reader left out or found, what the fit
-/// found, the entries of the project file that no longer match the course file, and the masks no course uses.
+/// found, the entries of the project file that no longer match the course file, the masks no course uses, and
+/// what the choice of course variations found.
 pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
     let course = courses.notes.iter().cloned().map(SheetNote::Course);
     let fit = courses.fit_notes.iter().cloned().map(SheetNote::Fit);
     let stale = courses.stale.iter().cloned().map(SheetNote::Stale);
     let masks = courses.mask_notes.iter().cloned().map(SheetNote::Mask);
-    course.chain(fit).chain(stale).chain(masks).collect()
+    let variations = courses
+        .variation_notes
+        .iter()
+        .cloned()
+        .map(SheetNote::Variation);
+    course
+        .chain(fit)
+        .chain(stale)
+        .chain(masks)
+        .chain(variations)
+        .collect()
 }
 
 /// The map positions of the stops of `course` and the bends of its legs.
@@ -1070,6 +1091,24 @@ fn reserved_on_windows(stem: &str) -> bool {
 ///    device name Windows reserves (the part before the first dot, without trailing spaces) gets a `-`;
 /// 4. ` (2)`, ` (3)` … added until no stem in `taken` matches it ignoring case.
 pub fn course_file_stem(name: &str, taken: &mut HashSet<String>) -> String {
+    file_stem(name, "", taken)
+}
+
+/// The file stem of the course variation `<course> <code>`, as [`course_file_stem`] makes it, except that a name
+/// over the length limit loses the end of the course name and keeps ` <code>`, so that the variations of a long
+/// course name keep apart. A code too long for that (half the limit or more) is cut with the rest.
+pub fn variation_file_stem(course: &str, code: &str, taken: &mut HashSet<String>) -> String {
+    let suffix = format!(" {code}");
+    let keep = if suffix.len() * 2 < MAX_STEM_BYTES {
+        suffix.as_str()
+    } else {
+        ""
+    };
+    file_stem(&format!("{course}{suffix}"), keep, taken)
+}
+
+/// [`course_file_stem`] for `name`; when `name` ends with `keep` and is cut, the cut goes before `keep`.
+fn file_stem(name: &str, keep: &str, taken: &mut HashSet<String>) -> String {
     let replaced: String = nfc_latin1(name)
         .chars()
         .map(|c| {
@@ -1081,7 +1120,17 @@ pub fn course_file_stem(name: &str, taken: &mut HashSet<String>) -> String {
         })
         .collect();
     let mut stem = replaced.trim_matches(['.', ' ']).to_string();
-    if stem.len() > MAX_STEM_BYTES {
+    if stem.len() > MAX_STEM_BYTES && !keep.is_empty() && stem.ends_with(keep) {
+        let mut head = stem[..stem.len() - keep.len()].to_string();
+        let mut end = MAX_STEM_BYTES - keep.len();
+        while !head.is_char_boundary(end) {
+            end -= 1;
+        }
+        head.truncate(end);
+        stem = format!("{}{keep}", head.trim_end_matches(['.', ' ']))
+            .trim_start_matches(['.', ' '])
+            .to_string();
+    } else if stem.len() > MAX_STEM_BYTES {
         let mut end = MAX_STEM_BYTES;
         while !stem.is_char_boundary(end) {
             end -= 1;
@@ -1578,6 +1627,24 @@ pub(crate) mod tests {
             nfc_latin1("A\u{30A}c\u{327}y\u{308}x\u{308}"),
             "Åçÿx\u{308}"
         );
+    }
+
+    #[test]
+    fn a_variation_file_name_cuts_the_course_and_keeps_the_code() {
+        let mut taken = HashSet::new();
+        // Short: the same stem as the whole name.
+        assert_eq!(variation_file_stem("Gabel", "AB", &mut taken), "Gabel AB");
+        assert_eq!(variation_file_stem("Gabel.", "A", &mut taken), "Gabel. A");
+        assert_eq!(variation_file_stem("..", "A", &mut taken), "A");
+        let long = variation_file_stem(&"ü".repeat(200), "CAB", &mut taken);
+        assert!(long.ends_with("ü CAB"), "{long}");
+        assert!(long.len() <= MAX_STEM_BYTES, "{long}");
+        let other = variation_file_stem(&"ü".repeat(200), "CBA", &mut taken);
+        assert!(other.ends_with("ü CBA"), "{other}");
+        // A code too long to keep is cut with the rest, as before.
+        let code = "A".repeat(200);
+        let cut = variation_file_stem("Gabel", &code, &mut taken);
+        assert_eq!(cut.len(), MAX_STEM_BYTES);
     }
 
     /// The layout `a4` with a description box hung on `anchor` (TOML inline table) and `extra` fields.

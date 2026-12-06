@@ -34,9 +34,10 @@ check-about = Draw every layout of a project, or every course when it has a cour
 check-after-exit-codes = Exit codes: 0 when no layout or course has notes (notes marked Info do not count), 1 when the project or its course file cannot be loaded or a layout, a course or the course file has notes, 2 when the command line is wrong.
 help-project = The project file freemapper-print.toml, or the folder that holds it.
 export-about = Write one PDF per layout, named after the layout id. With a course file, write one PDF per course, named after the course, on the layout its assignment names.
-export-after-exit-codes = Exit codes: 0 when every PDF is written, even with notes, 1 when the project or its course file cannot be loaded or a PDF cannot be drawn or written, 2 when the command line is wrong or names an unknown layout or course.
+export-after-exit-codes = Exit codes: 0 when every PDF is written, even with notes, 1 when the project or its course file cannot be loaded, the project file chooses a variation that cannot print, or a PDF cannot be drawn or written, 2 when the command line is wrong or names an unknown layout, course or variation code, or a course with forks or loops without a chosen variation.
 help-layout = Export only this layout, without courses. Repeat it for more. Without it, export writes every layout, or every course when the project has a course file.
-help-course = Export only this course. Repeat it for more. Without it, export writes every course of the course file.
+help-course = Export only this course. Repeat it for more. For a course with forks or loops this means its chosen variations, and "<course> <code>" exports one variation. Without it, export writes every course of the course file.
+help-variant = Export only these variations of the course that --course names, by code. It needs exactly one --course; repeat it for more codes. Upper and lower case count. The codes replace those of the project file and the team table for this export.
 help-single-file = Write all courses into one PDF, one page each, named after the event title.
 help-out-dir = Folder for the PDFs. It must exist. The default is the folder out next to the project file, created if missing. Export overwrites a PDF of the same name.
 help-check-json = Print the result as one JSON document on stdout and nothing else. The exit code stays the same.
@@ -62,6 +63,20 @@ error-sheet = could not draw layout { $layout }
 error-course-sheet = could not draw course "{ $course }"
 error-courses = could not use the course file
 error-unknown-course = the course file has no course "{ $name }"; its courses are { $known }
+error-variant-needs-one-course = --variant needs exactly one --course
+error-variant-empty = a variation code is empty
+error-needs-variation = course "{ $course }" has forks or loops, so name one of its variations, such as "{ $course } { $code }". Its first codes are { $codes }.
+error-variations-plain-course = course "{ $course }" has no forks or loops, so it has no variations to choose
+error-variations-too-many = { $count } variations of course "{ $course }" are given, and at most { $max } print in one run
+error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for --variant
+error-variant-refused-course = course "{ $course }" has forks or loops that this program cannot read, so none of its variations can print
+error-variant-unknown = course "{ $course }" has no variation { $code }; valid codes include { $valid }. Upper and lower case count.
+error-variant-too-many = --variant asks for { $count } variations of course "{ $course }", and at most { $max } print in one run
+error-nothing-chosen = course "{ $course }" has { $saturated ->
+        [yes] more than 18 quintillion
+       *[other] { $count }
+    } variations and none is chosen; the first codes are { $codes }. Give --variant CODE, or "{ $course } CODE" as --course, or list codes as variations = ["…"] on its [[assignments]] row.
+error-variation-choice = { $notes } Nothing was exported.
 error-no-course-file = --course and --single-file need a course file, and the project names none under [sources] courses
 error-disk-full = not enough disk space for { $path }: it needs { $needed } MB including a 50 MB reserve, and { $available } MB are free
 error-write-file = could not write { $path }
@@ -156,6 +171,11 @@ check-courses-with-notes = With notes: { $count } of { $total ->
         [one] 1 layout sheet
        *[other] { $layouts } layout sheets
     }.
+check-variations = { $course }: { $saturated ->
+        [yes] more than 18 quintillion
+       *[other] { $count }
+    } variations; printed: { $printed }; first codes: { $codes }
+check-variations-none = none
 check-course-file-notes = The course file itself has notes: see the lines above the first course.
 
 ## Sheet notes
@@ -341,7 +361,48 @@ note-course-notes-truncated = Info: the course file gave more notes than are lis
 note-course-white-out = Info: the course file has white-out areas. Each one hides the map on the courses it belongs to, unless a course's assignment names a mask of its own.
 note-course-no-descriptions = Info: the course file has no control descriptions.
 note-course-map-issue-as-start = Info: the map issue point { $code } is used as the start.
-note-course-variations = Note: course "{ $course }" has forks or loops (Purple Pen variations). This version cannot print them, so the course is left out. Purple Pen's IOF XML export writes each variation as a course of its own.
+note-course-variations = Note: course "{ $course }" has { $count } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. Its codes are { $codes }. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export --course "{ $course }" --variant CODE, or with a team table under [sources] assignments.
+note-course-variations-many = Note: course "{ $course }" has { $saturated ->
+        [yes] more than 18 quintillion
+       *[other] { $count }
+    } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. check shows its first codes. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export --course "{ $course }" --variant CODE, or with a team table under [sources] assignments.
+note-course-variations-left-out = Note: course "{ $course }" has forks or loops (Purple Pen variations), so it is left out.
+note-course-variations-unreadable = Note: course "{ $course }" has forks or loops that this program cannot read, so it does not print: { $reason }.
+note-variation-reason-unknown-kind = a course control has the variation type "{ $value }", which is neither fork nor loop
+note-variation-reason-missing-end = a fork or loop has no end
+note-variation-reason-missing-branches = a fork or loop has no usable list of branches
+note-variation-reason-branches-without-variation = a course control lists branches but is no fork or loop
+note-variation-reason-undefined = the course uses a course control that the file does not define
+note-variation-reason-mismatch = the branches of a fork or loop disagree on kind, end or list
+note-variation-reason-unreachable = a branch never reaches the end of its fork or loop
+note-variation-reason-used-twice = a course control is used twice
+note-variation-reason-too-many-branches = the course has more than { $max } branches
+note-variation-reason-too-deep = forks and loops are nested more than { $max } levels deep
+note-variation-reason-unverified = the letters Purple Pen gives to { $shape } are not checked yet
+note-variation-reason-score = a score course cannot have forks or loops
+note-variation-reason-control = a control of the course is not defined or has no location
+note-variation-reason-too-many-stops = the course has more than { $max } stops
+note-variation-reason-too-large = the course is too large to read together with the others
+note-variation-shape-loop-in-loop = a loop inside a loop
+note-variation-shape-two-forks-in-loop = two forks in one loop
+note-variation-shape-split-in-fork-in-loop = a fork or loop inside a fork inside a loop
+note-variation-shape-deep-nesting = forks and loops nested deeper than in Purple Pen's samples
+note-variation-shape-loop-at-end = a loop at the end of the course
+note-variation-shape-loop-at-start = a loop at the start of the course
+note-variation-unknown = Error: the project file chooses variation { $code } of course "{ $course }", and the course has no such variation. Valid codes include { $valid }; upper and lower case count. Nothing is exported until the code is fixed.
+note-variation-too-many = Error: { $count } variations of course "{ $course }" are chosen, and at most { $max } print in one run, so none of them prints.
+note-variation-assignments-unmatched = Note: the team table assigns { $names }, and course "{ $course }" has no such variation. The other variations print, but a team may run a variation that has no map.
+note-variation-family-unknown = Info: the team table names { $more ->
+        [0] { $families }
+       *[other] { $families } and { $more } more
+    } as courses with forks or loops, and the course file has no such course, so the program ignores those rows.
+note-variation-team-rows-unmatched = Note: the team table has { $rows ->
+        [one] one row
+       *[other] { $rows } rows
+    } without a variation of a course with forks or loops: { $names }. A team may run that leg without a map.
+note-variation-too-many-in-all = Error: { $count } variations are chosen over all courses together, and at most { $max } print in one run, so none of them prints.
+note-variation-name-taken = Error: variation "{ $name }" of course "{ $course }" has the same name as another course of the course file, so it does not print. Rename one of them in Purple Pen.
+note-variation-control-not-visited = Info: variation "{ $course }" does not visit control { $control }, so the number correction of its course for that control has no effect on it.
 note-fit-y-up = Info: the course file's y axis points up; the program turned it to match the map.
 note-fit-orientation-assumed = Note: the course fits the map with its y axis pointing up and pointing down, and nothing in the file decides, so the program assumes it points up. Check a sheet, then set course_y_axis = "up" or "down" under [sources] in the project file.
 note-fit-axis-against-format = Note: the project file sets course_y_axis = "{ $set }" under [sources], but Purple Pen always writes the y axis pointing up, so the course prints mirrored. If the file comes from Purple Pen, delete the line.
@@ -366,6 +427,8 @@ stale-scope-layout = layout { $name }
 stale-scope-course = course "{ $name }"
 note-stale-changed-base = Note: the course file has moved the number of control { $control } since the project file corrected it. Check whether the correction still fits.
 note-stale-mask = Note: the project file gives course "{ $course }" the mask "{ $mask }", but the course file has no such white-out area. The course prints without a mask; the assignment stays in the project file.
+note-stale-variation-row = Note: the project file has a { $table } row for "{ $course }", a variation of course "{ $base }". A variation has no rows of its own, so the program ignores this row. Write it for course "{ $base }" instead.
+note-stale-variations = Note: the [[assignments]] row of course "{ $course }" has variations = […], but the course has no forks or loops, so the program ignores those codes.
 note-mask-unused = Info: no course uses the mask "{ $id }". Name it in an assignment with mask = "{ $id }", or delete its [[masks]] entry.
 note-white-out-by-number = Info: course "{ $course }" prints with the white-out area { $id } of the course file, which lies around { $x }, { $y } (map mm, y up). The number counts the white-out areas in course file order. If you delete one in Purple Pen or their order changes, the same number means another area, so check the assignment then.
 note-white-out-stand-in = Info: on the sheet of course "{ $course }", the [[masks]] table with the id { $id } takes the place of the white-out area of the course file that lies around { $x }, { $y } (map mm, y up). The number counts the white-out areas in course file order. If you delete one in Purple Pen or their order changes, the table replaces another area, so check its id then.
@@ -1047,3 +1110,15 @@ agent-error-update-stopped = The update of { $path } stopped part-way. Written a
 agent-update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $layout_scale }, but the course file says 1:{ $file_scale }. Nothing was changed. To give the course another layout, delete its assignment in the project file and call update_project again.
 update-sources-added = Entered the course file under [sources] courses: { $path }.
 update-sources-would-add = Would enter the course file under [sources] courses: { $path }.
+agent-error-variant-needs-one-course = variants needs exactly one entry in courses
+agent-error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for variants
+agent-error-variant-too-many = variants asks for { $count } variations of course "{ $course }", and at most { $max } print in one run
+agent-error-nothing-chosen = course "{ $course }" has { $saturated ->
+        [yes] more than 18 quintillion
+       *[other] { $count }
+    } variations and none is chosen; the first codes are { $codes }. Give variants with one entry in courses, or "{ $course } CODE" in courses, or list codes as variations = ["…"] on its [[assignments]] row.
+agent-note-course-variations = Note: course "{ $course }" has { $count } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. Its codes are { $codes }. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export_project (courses "{ $course }" and variants), or with a team table under [sources] assignments.
+agent-note-course-variations-many = Note: course "{ $course }" has { $saturated ->
+        [yes] more than 18 quintillion
+       *[other] { $count }
+    } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. check_project shows its first codes. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export_project (courses "{ $course }" and variants), or with a team table under [sources] assignments.

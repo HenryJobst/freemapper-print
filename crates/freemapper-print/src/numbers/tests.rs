@@ -106,7 +106,13 @@ fn levels_resolve_most_specific_wins() {
         correction("33", "layout = \"a3\"", 0.0, Some(2.0)),
     );
     let (_dir, project, _, courses) = course_project(&body);
-    let kurz = resolve(course(&courses, "Kurz"), &courses.event, &project, "a4");
+    let kurz = resolve(
+        course(&courses, "Kurz"),
+        &courses.event,
+        &project,
+        "a4",
+        "Kurz",
+    );
     let sizes = project.rules.course_symbol(project.project.map.kind);
     // The file puts 31's number 4 mm right and 3 mm up (IOF XML, y up).
     let base = file_placement(
@@ -142,7 +148,13 @@ fn levels_resolve_most_specific_wins() {
         }
     );
     // D/H 12 on the same layout: 31 takes the layout's correction only, 33 is automatic.
-    let dh = resolve(course(&courses, "D/H 12"), &courses.event, &project, "a4");
+    let dh = resolve(
+        course(&courses, "D/H 12"),
+        &courses.event,
+        &project,
+        "a4",
+        "D/H 12",
+    );
     assert_eq!(dh[0].control, "33");
     assert_eq!(
         (dh[0].level, dh[0].placement),
@@ -158,10 +170,22 @@ fn levels_resolve_most_specific_wins() {
     );
     // On the A3 layout 33's correction applies. The file gives 31 a position in Kurz only (per course), so in
     // D/H 12 it is automatic there.
-    let dh = resolve(course(&courses, "D/H 12"), &courses.event, &project, "a3");
+    let dh = resolve(
+        course(&courses, "D/H 12"),
+        &courses.event,
+        &project,
+        "a3",
+        "D/H 12",
+    );
     assert_eq!(dh[0].level, Level::Layout);
     assert_eq!((dh[1].level, dh[1].base), (Level::Automatic, None));
-    let kurz = resolve(course(&courses, "Kurz"), &courses.event, &project, "a3");
+    let kurz = resolve(
+        course(&courses, "Kurz"),
+        &courses.event,
+        &project,
+        "a3",
+        "Kurz",
+    );
     let expected = Placement {
         direction: 270.0,
         gap_mm: base.gap_mm,
@@ -169,7 +193,13 @@ fn levels_resolve_most_specific_wins() {
     assert_eq!((kurz[0].level, kurz[0].placement), (Level::Sheet, expected));
     // Without corrections: the file's position, else automatic.
     let (_dir, project, _, courses) = course_project(A4);
-    let kurz = resolve(course(&courses, "Kurz"), &courses.event, &project, "a4");
+    let kurz = resolve(
+        course(&courses, "Kurz"),
+        &courses.event,
+        &project,
+        "a4",
+        "Kurz",
+    );
     assert_eq!(kurz[0].level, Level::CourseFile);
     assert_eq!(kurz[1].level, Level::Automatic);
 }
@@ -599,7 +629,7 @@ fn automatic_gaps_stay_in_the_rule_range() {
     assert_eq!((gaps.min, gaps.max), (0.5, 5.0));
     for name in ["Kurz", "D/H 12"] {
         let c = course(&courses, name);
-        let resolved = resolve(c, &courses.event, &project, "a4");
+        let resolved = resolve(c, &courses.event, &project, "a4", &c.name);
         for r in resolved.iter().filter(|r| r.level == Level::Automatic) {
             assert_eq!(r.placement, automatic_start(gaps));
         }
@@ -634,7 +664,7 @@ fn on_blank_page_within(
     budget: usize,
 ) -> SheetNumbers {
     let c = course(courses, name);
-    let resolved = resolve(c, &courses.event, project, "a4");
+    let resolved = resolve(c, &courses.event, project, "a4", &c.name);
     let page = RenderedPage {
         primitives,
         clip: PaperBox {
