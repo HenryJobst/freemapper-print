@@ -12,7 +12,7 @@
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
-[![AI effort (Claude API): $1,076](https://img.shields.io/badge/AI%20effort%20%28Claude%20API%29-%241%2C076-8A2BE2)](docs/ai-cost/history.csv)
+[![AI effort (Claude API): $1,128](https://img.shields.io/badge/AI%20effort%20%28Claude%20API%29-%241%2C128-8A2BE2)](docs/ai-cost/history.csv)
 <!-- claude-cost:end -->
 [What the number means](docs/ai-cost/README.md#english)
 
