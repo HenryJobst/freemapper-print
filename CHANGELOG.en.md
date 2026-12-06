@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-06
+
 ### Added
 
 - Reads OCAD files (`.ocd`, OCAD 12 and later) in every command, wherever an `.omap` was taken: `render`, `init`, `check`, `export`, `frames`, the editor, the start page and the MCP tools (ADR 0087, issue #25). The program recognises the file by its first bytes, not by its name. Symbols are matched by number to the built-in sets, ISSprOM 2019 and the school map 2019, and the map prints with the colours and symbols of that set. A symbol the sets do not know is left out and named, never guessed. A file with a format older than OCAD 12, one where no object gets a symbol, and a damaged one are refused with a sentence that says what to do.
