@@ -127,3 +127,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0084](0084-init-update.md) | init --update | Accepted | 2026-12-05 |
 | [0085](0085-json-output.md) | --json for check and export | Accepted | 2026-12-05 |
 | [0086](0086-course-variations.md) | Course variations | Accepted, supplements [0085](0085-json-output.md) | 2026-12-05 |
+| [0087](0087-ocad-import.md) | OCAD import | Accepted | 2026-12-06 |
