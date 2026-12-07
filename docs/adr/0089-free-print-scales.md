@@ -1,4 +1,4 @@
-# 0088. Free print scales
+# 0089. Free print scales
 
 Date: 2026-12-07
 Status: Accepted, supplements [0018](0018-symbols-scale-as-the-iof-standards-set.md)

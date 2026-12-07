@@ -9,8 +9,13 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Changed
 
-- Printing at free scales (ADR 0088): maps from freemapper at any scale from 1:500 to 1:8000 (sprint) and from 1:5000 to 1:25000 (forest) print without the symbols growing twice. The symbol factor is the enlargement at the print scale divided by the one at the map scale. A scale outside the range is refused, and the message names the range. This holds for an `.ocd` that freemapper wrote at such a scale too: freemapper-core now reads the sprint symbols of an OCAD file with a scale denominator below 4000 enlarged the way freemapper writes them. Before, such a file printed at 1:3000 with the symbols at 75 % of the standard size, at 1:2000 at 50 %. At 1:1000 nothing changes, because a schoolyard map without a school-set symbol cannot be told from a sprint map there.
+- freemapper-core moves to v0.40.0, which brings the free scale ranges and reads an `.ocd` below 1:4000 with enlarged symbols.
+- Printing at free scales (ADR 0089): maps from freemapper at any scale from 1:500 to 1:8000 (sprint) and from 1:5000 to 1:25000 (forest) print without the symbols growing twice. The symbol factor is the enlargement at the print scale divided by the one at the map scale. A scale outside the range is refused, and the message names the range. This holds for an `.ocd` that freemapper wrote at such a scale too: freemapper-core now reads the sprint symbols of an OCAD file with a scale denominator below 4000 enlarged the way freemapper writes them. Before, such a file printed at 1:3000 with the symbols at 75 % of the standard size, at 1:2000 at 50 %. At 1:1000 nothing changes, because a schoolyard map without a school-set symbol cannot be told from a sprint map there.
 - A print scale with no row in the standard's table that enlarges the symbols (for example sprint 1:2000) warns with a text of its own saying the symbols grow by the same rule, instead of claiming the map is reduced. Without `freemapper.toml` the map kind is recognised across the whole range.
+
+### Security
+
+- `serde_json` 1.0.157 fixes RUSTSEC-2026-0649; freemapper-core moves to v0.39.0 for it. The program does not use the affected `RawValue`. The version is younger than two weeks; security fixes are exempt from that rule (ADR 0089).
 
 ## [0.19.0] - 2026-12-06
 

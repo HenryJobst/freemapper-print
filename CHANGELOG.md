@@ -9,8 +9,13 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Geändert
 
-- Druck in freien Maßstäben (ADR 0088): Karten von freemapper in jedem Maßstab von 1:500 bis 1:8000 (Sprint) und von 1:5000 bis 1:25000 (Wald) lassen sich drucken, ohne dass die Symbole doppelt wachsen. Der Symbolfaktor ist die Vergrößerung im Druckmaßstab geteilt durch die im Kartenmaßstab. Ein Maßstab außerhalb des Bereichs wird abgelehnt, und die Meldung nennt den Bereich. Das gilt auch für eine `.ocd`, die freemapper in so einem Maßstab geschrieben hat: freemapper-core liest die Sprintsymbole einer OCAD-Datei mit einer Maßstabszahl unter 4000 jetzt so vergrößert, wie freemapper sie schreibt. Vorher druckte eine solche Datei in 1:3000 die Symbole auf 75 % der Normgröße, in 1:2000 auf 50 %. In 1:1000 bleibt es wie bisher, denn dort ist eine Schulhofkarte ohne Symbol des Schulsatzes von einer Sprintkarte nicht zu unterscheiden.
+- freemapper-core wechselt auf v0.40.0; daher kommen die freien Maßstabsbereiche und das Lesen einer `.ocd` unter 1:4000 mit vergrößerten Symbolen.
+- Druck in freien Maßstäben (ADR 0089): Karten von freemapper in jedem Maßstab von 1:500 bis 1:8000 (Sprint) und von 1:5000 bis 1:25000 (Wald) lassen sich drucken, ohne dass die Symbole doppelt wachsen. Der Symbolfaktor ist die Vergrößerung im Druckmaßstab geteilt durch die im Kartenmaßstab. Ein Maßstab außerhalb des Bereichs wird abgelehnt, und die Meldung nennt den Bereich. Das gilt auch für eine `.ocd`, die freemapper in so einem Maßstab geschrieben hat: freemapper-core liest die Sprintsymbole einer OCAD-Datei mit einer Maßstabszahl unter 4000 jetzt so vergrößert, wie freemapper sie schreibt. Vorher druckte eine solche Datei in 1:3000 die Symbole auf 75 % der Normgröße, in 1:2000 auf 50 %. In 1:1000 bleibt es wie bisher, denn dort ist eine Schulhofkarte ohne Symbol des Schulsatzes von einer Sprintkarte nicht zu unterscheiden.
 - Ein Druckmaßstab ohne Zeile in der Tabelle der Norm, der die Symbole vergrößert (etwa Sprint 1:2000), warnt mit eigenem Text, dass die Symbole nach derselben Regel wachsen, statt zu behaupten, die Karte werde verkleinert. Die Kartenart ohne `freemapper.toml` wird im ganzen Bereich erkannt.
+
+### Sicherheit
+
+- `serde_json` 1.0.157 behebt RUSTSEC-2026-0649, dazu wechselt freemapper-core auf v0.39.0. Das Programm nutzt den betroffenen `RawValue` nicht. Die Version ist jünger als zwei Wochen; Sicherheitskorrekturen sind von dieser Regel ausgenommen (ADR 0089).
 
 ## [0.19.0] - 2026-12-06
 

@@ -25,6 +25,10 @@ A release that is younger than two weeks may be taken when every older release o
 denies yanked crates (ADR 0068). `pin-project-lite` 0.2.19 (2026-12-02) is the case: 0.2.14 to 0.2.18 are yanked, and freemapper
 uses 0.2.19 as well. The person decided this on 2026-12-05.
 
+## Amendment 2026-12-07
+
+A release that fixes a RustSec advisory may be taken on the day it appears (ADR 0088).
+
 ## Consequences
 
 - `cargo update` can pull in a version that is too young, so every lock file change is checked against this
