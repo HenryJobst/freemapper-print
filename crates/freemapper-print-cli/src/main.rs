@@ -4896,6 +4896,30 @@ mod tests {
     }
 
     #[test]
+    fn a_free_scale_that_enlarges_the_symbols_does_not_claim_a_reduction() {
+        let r = PrintReport {
+            print_scale: 2000,
+            symbol_factor: 2.0,
+            non_standard_scale: true,
+            ..report()
+        };
+        let l = lines(&r, PaperArg::A4);
+        assert_eq!(l.len(), 3, "{l:?}");
+        assert_eq!(
+            l[1],
+            "Warning: 1:2000 is not a standard scale for sprint maps. The standard gives no symbol \
+             size for it, so the symbols grow from their 1:4000 size by the same rule. Use this \
+             print for training only."
+        );
+        // A reduction without a table row keeps the old text.
+        let r = PrintReport {
+            print_scale: 6000,
+            ..r
+        };
+        assert!(lines(&r, PaperArg::A4)[1].contains("The map is reduced"));
+    }
+
+    #[test]
     fn other_orientation_hint_only_after_an_explicit_choice() {
         let r = PrintReport {
             overflow_mm: Some((1.0, 0.0)),

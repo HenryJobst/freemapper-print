@@ -212,7 +212,9 @@ mod tests {
             (7499, None),
             (7500, Some(MapKind::Forest)),
             (15000, Some(MapKind::Forest)),
-            (15001, None),
+            (15001, Some(MapKind::Forest)),
+            (25000, Some(MapKind::Forest)),
+            (25001, None),
         ] {
             map.georef.scale_denominator = scale;
             assert_eq!(infer_kind(&map, Path::new(LUEBECK)), kind, "1:{scale}");
@@ -226,7 +228,45 @@ mod tests {
     #[test]
     fn infer_unknown() {
         let mut map = read_map_file(Path::new(LUEBECK)).unwrap();
-        map.georef.scale_denominator = 25000;
+        map.georef.scale_denominator = 25001;
         assert_eq!(infer_kind(&map, Path::new(LUEBECK)), None);
+    }
+
+    #[test]
+    fn infer_sprint_at_a_free_scale_from_the_symbol_set() {
+        let mut map = read_map_file(Path::new(LUEBECK)).unwrap();
+        for (scale, kind) in [
+            (499, None),
+            (500, Some(MapKind::Sprint)),
+            (2000, Some(MapKind::Sprint)),
+            (8000, Some(MapKind::Sprint)),
+            (8001, None),
+        ] {
+            map.georef.scale_denominator = scale;
+            assert_eq!(infer_kind(&map, Path::new(LUEBECK)), kind, "1:{scale}");
+        }
+    }
+
+    #[test]
+    fn infer_forest_at_a_free_scale() {
+        let mut map = read_map_file(Path::new(FOREST)).unwrap();
+        for (scale, kind) in [
+            (4999, None),
+            (5000, Some(MapKind::Forest)),
+            (25000, Some(MapKind::Forest)),
+            (25001, None),
+        ] {
+            map.georef.scale_denominator = scale;
+            assert_eq!(infer_kind(&map, Path::new(FOREST)), kind, "1:{scale}");
+        }
+        // Without a marker only the scales above the sprint range are unambiguous.
+        map.symbol_set.name = String::new();
+        for (scale, kind) in [
+            (20000, Some(MapKind::Forest)),
+            (25000, Some(MapKind::Forest)),
+        ] {
+            map.georef.scale_denominator = scale;
+            assert_eq!(infer_kind(&map, Path::new(FOREST)), kind, "1:{scale}");
+        }
     }
 }
