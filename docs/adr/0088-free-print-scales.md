@@ -20,8 +20,10 @@ row where there is one and the formula elsewhere in the range.
   same rule. The code `non_standard_scale` of the note does not change.
 - `infer_kind` without a `freemapper.toml` takes the range of the kind instead of fixed numbers: a set named ISSprOM
   or sprint is a sprint map at 1:500 to 1:8000 (1:1000 stays a schoolyard map, as before), a set named ISOM a forest
-  map at 1:5000 to 1:25000. Without a name only 1:7500 to 1:25000 is unambiguous and means forest; 1:5000 stays
-  unknown.
+  map at 1:5000 to 1:25000. Without a name 1:7500 to 1:25000 means forest. Only the part above 1:8000 is
+  unambiguous: 1:7500 to 1:8000 lies in the sprint range too, but there it is a free sprint scale and 1:7500 a usual
+  forest scale, so print takes forest, and a sprint map without a name at those scales needs an explicit kind.
+  1:5000 stays unknown.
 - No scale list is kept in print: `allowed_scales` still lists the table rows and only feeds the hint "a print scale
   with a larger number, for example ...". The errors name the range through core.
 
