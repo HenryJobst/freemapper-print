@@ -7,6 +7,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+
+- `serde_json` 1.0.157 behebt RUSTSEC-2026-0649, dazu wechselt freemapper-core auf v0.39.0. Das Programm nutzt den betroffenen `RawValue` nicht. Die Version ist jünger als zwei Wochen; Sicherheitskorrekturen sind von dieser Regel ausgenommen (ADR 0088).
+
 ## [0.19.0] - 2026-12-06
 
 ### Hinzugefügt
