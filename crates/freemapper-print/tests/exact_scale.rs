@@ -223,6 +223,74 @@ fn free_scale_sprint_map_scales_symbols_exactly_once() {
     assert!(stroke_widths(&page).iter().all(|w| close(*w, 0.135, 1e-9)));
 }
 
+const OCD_FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/ocd");
+
+fn fixture_bytes(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(OCD_FIXTURES).join(name)).unwrap()
+}
+
+/// `sprint.ocd` with its scale parameter set to 1:`scale`. The reader takes nothing but the symbol
+/// numbers and the scale from the file, so this is the `.ocd` freemapper writes for the same sheet
+/// at that scale.
+fn sprint_ocd_at(scale: u32) -> MapDocument {
+    let mut bytes = fixture_bytes("sprint.ocd");
+    let at = find(&bytes, b"\tm4000\t").expect("scale parameter") + 2;
+    let digits = scale.to_string();
+    assert_eq!(digits.len(), 4, "same length keeps the string block intact");
+    bytes[at..at + 4].copy_from_slice(digits.as_bytes());
+    let doc = freemapper_print::omap::ocd::read_ocd(&bytes).unwrap();
+    assert_eq!(doc.georef.scale_denominator, scale);
+    doc
+}
+
+/// The distinct stroke widths on the page (mm), rounded to a micrometre.
+fn distinct_widths(page: &RenderedPage) -> Vec<i64> {
+    let mut widths: Vec<i64> = stroke_widths(page)
+        .iter()
+        .map(|w| (w * 1000.0).round() as i64)
+        .collect();
+    widths.sort_unstable();
+    widths.dedup();
+    widths
+}
+
+#[test]
+fn a_sprint_ocd_at_3000_prints_its_symbols_at_133_percent() {
+    // freemapper writes a sprint map at 1:3000 with the symbols at 133 % (ISSprOM 2019-2 §3.1), and print
+    // takes them as they are. The reference is the `.omap` the fixture was written from and the same
+    // `.ocd` at 1:4000, both printed at 1:3000: the standard sizes at 1:3000.
+    let at_3000 = sprint_ocd_at(3000);
+    let (page, report) = render_page(&at_3000, &options(MapKind::Sprint, None)).unwrap();
+    assert_eq!(report.print_scale, 3000);
+    assert_eq!(report.symbol_factor, 1.0);
+    let ocd_widths = distinct_widths(&page);
+    assert!(!ocd_widths.is_empty());
+
+    let at_4000 = freemapper_print::omap::ocd::read_ocd(&fixture_bytes("sprint.ocd")).unwrap();
+    let (page, _) = render_page(&at_4000, &options(MapKind::Sprint, Some(3000))).unwrap();
+    assert_eq!(ocd_widths, distinct_widths(&page));
+
+    let omap = freemapper_print::omap::read::read_map_file(
+        &std::path::Path::new(OCD_FIXTURES).join("sprint.omap"),
+    )
+    .unwrap();
+    let (page, _) = render_page(&omap, &options(MapKind::Sprint, Some(3000))).unwrap();
+    let omap_widths = distinct_widths(&page);
+    for width in &ocd_widths {
+        assert!(omap_widths.contains(width), "{width} µm: {omap_widths:?}");
+    }
+}
+
+#[test]
+fn a_sprint_ocd_at_2000_prints_its_symbols_at_200_percent() {
+    let (page, report) =
+        render_page(&sprint_ocd_at(2000), &options(MapKind::Sprint, None)).unwrap();
+    assert_eq!(report.symbol_factor, 1.0);
+    let at_4000 = freemapper_print::omap::ocd::read_ocd(&fixture_bytes("sprint.ocd")).unwrap();
+    let (reference, _) = render_page(&at_4000, &options(MapKind::Sprint, Some(2000))).unwrap();
+    assert_eq!(distinct_widths(&page), distinct_widths(&reference));
+}
+
 #[test]
 fn free_scale_forest_map_scales_symbols_exactly_once() {
     // Forest at 1:12500 (a free scale): enlargement 1.2; printed at 1:10000 (1.5) the factor is 1.25.
