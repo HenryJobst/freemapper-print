@@ -214,6 +214,24 @@ mod tests {
     }
 
     #[test]
+    fn scale_1000_stays_a_schoolyard_map_with_a_sprint_marker_and_unknown_without() {
+        // Regression: 1:1000 is in the sprint range now, but a sprint-marked set at that scale stays a
+        // schoolyard map, and without a marker nothing could be told before and nothing is now.
+        let mut map = read_map_file(Path::new(LUEBECK)).unwrap();
+        map.georef.scale_denominator = 1000;
+        for name in ["ISSprOM 2019", "Sprint"] {
+            map.symbol_set.name = name.into();
+            assert_eq!(
+                infer_kind(&map, Path::new(LUEBECK)),
+                Some(MapKind::Schoolyard),
+                "{name}"
+            );
+        }
+        map.symbol_set.name = String::new();
+        assert_eq!(infer_kind(&map, Path::new(LUEBECK)), None);
+    }
+
+    #[test]
     fn forest_fallback_boundaries() {
         let mut map = read_map_file(Path::new(LUEBECK)).unwrap();
         map.symbol_set.name = String::new();
