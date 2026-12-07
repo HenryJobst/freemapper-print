@@ -338,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn print_scale_outside_the_table_is_refused() {
+    fn print_scale_outside_the_range_is_refused() {
         let doc = map(4000, SymbolSet::issprom_2019(), Vec::new());
         let options = PrintOptions {
             print_scale: Some(10000),
@@ -346,7 +346,7 @@ mod tests {
         };
         let err = render_page(&doc, &options).unwrap_err();
         assert!(matches!(err, PrintError::Scale(_)));
-        assert!(err.to_string().contains("1:3000, 1:4000, 1:5000"), "{err}");
+        assert!(err.to_string().contains("1:500 to 1:8000"), "{err}");
     }
 
     #[test]

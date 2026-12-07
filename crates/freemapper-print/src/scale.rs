@@ -57,18 +57,27 @@ pub fn infer_kind(map: &MapDocument, map_path: &Path) -> Option<MapKind> {
     let scale = map.georef.scale_denominator;
     let sprint_marker = name.contains("issprom") || name.contains("sprint");
     if sprint_marker {
+        // 1:1000 is also a sprint scale now; a set that old maps carry at that scale stays a schoolyard map.
         return match scale {
-            3000..=5000 => Some(MapKind::Sprint),
             1000 => Some(MapKind::Schoolyard),
-            _ => None,
+            _ => MapKind::Sprint
+                .scale_range()
+                .contains(&scale)
+                .then_some(MapKind::Sprint),
         };
     }
     if name.contains("isom") {
-        return (5000..=15000).contains(&scale).then_some(MapKind::Forest);
+        return MapKind::Forest
+            .scale_range()
+            .contains(&scale)
+            .then_some(MapKind::Forest);
     }
-    // No marker in the set name: only scales above 1:5000 are unambiguous. 1:5000 is both a sprint and a
-    // forest scale, so it stays unknown and the caller asks for an explicit kind.
-    (7500..=15000).contains(&scale).then_some(MapKind::Forest)
+    // No marker in the set name: only scales above the sprint range are unambiguous. 1:5000 is both a
+    // sprint and a forest scale, so it stays unknown and the caller asks for an explicit kind. 1:7500 is in
+    // both ranges too, but forest maps use it as a usual scale, sprint maps only as a free one.
+    (7500..=*MapKind::Forest.scale_range().end())
+        .contains(&scale)
+        .then_some(MapKind::Forest)
 }
 
 #[cfg(test)]

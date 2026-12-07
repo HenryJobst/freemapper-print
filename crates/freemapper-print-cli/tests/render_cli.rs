@@ -94,11 +94,7 @@ fn refuses_sprint_at_10000() {
     let dir = tempfile::tempdir().unwrap();
     let o = render(LUEBECK, &dir.path().join("o.pdf"), &["--scale", "10000"]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(
-        stderr(&o).contains("1:3000, 1:4000, 1:5000"),
-        "{}",
-        stderr(&o)
-    );
+    assert!(stderr(&o).contains("1:500 to 1:8000"), "{}", stderr(&o));
     assert!(!dir.path().join("o.pdf").exists());
 }
 
@@ -239,8 +235,8 @@ fn kind_overrides_inference() {
     let err = stderr(&o);
     assert_eq!(o.status.code(), Some(1));
     assert!(
-        err.contains("1:5000, 1:7500"),
-        "forest scales expected: {err}"
+        err.contains("1:5000 to 1:25000"),
+        "forest range expected: {err}"
     );
     assert!(!dir.path().join("o.pdf").exists());
 }

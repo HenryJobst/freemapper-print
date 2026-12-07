@@ -89,6 +89,7 @@ word-portrait = Hochformat
 report-summary = { $out } geschrieben: { $paper } { $orientation }, Druckmaßstab 1:{ $print_scale }, Kartenmaßstab 1:{ $map_scale }, Geometriefaktor { $geometry }, Symbolfaktor { $symbol }.
 note-sidecar = Hinweis: { $error }. Die Kartenart kommt stattdessen aus der Kartendatei.
 warning-non-standard-scale = Warnung: 1:{ $print_scale } ist kein normgerechter Maßstab für { $kind }. Die Karte wird verkleinert, die Symbole behalten ihre Größe im Maßstab 1:{ $base_scale }. Dieser Druck taugt nur fürs Training.
+warning-non-standard-scale-enlarged = Warnung: 1:{ $print_scale } ist kein normgerechter Maßstab für { $kind }. Die Norm nennt dafür keine Symbolgröße, daher wachsen die Symbole nach derselben Regel aus ihrer Größe im Maßstab 1:{ $base_scale }. Dieser Druck taugt nur fürs Training.
 word-kind-sprint = Sprintkarten
 word-kind-schoolyard = Schulhofkarten
 word-kind-forest = Waldkarten

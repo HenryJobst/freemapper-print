@@ -89,6 +89,7 @@ word-portrait = portrait
 report-summary = Wrote { $out }: { $paper } { $orientation }, print scale 1:{ $print_scale }, map scale 1:{ $map_scale }, geometry factor { $geometry }, symbol factor { $symbol }.
 note-sidecar = Note: { $error }. The map kind comes from the map file instead.
 warning-non-standard-scale = Warning: 1:{ $print_scale } is not a standard scale for { $kind } maps. The map is reduced and the symbols keep their 1:{ $base_scale } size. Use this print for training only.
+warning-non-standard-scale-enlarged = Warning: 1:{ $print_scale } is not a standard scale for { $kind } maps. The standard gives no symbol size for it, so the symbols grow from their 1:{ $base_scale } size by the same rule. Use this print for training only.
 word-kind-sprint = sprint
 word-kind-schoolyard = schoolyard
 word-kind-forest = forest

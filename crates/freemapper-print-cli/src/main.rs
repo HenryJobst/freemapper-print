@@ -3225,7 +3225,15 @@ fn print_note_line(texts: &Texts, note: &ops::note::PrintNote) -> String {
     use ops::note::PrintNote as P;
     match note {
         P::NonStandardScale { print_scale, kind } => texts.get(
-            "warning-non-standard-scale",
+            // A free scale below the base number enlarges the symbols by the formula; the standard's
+            // reductions (and any scale above the base) keep the base size.
+            if freemapper_print::scale::standard_enlargement(*kind, *print_scale)
+                .is_some_and(|enlargement| enlargement > 1.0)
+            {
+                "warning-non-standard-scale-enlarged"
+            } else {
+                "warning-non-standard-scale"
+            },
             Some(&args!(
                 "print_scale" => print_scale.to_string(),
                 "kind" => texts.plain(kind_word_id(*kind)),
