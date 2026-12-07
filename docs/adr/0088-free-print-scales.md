@@ -28,6 +28,10 @@ row where there is one and the formula elsewhere in the range.
 ## Consequences
 - Maps and projects of older versions print unchanged: every table scale keeps its factor and its flag.
 - A free map scale outside the range of the map kind is refused with the range in the message, as a print scale is.
+- An `.ocd` that freemapper writes at a free sprint scale prints at the same symbol size as its `.omap`: the
+  OCAD reader in core enlarges the ISSprOM set below 1:4000 by the same formula (core ADR 0051). Before that fix
+  the set came in at 100 %, and the division above shrank it: 75 % at 1:3000, 50 % at 1:2000. The tests
+  `a_sprint_ocd_at_3000_prints_its_symbols_at_133_percent` and `..._at_2000_..._200_percent` pin it.
 - Until freemapper-courseplan takes the new core it keeps the old range.
 
 Source: plan 2026-12-06-free-map-scales (freemapper repository), Task 6; core `freemapper-printrules` scale module.
