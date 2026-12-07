@@ -207,6 +207,53 @@ fn sprint_symbols_grow_to_133_percent_at_3000() {
 }
 
 #[test]
+fn free_scale_sprint_map_scales_symbols_exactly_once() {
+    // Pins behaviour the core delivers: freemapper draws this map at 1:2000 with the symbols already
+    // enlarged (2.0), so print takes the enlargement at the print scale over the one at the map scale.
+    let doc = map(2000, vec![line(symbol("506"), 25.0)]);
+    let (page, report) = render_page(&doc, &options(MapKind::Sprint, Some(2000))).unwrap();
+    assert_eq!(report.symbol_factor, 1.0);
+    assert!(stroke_widths(&page).iter().all(|w| close(*w, 0.27, 1e-9)));
+    let (page, report) = render_page(&doc, &options(MapKind::Sprint, None)).unwrap();
+    assert_eq!(report.symbol_factor, 1.0);
+    assert!(stroke_widths(&page).iter().all(|w| close(*w, 0.27, 1e-9)));
+    let (page, report) = render_page(&doc, &options(MapKind::Sprint, Some(4000))).unwrap();
+    assert_eq!(report.symbol_factor, 0.5);
+    assert!(close(report.geometry_factor, 0.5, 1e-12));
+    assert!(stroke_widths(&page).iter().all(|w| close(*w, 0.135, 1e-9)));
+}
+
+#[test]
+fn free_scale_forest_map_scales_symbols_exactly_once() {
+    // Forest at 1:12500 (a free scale): enlargement 1.2; printed at 1:10000 (1.5) the factor is 1.25.
+    let doc = map(12500, vec![line(symbol("301.6"), 25.0)]);
+    let (_, report) = render_page(&doc, &options(MapKind::Forest, Some(12500))).unwrap();
+    assert!(close(report.symbol_factor, 1.0, 1e-12));
+    let (_, report) = render_page(&doc, &options(MapKind::Forest, Some(10000))).unwrap();
+    assert!(close(report.symbol_factor, 1.25, 1e-12));
+}
+
+#[test]
+fn a_map_or_print_scale_outside_the_range_is_refused_with_the_range() {
+    let doc = map(8001, vec![line(symbol("506"), 25.0)]);
+    let err = render_page(&doc, &options(MapKind::Sprint, None)).unwrap_err();
+    assert!(err.to_string().contains("1:500 to 1:8000"), "{err}");
+    let doc = map(4000, vec![line(symbol("506"), 25.0)]);
+    let err = render_page(&doc, &options(MapKind::Sprint, Some(8001))).unwrap_err();
+    assert!(err.to_string().contains("1:500 to 1:8000"), "{err}");
+    let err = render_page(&doc, &options(MapKind::Sprint, Some(499))).unwrap_err();
+    assert!(err.to_string().contains("1:500 to 1:8000"), "{err}");
+}
+
+#[test]
+fn a_print_scale_without_a_table_row_is_flagged_as_non_standard() {
+    let doc = map(4000, vec![line(symbol("506"), 25.0)]);
+    let (_, report) = render_page(&doc, &options(MapKind::Sprint, Some(2000))).unwrap();
+    assert!(report.non_standard_scale);
+    assert_eq!(report.symbol_factor, 2.0);
+}
+
+#[test]
 fn forest_symbols_grow_at_10000_and_5000() {
     // 301.6 is a plain 0.18 mm line; the map is a forest map drawn at 1:15000.
     let doc = map(15000, vec![line(symbol("301.6"), 25.0)]);
