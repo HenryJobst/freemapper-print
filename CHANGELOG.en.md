@@ -7,6 +7,11 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- Printing at free scales (ADR 0088): maps from freemapper at any scale from 1:500 to 1:8000 (sprint) and from 1:5000 to 1:25000 (forest) print without the symbols growing twice. The symbol factor is the enlargement at the print scale divided by the one at the map scale. A scale outside the range is refused, and the message names the range.
+- A print scale with no row in the standard's table that enlarges the symbols (for example sprint 1:2000) warns with a text of its own saying the symbols grow by the same rule, instead of claiming the map is reduced. Without `freemapper.toml` the map kind is recognised across the whole range.
+
 ## [0.19.0] - 2026-12-06
 
 ### Added

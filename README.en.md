@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1112-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1119-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-87-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -293,7 +293,9 @@ This writes the sprint map as a PDF on an A3 page at 1:3000, without title or sc
 - `--scale <number>` sets the print scale, for example 4000 for 1:4000. Without it the scale of the map applies.
   At a larger scale the symbols grow as the standard sets: a sprint map at 1:3000 to 133 %, a forest map at
   1:10000 to 150 %. A scale smaller than the standard's base (sprint 1:5000) keeps the symbols at their
-  standard size, and the program warns that the print is for training only.
+  standard size, and the program warns that the print is for training only. Any scale from 1:500 to 1:8000
+  (sprint) and from 1:5000 to 1:25000 (forest) is allowed; one with no row in the standard's table gets a
+  warning too.
 - `--kind sprint|schoolyard|forest` sets the map kind if the program can tell it neither from `freemapper.toml`
   nor from the map file.
 - `--show-sheet-objects` also prints freemapper's information block: title, scale, scale bar and credits.

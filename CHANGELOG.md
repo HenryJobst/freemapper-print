@@ -7,6 +7,11 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Druck in freien Maßstäben (ADR 0088): Karten von freemapper in jedem Maßstab von 1:500 bis 1:8000 (Sprint) und von 1:5000 bis 1:25000 (Wald) lassen sich drucken, ohne dass die Symbole doppelt wachsen. Der Symbolfaktor ist die Vergrößerung im Druckmaßstab geteilt durch die im Kartenmaßstab. Ein Maßstab außerhalb des Bereichs wird abgelehnt, und die Meldung nennt den Bereich.
+- Ein Druckmaßstab ohne Zeile in der Tabelle der Norm, der die Symbole vergrößert (etwa Sprint 1:2000), warnt mit eigenem Text, dass die Symbole nach derselben Regel wachsen, statt zu behaupten, die Karte werde verkleinert. Die Kartenart ohne `freemapper.toml` wird im ganzen Bereich erkannt.
+
 ## [0.19.0] - 2026-12-06
 
 ### Hinzugefügt

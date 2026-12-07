@@ -593,8 +593,8 @@ dem Kartenausschnitt, wenn sie dort ganz Platz hat. Für zwei Zeilen reichen 8 m
 ### Druckmaßstab
 
 Ohne `print_scale` druckt das Layout im Maßstab der Karte. Ein anderer Maßstab ändert die Symbolgrößen so, wie
-die Norm es vorsieht (Kapitel 9). Eine Sprintkarte lässt sich in 1:3000, 1:4000 und 1:5000 drucken, eine
-Waldkarte in 1:5000 bis 1:20000. Blattelemente behalten ihre Größe in Millimetern: Ein Titel in 14 pt ist auf
+die Norm es vorsieht (Kapitel 9). Eine Sprintkarte lässt sich in jedem Maßstab von 1:500 bis 1:8000 drucken, eine
+Waldkarte von 1:5000 bis 1:25000; die Norm nennt Größen für 1:3000, 1:4000 und 1:5000 (Sprint) und 1:5000 bis 1:20000 (Wald). Blattelemente behalten ihre Größe in Millimetern: Ein Titel in 14 pt ist auf
 dem A3-Blatt in 1:3000 genauso groß wie auf dem A4-Blatt in 1:4000.
 
 ### Nordlinien
@@ -1564,6 +1564,15 @@ warnt dabei:
 Warnung: 1:5000 ist kein normgerechter Maßstab für Sprintkarten. Die Karte wird verkleinert, die Symbole
 behalten ihre Größe im Maßstab 1:4000. Dieser Druck taugt nur fürs Training.
 ```
+
+Ein Maßstab ohne Zeile in der Tabelle der Norm, etwa 1:2000 oder 1:12500, ist ebenfalls nicht normgerecht und
+trägt dieselbe Warnung, aber mit anderem Wortlaut: Die Symbole wachsen dort nach derselben Regel wie bei der
+Norm (Basismaßstab geteilt durch Maßstab, höchstens auf das Vierfache, nie unter ihre Größe im Basismaßstab).
+freemapper zeichnet seine Karten in jedem Maßstab dieses Bereichs schon mit den vergrößerten Symbolen. Das
+Programm rechnet beim Druck den Faktor aus der Vergrößerung im Druckmaßstab geteilt durch die im Kartenmaßstab,
+vergrößert die Symbole also nie zweimal: Eine Sprintkarte, die in 1:2000 gezeichnet ist, druckt in 1:2000 mit
+Symbolfaktor 1, in 1:4000 mit 0,5. Ein Maßstab außerhalb des Bereichs der Kartenart wird abgelehnt, und die
+Meldung nennt den Bereich.
 
 Das Programm kennt dafür die Kartenart (Sprintkarte, Schulhofkarte, Waldkarte). Bei `render` erkennt es sie aus
 `freemapper.toml` oder aus der Kartendatei, sonst geben Sie sie mit `--kind` an. Im Projekt steht sie in

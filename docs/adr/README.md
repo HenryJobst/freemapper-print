@@ -128,3 +128,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0085](0085-json-output.md) | --json for check and export | Accepted | 2026-12-05 |
 | [0086](0086-course-variations.md) | Course variations | Accepted, supplements [0085](0085-json-output.md) | 2026-12-05 |
 | [0087](0087-ocad-import.md) | OCAD import | Accepted | 2026-12-06 |
+| [0088](0088-free-print-scales.md) | Free print scales | Accepted, supplements [0018](0018-symbols-scale-as-the-iof-standards-set.md) | 2026-12-07 |

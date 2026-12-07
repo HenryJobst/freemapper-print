@@ -573,7 +573,7 @@ when all of it fits there. Two lines fit into 8 mm, five need about 14 mm.
 ### Print scale
 
 Without `print_scale` the layout prints at the scale of the map. Another scale changes the symbol sizes as the
-standard says (chapter 9). A sprint map prints at 1:3000, 1:4000 and 1:5000, a forest map at 1:5000 to 1:20000.
+standard says (chapter 9). A sprint map prints at any scale from 1:500 to 1:8000, a forest map from 1:5000 to 1:25000; the standards name sizes for 1:3000, 1:4000 and 1:5000 (sprint) and 1:5000 to 1:20000 (forest).
 Sheet elements keep their size in millimetres: a 14 pt title is as large on the A3 sheet at 1:3000 as on the A4
 sheet at 1:4000.
 
@@ -1500,6 +1500,14 @@ map at 1:5000. The symbols then keep their 1:4000 size and only the terrain shri
 Warning: 1:5000 is not a standard scale for sprint maps. The map is reduced and the symbols keep their 1:4000
 size. Use this print for training only.
 ```
+
+A scale with no row in the standard's table, such as 1:2000 or 1:12500, is not standard either and carries the
+same warning with different wording: the symbols grow there by the same rule the standard follows (base scale
+divided by scale, at most four times, never below their size at the base scale). freemapper already draws its
+maps at any scale of this range with the enlarged symbols. When printing, the program takes the enlargement at
+the print scale divided by the one at the map scale as the factor, so it never enlarges the symbols twice: a
+sprint map drawn at 1:2000 prints at 1:2000 with symbol factor 1 and at 1:4000 with 0.5. A scale outside the
+range of the map kind is refused, and the message names the range.
 
 For this the program needs the map kind (sprint, schoolyard, forest). `render` tells it from `freemapper.toml`
 or from the map file, or you give it with `--kind`. In a project it is `map.kind`.
