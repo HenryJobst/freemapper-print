@@ -536,8 +536,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-contract"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "freemapper-omap",
  "serde",
@@ -547,8 +547,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-course"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "freemapper-georef",
  "freemapper-omap",
@@ -559,21 +559,21 @@ dependencies = [
 
 [[package]]
 name = "freemapper-fs"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "same-file",
 ]
 
 [[package]]
 name = "freemapper-georef"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 
 [[package]]
 name = "freemapper-omap"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "quick-xml",
  "thiserror",
@@ -633,8 +633,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-printrules"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "freemapper-contract",
  "freemapper-course",
@@ -645,8 +645,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-render"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "freemapper-course",
  "freemapper-omap",
@@ -662,8 +662,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-rules"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "thiserror",
  "toml",
@@ -671,8 +671,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-text"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -681,8 +681,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-update"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "flate2",
  "freemapper-fs",
@@ -696,8 +696,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-web"
-version = "0.40.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.40.0#679f167d845e9aca073a72d4846623b0e9f792c0"
+version = "0.41.1"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.41.1#dfc0935e8b7d525f9f67bca40099bface82d2895"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
@@ -1567,9 +1567,9 @@ checksum = "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -1577,18 +1577,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
