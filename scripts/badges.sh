@@ -6,8 +6,8 @@
 #
 # Every number has a source in the repository: the coverage from
 # `docs/coverage.json`, the tests and their budget from `docs/tests.json`, the ADRs from `docs/adr/`, the crates from the member
-# manifests, the MSRV and the licence from `Cargo.toml`, and the checks from
-# the gates in `scripts/check.sh`. A number that cannot be read fails the run
+# manifests, the MSRV and the licence from `Cargo.toml`, the lines of Rust from
+# the tracked `.rs` files, and the checks from the gates in `scripts/check.sh`. A number that cannot be read fails the run
 # instead of showing a value nobody measured.
 #
 # The block stands between the `badges` markers in both READMEs, the German one
@@ -56,6 +56,10 @@ else
   budget="$budget_seconds s"
 fi
 checks=$(grep -c '^gate_[a-z_]*()' scripts/check.sh)
+# Lines of Rust without blank and comment lines, rounded down to 5000 ("60k+"), so that a pull
+# request rarely has to rewrite the README and collide with the next.
+lines=$(git ls-files -z '*.rs' | xargs -0 cat | grep -vcE '^[[:space:]]*(//|$)')
+lines_shown="$((lines / 5000 * 5))k%2B"
 
 if [ -z "$msrv" ] || [ -z "$licence" ]; then
   echo "badges.sh: Cargo.toml names no rust-version or no license" >&2
@@ -105,7 +109,7 @@ badge_block() {
 
   # Three groups: how the project stands live, what the gates measured, what the repository declares.
   group_live="[![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=$(shields "$version_label"))](https://github.com/HenryJobst/freemapper-print/releases/latest) [![$downloads_alt](https://img.shields.io/endpoint?url=$raw/$downloads_file)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)"
-  group_quality="[![$tests_alt](https://img.shields.io/badge/Tests-$tests-blue)](docs/tests.json) [![$budget_alt](https://img.shields.io/badge/$budget_label-$(shields "$budget")-blue)](docs/tests.json) [![$coverage_alt](https://img.shields.io/badge/$coverage_label-$(shields "$coverage")%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/$hygiene_label-$checks-brightgreen)](scripts/check.sh)"
+  group_quality="[![$tests_alt](https://img.shields.io/badge/Tests-$tests-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-$lines_shown-blue)](crates) [![$budget_alt](https://img.shields.io/badge/$budget_label-$(shields "$budget")-blue)](docs/tests.json) [![$coverage_alt](https://img.shields.io/badge/$coverage_label-$(shields "$coverage")%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/$hygiene_label-$checks-brightgreen)](scripts/check.sh)"
   group_facts="[![$msrv_label](https://img.shields.io/badge/$msrv_label-$(shields "$msrv")-blue)](Cargo.toml) [![$decisions_label](https://img.shields.io/badge/$decisions_label-$decisions-blue)](docs/adr/README.md) [![$licence_alt](https://img.shields.io/badge/$(shields "$licence_label")-$(shields "$licence")-blue)](LICENSE)"
 
   printf '%s\n\n%s\n\n%s\n' "$group_live" "$group_quality" "$group_facts"
