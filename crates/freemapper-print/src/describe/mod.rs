@@ -375,7 +375,8 @@ fn rows(
             .sum();
         Some(mm * f64::from(map_scale) / 1000.0)
     };
-    let mut number = 0;
+    // The same numbers as on the map: the overprint counts from the course's first control number.
+    let mut number = u64::from(course.first_control_number).saturating_sub(1);
     let n = course.stops.len();
     for i in order(course, event, score) {
         let (Some(control), Some(kind)) = (control_of(i), kind_of(i)) else {
@@ -923,6 +924,22 @@ pub(crate) mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn numbers_start_at_the_first_control_number() {
+        let mut ev = seven();
+        ev.courses[0].first_control_number = 5;
+        let b = boxed(&ev, 6.0);
+        let numbers: Vec<&Cell> = b.rows[3..10]
+            .iter()
+            .map(|r| match r {
+                Row::Control(cells) => &cells[0],
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let want: Vec<Cell> = (5..=11).map(|n| Cell::Text(n.to_string())).collect();
+        assert_eq!(numbers, want.iter().collect::<Vec<_>>());
     }
 
     #[test]
