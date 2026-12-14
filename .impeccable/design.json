@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T00:00:00Z",
+  "title": "Design System: freemapper-print editor",
+  "extensions": {
+    "colorMeta": {
+      "azure": { "role": "primary", "displayName": "Enamel Azure", "canonical": "#1f78c1", "tonalRamp": ["#0b2a44", "#104a7b", "#1560a0", "#1f78c1", "#4c97d3", "#7bb4e1", "#b0d3ee", "#e2effa"] },
+      "ground": { "role": "neutral", "displayName": "Cool Ground", "canonical": "#f2f5f8", "tonalRamp": ["#14202b", "#2d3a46", "#51606d", "#7a8896", "#b9c1c9", "#d5dbe1", "#e4e9ee", "#f2f5f8"] },
+      "ink": { "role": "neutral", "displayName": "Sign Ink", "canonical": "#14202b", "tonalRamp": ["#0a0f14", "#14202b", "#26333f", "#3a4855", "#51606d", "#7a8896", "#9aa8b5", "#d5dbe1"] },
+      "silver-table": { "role": "neutral", "displayName": "Silver Table", "canonical": "#b9c1c9", "tonalRamp": ["#222d38", "#3a4855", "#51606d", "#7a8896", "#9aa6b1", "#b9c1c9", "#d5dbe1", "#e4e9ee"] },
+      "amber-ink": { "role": "status", "displayName": "Warning Amber", "canonical": "#9a5b00", "tonalRamp": ["#3a2600", "#5e3900", "#7e4b00", "#9a5b00", "#e08a00", "#ffb454", "#ffe7b0", "#fff1d6"] },
+      "signal-red": { "role": "status", "displayName": "Signal Red", "canonical": "#b3261e", "tonalRamp": ["#4a0f0b", "#7a1a14", "#9a211a", "#b3261e", "#c8372d", "#e0675f", "#ff8a80", "#fde0dd"] }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "Body", "purpose": "Rows, notes, values; tabular numerals for numbers." },
+      "headline": { "displayName": "Headline", "purpose": "Start page title with a 2px azure rule." },
+      "title": { "displayName": "Title", "purpose": "Pane, dialog and group headings." },
+      "label": { "displayName": "Label", "purpose": "Form labels, props terms, buttons." },
+      "mono": { "displayName": "Mono", "purpose": "Key tokens and folder paths only." }
+    },
+    "shadows": [
+      { "name": "sheet-on-table", "value": "0 2px 12px rgba(0,0,0,0.28)", "purpose": "Lifts the white sheet off the silver table." },
+      { "name": "menu", "value": "0 6px 20px rgba(0,0,0,0.28)", "purpose": "Menu drop-down panels." },
+      { "name": "dialog", "value": "0 16px 48px rgba(0,0,0,0.4)", "purpose": "Modal dialogs over a rgba(10,15,20,0.55) backdrop." }
+    ],
+    "motion": [
+      { "name": "chevron-turn", "value": "transform 0.15s ease-out", "purpose": "Tree group chevron rotates -90 degrees on collapse; the only transition in the editor." }
+    ],
+    "breakpoints": [
+      { "name": "narrow", "value": "60rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action of a view, solid azure.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Export sheet</button>",
+      "css": ".ds-btn{font:600 14px/1.45 'Helvetica Neue',Helvetica,Arial,system-ui,sans-serif;padding:0.35rem 0.85rem;border:1.5px solid #14202b;border-radius:4px;background:transparent;color:#14202b;cursor:pointer}.ds-btn:hover{background:#e4e9ee}.ds-btn:focus-visible{outline:3px solid #1f78c1;outline-offset:1px}.ds-btn-primary{background:#1f78c1;color:#fff;border-color:#1f78c1}.ds-btn-primary:hover{background:#1f78c1;filter:brightness(1.08)}.ds-btn-primary:active{filter:brightness(0.95)}"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Secondary action: ink outline, transparent fill.",
+      "html": "<button class=\"ds-btn\">Check</button>",
+      "css": ".ds-btn{font:600 14px/1.45 'Helvetica Neue',Helvetica,Arial,system-ui,sans-serif;padding:0.35rem 0.85rem;border:1.5px solid #14202b;border-radius:4px;background:transparent;color:#14202b;cursor:pointer}.ds-btn:hover{background:#e4e9ee}.ds-btn:focus-visible{outline:3px solid #1f78c1;outline-offset:1px}.ds-btn:active{background:#d5dbe1}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "White field with a 1.5px grey-blue edge; ink on hover, azure on focus.",
+      "html": "<input class=\"ds-input\" value=\"A4\">",
+      "css": ".ds-input{font:14px/1.45 'Helvetica Neue',Helvetica,Arial,system-ui,sans-serif;padding:0.3rem 0.5rem;border:1.5px solid #7a8896;border-radius:4px;background:#fff;color:#14202b}.ds-input:hover{border-color:#14202b}.ds-input:focus{border-color:#1f78c1;outline:3px solid #1f78c1;outline-offset:1px}"
+    },
+    {
+      "name": "Tree Row",
+      "kind": "nav",
+      "refersTo": "tree-item-selected",
+      "description": "Signature row: pictogram tile, label; solid azure when selected.",
+      "html": "<ul class=\"ds-tree\"><li class=\"ds-item\"><span class=\"ds-glyph\"></span>Layout A4</li><li class=\"ds-item ds-sel\"><span class=\"ds-glyph\"></span>Title block</li></ul>",
+      "css": ".ds-tree{list-style:none;margin:0;padding:0;font:14px/1.45 'Helvetica Neue',Helvetica,Arial,system-ui,sans-serif;color:#14202b;width:15rem}.ds-item{display:flex;align-items:center;gap:0.55rem;padding:0.3rem 0.5rem;border-radius:4px}.ds-item:hover{background:#e4e9ee}.ds-glyph{flex:none;width:1.35rem;height:1.35rem;background:#1f78c1;-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 1h16a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z M6 4h12v16H6z M8 6h8v12H8z M10 8h4v5h-4z'/%3E%3C/svg%3E\") center/contain no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 1h16a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z M6 4h12v16H6z M8 6h8v12H8z M10 8h4v5h-4z'/%3E%3C/svg%3E\") center/contain no-repeat}.ds-sel{background:#1f78c1;color:#fff;font-weight:600}.ds-sel:hover{background:#1f78c1}.ds-sel .ds-glyph{background:#fff}"
+    },
+    {
+      "name": "Group Head",
+      "kind": "custom",
+      "refersTo": "tree-item-selected",
+      "description": "Tree group heading with a 2px azure rule.",
+      "html": "<div class=\"ds-group\">Layouts</div>",
+      "css": ".ds-group{font:700 0.95rem 'Helvetica Neue',Helvetica,Arial,system-ui,sans-serif;color:#14202b;padding:0 0.4rem 0.3rem;border-bottom:2px solid #1f78c1;width:15rem}"
+    },
+    {
+      "name": "Warning Note",
+      "kind": "custom",
+      "description": "Note row with a severity pictogram and a bold severity word.",
+      "html": "<div class=\"ds-note\"><span class=\"ds-warn\"></span><span><strong>Warning</strong> Number crowds a leg.</span></div>",
+      "css": ".ds-note{display:flex;gap:0.6rem;align-items:flex-start;padding:0.3rem 0;font:14px/1.45 'Helvetica Neue',Helvetica,Arial,system-ui,sans-serif;color:#14202b}.ds-note strong{color:#9a5b00;margin-right:0.15rem}.ds-warn{flex:none;width:1.35rem;height:1.35rem;margin-top:0.1rem;background:#e08a00;-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 1h16a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z M10.8 5.5h2.4v8.2h-2.4z M10.8 16h2.4v2.4h-2.4z'/%3E%3C/svg%3E\") center/contain no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 1h16a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z M10.8 5.5h2.4v8.2h-2.4z M10.8 16h2.4v2.4h-2.4z'/%3E%3C/svg%3E\") center/contain no-repeat}"
+    },
+    {
+      "name": "Title Bar",
+      "kind": "nav",
+      "refersTo": "title-bar",
+      "description": "Ink bar with the product name and menu summaries.",
+      "html": "<header class=\"ds-bar\"><b>freemapper-print</b><span class=\"ds-menu\">File</span><span class=\"ds-menu\">Edit</span></header>",
+      "css": ".ds-bar{display:flex;align-items:center;gap:0.25rem;min-height:2.5rem;padding:0 0.75rem;background:#14202b;color:#fff;font:14px/1.45 'Helvetica Neue',Helvetica,Arial,system-ui,sans-serif}.ds-bar b{letter-spacing:0.04em;margin-right:1rem}.ds-menu{padding:0.35rem 0.7rem;border-radius:4px;cursor:pointer}.ds-menu:hover{background:rgba(255,255,255,0.14)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Wayfinding Board",
+    "overview": "The editor reads as a signage system for one sheet of paper. Cool near-white ground, an ink blue-black title bar and text, one azure for selection and the single primary action, amber and red kept for severity, and a silver table on which the sheet lies. Zones are flat colour; separation comes from ruled lines and tonal steps. The tree and the notes carry one family of rounded-square pictograms (source, layout, element, mask, assignment; warning, info, error), each a single-colour cut-out glyph on a 24 px grid with 90 degree and rounded-corner geometry, drawn after the 1972 Munich Olympic signs.",
+    "keyCharacteristics": [
+      "Flat enamel colour zones, no gradients, one soft shadow only on the sheet and on floating layers.",
+      "One pictogram family, tinted by role, masked from SVG so one file serves light and dark.",
+      "2 px azure rules under group heads and dialog titles act as the sign's header band.",
+      "Light and dark both shipped; the sheet stays light.",
+      "Tokens built for later transfer into freemapper-core's suite.css."
+    ],
+    "rules": [
+      { "name": "The One Azure Rule", "body": "Azure marks selection and the one primary action per view. Nothing else is azure-filled.", "section": "colors" },
+      { "name": "The Sheet Purple Rule", "body": "Purple belongs to the course overprint in the preview. No chrome token is purple, magenta or any of the map's inks.", "section": "colors" },
+      { "name": "The Light Sheet Rule", "body": "The sheet (#fff SVG) and the map render light in both schemes; dark mode changes the frame, never the print preview.", "section": "colors" },
+      { "name": "The Flat Zone Rule", "body": "Panes, rows and buttons carry no shadow. A selected row is flat azure, not raised.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use azure #1f78c1 (dark #5aa9e6) for selection and the single primary action, and nothing else.",
+      "Do give every tree row kind and every severity its pictogram, drawn on the 24 px grid as a single-path cut-out in a rounded square, and tint it through --tile-* with mask.",
+      "Do keep the sheet and map light (#fff SVG on the silver table) in the dark scheme.",
+      "Do change colour through the suite token names first, so values can later move to freemapper-core.",
+      "Do rule group heads and dialog titles with 2 px azure."
+    ],
+    "donts": [
+      "Don't use purple, magenta or any map ink in the chrome; the overprint owns purple.",
+      "Don't add shadows to panes, rows or buttons; shadows are for the sheet, menus and dialogs only.",
+      "Don't use a second type family, a display face or text-only status markers where a pictogram exists.",
+      "Don't add inline styles, inline scripts, external fonts or images (strict CSP).",
+      "Don't rename ids or data-text keys; tests and Fluent texts depend on them."
+    ]
+  }
+}
