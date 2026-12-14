@@ -400,6 +400,26 @@ test("on a layout that is not the course's own, the box cannot be dragged", { sk
     assert.equal(projectText(), ORIGINAL, "the file is unchanged");
   }));
 
+test("one menu is open at a time; a click elsewhere, an entry and Escape close it", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    const menus = page.locator("details.menu");
+    const open = () => page.locator("details.menu[open]").count();
+    await menus.nth(0).locator("summary").click();
+    assert.equal(await open(), 1);
+    await menus.nth(3).locator("summary").click();
+    assert.equal(await open(), 1, "opening a second menu closes the first");
+    assert.equal(await menus.nth(3).evaluate((m) => m.open), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await open(), 0, "Escape closes the menu");
+    await menus.nth(3).locator("summary").click();
+    await page.locator("#pane-props").click({ position: { x: 20, y: 200 } });
+    assert.equal(await open(), 0, "a click elsewhere closes the menu");
+    await menus.nth(3).locator("summary").click();
+    await page.locator("#menu-zoom-out").click();
+    assert.equal(await open(), 0, "a click on an entry closes the menu");
+    assert.equal(projectText(), ORIGINAL, "menus write nothing");
+  }));
+
 test("Done ends the editor", { skip, timeout: 120000 }, () =>
   withEditor(async (page) => {
     await page.locator("summary", { hasText: "File" }).click();

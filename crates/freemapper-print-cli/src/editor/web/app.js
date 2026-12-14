@@ -682,6 +682,7 @@ async function start() {
   addEventListener("resize", applyZoom);
   // The room for the sheet changes when notes come or go; the page is then fitted again.
   new ResizeObserver(applyZoom).observe($("sheet"));
+  wireMenus();
   $("menu-undo").addEventListener("click", () => step("undo"));
   $("menu-redo").addEventListener("click", () => step("redo"));
   $("menu-zoom-in").addEventListener("click", () => zoomBy(1.25));
@@ -914,6 +915,34 @@ function refreshOutline() {
   if (!state.svg) return;
   const found = state.selected ? state.elements.find((e) => e.id === state.selected.id) : null;
   sheet.outline(state.svg, found ? found.rect_mm : null);
+}
+
+// The menu bar: one drop-down is open at a time. Opening one closes the others; a click elsewhere, a click on an
+// entry and Escape close it (a <details> does none of that by itself).
+function wireMenus() {
+  const menus = [...document.querySelectorAll("details.menu")];
+  const closeAll = (except = null) => {
+    for (const menu of menus) if (menu !== except) menu.open = false;
+  };
+  for (const menu of menus) {
+    menu.addEventListener("toggle", () => {
+      if (menu.open) closeAll(menu);
+    });
+    menu.addEventListener("click", (event) => {
+      if (event.target.closest("summary")) closeAll(menu);
+      else if (event.target.closest("button")) menu.open = false;
+    });
+  }
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("details.menu")) closeAll();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const open = menus.find((menu) => menu.open);
+    if (!open) return;
+    open.open = false;
+    open.querySelector("summary")?.focus();
+  });
 }
 
 function applyZoom() {
