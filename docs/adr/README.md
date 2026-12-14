@@ -130,3 +130,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0087](0087-ocad-import.md) | OCAD import | Accepted | 2026-12-06 |
 | [0088](0088-security-fixes-exempt-from-the-age-rule.md) | Security fixes are exempt from the two-week rule | Accepted | 2026-12-07 |
 | [0089](0089-free-print-scales.md) | Free print scales | Accepted, supplements [0018](0018-symbols-scale-as-the-iof-standards-set.md) | 2026-12-07 |
+| [0090](0090-editor-look-pictograms-and-flat-colour.md) | The editor gets its own look: pictograms and flat colour | Accepted, supplements [0059](0059-editor-follows-the-suite-pages.md) | 2026-12-14 |

@@ -341,12 +341,20 @@ function isCourseDescription(id) {
 // Whether an element of the sheet can be selected and moved: one of the project file, or the course's description box.
 const movable = (id) => ownerOf(id) !== undefined || isCourseDescription(id);
 
+// Marks the tree row of an element: the row under the layout on screen if there is one, else the shared row.
+function markTreeElement(id, layout) {
+  const own = `element:${encodeURIComponent(id)}@${encodeURIComponent(layout)}`;
+  const rows = [...$("pane-tree").querySelectorAll("[data-key]")].map((li) => li.dataset.key);
+  state.treeApi?.setCurrent(rows.includes(own) ? own : `element:${encodeURIComponent(id)}`);
+}
+
 // Selects the element: its form in the properties pane and its outline on the sheet.
 function selectElement(id, layout) {
   const description = isCourseDescription(id);
   const spec = description ? null : elementSpec(id, layout);
   if (!description && !spec) return false;
   state.selected = { id, layout };
+  markTreeElement(id, layout);
   const heading = t("editor-pick-element", { id });
   const hadFocus = $("props").contains(document.activeElement);
   if (description) {
@@ -368,6 +376,7 @@ async function pick(at) {
   const { kind, id } = answer.data;
   if (!kind) {
     state.selected = null;
+    state.treeApi?.setCurrent(null);
     sheet.outline(state.svg, null);
     showProps([[t("editor-pick-nothing"), ""]]);
     return;
@@ -381,6 +390,7 @@ async function pick(at) {
     return;
   }
   state.selected = null;
+  state.treeApi?.setCurrent(null);
   sheet.outline(state.svg, null);
   if (kind === "number" && state.shown.course) {
     $("props").replaceChildren(numbers.numberForm(host, state.shown.course, id));
@@ -601,6 +611,7 @@ async function onSelect(key) {
     masks.stop();
   }
   propsFor(key);
+  state.treeApi?.setCurrent(key);
   if (key.startsWith("layout:")) choose("", key.slice("layout:".length));
   else if (key.startsWith("assignment:")) {
     const course = key.slice("assignment:".length);
@@ -646,6 +657,9 @@ async function start() {
   exporter.setup(lost);
   $("menu-check").addEventListener("click", runCheck);
   $("menu-export-sheet").addEventListener("click", () => exportDialog("sheet"));
+  // The same two actions as buttons in the toolbar, where the person is looking at the sheet.
+  $("tool-check").addEventListener("click", runCheck);
+  $("tool-export").addEventListener("click", () => exportDialog("sheet"));
   $("menu-export-all").addEventListener("click", () => exportDialog("all"));
   $("menu-export-single").addEventListener("click", () => exportDialog("single"));
   $("course-select").addEventListener("change", (e) => {
@@ -666,6 +680,8 @@ async function start() {
   surface.addEventListener("keydown", onSheetKey);
   document.addEventListener("keydown", onKey);
   addEventListener("resize", applyZoom);
+  // The room for the sheet changes when notes come or go; the page is then fitted again.
+  new ResizeObserver(applyZoom).observe($("sheet"));
   $("menu-undo").addEventListener("click", () => step("undo"));
   $("menu-redo").addEventListener("click", () => step("redo"));
   $("menu-zoom-in").addEventListener("click", () => zoomBy(1.25));
