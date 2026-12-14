@@ -1,7 +1,7 @@
 # 0090. The editor gets its own look: pictograms and flat colour
 
 Date: 2026-12-14
-Status: Accepted, supplements [0059](0059-editor-follows-the-suite-pages.md)
+Status: Accepted, supplements [0059](0059-editor-follows-the-suite-pages.md); the look moved into core by v0.43.0
 
 ## Context
 
@@ -21,9 +21,11 @@ professional look, first for the editor and then for freemapper and freemapper-c
   built, because the tree component (core) knows only keys and labels. Title block, logo, scale check bar, the
   credit, copyright and footer lines and the control descriptions each have a pictogram; a plain text element
   keeps the "T". No JavaScript draws a pictogram, and the CSP stays as it is.
-- The token names of core ADR 0030 stay. `app.css` sets new values for them and adds app tokens (`--surface`,
-  `--head`, `--tile-*`). For now print overrides the values. Moving them into core's `suite.css` would give
-  freemapper and courseplan the same look; that needs core's owner and is not decided.
+- The token names of core ADR 0030 stay. The look itself lives in core since v0.43.0 as an opt-in layer (core
+  ADR 0055): `suite/suite-signage.css` and its icons, active only under `body.frame.signage`. The editor page sets
+  the class; `app.css` keeps what only the editor has (panes, sheet, properties, notes, the pictogram of each row,
+  the start view) and names the app with `--app-name`. freemapper and courseplan keep their look until the user
+  decides for each; setting the class also sets the accent, so an app that wants another one overrides it.
 - The sheet and the map stay light in both schemes, and the chrome never uses purple, so the course overprint is the
   only purple on screen. The accent was azure first; the user asked for the orange of the control flag. Marks drawn on
   the sheet (pick rectangle, mask drawing) stay blue (`--pick`), because orange disappears on the map's orange and
@@ -36,6 +38,6 @@ professional look, first for the editor and then for freemapper and freemapper-c
 
 - The editor looks different from the other two suite pages until core carries the new values.
 - The icons and the new CSS add a few KiB, far below the 300 KiB budget of core ADR 0030.
-- The look lives in `app.css` and `icons/`; going back means restoring those two.
+- The editor needs freemapper-core v0.43.0 or newer for its look. The pictograms of the tree rows stay in `icons/`; their paths in `app.css` are written from `suite/`, because a `url()` in a custom property is resolved against the stylesheet that uses it.
 
 Source: Impeccable direction round 2026-12-14 (`PRODUCT.md`, `.impeccable/surfaces/`).

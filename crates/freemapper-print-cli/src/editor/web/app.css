@@ -1,77 +1,26 @@
-/* The editor's look and layout. The suite frame (tokens, base elements) comes from suite/suite.css; this file
-   sets new values for the suite's token names and adds the editor's own parts (docs/adr/0084).
-   World: flat enamel signage with one family of pictograms (icons/*.svg, drawn on a 24 px grid, 45 and 90
-   degree strokes). The chrome never uses purple or the map's inks: the course overprint is the only purple on
-   screen. The sheet and the map stay light in both schemes. */
+/* The editor's own parts. The look (tokens, frame, controls, tree, dialogs) comes from suite/suite-signage.css,
+   which the page switches on with `class="frame signage"` (core ADR 0055, print ADR 0090). This file holds what
+   only the editor has: the panes, the sheet on its table, properties, notes, the pictogram of each row and the
+   start view. The sheet and the map stay light in both schemes; the chrome never uses purple. */
 
 :root {
-  --bg: #f2f5f8;
-  --fg: #14202b;
-  --line: #d5dbe1;
-  --bar: #e4e9ee;
-  --accent: #f26a1b;
-  --on-accent: #14202b;
-  --sel: #f26a1b;
-  --map-bg: #b9c1c9;
-  --pool: #51606d;
-  --warn-bg: #fff1d6;
-  --warn-fg: #3a2600;
-  --warn-line: #9a5b00;
-  --sev-error: #b3261e;
-  --sev-warning: #9a5b00;
-  --sev-hint: #1a62a6;
-  /* App tokens (not part of the suite set). */
-  --surface: #ffffff;
-  --head: #14202b;
-  --on-head: #ffffff;
+  --app-name: "freemapper-print";
   --tile-source: #14202b;
   --tile-layout: #14202b;
   --tile-element: #14202b;
   --tile-mask: #14202b;
   --tile-assign: #14202b;
-  --tile-warning: #e6a800;
-  --tile-info: #1f78c1;
-  --tile-error: #c8372d;
-  --chevron: url(icons/chevron.svg);
-  --field: #7a8896;
-  --pick: #1f78c1;
-  --radius: 4px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #10171e;
-    --fg: #e8eef3;
-    --line: #2a3744;
-    --bar: #1c2733;
-    --accent: #ff8a3d;
-    --on-accent: #10171e;
-    --sel: #ff8a3d;
-    --map-bg: #222d38;
-    --pool: #9aa8b5;
-    --warn-bg: #3d2f0c;
-    --warn-fg: #ffe7b0;
-    --warn-line: #ffb454;
-    --sev-error: #ff8a80;
-    --sev-warning: #ffc266;
-    --sev-hint: #8ab4ff;
-    --surface: #161f28;
-    --head: #0a0f14;
     --tile-source: #e8eef3;
     --tile-layout: #e8eef3;
     --tile-element: #e8eef3;
     --tile-mask: #e8eef3;
     --tile-assign: #e8eef3;
-    --tile-warning: #ffd23d;
-    --tile-info: #5aa9e6;
-    --tile-error: #ff8a80;
-    --chevron: url(icons/chevron-light.svg);
-    --field: #6d7e8e;
-    --pick: #5aa9e6;
   }
 }
-
-body { font: 14px/1.45 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif; }
 
 /* --- Frame: title bar, panes, status line ------------------------------------------------------------ */
 
@@ -89,87 +38,18 @@ body { font: 14px/1.45 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif
 
 h2 { margin: 0 0 0.6rem; font-size: 1rem; font-weight: 700; letter-spacing: 0.01em; }
 
-.menubar { display: flex; align-items: center; gap: 0.25rem; background: var(--head); color: var(--on-head); border-bottom: 0; padding: 0 0.75rem; min-height: 2.5rem; }
-.menubar::before { content: "freemapper-print"; font-weight: 700; letter-spacing: 0.04em; margin-right: 1rem; }
-.menu summary { list-style: none; cursor: pointer; padding: 0.35rem 0.7rem; border-radius: var(--radius); }
-.menu summary::-webkit-details-marker { display: none; }
-.menu summary:hover, .menu[open] summary { background: rgba(255, 255, 255, 0.14); }
-.menu ul { margin-top: 0.3rem; padding: 0.3rem; border-radius: 6px; background: var(--surface); color: var(--fg); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); }
-.menu button { border-radius: var(--radius); padding: 0.4rem 0.75rem; font-weight: 500; }
-.menu button:enabled:hover { background: var(--bar); }
+/* --- Toolbar ---------------------------------------------------------------------------------------- */
 
-.status { background: var(--bar); color: var(--fg); border-top: 1px solid var(--line); padding: 0 1rem; align-items: center; gap: 0.25rem 1.75rem; }
-.status .name { opacity: 1; color: var(--pool); }
-.status .field span:last-child { font-variant-numeric: tabular-nums; }
-
-/* --- Controls ---------------------------------------------------------------------------------------- */
-
-button {
-  padding: 0.35rem 0.85rem;
-  border: 1.5px solid var(--fg);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--fg);
-  font-weight: 600;
-  cursor: pointer;
-}
-button:enabled:hover { background: var(--bar); }
-button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-button.primary:enabled:hover { filter: brightness(1.08); background: var(--accent); }
-button:disabled { cursor: default; }
-
-input, select, textarea {
-  padding: 0.3rem 0.5rem;
-  border: 1.5px solid var(--field);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--fg);
-}
-input:hover, select:hover, textarea:hover { border-color: var(--fg); }
-input:focus, select:focus, textarea:focus { border-color: var(--sel); }
-select {
-  appearance: none;
-  padding-right: 1.9rem;
-  background-image: var(--chevron);
-  background-repeat: no-repeat;
-  background-position: right 0.35rem center;
-  background-size: 1.1rem;
-}
-input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
-label { font-weight: 600; }
-
-.toolbar { flex-wrap: nowrap; gap: 0.6rem; align-items: center; padding: 0.5rem 0.9rem; background: var(--surface); border-bottom: 1px solid var(--line); }
 .toolbar button { white-space: nowrap; }
-.toolbar label { color: var(--pool); font-weight: 600; margin-left: 0.4rem; }
-.toolbar label:first-child { margin-left: 0; }
 .toolbar .hint { margin: 0; }
 .toolbar select { min-width: 5.5rem; }
 .toolbar .spacer { flex: 1; }
 
-#banner .banner-box { border-top: 0; border-bottom: 2px solid var(--warn-line); }
+/* --- Pictograms: the tile of a tree row or a note; the tree itself is styled by the suite ---------
+   A url() inside a custom property is resolved against the stylesheet that uses the property. The tree rules
+   in suite-signage.css use --glyph, so the tree glyphs name their path from suite/, not from assets/. */
 
-/* --- Tree: ruled group heads, one pictogram per kind of row ---------------------------------------- */
-
-.tree .group { margin: 1rem 0 0.25rem; padding: 0 0.4rem 0.3rem; border-bottom: 2px solid var(--accent); font-size: 0.95rem; }
-.tree > [role="treeitem"]:first-child > .group { margin-top: 0.25rem; }
-.tree .group::before {
-  content: "";
-  display: inline-block;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin-right: 0.15rem;
-  vertical-align: -0.28rem;
-  background: currentColor;
-  mask: var(--chevron-mask, url(icons/chevron.svg)) center / contain no-repeat;
-  transition: transform 0.15s ease-out;
-}
-.tree [aria-expanded="false"] > .group::before { content: ""; transform: rotate(-90deg); }
-.tree .item { padding: 0.3rem 0.5rem; border-radius: var(--radius); }
-.tree ul { padding-left: 0; }
-.tree [role="group"] .item { display: flex; align-items: center; gap: 0.55rem; }
-.tree [role="treeitem"]:not([aria-selected="true"]) > .item:hover { background: var(--bar); }
-
-.tree [role="group"] .item::before, #notices li::before, #export-result li:not(.file)::before, .description-notes li::before {
+#notices li::before, #export-result li:not(.file)::before, .description-notes li::before {
   content: "";
   flex: none;
   display: inline-block;
@@ -178,20 +58,16 @@ label { font-weight: 600; }
   background: var(--tile, var(--tile-info));
   mask: var(--glyph) center / contain no-repeat;
 }
-.tree [data-key^="source:"] { --glyph: url(icons/source.svg); --tile: var(--tile-source); }
-.tree [data-key^="layout:"] { --glyph: url(icons/layout.svg); --tile: var(--tile-layout); }
-.tree [data-key^="element:"] { --glyph: url(icons/element.svg); --tile: var(--tile-element); }
-.tree [data-kind="title_block"] { --glyph: url(icons/kind-title-block.svg); }
-.tree [data-kind="logo"] { --glyph: url(icons/kind-logo.svg); }
-.tree [data-kind="scale_check_bar"] { --glyph: url(icons/kind-scale-bar.svg); }
-.tree [data-kind="credit_line"], .tree [data-kind="copyright_line"], .tree [data-kind="footer"] { --glyph: url(icons/kind-credit.svg); }
-.tree [data-kind="control_descriptions"] { --glyph: url(icons/kind-descriptions.svg); }
-.tree [data-key^="mask:"] { --glyph: url(icons/mask.svg); --tile: var(--tile-mask); }
-.tree [data-key^="assignment:"] { --glyph: url(icons/assign.svg); --tile: var(--tile-assign); }
-
-.tree [aria-selected="true"] > .item { background: var(--accent); color: var(--on-accent); box-shadow: none; font-weight: 600; }
-.tree [aria-selected="true"] > .item::before { background: var(--on-accent); content: ""; }
-.tree [role="treeitem"]:focus-visible > .item { outline: 3px solid var(--sel); outline-offset: 1px; }
+.tree [data-key^="source:"] { --glyph: url(../assets/icons/source.svg); --tile: var(--tile-source); }
+.tree [data-key^="layout:"] { --glyph: url(../assets/icons/layout.svg); --tile: var(--tile-layout); }
+.tree [data-key^="element:"] { --glyph: url(../assets/icons/element.svg); --tile: var(--tile-element); }
+.tree [data-kind="title_block"] { --glyph: url(../assets/icons/kind-title-block.svg); }
+.tree [data-kind="logo"] { --glyph: url(../assets/icons/kind-logo.svg); }
+.tree [data-kind="scale_check_bar"] { --glyph: url(../assets/icons/kind-scale-bar.svg); }
+.tree [data-kind="credit_line"], .tree [data-kind="copyright_line"], .tree [data-kind="footer"] { --glyph: url(../assets/icons/kind-credit.svg); }
+.tree [data-kind="control_descriptions"] { --glyph: url(../assets/icons/kind-descriptions.svg); }
+.tree [data-key^="mask:"] { --glyph: url(../assets/icons/mask.svg); --tile: var(--tile-mask); }
+.tree [data-key^="assignment:"] { --glyph: url(../assets/icons/assign.svg); --tile: var(--tile-assign); }
 
 /* --- The sheet on its table -------------------------------------------------------------------------- */
 
@@ -222,15 +98,15 @@ label { font-weight: 600; }
   border-left: 0;
 }
 #notices li::before, #export-result li::before, #props .description-notes li::before { align-self: flex-start; margin-top: 0.1rem; }
-#notices li.warning, #export-result li.warning, .description-notes li.warning { --glyph: url(icons/warning.svg); --tile: var(--tile-warning); }
-#notices li.info, #export-result li.info, .description-notes li.info, #notices li.hint { --glyph: url(icons/info.svg); --tile: var(--tile-info); }
-#notices li.error, #export-result li.error, .description-notes li.error { --glyph: url(icons/error.svg); --tile: var(--tile-error); }
+#notices li.warning, #export-result li.warning, .description-notes li.warning { --glyph: url(../suite/icons/warning.svg); --tile: var(--tile-warning); }
+#notices li.info, #export-result li.info, .description-notes li.info, #notices li.hint { --glyph: url(../suite/icons/info.svg); --tile: var(--tile-info); }
+#notices li.error, #export-result li.error, .description-notes li.error { --glyph: url(../suite/icons/error.svg); --tile: var(--tile-error); }
 #notices li .sev { font-weight: 700; margin-right: 0.15rem; }
 #notices li.warning .sev, .description-notes li.warning .sev { color: var(--sev-warning); }
 #notices li.error .sev, .description-notes li.error .sev { color: var(--sev-error); }
 #notices li.info .sev { color: var(--sev-hint); }
 #notices .check-summary { margin: 0 0 0.4rem; font-weight: 700; }
-#conflicts li::before { content: ""; flex: none; width: 1.35rem; height: 1.35rem; background: var(--tile-warning); mask: url(icons/warning.svg) center / contain no-repeat; }
+#conflicts li::before { content: ""; flex: none; width: 1.35rem; height: 1.35rem; background: var(--tile-warning); mask: url(../suite/icons/warning.svg) center / contain no-repeat; }
 #conflicts .dialog-buttons { justify-content: flex-start; }
 #export-result li.file { --glyph: none; }
 #export-result li.file::before { content: none; }
@@ -251,11 +127,6 @@ label { font-weight: 600; }
 .props-form input:not([type="checkbox"]), .props-form select { width: 100%; }
 
 /* --- Dialogs ----------------------------------------------------------------------------------------- */
-
-dialog { padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4); }
-dialog::backdrop { background: rgba(10, 15, 20, 0.55); }
-dialog h2 { font-size: 1.1rem; border-bottom: 2px solid var(--accent); padding-bottom: 0.4rem; margin-bottom: 0.8rem; }
-.dialog-buttons { margin-top: 1rem; justify-content: flex-end; }
 
 #export .row { display: flex; flex-direction: column; gap: 0.2rem; margin: 0 0 0.6rem; }
 #export input { width: 100%; }
@@ -282,8 +153,8 @@ dialog h2 { font-size: 1.1rem; border-bottom: 2px solid var(--accent); padding-b
 .start-section .row { margin: 0 0 0.6rem; }
 .start-section .row input { width: 100%; }
 .start-message, #picker-error, .start-exists { display: flex; gap: 0.6rem; align-items: baseline; margin: 0.4rem 0; padding: 0.4rem 0.6rem; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-fg); }
-.start-message::before, #picker-error::before, .start-exists::before { content: ""; flex: none; align-self: flex-start; width: 1.35rem; height: 1.35rem; background: var(--tile-error); mask: url(icons/error.svg) center / contain no-repeat; }
-.start-exists::before { background: var(--tile-warning); mask-image: url(icons/warning.svg); }
+.start-message::before, #picker-error::before, .start-exists::before { content: ""; flex: none; align-self: flex-start; width: 1.35rem; height: 1.35rem; background: var(--tile-error); mask: url(../suite/icons/error.svg) center / contain no-repeat; }
+.start-exists::before { background: var(--tile-warning); mask-image: url(../suite/icons/warning.svg); }
 #picker-error[hidden] { display: none; }
 
 @media (max-width: 60rem) {

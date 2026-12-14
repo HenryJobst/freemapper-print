@@ -103,7 +103,8 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
 #[test]
 fn the_page_names_the_class_names_and_ids_of_the_suite_frame() {
     for needle in [
-        "class=\"frame\"",
+        "class=\"frame signage\"",
+        "suite/suite-signage.css",
         "class=\"menubar\"",
         "class=\"menu\"",
         "class=\"toolbar\"",
