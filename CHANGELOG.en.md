@@ -9,7 +9,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Changed
 
-- The editor has its own look (ADR 0090): flat colour, a pictogram for each kind of tree row and each note severity, a silver table under the sheet, styled menus and controls, light and dark. The sheet is fitted again when notes come or go, so it is no longer cut off at the bottom.
+- The editor has its own look (ADR 0090): flat colour with the orange of the control flag as its accent, a pictogram for each kind of tree row and each note severity, a silver table under the sheet, styled menus and controls, light and dark. The sheet is fitted again when notes come or go, so it is no longer cut off at the bottom.
 - freemapper-core moves to v0.41.1 and serde to 1.0.230, because serde 1.0.229 was yanked.
 - freemapper-core moves to v0.40.0, which brings the free scale ranges and reads an `.ocd` below 1:4000 with enlarged symbols.
 - Printing at free scales (ADR 0089): maps from freemapper at any scale from 1:500 to 1:8000 (sprint) and from 1:5000 to 1:25000 (forest) print without the symbols growing twice. The symbol factor is the enlargement at the print scale divided by the one at the map scale. A scale outside the range is refused, and the message names the range. This holds for an `.ocd` that freemapper wrote at such a scale too: freemapper-core now reads the sprint symbols of an OCAD file with a scale denominator below 4000 enlarged the way freemapper writes them. Before, such a file printed at 1:3000 with the symbols at 75 % of the standard size, at 1:2000 at 50 %. At 1:1000 nothing changes, because a schoolyard map without a school-set symbol cannot be told from a sprint map there.
