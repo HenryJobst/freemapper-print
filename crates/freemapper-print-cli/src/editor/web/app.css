@@ -9,9 +9,9 @@
   --fg: #14202b;
   --line: #d5dbe1;
   --bar: #e4e9ee;
-  --accent: #1f78c1;
-  --on-accent: #ffffff;
-  --sel: #1f78c1;
+  --accent: #f26a1b;
+  --on-accent: #14202b;
+  --sel: #f26a1b;
   --map-bg: #b9c1c9;
   --pool: #51606d;
   --warn-bg: #fff1d6;
@@ -24,16 +24,17 @@
   --surface: #ffffff;
   --head: #14202b;
   --on-head: #ffffff;
-  --tile-source: #1f78c1;
-  --tile-layout: #1f78c1;
-  --tile-element: #1f78c1;
-  --tile-mask: #1f78c1;
-  --tile-assign: #1f78c1;
-  --tile-warning: #e08a00;
+  --tile-source: #14202b;
+  --tile-layout: #14202b;
+  --tile-element: #14202b;
+  --tile-mask: #14202b;
+  --tile-assign: #14202b;
+  --tile-warning: #e6a800;
   --tile-info: #1f78c1;
   --tile-error: #c8372d;
   --chevron: url(icons/chevron.svg);
   --field: #7a8896;
+  --pick: #1f78c1;
   --radius: 4px;
 }
 
@@ -43,9 +44,9 @@
     --fg: #e8eef3;
     --line: #2a3744;
     --bar: #1c2733;
-    --accent: #5aa9e6;
+    --accent: #ff8a3d;
     --on-accent: #10171e;
-    --sel: #5aa9e6;
+    --sel: #ff8a3d;
     --map-bg: #222d38;
     --pool: #9aa8b5;
     --warn-bg: #3d2f0c;
@@ -56,16 +57,17 @@
     --sev-hint: #8ab4ff;
     --surface: #161f28;
     --head: #0a0f14;
-    --tile-source: #5aa9e6;
-    --tile-layout: #5aa9e6;
-    --tile-element: #5aa9e6;
-    --tile-mask: #5aa9e6;
-    --tile-assign: #5aa9e6;
-    --tile-warning: #ffb454;
+    --tile-source: #e8eef3;
+    --tile-layout: #e8eef3;
+    --tile-element: #e8eef3;
+    --tile-mask: #e8eef3;
+    --tile-assign: #e8eef3;
+    --tile-warning: #ffd23d;
     --tile-info: #5aa9e6;
     --tile-error: #ff8a80;
     --chevron: url(icons/chevron-light.svg);
     --field: #6d7e8e;
+    --pick: #5aa9e6;
   }
 }
 
@@ -190,14 +192,15 @@ label { font-weight: 600; }
 
 #sheet { flex: 1; min-height: 0; overflow: auto; background: var(--map-bg); display: flex; justify-content: center; align-items: flex-start; padding: 0.5rem; }
 #sheet svg { flex: none; margin: auto; background: #fff; touch-action: none; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28); cursor: crosshair; }
-#sheet .pick-rect { fill: none; stroke: var(--sel); stroke-width: 0.5; pointer-events: none; }
+#sheet .pick-rect { fill: none; stroke: var(--pick); stroke-width: 0.5; pointer-events: none; }
 #sheet:focus-visible { outline: 3px solid var(--sel); outline-offset: -3px; }
 
-/* The drawing modes: the sheet's own colours stay; the marks use the selection colour. */
+/* The drawing modes: the marks on the sheet use the pick colour (blue), because orange would vanish on the map's
+   orange and yellow areas; the accent stays on the chrome. */
 #sheet .draw { pointer-events: none; }
-#sheet .draw-line { fill: none; stroke: var(--sel); stroke-width: 0.6; }
-#sheet .draw-mark { fill: var(--sel); }
-#sheet .draw-ring { fill: none; stroke: var(--sel); stroke-width: 0.6; }
+#sheet .draw-line { fill: none; stroke: var(--pick); stroke-width: 0.6; }
+#sheet .draw-mark { fill: var(--pick); }
+#sheet .draw-ring { fill: none; stroke: var(--pick); stroke-width: 0.6; }
 /* The course overprint multiplies with the map under it (the renderer's own blend, as a class for the CSP). */
 #sheet .blend-multiply { mix-blend-mode: multiply; }
 
