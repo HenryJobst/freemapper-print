@@ -10,6 +10,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 ### Geändert
 
 - Der Editor hat ein eigenes Aussehen (ADR 0090), hell und dunkel: flache Farben mit dem Orange des Postenschirms als Akzent, ein Piktogramm vor jeder Baumzeile und jedem Hinweis, ein silberner Hintergrund hinter dem Blatt, neu gestaltete Menüs und Bedienelemente. Die Knöpfe „Alle Blätter prüfen“ und „Dieses Blatt als PDF“ stehen jetzt auch über dem Blatt. Titelblock, Logo, Maßstabsleiste, Zeilen mit Nachweis oder Urheberrecht und Postenbeschreibung haben je ein eigenes Piktogramm. Das Blatt passt sich neu ein, wenn Hinweise erscheinen oder verschwinden, und wird nicht mehr unten abgeschnitten.
+- freemapper-core wechselt auf v0.43.0. Der Look des Editors kommt jetzt aus dem Core (`suite-signage.css`, nur mit der Klasse `signage` auf dem `<body>`, core ADR 0055); die Seite von freemapper und courseplan ändert sich dadurch nicht.
 - freemapper-core wechselt auf v0.42.0. `check` meldet die Purple-Pen-Sonderobjekte Registrierungsmarke, optionaler Übergang, zeitweiliger Bau, Bild und Beschreibung nicht mehr als unbekanntes Element.
 - freemapper-core wechselt auf v0.41.1 und serde auf 1.0.230, weil serde 1.0.229 zurückgezogen wurde.
 - freemapper-core wechselt auf v0.40.0; daher kommen die freien Maßstabsbereiche und das Lesen einer `.ocd` unter 1:4000 mit vergrößerten Symbolen.
