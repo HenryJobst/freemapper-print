@@ -22,7 +22,7 @@ Every caption in the manual names the map author.
 Nothing here is a photograph or a drawing. Each sheet is a PDF from `freemapper-print export` (or `render` for the
 first figure), converted with `pdftoppm` at 110 to 200 dpi and saved first as JPEG (quality 80 to 84) or PNG and then converted to WebP (ADR 0076): lossy at quality 88 for the sheets, lossless for the description box and the editor screenshot. The detail
 figures are crops of such pages. The two editor figures are 1400 × 900 pixel screenshots of
-`freemapper-print edit --no-browser` with the German interface, driven with `playwright-cli`.
+`freemapper-print edit --no-browser` with the German interface, driven with `playwright-cli`; they were taken again in December 2026 with the new look of the editor (ADR 0090), from a copy of `examples/gleisdreieck-training-window` with the title "Training Gleisdreieck" (the first without the window mask).
 
 The project files and the course file are not in the repository. The settings that matter:
 
