@@ -18,6 +18,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Behoben
 
+- Nach „Fertig“ ersetzt der Editor die Oberfläche durch eine Seite „Der Editor ist beendet“. Vorher blieb ein Editor stehen, der aussah wie bei der Arbeit und nicht mehr antwortete.
 - In der Menüleiste des Editors schließt ein zweites geöffnetes Menü das erste. Auch ein Klick daneben, ein Klick auf einen Eintrag und Escape schließen ein offenes Menü.
 - Die Postenbeschreibung zählt die Posten ab der ersten Postennummer des Kurses (`control-number` in der `.ppen`), wie die Nummern auf der Karte. Vorher begann sie immer bei 1.
 

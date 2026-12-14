@@ -1079,11 +1079,25 @@ function exportDialog(kind) {
 }
 
 // Ends the server; the page then has nothing left to ask.
+// After Done the server is gone: replace the editor by a page that says so, instead of leaving a live-looking
+// editor that no longer answers. It reuses the start page's frame.
+function showClosed() {
+  document.body.classList.add("starting");
+  $("start-view").hidden = false;
+  document.querySelector("#start-view h1").textContent = t("editor-closed-heading");
+  const text = document.createElement("p");
+  text.textContent = t("editor-status-closed");
+  $("start-body").replaceChildren(text);
+}
+
 async function close() {
   if (!(await leaveOk())) return;
   try {
     const answer = await post("api/done");
-    if (answer.ok) state.closed = true;
+    if (answer.ok) {
+      state.closed = true;
+      showClosed();
+    }
     say(answer.ok ? "editor-status-closed" : "editor-status-lost");
   } catch {
     say("editor-status-lost");
