@@ -9,6 +9,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Geändert
 
+- Der Editor hat ein eigenes Aussehen (ADR 0090): flache Farben, ein Piktogramm für jede Art von Baumzeile und jede Schwere eines Hinweises, ein silberner Tisch unter dem Blatt, gestaltete Menüs und Bedienelemente, hell und dunkel. Das Blatt wird neu eingepasst, wenn Hinweise kommen oder gehen, und wird unten nicht mehr abgeschnitten.
 - freemapper-core wechselt auf v0.41.1 und serde auf 1.0.230, weil serde 1.0.229 zurückgezogen wurde.
 - freemapper-core wechselt auf v0.40.0; daher kommen die freien Maßstabsbereiche und das Lesen einer `.ocd` unter 1:4000 mit vergrößerten Symbolen.
 - Druck in freien Maßstäben (ADR 0089): Karten von freemapper in jedem Maßstab von 1:500 bis 1:8000 (Sprint) und von 1:5000 bis 1:25000 (Wald) lassen sich drucken, ohne dass die Symbole doppelt wachsen. Der Symbolfaktor ist die Vergrößerung im Druckmaßstab geteilt durch die im Kartenmaßstab. Ein Maßstab außerhalb des Bereichs wird abgelehnt, und die Meldung nennt den Bereich. Das gilt auch für eine `.ocd`, die freemapper in so einem Maßstab geschrieben hat: freemapper-core liest die Sprintsymbole einer OCAD-Datei mit einer Maßstabszahl unter 4000 jetzt so vergrößert, wie freemapper sie schreibt. Vorher druckte eine solche Datei in 1:3000 die Symbole auf 75 % der Normgröße, in 1:2000 auf 50 %. In 1:1000 bleibt es wie bisher, denn dort ist eine Schulhofkarte ohne Symbol des Schulsatzes von einer Sprintkarte nicht zu unterscheiden.
