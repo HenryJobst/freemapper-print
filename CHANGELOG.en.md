@@ -18,6 +18,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Fixed
 
+- After "Done" the editor replaces its page with one that says "The editor has ended". Before, an editor that looked at work but no longer answered stayed on screen.
 - In the editor's menu bar, a second menu that opens closes the first. A click elsewhere, a click on an entry and Escape also close an open menu.
 - The control description counts the controls from the course's first control number (`control-number` in the `.ppen`), like the numbers on the map. It used to start at 1 every time.
 

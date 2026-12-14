@@ -805,6 +805,7 @@ editor-menu-zoom-out = Verkleinern
 editor-menu-zoom-fit = Ganze Seite
 editor-status-ready = Bereit.
 editor-status-closed = Der Editor ist beendet. Das Fenster kann geschlossen werden.
+editor-closed-heading = Der Editor ist beendet
 editor-status-lost = Die Verbindung zum Editor ist abgebrochen.
 editor-status-project = Projekt
 editor-status-scale = Maßstab

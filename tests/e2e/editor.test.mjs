@@ -433,6 +433,10 @@ test("Done ends the editor", { skip, timeout: 120000 }, () =>
   withEditor(async (page) => {
     await page.locator("summary", { hasText: "File" }).click();
     await step(page, "The editor has ended. You can close this window.", () => page.click("#menu-done"));
+    // The editor is replaced by a page that says so, not left looking alive.
+    assert.equal(await page.locator("#start-view h1").innerText(), "The editor has ended");
+    assert.equal(await page.locator("#pane-tree").isVisible(), false, "the editor panes are gone");
+    assert.equal(await page.locator(".menubar").isVisible(), false, "the menu bar is gone");
     // The process ends by itself; Node waits for it, not the browser.
     if (PID) {
       const gone = () => {
