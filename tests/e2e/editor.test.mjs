@@ -420,6 +420,15 @@ test("one menu is open at a time; a click elsewhere, an entry and Escape close i
     assert.equal(projectText(), ORIGINAL, "menus write nothing");
   }));
 
+test("an element row carries its kind, which picks its pictogram", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    const kinds = await page.$$eval('#pane-tree [data-key^="element:"]', (rows) => rows.map((r) => r.dataset.kind));
+    assert.ok(kinds.length > 0, "the tree has element rows");
+    assert.ok(kinds.every(Boolean), `every element row has a kind: ${kinds}`);
+    const glyph = await page.$eval('#pane-tree [data-key^="element:title"]', (r) => getComputedStyle(r).getPropertyValue("--glyph"));
+    assert.match(glyph, /kind-title-block\.svg/, "a title block row uses its own pictogram");
+  }));
+
 test("Done ends the editor", { skip, timeout: 120000 }, () =>
   withEditor(async (page) => {
     await page.locator("summary", { hasText: "File" }).click();

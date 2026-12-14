@@ -181,6 +181,11 @@ label { font-weight: 600; }
 .tree [data-key^="source:"] { --glyph: url(icons/source.svg); --tile: var(--tile-source); }
 .tree [data-key^="layout:"] { --glyph: url(icons/layout.svg); --tile: var(--tile-layout); }
 .tree [data-key^="element:"] { --glyph: url(icons/element.svg); --tile: var(--tile-element); }
+.tree [data-kind="title_block"] { --glyph: url(icons/kind-title-block.svg); }
+.tree [data-kind="logo"] { --glyph: url(icons/kind-logo.svg); }
+.tree [data-kind="scale_check_bar"] { --glyph: url(icons/kind-scale-bar.svg); }
+.tree [data-kind="credit_line"], .tree [data-kind="copyright_line"], .tree [data-kind="footer"] { --glyph: url(icons/kind-credit.svg); }
+.tree [data-kind="control_descriptions"] { --glyph: url(icons/kind-descriptions.svg); }
 .tree [data-key^="mask:"] { --glyph: url(icons/mask.svg); --tile: var(--tile-mask); }
 .tree [data-key^="assignment:"] { --glyph: url(icons/assign.svg); --tile: var(--tile-assign); }
 

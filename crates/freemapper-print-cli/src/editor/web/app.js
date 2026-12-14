@@ -147,6 +147,7 @@ function treeGroups() {
       label: t("editor-tree-layout-elements", { id: shown }),
       items: own.map((element) => ({
         key: `element:${encodeURIComponent(element.id)}@${encodeURIComponent(shown)}`,
+        kind: element.kind,
         label: t("editor-element-item", { id: element.id, kind: kindName(element.kind) }),
       })),
     });
@@ -167,6 +168,7 @@ function treeGroups() {
       label: t("editor-tree-shared"),
       items: info.shared_elements.map((element) => ({
         key: `element:${encodeURIComponent(element.id)}`,
+        kind: element.kind,
         label: t("editor-element-item", { id: element.id, kind: kindName(element.kind) }),
       })),
     });
@@ -647,7 +649,13 @@ function renderTree() {
   const tree = $("pane-tree");
   tree.dataset.treeLabel = t("editor-tree-label");
   state.treeLayout = state.shown.layout || state.layout;
-  state.treeApi = buildTree(tree, treeGroups(), onSelect);
+  const groups = treeGroups();
+  state.treeApi = buildTree(tree, groups, onSelect);
+  // The tree component knows keys and labels only; the element kind picks the pictogram (ADR 0090).
+  const kinds = new Map(groups.flatMap((g) => g.items.filter((i) => i.kind).map((i) => [i.key, i.kind])));
+  for (const li of tree.querySelectorAll("[data-key]")) {
+    if (kinds.has(li.dataset.key)) li.dataset.kind = kinds.get(li.dataset.key);
+  }
 }
 
 async function start() {

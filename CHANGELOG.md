@@ -9,8 +9,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Geändert
 
-- Der Editor hat ein eigenes Aussehen (ADR 0090): flache Farben mit dem Orange des Postenschirms als Akzent, ein Piktogramm für jede Art von Baumzeile und jede Schwere eines Hinweises, ein silberner Tisch unter dem Blatt, gestaltete Menüs und Bedienelemente, hell und dunkel. Das Blatt wird neu eingepasst, wenn Hinweise kommen oder gehen, und wird unten nicht mehr abgeschnitten.
-- freemapper-core wechselt auf v0.42.0. Die Purple-Pen-Sonderobjekte Registrierungsmarke, optionaler Übergang, zeitweiliger Bau, Bild und Beschreibung meldet `check` nicht mehr als unbekanntes Element.
+- Der Editor hat ein eigenes Aussehen (ADR 0090), hell und dunkel: flache Farben mit dem Orange des Postenschirms als Akzent, ein Piktogramm vor jeder Baumzeile und jedem Hinweis, ein silberner Hintergrund hinter dem Blatt, neu gestaltete Menüs und Bedienelemente. Die Knöpfe „Alle Blätter prüfen“ und „Dieses Blatt als PDF“ stehen jetzt auch über dem Blatt. Titelblock, Logo, Maßstabsleiste, Zeilen mit Nachweis oder Urheberrecht und Postenbeschreibung haben je ein eigenes Piktogramm. Das Blatt passt sich neu ein, wenn Hinweise erscheinen oder verschwinden, und wird nicht mehr unten abgeschnitten.
+- freemapper-core wechselt auf v0.42.0. `check` meldet die Purple-Pen-Sonderobjekte Registrierungsmarke, optionaler Übergang, zeitweiliger Bau, Bild und Beschreibung nicht mehr als unbekanntes Element.
 - freemapper-core wechselt auf v0.41.1 und serde auf 1.0.230, weil serde 1.0.229 zurückgezogen wurde.
 - freemapper-core wechselt auf v0.40.0; daher kommen die freien Maßstabsbereiche und das Lesen einer `.ocd` unter 1:4000 mit vergrößerten Symbolen.
 - Druck in freien Maßstäben (ADR 0089): Karten von freemapper in jedem Maßstab von 1:500 bis 1:8000 (Sprint) und von 1:5000 bis 1:25000 (Wald) lassen sich drucken, ohne dass die Symbole doppelt wachsen. Der Symbolfaktor ist die Vergrößerung im Druckmaßstab geteilt durch die im Kartenmaßstab. Ein Maßstab außerhalb des Bereichs wird abgelehnt, und die Meldung nennt den Bereich. Das gilt auch für eine `.ocd`, die freemapper in so einem Maßstab geschrieben hat: freemapper-core liest die Sprintsymbole einer OCAD-Datei mit einer Maßstabszahl unter 4000 jetzt so vergrößert, wie freemapper sie schreibt. Vorher druckte eine solche Datei in 1:3000 die Symbole auf 75 % der Normgröße, in 1:2000 auf 50 %. In 1:1000 bleibt es wie bisher, denn dort ist eine Schulhofkarte ohne Symbol des Schulsatzes von einer Sprintkarte nicht zu unterscheiden.
@@ -18,7 +18,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Behoben
 
-- In der Menüleiste des Editors schließt das Öffnen eines zweiten Menüs das erste. Ein Klick daneben, ein Klick auf einen Eintrag und Escape schließen ein offenes Menü.
+- In der Menüleiste des Editors schließt ein zweites geöffnetes Menü das erste. Auch ein Klick daneben, ein Klick auf einen Eintrag und Escape schließen ein offenes Menü.
 - Die Postenbeschreibung zählt die Posten ab der ersten Postennummer des Kurses (`control-number` in der `.ppen`), wie die Nummern auf der Karte. Vorher begann sie immer bei 1.
 
 ### Sicherheit

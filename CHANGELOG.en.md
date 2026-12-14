@@ -9,7 +9,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Changed
 
-- The editor has its own look (ADR 0090): flat colour with the orange of the control flag as its accent, a pictogram for each kind of tree row and each note severity, a silver table under the sheet, styled menus and controls, light and dark. The sheet is fitted again when notes come or go, so it is no longer cut off at the bottom.
+- The editor has its own look (ADR 0090), light and dark: flat colour with the orange of the control flag as its accent, a pictogram before each tree row and each note, a silver background behind the sheet, restyled menus and controls. The buttons "Check all sheets" and "This sheet as PDF" now also sit above the sheet. Title block, logo, scale check bar, credit and copyright lines and the control descriptions each have their own pictogram. The sheet is fitted again when notes appear or disappear, so it is no longer cut off at the bottom.
 - freemapper-core moves to v0.42.0. `check` no longer reports the Purple Pen special objects registration mark, optional crossing point, temporary construction, image and descriptions as an unknown element.
 - freemapper-core moves to v0.41.1 and serde to 1.0.230, because serde 1.0.229 was yanked.
 - freemapper-core moves to v0.40.0, which brings the free scale ranges and reads an `.ocd` below 1:4000 with enlarged symbols.
@@ -18,7 +18,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Fixed
 
-- In the editor's menu bar, opening a second menu closes the first. A click elsewhere, a click on an entry and Escape close an open menu.
+- In the editor's menu bar, a second menu that opens closes the first. A click elsewhere, a click on an entry and Escape also close an open menu.
 - The control description counts the controls from the course's first control number (`control-number` in the `.ppen`), like the numbers on the map. It used to start at 1 every time.
 
 ### Security
