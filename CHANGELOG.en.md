@@ -17,6 +17,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Fixed
 
+- In the editor's menu bar, opening a second menu closes the first. A click elsewhere, a click on an entry and Escape close an open menu.
 - The control description counts the controls from the course's first control number (`control-number` in the `.ppen`), like the numbers on the map. It used to start at 1 every time.
 
 ### Security

@@ -17,6 +17,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Behoben
 
+- In der Menüleiste des Editors schließt das Öffnen eines zweiten Menüs das erste. Ein Klick daneben, ein Klick auf einen Eintrag und Escape schließen ein offenes Menü.
 - Die Postenbeschreibung zählt die Posten ab der ersten Postennummer des Kurses (`control-number` in der `.ppen`), wie die Nummern auf der Karte. Vorher begann sie immer bei 1.
 
 ### Sicherheit
