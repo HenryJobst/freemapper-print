@@ -803,6 +803,7 @@ mod tests {
                         number_text_at: None,
                         circle_gaps: vec![],
                         map_flip: false,
+                        points: None,
                     })
                     .collect(),
                 climb_m: None,
