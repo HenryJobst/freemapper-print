@@ -197,6 +197,7 @@ pub fn layout_for(frame: &PaperFrame, id: String, scale: u32, margin_mm: f64) ->
             ..MapFrameSpec::default()
         },
         north_lines: NorthLines::Auto,
+        score_points: crate::project::ScorePoints::default(),
         hide_parts: Vec::new(),
         view: Vec::new(),
         elements: Vec::new(),
