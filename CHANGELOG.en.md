@@ -9,6 +9,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Changed
 
+- A leg that Purple Pen flags only at its beginning or its end (`beginning-part`, `end-part`) now prints dashed like a marked route up to or from the bend, and a solid line for the rest. Before, it printed solid all the way. The map issue point in the middle of a leg is not drawn yet. freemapper-core moves to v0.45.0 for this (core ADR 0057).
 - The editor has its own look (ADR 0090), light and dark: flat colour with the orange of the control flag as its accent, a pictogram before each tree row and each note, a silver background behind the sheet, restyled menus and controls. The buttons "Check all sheets" and "This sheet as PDF" now also sit above the sheet. Title block, logo, scale check bar, credit and copyright lines and the control descriptions each have their own pictogram. The sheet is fitted again when notes appear or disappear, so it is no longer cut off at the bottom.
 - freemapper-core moves to v0.43.0. The editor's look now comes from the core (`suite-signage.css`, only with the class `signage` on `<body>`, core ADR 0055); the pages of freemapper and courseplan do not change because of it.
 - freemapper-core moves to v0.44.0. `Stop` has the field `points` (Purple Pen `course-control/@points`); print does not use it yet.
