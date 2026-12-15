@@ -5,6 +5,7 @@ use std::f64::consts::PI;
 use crate::course::model::Offset;
 use crate::course::{Control, ControlKind, Course, CourseKind, FittedEvent};
 use crate::course::{CourseEvent, CourseFilter, CourseSource, Leg, SourceFormat, Special, Stop};
+use crate::course::{LegFlagKind, LegFlagPart};
 use crate::omap::MapCoord;
 use crate::overprint::*;
 use crate::render::draw::FillRule;
@@ -723,6 +724,40 @@ fn marked_route_leg_is_dashed_upper() {
         let len = dist(p[0], *p.last().unwrap());
         assert!(len <= 2.0 + 1e-9, "{len}");
     }
+}
+
+#[test]
+fn a_leg_flagged_in_part_is_dashed_up_to_the_bend_and_a_line_after() {
+    let ev = event(
+        vec![
+            control("31", ControlKind::Control, 0.0, 0.0),
+            control("F1", ControlKind::Finish, 40.0, 0.0),
+        ],
+        Vec::new(),
+    );
+    let bend = MapCoord::new(um(20.0), um(8.0));
+    let mut c = course(CourseKind::Normal, vec![stop("31"), stop("F1")]);
+    c.legs[0].bends = vec![bend];
+    c.legs[0].flag_part = Some(LegFlagPart {
+        kind: LegFlagKind::Beginning,
+        at: bend,
+    });
+    let o = overprint(&c, &ev, &[], page_of(1.0), &sizes(), 1.0);
+    // The page puts the map's origin at (100, 100) mm. After the bend the leg is one solid line to the finish.
+    let solid = lines(&o.lower);
+    let rest = solid
+        .iter()
+        .find(|(p, _)| dist(p[0], (120.0, 108.0)) < 1e-6)
+        .expect("a line from the bend");
+    assert!(rest.0.last().unwrap().0 > 130.0, "{rest:?}");
+    // Before it, dashes of at most 2 mm, none of them past the bend.
+    let dashes = lines(&o.upper);
+    assert!(dashes.len() > 5, "{dashes:?}");
+    assert!(
+        dashes
+            .iter()
+            .all(|(p, _)| p.iter().all(|q| q.0 <= 120.0 + 1e-9))
+    );
 }
 
 #[test]
