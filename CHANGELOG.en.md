@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-15
+
 ### Changed
 
 - Score courses show the points of their controls. In the description they stand in the column the course's `score-column` names (A, B, H or none), and on the map the new layout key `score_points` can write them behind the code (`33-5` or `33(5)`; off by default). `set_layout` and the editor's layout form take it. freemapper-core moves to v0.46.0 (core ADR 0058), ADR 0091.

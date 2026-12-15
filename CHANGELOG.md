@@ -7,6 +7,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.20.0] - 2026-12-15
+
 ### Geändert
 
 - Score-Bahnen zeigen die Punkte der Posten. In der Beschreibung stehen sie in der Spalte, die `score-column` der Bahn nennt (A, B, H oder keine), und auf der Karte kann der neue Layout-Schlüssel `score_points` sie hinter den Code schreiben (`33-5` oder `33(5)`; Standard aus). `set_layout` und das Layout-Formular des Editors kennen ihn. freemapper-core wechselt auf v0.46.0 (core ADR 0058), ADR 0091.
