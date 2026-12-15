@@ -785,6 +785,7 @@ mod tests {
                 load: None,
                 hide_from_reports: false,
                 first_control_number: 1,
+                score_column: crate::course::ScoreColumn::A,
                 kind: CourseKind::Normal,
                 legs: (1..stops.len())
                     .map(|_| Leg {
