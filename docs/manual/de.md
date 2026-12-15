@@ -141,7 +141,7 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | `masks_corridor` | `masks corridor` | `project`, `points` | `width`, `id`, `assign`, `course` | die ID der Abdeckung und die Meldungen |
 | `numbers_accept` | `numbers accept` | `project`, `course`, `control`, `scope` (`sheet` oder `layout_wide`) | `direction` und `gap`, nur zusammen | die eingetragene Korrektur und die Meldung |
 | `add_frame_layouts` | `frames` | `project` | `dry_run` | `found`, `skipped`, die angelegten Layouts (mit `dry_run`: die angelegt würden) und `present` |
-| `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `hide_parts`, `view`, `hide_shared` | das Layout, wie es jetzt in der Datei steht, und `change` |
+| `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `score_points`, `hide_parts`, `view`, `hide_shared` | das Layout, wie es jetzt in der Datei steht, und `change` |
 | `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | das Element und `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | die Zuordnung und `change` |
 | `set_variations` | | `project`, `course` | `codes`, `layout` | schreibt `variations` in die Zuordnung einer Bahn mit Gabelungen oder Schleifen (Kapitel 8); die Zuordnung und `change` |
@@ -548,6 +548,7 @@ map_frame = { margin_mm = 10.0, border_mm = 0.25 }
 | `orientation` | `"auto"` | `"portrait"` (hoch), `"landscape"` (quer) oder `"auto"`: die Ausrichtung, in der weniger von der Karte fehlt |
 | `print_scale` | Maßstab der Karte | Nenner des Druckmaßstabs, `3000` für 1:3000 |
 | `north_lines` | `"auto"` | `"auto"` ergänzt Nordlinien, wenn die Karte keine hat; `"never"` nie |
+| `score_points` | `"off"` | Für eine Score-Bahn: `"dash"` schreibt die Punkte hinter den Postencode auf der Karte (`33-5`), `"parentheses"` schreibt `33(5)`; `"off"` lässt den Code allein. Ein Posten ohne Punkte behält seinen Code, eine normale Bahn ignoriert den Schlüssel |
 | `view` | leer | Trainingsansicht: `"no-paths"`, `"brown-only"`, `"no-north-lines"`, `"no:505,506"` oder `"only:101,102"`; mehrere Einträge kombinieren, und eine Ansicht ohne Nordlinien hält auch die erzeugten zurück. Informationsblock, Namensnennung, Kursüberdruck und Abdeckungen bleiben. `render --view` und `export --view` setzen sie auf der Kommandozeile; `export` schreibt dann nach `out/<Ansicht>` |
 | `hide_parts` | leer | Kartenteile, die das Blatt nicht zeigt, mit ihrem genauen Namen aus OOM |
 | `hide_shared` | leer | IDs gemeinsamer Elemente, die dieses Layout nicht zeigt |
@@ -1014,7 +1015,7 @@ Der Kasten ist so aufgebaut, wie Purple Pen ihn aufbaut. Er zeigt den Titel der 
 und Anstieg, den Start, je Posten eine Zeile mit Nummer, Code und den Symbolen der Spalten C bis H, Zeilen für
 Pflichtstrecken und Kartenwechsel mit ihrer Länge und das Ziel. Der zweite Titel einer Bahn aus Purple Pen
 bekommt eine eigene Zeile, ein Kartenwechsel („map flip“) die Zeile 15.6. Eine Bahn mit Wertung (Score-Lauf) führt ihre Posten
-nach Code auf, wie Purple Pen es tut.
+nach Code auf, wie Purple Pen es tut. Die Punkte eines Postens stehen in der Spalte, die die Option `score-column` der Bahn nennt (A, wenn sie nichts sagt; B ersetzt den Code, H den Zusatztext, `none` zeigt keine Punkte). Ein Posten ohne Punkte lässt sie leer. Auf der Karte kann der Layout-Schlüssel `score_points` die Punkte hinter den Code schreiben.
 
 ![Tabelle mit Titel, Bahn A mit 2,4 km, Start, acht Zeilen mit Nummer, Code und Symbol und der Zielzeile](img/description-box.webp)
 

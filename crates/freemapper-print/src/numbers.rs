@@ -15,7 +15,9 @@ use crate::course::model::Offset;
 use crate::course::{Course, FittedEvent, NumberPlacement, Stop, placement_from_offset};
 use crate::courses::{Stale, base_changed, layout_for};
 use crate::omap::MapCoord;
-use crate::overprint::{FullStrength, full_strength, labels, leg_lines, number_size, stop_symbols};
+use crate::overprint::{
+    FullStrength, full_strength, labels_styled, leg_lines, number_size, stop_symbols,
+};
 use crate::placement::{
     self, GapRange, Legs, OUTSIDE, Obstacle, ObstacleShape, Placement, Rect, Score, Target, Tier,
 };
@@ -141,7 +143,14 @@ pub fn resolve(
 ) -> Vec<ResolvedNumber> {
     let sizes = project.rules.course_symbol(project.project.map.kind);
     let corrections = &project.project.numbers;
-    labels(course, event)
+    // The text of a score number carries its points when the layout says so; its size decides the placement.
+    let style = project
+        .project
+        .layouts
+        .iter()
+        .find(|l| l.id == layout_id)
+        .map_or_else(Default::default, |l| l.score_points.label_style());
+    labels_styled(course, event, style)
         .into_iter()
         .map(|(stop, control, text)| {
             let code = &control.code;
@@ -204,16 +213,22 @@ pub fn changed_bases(
             .courses
             .iter()
             .zip(settings)
-            .filter(|(_, name)| applies(name))
-            .map(|(c, _)| c);
-        let unchanged = applied.any(|c| {
-            labels(c, event)
-                .into_iter()
-                .filter(|(_, control, _)| control.code == n.control)
-                .any(|(stop, _, text)| {
-                    let now = base_placement(c, &c.stops[stop], &text, &sizes);
-                    now.is_some_and(|now| !base_changed(seen, &now.into()))
-                })
+            .filter(|(_, name)| applies(name));
+        let unchanged = applied.any(|(c, name)| {
+            labels_styled(
+                c,
+                event,
+                layout_for(&project.project, name)
+                    .0
+                    .score_points
+                    .label_style(),
+            )
+            .into_iter()
+            .filter(|(_, control, _)| control.code == n.control)
+            .any(|(stop, _, text)| {
+                let now = base_placement(c, &c.stops[stop], &text, &sizes);
+                now.is_some_and(|now| !base_changed(seen, &now.into()))
+            })
         });
         if !unchanged {
             out.push(Stale::CorrectionOverridesChangedBase {

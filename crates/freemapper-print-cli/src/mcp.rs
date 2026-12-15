@@ -28,7 +28,7 @@ use crate::report::{NoteBudget, SheetOut, check_out, export_out, is_zero, sheet_
 use crate::text::{Lang, Texts, detect_lang};
 use crate::{op_error, printable};
 use freemapper_print::print::{Orientation, Paper};
-use freemapper_print::project::{self, AnchorTarget, Corner, ElementKind, NorthLines};
+use freemapper_print::project::{self, AnchorTarget, Corner, ElementKind, NorthLines, ScorePoints};
 use freemapper_print::scale::MapKind;
 
 use crate::update::background::{CheckContext, check_for_server};
@@ -251,6 +251,24 @@ impl From<NorthLinesIn> for NorthLines {
     }
 }
 
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum ScorePointsIn {
+    Off,
+    Dash,
+    Parentheses,
+}
+
+impl From<ScorePointsIn> for ScorePoints {
+    fn from(s: ScorePointsIn) -> Self {
+        match s {
+            ScorePointsIn::Off => ScorePoints::Off,
+            ScorePointsIn::Dash => ScorePoints::Dash,
+            ScorePointsIn::Parentheses => ScorePoints::Parentheses,
+        }
+    }
+}
+
 /// A field that can be left out (keep the value) or null (clear it).
 fn nullable<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -318,6 +336,9 @@ struct LayoutIn {
     crop: Option<bool>,
     /// auto adds north lines when the map has none; never leaves them out.
     north_lines: Option<NorthLinesIn>,
+    /// How a score course's numbers read on the map: off (the control code), dash (33-5) or parentheses (33(5)), with
+    /// the control's points. A control without points keeps its code.
+    score_points: Option<ScorePointsIn>,
     /// Map parts the layout does not print, by name.
     hide_parts: Option<Vec<String>>,
     /// Training view: words such as no-paths, brown-only, no-north-lines, no:505.1,506.1 or only:101,102. The layout
@@ -1449,6 +1470,7 @@ impl PrintServer {
             border_mm,
             crop,
             north_lines,
+            score_points,
             hide_parts,
             view,
             hide_shared,
@@ -1467,6 +1489,7 @@ impl PrintServer {
                 border_mm,
                 crop,
                 north_lines: north_lines.map(NorthLines::from),
+                score_points: score_points.map(ScorePoints::from),
                 hide_parts,
                 view,
                 hide_shared,

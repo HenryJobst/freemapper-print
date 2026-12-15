@@ -905,6 +905,7 @@ mod tests {
             map_frame: MapFrameSpec::default(),
             // Off here, so that tests of other things see only the objects they set up.
             north_lines: NorthLines::Never,
+            score_points: crate::project::ScorePoints::default(),
             hide_parts: Vec::new(),
             view: Vec::new(),
             elements: Vec::new(),
@@ -2140,6 +2141,7 @@ mod tests {
     fn auto() -> LayoutSpec {
         LayoutSpec {
             north_lines: NorthLines::Auto,
+            score_points: crate::project::ScorePoints::default(),
             ..a4()
         }
     }

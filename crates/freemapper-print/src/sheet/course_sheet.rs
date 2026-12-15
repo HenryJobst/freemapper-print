@@ -13,7 +13,7 @@ use crate::describe::{DescriptionHeader, description_box, has_descriptions, move
 use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
-use crate::overprint::{applies, control_count, on_map, overprint};
+use crate::overprint::{applies, control_count, on_map, overprint_styled};
 use crate::print::Orientation;
 use crate::project::{
     Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec, LoadedProject,
@@ -272,7 +272,15 @@ pub fn render_course_sheet(
         .map(|n| (n.resolved.control.clone(), n.centre))
         .collect();
     page.overprint = on_map(
-        overprint(course, event, &centres, to_page, &sizes, cf),
+        overprint_styled(
+            course,
+            event,
+            &centres,
+            to_page,
+            &sizes,
+            cf,
+            layout.score_points.label_style(),
+        ),
         project.rules.purple_cmyk(),
         &page.colours,
         &page.primitives,

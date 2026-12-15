@@ -364,6 +364,35 @@ pub enum NorthLines {
     Never,
 }
 
+/// Whether the number of a score control shows its points behind the control code on the map (`score_points` of a
+/// layout): `33-5` with `dash`, `33(5)` with `parentheses`. A control without points keeps its code, and a normal
+/// course ignores the setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScorePoints {
+    #[default]
+    Off,
+    Dash,
+    Parentheses,
+}
+
+impl ScorePoints {
+    /// For `skip_serializing_if`: the default is not written.
+    pub fn is_off(&self) -> bool {
+        *self == ScorePoints::Off
+    }
+
+    /// The style the course overprint writes the numbers in.
+    pub fn label_style(self) -> crate::overprint::ScoreLabelStyle {
+        use crate::overprint::ScoreLabelStyle;
+        match self {
+            ScorePoints::Off => ScoreLabelStyle::Code,
+            ScorePoints::Dash => ScoreLabelStyle::CodeDashPoints,
+            ScorePoints::Parentheses => ScoreLabelStyle::CodeParenthesesPoints,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LayoutSpec {
@@ -381,6 +410,9 @@ pub struct LayoutSpec {
     pub map_frame: MapFrameSpec,
     #[serde(default)]
     pub north_lines: NorthLines,
+    /// Points behind the control code of a score course's numbers on the map.
+    #[serde(default, skip_serializing_if = "ScorePoints::is_off")]
+    pub score_points: ScorePoints,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide_parts: Vec<String>,
     /// Training views (ADR 0071): `no-paths`, `brown-only`, `no-north-lines`, `no:<code>,…` or `only:<code>,…`.
@@ -2222,6 +2254,7 @@ pub fn starter(
             print_scale: Some(map_scale),
             map_frame: MapFrameSpec::default(),
             north_lines: NorthLines::Auto,
+            score_points: crate::project::ScorePoints::default(),
             hide_parts: vec![],
             view: vec![],
             elements: vec![],
@@ -2357,6 +2390,39 @@ fn fit_with(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_layout_takes_score_points_and_writes_only_a_value_that_is_not_the_default() {
+        let layout = |extra: &str| {
+            toml::from_str::<LayoutSpec>(&format!("id = \"a4\"\n{extra}")).map(|l| l.score_points)
+        };
+        assert_eq!(layout("").unwrap(), ScorePoints::Off);
+        assert_eq!(
+            layout("score_points = \"dash\"").unwrap(),
+            ScorePoints::Dash
+        );
+        assert_eq!(
+            layout("score_points = \"parentheses\"").unwrap(),
+            ScorePoints::Parentheses
+        );
+        assert!(layout("score_points = \"comma\"").is_err());
+        let l = toml::from_str::<LayoutSpec>("id = \"a4\"").unwrap();
+        assert!(!toml::to_string(&l).unwrap().contains("score_points"));
+        let mut dash = l.clone();
+        dash.score_points = ScorePoints::Dash;
+        assert!(
+            toml::to_string(&dash)
+                .unwrap()
+                .contains("score_points = \"dash\"")
+        );
+        use crate::overprint::ScoreLabelStyle as S;
+        assert_eq!(ScorePoints::Off.label_style(), S::Code);
+        assert_eq!(ScorePoints::Dash.label_style(), S::CodeDashPoints);
+        assert_eq!(
+            ScorePoints::Parentheses.label_style(),
+            S::CodeParenthesesPoints
+        );
+    }
+
     use super::*;
 
     fn fixture_dir() -> PathBuf {
@@ -3267,6 +3333,7 @@ mod tests {
                         crop: true,
                     },
                     north_lines: NorthLines::Never,
+                    score_points: crate::project::ScorePoints::default(),
                     hide_parts: vec!["north".into()],
                     view: vec![],
                     elements: vec![logo],
@@ -3280,6 +3347,7 @@ mod tests {
                     print_scale: None,
                     map_frame: MapFrameSpec::default(),
                     north_lines: NorthLines::Auto,
+                    score_points: crate::project::ScorePoints::default(),
                     hide_parts: vec![],
                     view: vec![],
                     elements: vec![],

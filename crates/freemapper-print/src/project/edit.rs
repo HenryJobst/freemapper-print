@@ -711,6 +711,7 @@ fn layout_keys(l: &LayoutSpec) -> Result<Keys, ProjectError> {
         print_scale,
         map_frame,
         north_lines,
+        score_points,
         hide_parts,
         view,
         elements: _,
@@ -724,6 +725,12 @@ fn layout_keys(l: &LayoutSpec) -> Result<Keys, ProjectError> {
         ("print_scale", print_scale.map(|s| value(&s)).transpose()?),
         ("map_frame", Some(value(map_frame)?)),
         ("north_lines", Some(value(north_lines)?)),
+        (
+            "score_points",
+            (!score_points.is_off())
+                .then(|| value(score_points))
+                .transpose()?,
+        ),
         ("hide_parts", list(hide_parts)?),
         ("view", list(view)?),
         ("hide_shared", list(hide_shared)?),
@@ -1302,6 +1309,7 @@ layout = "a4"
             print_scale: Some(7500),
             map_frame: MapFrameSpec::default(),
             north_lines: NorthLines::Auto,
+            score_points: crate::project::ScorePoints::default(),
             hide_parts: Vec::new(),
             view: Vec::new(),
             elements: vec![element("note", ElementKind::Text)],
@@ -2053,6 +2061,7 @@ layout = "a4"
             print_scale: Some(7500),
             map_frame: MapFrameSpec::default(),
             north_lines: NorthLines::Auto,
+            score_points: crate::project::ScorePoints::default(),
             hide_parts: Vec::new(),
             view: Vec::new(),
             elements: Vec::new(),

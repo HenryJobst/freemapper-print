@@ -253,6 +253,17 @@ fn distance_text(metres: f64) -> String {
 /// enum order of `ControlPointKind`, map issue points read as starts), then by points (not read, so equal), then
 /// by code ([`compare_codes`]), then by control id. Purple Pen gives starts and map exchanges no code, so they
 /// compare equal there and go by control id; the position of the control in the file stands in for its id.
+/// The box of a description row that holds the points of a score control: column A is box 0, B box 1, H box 7.
+fn score_box(column: crate::course::ScoreColumn) -> Option<usize> {
+    use crate::course::ScoreColumn;
+    match column {
+        ScoreColumn::A => Some(0),
+        ScoreColumn::B => Some(1),
+        ScoreColumn::H => Some(7),
+        ScoreColumn::None => None,
+    }
+}
+
 fn order(course: &Course<MapCoord>, event: &FittedEvent, score: bool) -> Vec<usize> {
     let mut order: Vec<usize> = (0..course.stops.len()).collect();
     if !score {
@@ -438,6 +449,15 @@ fn rows(
                     }
                     if let Some(text) = columns.and_then(|d| d.column_f_text.clone()) {
                         cells[5] = Cell::Text(text);
+                    }
+                    // The points of a score control go into the box of the course's score column, in place of
+                    // what it held (column B replaces the code, H the extra text), as Purple Pen does.
+                    if score
+                        && kind == ControlKind::Control
+                        && let Some(points) = course.stops[i].points.filter(|p| *p > 0)
+                        && let Some(box_index) = score_box(course.score_column)
+                    {
+                        cells[box_index] = Cell::Text(points.to_string());
                     }
                     rows.push(Row::Control(Box::new(cells)));
                 }
@@ -814,6 +834,7 @@ pub(crate) mod tests {
                 load: None,
                 hide_from_reports: false,
                 first_control_number: 1,
+                score_column: crate::course::ScoreColumn::A,
                 kind: CourseKind::Normal,
                 legs,
                 stops,
@@ -1163,6 +1184,46 @@ pub(crate) mod tests {
         assert_eq!(cells[0], Cell::Empty);
         assert_eq!(cells[1], Cell::Text("31".into()));
         assert!(matches!(b.rows[9], Row::Control(_)));
+    }
+
+    #[test]
+    fn the_points_of_a_score_control_fill_the_score_column() {
+        use crate::course::ScoreColumn;
+        let mut ev = seven();
+        ev.courses[0].kind = CourseKind::Score;
+        ev.courses[0].stops[2].points = Some(30);
+        ev.courses[0].stops[3].points = Some(0);
+        let cells = |ev: &FittedEvent| -> Vec<Cell> {
+            let b = description_box(&ev.courses[0], ev, 6.0, SheetLang::En, &header(), 4000);
+            let Row::Control(c) = &b.rows[4] else {
+                panic!("{:?}", b.rows[4])
+            };
+            c.to_vec()
+        };
+        // Column A is the default; the code stays in B.
+        let a = cells(&ev);
+        assert_eq!(a[0], Cell::Text("30".into()));
+        assert_eq!(a[1], Cell::Text("32".into()));
+        // B replaces the code, H the extra text.
+        ev.courses[0].score_column = ScoreColumn::B;
+        let b = cells(&ev);
+        assert_eq!(
+            (b[0].clone(), b[1].clone()),
+            (Cell::Empty, Cell::Text("30".into()))
+        );
+        ev.courses[0].score_column = ScoreColumn::H;
+        assert_eq!(cells(&ev)[7], Cell::Text("30".into()));
+        // None leaves the row as it is without points.
+        let mut without = ev.clone();
+        without.courses[0].stops[2].points = None;
+        ev.courses[0].score_column = ScoreColumn::None;
+        assert_eq!(cells(&ev), cells(&without));
+        ev.courses[0].score_column = ScoreColumn::A;
+        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::En, &header(), 4000);
+        let Row::Control(zero) = &b.rows[5] else {
+            panic!()
+        };
+        assert_eq!(zero[0], Cell::Empty, "0 points show nothing");
     }
 
     /// `sampleevent8.ppen` read and its points taken as map mm (y flipped), without the fit.

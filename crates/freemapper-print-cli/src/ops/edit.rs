@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use freemapper_print::courses::layout_for;
 use freemapper_print::print::{Orientation, Paper};
 use freemapper_print::project::{
-    self, Assignment, ElementSpec, LayoutSpec, MapFrameSpec, NorthLines, ProjectError,
+    self, Assignment, ElementSpec, LayoutSpec, MapFrameSpec, NorthLines, ProjectError, ScorePoints,
 };
 use serde::Serialize;
 
@@ -37,6 +37,8 @@ pub struct LayoutArgs {
     pub border_mm: Option<f64>,
     pub crop: Option<bool>,
     pub north_lines: Option<NorthLines>,
+    /// Points behind the code of a score course's numbers on the map.
+    pub score_points: Option<ScorePoints>,
     pub hide_parts: Option<Vec<String>>,
     /// The training view, as `--view` words (`no-paths`, `no:505.1`, …); an empty list prints the whole map.
     pub view: Option<Vec<String>>,
@@ -114,6 +116,7 @@ pub fn set_layout(args: &LayoutArgs) -> Result<LayoutResult, OpError> {
             print_scale: None,
             map_frame: MapFrameSpec::default(),
             north_lines: NorthLines::Auto,
+            score_points: crate::project::ScorePoints::default(),
             hide_parts: Vec::new(),
             view: Vec::new(),
             elements: Vec::new(),
@@ -131,6 +134,7 @@ pub fn set_layout(args: &LayoutArgs) -> Result<LayoutResult, OpError> {
         border_mm,
         crop,
         north_lines,
+        score_points,
         hide_parts,
         view,
         hide_shared,
@@ -145,6 +149,7 @@ pub fn set_layout(args: &LayoutArgs) -> Result<LayoutResult, OpError> {
     set(&mut frame.border_mm, border_mm);
     set(&mut frame.crop, crop);
     set(&mut layout.north_lines, north_lines);
+    set(&mut layout.score_points, score_points);
     set(&mut layout.hide_parts, hide_parts);
     set(&mut layout.view, view);
     set(&mut layout.hide_shared, hide_shared);

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use freemapper_print::print::{Orientation, Paper};
 use freemapper_print::project::{
     Anchor, Corner, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec,
-    NorthLines,
+    NorthLines, ScorePoints,
 };
 use freemapper_print::render::page::PaperBox;
 use serde::Deserialize;
@@ -106,6 +106,7 @@ struct LayoutBody {
     border_mm: Option<f64>,
     crop: Option<bool>,
     north_lines: Option<NorthLines>,
+    score_points: Option<ScorePoints>,
     hide_parts: Option<Vec<String>>,
     view: Option<Vec<String>>,
     hide_shared: Option<Vec<String>>,
@@ -130,6 +131,7 @@ fn set_layout(
             border_mm: a.border_mm,
             crop: a.crop,
             north_lines: a.north_lines,
+            score_points: a.score_points,
             hide_parts: a.hide_parts,
             view: a.view,
             hide_shared: a.hide_shared,
