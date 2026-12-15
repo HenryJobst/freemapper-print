@@ -140,7 +140,7 @@ project folder or the file `freemapper-print.toml` in it.
 | `masks_corridor` | `masks corridor` | `project`, `points` | `width`, `id`, `assign`, `course` | the mask id and the messages |
 | `numbers_accept` | `numbers accept` | `project`, `course`, `control`, `scope` (`sheet` or `layout_wide`) | `direction` and `gap`, only together | the correction written and the message |
 | `add_frame_layouts` | `frames` | `project` | `dry_run` | `found`, `skipped`, the layouts added (with `dry_run`: that would be) and `present` |
-| `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `hide_parts`, `view`, `hide_shared` | the layout as the file now holds it, and `change` |
+| `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `score_points`, `hide_parts`, `view`, `hide_shared` | the layout as the file now holds it, and `change` |
 | `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | the element and `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | the assignment and `change` |
 | `set_variations` | | `project`, `course` | `codes`, `layout` | writes `variations` on the assignment of a course with forks or loops (chapter 8); the assignment and `change` |
@@ -531,6 +531,7 @@ map_frame = { margin_mm = 10.0, border_mm = 0.25 }
 | `orientation` | `"auto"` | `"portrait"`, `"landscape"` or `"auto"`: the orientation in which less of the map is cut off |
 | `print_scale` | scale of the map | denominator of the print scale, `3000` for 1:3000 |
 | `north_lines` | `"auto"` | `"auto"` adds north lines when the map has none; `"never"` never does |
+| `score_points` | `"off"` | For a score course: `"dash"` writes the points behind the control code on the map (`33-5`), `"parentheses"` writes `33(5)`; `"off"` leaves the code alone. A control without points keeps its code, and a normal course ignores the key |
 | `hide_parts` | empty | map parts the sheet leaves out, by their exact name in OOM |
 | `hide_shared` | empty | ids of shared elements this layout does not show |
 | `view` | empty | training view: `"no-paths"`, `"brown-only"`, `"no-north-lines"`, `"no:505,506"` or `"only:101,102"`; several entries combine, and a view without north lines also stops the generated ones. The information block, the credit lines, the course overprint and the masks stay. `render --view` and `export --view` set it from the command line; `export` then writes to `out/<view>`. The MCP tool `set_layout` and the editor form set the key; `export_project` takes `views` for one export |
@@ -976,7 +977,7 @@ anchor = { to = "map_frame", corner = "top_right", offset_mm = [2.0, 2.0] }
 The box is laid out the way Purple Pen lays it out. It shows the event title, the course with its length and
 climb, the start, one row per control with number, code and the symbols for the columns C to H, the rows for marked
 routes and map exchanges with their length, and the finish. The secondary title of a course from Purple Pen gets
-its own row, and a map flip the row 15.6. A score course lists its controls by code, the way Purple Pen does.
+its own row, and a map flip the row 15.6. A score course lists its controls by code, the way Purple Pen does. The points of a control go into the column that the course's `score-column` names (A unless it says otherwise; B replaces the code, H the extra text, `none` shows no points), and a control without points leaves it empty. On the map the layout key `score_points` can write the points behind the code.
 
 ![A table with the title, course A with 2.4 km, the start, eight rows with number, code and symbol, and the finish row](img/description-box.webp)
 
