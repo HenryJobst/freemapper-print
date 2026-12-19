@@ -346,7 +346,7 @@ die Programmsprache. Sie steht in `event.lang`.
 
 ### Die Projektdatei
 
-Die Datei ist [TOML](https://toml.io/de/). Jede Zeile hat die Form `schlüssel = wert`, Abschnitte stehen in
+Die Datei ist [TOML](https://toml.io/en/). Jede Zeile hat die Form `schlüssel = wert`, Abschnitte stehen in
 eckigen Klammern. Ein Schlüssel, den das Programm nicht kennt, ist ein Fehler mit Datei, Zeile und Spalte, damit
 ein Tippfehler nicht still übergangen wird. Ein Wert außerhalb seines Bereichs ist ein Fehler mit Zeile und
 Spalte des Werts. Pfade gelten relativ zur Projektdatei.

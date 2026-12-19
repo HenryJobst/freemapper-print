@@ -7,6 +7,10 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- The German manual links TOML at `https://toml.io/en/`. The German address `toml.io/de/` no longer exists.
+
 ## [0.20.0] - 2026-12-15
 
 ### Changed

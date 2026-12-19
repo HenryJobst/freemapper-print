@@ -7,6 +7,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Das Handbuch verlinkt TOML auf `https://toml.io/en/`. Die deutsche Adresse `toml.io/de/` gibt es nicht mehr.
+
 ## [0.20.0] - 2026-12-15
 
 ### Geändert
