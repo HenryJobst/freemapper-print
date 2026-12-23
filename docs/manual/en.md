@@ -977,7 +977,7 @@ anchor = { to = "map_frame", corner = "top_right", offset_mm = [2.0, 2.0] }
 The box is laid out the way Purple Pen lays it out. It shows the event title, the course with its length and
 climb, the start, one row per control with number, code and the symbols for the columns C to H, the rows for marked
 routes and map exchanges with their length, and the finish. The secondary title of a course from Purple Pen gets
-its own row, and a map flip the row 15.6. A score course lists its controls by code, the way Purple Pen does. The points of a control go into the column that the course's `score-column` names (A unless it says otherwise; B replaces the code, H the extra text, `none` shows no points), and a control without points leaves it empty. On the map the layout key `score_points` can write the points behind the code.
+its own row, and a map flip the row 15.6. A score course lists its controls the way Purple Pen does: by points, lowest first, and by code where the points are equal or missing. The points of a control go into the column that the course's `score-column` names (A unless it says otherwise; B replaces the code, H the extra text, `none` shows no points), and a control without points leaves it empty. On the map the layout key `score_points` can write the points behind the code.
 
 ![A table with the title, course A with 2.4 km, the start, eight rows with number, code and symbol, and the finish row](img/description-box.webp)
 
@@ -996,7 +996,7 @@ description standard does not know leaves its cell empty, and `check` names it. 
 Not done yet:
 
 - A map issue point is read as a start. Its own row, with the length of the marked route to the start, is missing.
-- A leg that is only partly flagged is drawn and described as unflagged.
+- A leg that is only partly flagged prints dashed along its flagged part, but the description has no row for it.
 - A long course is not split into several columns.
 - The box has no column for text next to the symbols, and no key for custom symbols.
 
@@ -1639,7 +1639,7 @@ the exit code.
 | "Info: the project file switches the check against latitude and longitude off …" | `course_georef_check = false` is set. |
 | "Info: control … only latitude and longitude. The map's georeferencing placed them." | The course file has no map position for these controls. Check one of them on the sheet. |
 | "Info: the course file has no control descriptions." | The file is IOF XML, or a `.ppen` without descriptions. |
-| "the course file contains the element …, which this version does not read. It is left out." | The element is missing on the sheets. Look at what it is in your course-setting program. |
+| "the course file contains the element …, which this version does not read. It is left out." | The element is missing on the sheets. Look at what it is in your course-setting program. A name that starts with `special:` is a special object from Purple Pen that does not print yet: `registration-mark`, `optional-crossing-point`, `temporary-construction`, `image`, `rectangle` or `ellipse`. Draw a crossing or a construction site into the map if the runners need it. |
 | "Info: the course file has white-out areas. Each one hides the map on the courses it belongs to, unless a course's assignment names a mask of its own." | For information only. Purple Pen's white-out hides the map on the courses it belongs to in Purple Pen. Check on the sheets that this is what you want; a mask of its own in the assignment replaces it for that course. |
 | "course … has … variations (forks or loops in Purple Pen) and none is chosen, so it does not print. …" | Choose the variations to print: `variations = ["…"]` on the course's assignment, `export --course "…" --variant CODE`, or a team table under `[sources] assignments` (chapter 8, "Forks and loops"). With up to 50 variations the note lists the codes; otherwise `check` shows the first ten in its line for the course. |
 | "course … has forks or loops that this program cannot read, so it does not print: …" | The reason follows. Either the structure in the file is broken (open it in Purple Pen and save it again), or the course has a shape whose letters the program has no Purple Pen sample for, such as a loop inside a loop. Purple Pen's IOF XML export writes each variation as a course of its own, without control descriptions. |

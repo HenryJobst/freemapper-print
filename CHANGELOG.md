@@ -9,6 +9,11 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Behoben
 
+- `check` und `export` nennen die Sonderobjekte aus Purple Pen, die noch nicht gedruckt werden: Passermarke, optionale Querungsstelle, temporäres Bauwerk und Bild. Seit v0.20.0 fehlten sie ohne Hinweis auf den Blättern. `check` endet bei ihnen wieder mit Exit-Code 1 (ADR 0092).
+- Der Editor verliert keine Schritte mehr. Wer ein Element mit den Pfeiltasten verschob und zum nächsten wechselte, während das Blatt noch gezeichnet wurde, verlor die wartenden Schritte des ersten.
+- Der Editor zeichnet das Blatt neu, wenn ein Logo oder die Staffelzuordnung neu gespeichert wird. Vorher zeigte die Vorschau das alte Logo, bis sich Projekt-, Karten- oder Bahndatei änderte.
+- Die Beschreibung einer Score-Bahn führt die Posten nach Punkten auf, die niedrigsten zuerst, dann nach Code, wie Purple Pen. Vorher zählte nur der Code (ADR 0091).
+- Das Handbuch beschreibt, wie eine teilweise abgeflaggte Strecke seit v0.20.0 gedruckt wird.
 - Das Handbuch verlinkt TOML auf `https://toml.io/en/`. Die deutsche Adresse `toml.io/de/` gibt es nicht mehr.
 
 ## [0.20.0] - 2026-12-15
