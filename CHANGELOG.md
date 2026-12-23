@@ -7,6 +7,16 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Eine Kartenausgabe aus Purple Pen druckt als Querstrich über der Pflichtstrecke zum Start, auch in der Mitte dieser Strecke. Die Postenbeschreibung nennt sie in einer eigenen Zeile mit der Länge bis zum Start. Vorher erschien sie als zweiter Start. Der Hinweis, die Kartenausgabe diene als Start, entfällt (#30, ADR 0093).
+- Die Postenbeschreibung hat eine Zeile für eine Strecke, die nur am Anfang abgeflaggt ist, mit der Länge dieses Teils. Ist die letzte Strecke nur am Ende abgeflaggt, steht beim Ziel das Symbol 14.2. `check` meldet auch abgeflaggte Teile einer Strecke, die unter einer Abdeckung liegen (#29, ADR 0093).
+- Rechtecke und Ellipsen aus Purple Pen werden gedruckt. Abgerundete Ecken eines Rechtecks druckt das Programm eckig.
+
+### Geändert
+
+- freemapper-core wechselt auf v0.50.0 (core ADR 0059, 0062).
+
 ### Behoben
 
 - `scripts/e2e.sh` endet auch dann von selbst, wenn ein Namensfilter alle Tests einer Datei auslässt. Vorher blieb ein Chrome offen, und das Skript hing.

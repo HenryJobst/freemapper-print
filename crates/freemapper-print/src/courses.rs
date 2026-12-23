@@ -296,6 +296,8 @@ pub fn fit_course_file(
                     .iter()
                     .any(|v| &v.course == course && !v.chosen.is_empty())
         }
+        // The sheet prints a map issue point as one, not as a start.
+        CourseNote::MapIssueAsStart(_) => false,
         _ => true,
     });
     let s = &project.project.sources;
@@ -705,11 +707,12 @@ impl StopName {
     /// The name of the `i`-th stop of `course`: its kind in the course, else its control's kind.
     pub fn of(course: &Course<MapCoord>, event: &FittedEvent, i: usize) -> Self {
         let stop = &course.stops[i];
-        let kind = event
-            .controls
-            .iter()
-            .find(|c| c.code == stop.control)
-            .map_or(ControlKind::Control, |c| stop.kind.unwrap_or(c.kind));
+        let control = event.controls.iter().find(|c| c.code == stop.control);
+        if stop.kind.is_none() && control.is_some_and(crate::course::Control::is_map_issue) {
+            // A map issue point is no start of its own, so its code names it.
+            return StopName::Control(stop.control.clone());
+        }
+        let kind = control.map_or(ControlKind::Control, |c| stop.kind.unwrap_or(c.kind));
         StopName::new(&stop.control, kind)
     }
 
@@ -830,6 +833,8 @@ fn undrawn_specials(event: &FittedEvent) -> impl Iterator<Item = CourseNote> {
             | Special::Water { .. }
             | Special::Text { .. }
             | Special::Line { .. }
+            | Special::Rectangle { .. }
+            | Special::Ellipse { .. }
             | Special::WhiteOut { .. } => return None,
         };
         Some(CourseNote::UnknownElement(format!("special:{kind}")))
