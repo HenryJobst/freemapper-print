@@ -248,11 +248,6 @@ fn distance_text(metres: f64) -> String {
     format!("{} m", ((metres / 10.0).round_ties_even() * 10.0) as i64)
 }
 
-/// The stops of `course` in the order of their rows: file order, and for a score course the order of Purple
-/// Pen's `CourseView.CreateScoreCourseView` (commit 201417f): by control kind (start, map exchange, control; the
-/// enum order of `ControlPointKind`, map issue points read as starts), then by points (not read, so equal), then
-/// by code ([`compare_codes`]), then by control id. Purple Pen gives starts and map exchanges no code, so they
-/// compare equal there and go by control id; the position of the control in the file stands in for its id.
 /// The box of a description row that holds the points of a score control: column A is box 0, B box 1, H box 7.
 fn score_box(column: crate::course::ScoreColumn) -> Option<usize> {
     use crate::course::ScoreColumn;
@@ -264,6 +259,11 @@ fn score_box(column: crate::course::ScoreColumn) -> Option<usize> {
     }
 }
 
+/// The stops of `course` in the order of their rows: file order, and for a score course the order of Purple
+/// Pen's `CourseView.CreateScoreCourseView` (commit 201417f): by control kind (start, map exchange, control; the
+/// enum order of `ControlPointKind`, map issue points read as starts), then by points (upwards, none
+/// counts as 0), then by code ([`compare_codes`]), then by control id. Purple Pen gives starts and map exchanges no code, so they
+/// compare equal there and go by control id; the position of the control in the file stands in for its id.
 fn order(course: &Course<MapCoord>, event: &FittedEvent, score: bool) -> Vec<usize> {
     let mut order: Vec<usize> = (0..course.stops.len()).collect();
     if !score {
@@ -279,9 +279,11 @@ fn order(course: &Course<MapCoord>, event: &FittedEvent, score: bool) -> Vec<usi
         Some(ControlKind::Control) => 2,
         _ => 3,
     };
+    let points = |i: usize| course.stops[i].points.unwrap_or(0);
     order.sort_by(|&a, &b| {
         rank(a)
             .cmp(&rank(b))
+            .then_with(|| points(a).cmp(&points(b)))
             .then_with(|| {
                 if rank(a) == 2 && rank(b) == 2 {
                     compare_codes(&course.stops[a].control, &course.stops[b].control)
@@ -1191,19 +1193,20 @@ pub(crate) mod tests {
         use crate::course::ScoreColumn;
         let mut ev = seven();
         ev.courses[0].kind = CourseKind::Score;
-        ev.courses[0].stops[2].points = Some(30);
+        // The last control, so its row stays the last with and without points.
+        ev.courses[0].stops[7].points = Some(30);
         ev.courses[0].stops[3].points = Some(0);
         let cells = |ev: &FittedEvent| -> Vec<Cell> {
             let b = description_box(&ev.courses[0], ev, 6.0, SheetLang::En, &header(), 4000);
-            let Row::Control(c) = &b.rows[4] else {
-                panic!("{:?}", b.rows[4])
+            let Row::Control(c) = &b.rows[9] else {
+                panic!("{:?}", b.rows[9])
             };
             c.to_vec()
         };
         // Column A is the default; the code stays in B.
         let a = cells(&ev);
         assert_eq!(a[0], Cell::Text("30".into()));
-        assert_eq!(a[1], Cell::Text("32".into()));
+        assert_eq!(a[1], Cell::Text("37".into()));
         // B replaces the code, H the extra text.
         ev.courses[0].score_column = ScoreColumn::B;
         let b = cells(&ev);
@@ -1215,7 +1218,7 @@ pub(crate) mod tests {
         assert_eq!(cells(&ev)[7], Cell::Text("30".into()));
         // None leaves the row as it is without points.
         let mut without = ev.clone();
-        without.courses[0].stops[2].points = None;
+        without.courses[0].stops[7].points = None;
         ev.courses[0].score_column = ScoreColumn::None;
         assert_eq!(cells(&ev), cells(&without));
         ev.courses[0].score_column = ScoreColumn::A;
@@ -1325,6 +1328,31 @@ pub(crate) mod tests {
                 text("B2")
             ]
         );
+    }
+
+    #[test]
+    fn score_rows_go_by_points_before_codes() {
+        // Purple Pen compares the points first, upwards; a control without points counts as 0.
+        let mut ev = seven();
+        let course = &mut ev.courses[0];
+        course.kind = CourseKind::Score;
+        // Codes 31 to 37 in file order.
+        for (stop, points) in course.stops[1..8]
+            .iter_mut()
+            .zip([30, 10, 0, 20, 10, 0, 30])
+        {
+            stop.points = (points > 0).then_some(points);
+        }
+        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &header(), 4000);
+        let codes: Vec<Cell> = b.rows[3..]
+            .iter()
+            .map(|r| match r {
+                Row::Control(c) => c[1].clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let expected = ["33", "36", "32", "35", "34", "31", "37"];
+        assert_eq!(codes, expected.map(|c| Cell::Text(c.into())));
     }
 
     #[test]
