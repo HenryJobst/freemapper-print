@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The work of the commands without terminal output. Each op takes a plain argument struct (no clap types) and
-//! returns a result struct that serde serialises; `main.rs` words the results for the terminal, the MCP server
+//! returns a result struct that serde serialises; `commands` words the results for the terminal, the MCP server
 //! returns them as JSON. No program text is made here: notes are typed values ([`Notice`]) that
 //! `Notice::describe` turns into text, and errors are [`OpError`] values that the caller words. Where an op
 //! writes text of the user's language into the project file (a comment), the caller passes a function that

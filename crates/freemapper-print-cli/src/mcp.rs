@@ -22,11 +22,12 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::errors::op_error;
 use crate::ops;
 use crate::ops::note::Note;
 use crate::report::{NoteBudget, SheetOut, check_out, export_out, is_zero, sheet_out};
 use crate::text::{Lang, Texts, detect_lang};
-use crate::{op_error, printable};
+use crate::words::printable;
 use freemapper_print::print::{Orientation, Paper};
 use freemapper_print::project::{self, AnchorTarget, Corner, ElementKind, NorthLines, ScorePoints};
 use freemapper_print::scale::MapKind;
@@ -547,7 +548,7 @@ fn descriptions_out(
     let mut budget = NoteBudget::new(MAX_NOTES);
     let messages = lines
         .iter()
-        .map(|l| crate::description_line(texts, l))
+        .map(|l| crate::commands::descriptions::description_line(texts, l))
         .collect();
     let courses = lines
         .into_iter()
@@ -1255,20 +1256,20 @@ impl PrintServer {
                     title,
                     kind,
                     courses,
-                    sheet_lang: crate::sheet_lang(texts),
+                    sheet_lang: crate::words::sheet_lang(texts),
                 },
                 &|kind, contour, from_sidecar| {
-                    crate::init_comments(texts, kind, contour, from_sidecar)
+                    crate::commands::init::init_comments(texts, kind, contour, from_sidecar)
                 },
                 &mut |progress| {
                     // Progress while the layouts are fitted is for a terminal.
                     if !matches!(progress, ops::init::InitProgress::Fitting { .. }) {
-                        messages.push(crate::init_progress_line(texts, &progress));
+                        messages.push(crate::commands::init::init_progress_line(texts, &progress));
                     }
                 },
             )
             .map_err(|e| op_message(texts, e))?;
-            messages.extend(crate::init_written_lines(texts, &result));
+            messages.extend(crate::commands::init::init_written_lines(texts, &result));
             let mut budget = NoteBudget::new(MAX_NOTES);
             let (layouts, more_courses) = init_layouts(&result.layouts, MAX_ENTRIES);
             json(
@@ -1334,10 +1335,10 @@ impl PrintServer {
                     id,
                     assign,
                 },
-                &|r| crate::window_comment(texts, r),
+                &|r| crate::commands::masks::window_comment(texts, r),
             )
             .map_err(|e| op_message(texts, e))?;
-            let messages = crate::window_written_lines(texts, &result);
+            let messages = crate::commands::masks::window_written_lines(texts, &result);
             json(
                 texts,
                 &Written {
@@ -1383,10 +1384,10 @@ impl PrintServer {
                     assign,
                     course,
                 },
-                &|r| crate::corridor_comment(texts, r),
+                &|r| crate::commands::masks::corridor_comment(texts, r),
             )
             .map_err(|e| op_message(texts, e))?;
-            let messages = crate::corridor_written_lines(texts, &result);
+            let messages = crate::commands::masks::corridor_written_lines(texts, &result);
             json(
                 texts,
                 &Written {
@@ -1435,7 +1436,9 @@ impl PrintServer {
                 position,
             })
             .map_err(|e| op_message(texts, e))?;
-            let messages = vec![crate::numbers_accepted_line(texts, &result)];
+            let messages = vec![crate::commands::descriptions::numbers_accepted_line(
+                texts, &result,
+            )];
             json(
                 texts,
                 &Written {
@@ -1567,17 +1570,17 @@ impl PrintServer {
                     project: path.to_path_buf(),
                     courses,
                     dry_run,
-                    sheet_lang: crate::sheet_lang(texts),
+                    sheet_lang: crate::words::sheet_lang(texts),
                 },
                 &mut |progress| {
                     // As `init_project`: progress while the layouts are fitted is for a terminal.
                     if !matches!(progress, ops::init::InitProgress::Fitting { .. }) {
-                        messages.push(crate::init_progress_line(texts, &progress));
+                        messages.push(crate::commands::init::init_progress_line(texts, &progress));
                     }
                 },
             )
             .map_err(|e| op_message(texts, e))?;
-            messages.extend(crate::update_lines(texts, &result, dry_run));
+            messages.extend(crate::commands::init::update_lines(texts, &result, dry_run));
             let (mut layouts_added, more_courses) =
                 init_layouts(&result.layouts_added, MAX_ENTRIES);
             let more_layouts_added = cap(&mut layouts_added, MAX_ENTRIES);
@@ -1747,7 +1750,9 @@ impl PrintServer {
                 })
             }
             .map_err(|e| op_message(texts, e))?;
-            let messages = vec![crate::description_set_line(texts, &result, accept)];
+            let messages = vec![crate::commands::descriptions::description_set_line(
+                texts, &result, accept,
+            )];
             json(
                 texts,
                 &Written {
@@ -3975,7 +3980,7 @@ mod tests {
         assert_eq!(capped["more_variation_courses"], 1, "{capped}");
         for lang in crate::text::available() {
             let texts = Texts::for_agent(&lang);
-            let many = crate::variation_note_line(
+            let many = crate::notes::variation_note_line(
                 &texts,
                 &freemapper_print::variations::VariationNote::Unchosen {
                     course: "Acht".into(),

@@ -1,7 +1,7 @@
 # 0054. The MCP tool set
 
 Date: 2026-11-11
-Status: Accepted, implements [0004](0004-mcp-over-stdio-as-a-primary-interface.md), amended by [0060](0060-self-update-from-signed-releases.md)
+Status: Accepted, implements [0004](0004-mcp-over-stdio-as-a-primary-interface.md), amended by [0060](0060-self-update-from-signed-releases.md), narrowed by [0095](0095-main-rs-split-into-modules.md)
 
 ## Context
 

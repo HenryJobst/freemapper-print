@@ -1,0 +1,1324 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Tests of the command line and its messages.
+
+use std::path::{Path, PathBuf};
+
+use clap::FromArgMatches;
+use freemapper_print::course::fit::{SkipReason, YAxis};
+use freemapper_print::course::{CourseNote, FitNote};
+use freemapper_print::courses::{CorrectionScope, MaskNote, Stale, StopName};
+use freemapper_print::numbers::{Conflict, NumberConflict};
+use freemapper_print::print::{Paper, PrintReport};
+use freemapper_print::scale::MapKind;
+use freemapper_print::sheet::{
+    FooterContent, LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason,
+    SheetNote,
+};
+use freemapper_print::variations::VariationNote;
+
+use crate::args::{Cli, OrientationArg, PaperArg, localised_command};
+use crate::commands::sheets::{check_document, export_document, report_lines};
+use crate::notes::{print_notes, sheet_note_line, variation_note_line};
+use crate::text::{Lang, Texts};
+use crate::words::{paper_name, printable};
+use crate::{ops, owns_stdout, text};
+
+#[test]
+fn json_commands_own_stdout() {
+    let texts = Texts::new(&text::available()[0]);
+    let parse = |args: &[&str]| {
+        let m = localised_command(&texts).get_matches_from(args.iter().copied());
+        Cli::from_arg_matches(&m).unwrap()
+    };
+    for (args, owns) in [
+        (&["freemapper-print", "check", "p", "--json"][..], true),
+        (&["freemapper-print", "export", "p", "--json"][..], true),
+        (&["freemapper-print", "check", "p"][..], false),
+        (&["freemapper-print", "export", "p"][..], false),
+        (
+            &["freemapper-print", "init", "p", "--map", "m.omap"][..],
+            false,
+        ),
+    ] {
+        assert_eq!(owns_stdout(&parse(args).command), owns, "{args:?}");
+    }
+}
+
+/// The command line passes no limit: 250 notes stay 250 (the MCP server would cut at 200).
+#[test]
+fn json_documents_are_not_cut_at_200() {
+    let texts = Texts::new(&text::available()[0]);
+    let notices = || -> Vec<ops::note::Notice> {
+        (0..250)
+            .map(|_| {
+                ops::note::Notice::sheet(
+                    None,
+                    SheetNote::DescriptionOmitted {
+                        course: "A".to_string(),
+                    },
+                )
+            })
+            .collect()
+    };
+    let checked = ops::check::CheckResult {
+        map_scale: 15000,
+        map_file: Vec::new(),
+        course_file: Some(notices()),
+        courses: Vec::new(),
+        layouts: Vec::new(),
+        variations: Vec::new(),
+    };
+    let doc = serde_json::to_value(check_document(&texts, &checked)).unwrap();
+    assert_eq!(doc["course_file"].as_array().unwrap().len(), 250);
+    assert!(doc.get("more").is_none(), "{doc}");
+    let exported = ops::export::ExportResult {
+        mode: ops::export::ExportMode::Courses,
+        out_dir: PathBuf::from("out"),
+        map_file: Vec::new(),
+        course_file: Some(notices()),
+        pages: Vec::new(),
+        files: Vec::new(),
+    };
+    let doc = serde_json::to_value(export_document(&texts, &exported)).unwrap();
+    assert_eq!(doc["notes"].as_array().unwrap().len(), 250);
+    assert!(doc.get("more").is_none(), "{doc}");
+}
+
+#[test]
+fn description_notes_render_with_their_values() {
+    let c = || "Kurz".to_string();
+    let notes = [
+        SheetNote::DescriptionBelowStandard {
+            course: c(),
+            cell_mm: 4.5,
+        },
+        SheetNote::DescriptionBelowMinimum {
+            course: c(),
+            cell_mm: 4.5,
+            min_mm: 5.5,
+        },
+        SheetNote::DescriptionOmitted { course: c() },
+        SheetNote::DescriptionOnBackPage { course: c() },
+        SheetNote::DescriptionCoversElement {
+            course: c(),
+            id: "logo1".to_string(),
+        },
+        SheetNote::DescriptionCoversNumber {
+            course: c(),
+            controls: vec!["31".to_string(), "47".to_string()],
+        },
+    ];
+    let want: [&[&str]; 6] = [
+        &["4#5"],
+        &["4#5", "5#5"],
+        &[],
+        &[],
+        &["logo1", "Element"],
+        &["31, 47", "back"],
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let de = lang.code().as_str() == "de";
+        for (note, parts) in notes.iter().zip(want) {
+            let line = sheet_note_line(&texts, note);
+            assert!(line.contains("Kurz"), "{line}");
+            assert!(!line.contains("note-description"), "{line}");
+            for part in parts {
+                let part = if part.contains('#') {
+                    part.replace('#', if de { "," } else { "." })
+                } else if *part == "Element" && !de {
+                    "element".to_string()
+                } else {
+                    part.to_string()
+                };
+                assert!(line.contains(&part), "{line} lacks {part}");
+            }
+        }
+        let covers = sheet_note_line(&texts, &notes[4]);
+        let move_hint = if de {
+            "Verschieben Sie die Beschreibung oder das Element."
+        } else {
+            "Move the description or the element."
+        };
+        assert!(covers.contains(move_hint), "{covers}");
+        // Each id maps to its own message: the texts differ from each other.
+        let lines: std::collections::HashSet<_> =
+            notes.iter().map(|n| sheet_note_line(&texts, n)).collect();
+        assert_eq!(lines.len(), 6);
+    }
+}
+
+#[test]
+fn every_din_paper_has_its_name_and_its_switch() {
+    let switches = [
+        PaperArg::A6,
+        PaperArg::A5,
+        PaperArg::A4,
+        PaperArg::A3,
+        PaperArg::A2,
+    ];
+    let names = switches.map(|s| paper_name(Paper::from(s)));
+    assert_eq!(names, ["A6", "A5", "A4", "A3", "A2"]);
+}
+
+fn report() -> PrintReport {
+    PrintReport {
+        page_mm: (297.0, 210.0),
+        print_scale: 4000,
+        geometry_factor: 1.0,
+        symbol_factor: 1.0,
+        non_standard_scale: false,
+        overflow_mm: None,
+        skipped_objects: 0,
+        unknown_type_objects: 0,
+        truncated_objects: 0,
+        objects_not_drawn_page_limit: 0,
+        dropped_pattern_objects: 0,
+        substituted_fonts: vec![],
+        missing_glyphs: vec![],
+        source_objects: vec![],
+    }
+}
+
+fn lines(r: &PrintReport, paper: PaperArg) -> Vec<String> {
+    report_lines(
+        &Texts::new(&Lang::english()),
+        r,
+        paper,
+        OrientationArg::Auto,
+        MapKind::Sprint,
+        4000,
+        Path::new("o.pdf"),
+    )
+}
+
+#[test]
+fn empty_report_has_summary_and_reminder_only() {
+    let l = lines(&report(), PaperArg::A4);
+    assert_eq!(l.len(), 2, "{l:?}");
+    assert!(
+        l[0].contains("A4 landscape") && l[0].contains("1:4000"),
+        "{l:?}"
+    );
+    assert!(l[1].contains("actual size"), "{l:?}");
+}
+
+#[test]
+fn full_report_has_every_note_in_order() {
+    let r = PrintReport {
+        overflow_mm: Some((12.34, 0.04)),
+        skipped_objects: 3,
+        truncated_objects: 2,
+        substituted_fonts: vec!["Comic Sans".into(), "Papyrus".into()],
+        missing_glyphs: vec!['Ж', '猫'],
+        source_objects: vec![],
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert_eq!(l.len(), 7, "{l:?}");
+    assert!(
+        l[1].contains("does not fit") && l[1].contains("12.3 mm too wide"),
+        "{l:?}"
+    );
+    assert!(
+        l[1].contains("0.1 mm too tall") && l[1].contains("A3"),
+        "{l:?}"
+    );
+    assert!(l[2].contains("3 objects are not drawn"), "{l:?}");
+    assert!(
+        l[3].contains("2 objects were simplified or cut short"),
+        "{l:?}"
+    );
+    assert!(l[4].contains("Comic Sans, Papyrus"), "{l:?}");
+    assert!(l[5].contains("no glyph") && l[5].contains("Ж 猫"), "{l:?}");
+    assert!(l[6].contains("actual size"), "{l:?}");
+}
+
+#[test]
+fn limit_notes_name_their_cause() {
+    let r = PrintReport {
+        unknown_type_objects: 2,
+        objects_not_drawn_page_limit: 17,
+        dropped_pattern_objects: 1,
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert_eq!(l.len(), 5, "{l:?}");
+    assert!(l[1].contains("2 objects are not drawn") && l[1].contains("object type"));
+    assert!(l[2].contains("17 objects are not drawn") && l[2].contains("drawing limit"));
+    assert!(
+        l[3].contains("1 object is drawn without an area pattern"),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn every_sheet_note_has_a_text_with_its_fields() {
+    let s = |v: &str| v.to_string();
+    let mut notes: Vec<(SheetNote, Vec<&str>)> = vec![
+        (
+            SheetNote::ElementOutsidePage { id: s("logo1") },
+            vec!["logo1"],
+        ),
+        (
+            SheetNote::FooterOutsidePage {
+                content: FooterContent::Credit,
+            },
+            vec![],
+        ),
+        (
+            SheetNote::ElementOverlapsMap { id: s("logo1") },
+            vec!["logo1"],
+        ),
+        (
+            SheetNote::FooterOverlapsMap {
+                content: FooterContent::CopyrightAndCredit,
+            },
+            vec!["margin_mm"],
+        ),
+        (SheetNote::LargerThanA3, vec!["A3"]),
+        (
+            SheetNote::MissingScaleOrContour {
+                layout: s("L1"),
+                missing: vec![
+                    MissingItem::PrintScaleText,
+                    MissingItem::ContourText,
+                    MissingItem::ContourValue,
+                ],
+            },
+            vec![
+                "L1",
+                "{print_scale}",
+                "{contour_interval}",
+                "map.contour_interval_m",
+            ],
+        ),
+        (SheetNote::NorthLinesAdded { count: 7 }, vec!["7"]),
+        (
+            SheetNote::MapCropped {
+                overflow_mm: (0.0, 14.0),
+            },
+            vec!["14", "map_frame.crop"],
+        ),
+        (
+            SheetNote::NorthLinesWithoutSymbol { count: 3 },
+            vec!["3", "601"],
+        ),
+        (
+            SheetNote::CopyrightTruncated {
+                layout: s("L1"),
+                total: 9,
+                shown: 5,
+            },
+            vec!["L1", "9", "5"],
+        ),
+        (
+            SheetNote::LogoSkipped {
+                id: s("logo1"),
+                file: Some(PathBuf::from("logos/x.png")),
+                reason: LogoSkipReason::Undecodable {
+                    error: s("broken file"),
+                },
+            },
+            vec!["logo1", "logos/x.png", "broken file"],
+        ),
+        (
+            SheetNote::LogoSimplified {
+                id: s("logo1"),
+                reason: LogoSimplification::ClipPath,
+            },
+            vec!["logo1"],
+        ),
+        (
+            SheetNote::UnknownPlaceholder {
+                id: s("t1"),
+                name: s("curse"),
+            },
+            vec!["t1", "{curse}"],
+        ),
+        (
+            SheetNote::UnknownPart {
+                layout: s("L1"),
+                name: s("courses"),
+            },
+            vec!["L1", "courses"],
+        ),
+        (
+            SheetNote::CreditLineMoved { id: s("credit") },
+            vec!["credit"],
+        ),
+        (
+            SheetNote::CopyrightLineCut {
+                line: s("© Someone, a very long line"),
+            },
+            vec!["© Someone, a very long line"],
+        ),
+        (
+            SheetNote::FooterCoversElement {
+                id: s("bar1"),
+                content: FooterContent::Copyright,
+            },
+            vec!["bar1"],
+        ),
+        (
+            SheetNote::MissingScaleCheckBar { layout: s("L1") },
+            vec!["L1", "scale_check_bar"],
+        ),
+        (
+            SheetNote::CourseOutsideFrame {
+                course: s("D/H 12"),
+                controls: vec![s("31"), s("47")],
+            },
+            vec!["D/H 12", "31, 47", "map_frame.centre_map_mm"],
+        ),
+        (
+            SheetNote::DefaultLayout {
+                course: s("Kurz"),
+                layout: s("a4"),
+            },
+            vec!["Kurz", "a4"],
+        ),
+        (
+            SheetNote::NoDescriptionBox {
+                course: s("Kurz"),
+                reason: NoBoxReason::IofXml,
+            },
+            vec!["Kurz", "IOF"],
+        ),
+        (
+            SheetNote::NoDescriptionBox {
+                course: s("Kurz"),
+                reason: NoBoxReason::NoElement,
+            },
+            vec!["Kurz", "control_descriptions"],
+        ),
+        (
+            SheetNote::NoDescriptionBox {
+                course: s("Kurz"),
+                reason: NoBoxReason::OutsidePage,
+            },
+            vec!["Kurz", "cell_mm"],
+        ),
+        (
+            SheetNote::NoDescriptionBox {
+                course: s("Kurz"),
+                reason: NoBoxReason::NoDescriptions,
+            },
+            vec!["Kurz", "Purple Pen"],
+        ),
+        (
+            SheetNote::ElementCoversCourse {
+                element: s("descriptions"),
+                controls: vec![s("S1"), s("31")],
+            },
+            vec!["descriptions", "S1, 31"],
+        ),
+        (
+            SheetNote::UnknownDescriptionSymbol {
+                course: s("Kurz"),
+                id: s("99.9"),
+            },
+            vec!["Kurz", "99.9"],
+        ),
+        (SheetNote::OverprintCut { course: s("Kurz") }, vec!["Kurz"]),
+        (
+            SheetNote::MasksCapped {
+                course: s("Kurz"),
+                applied: 1000,
+                total: 2345,
+            },
+            vec!["Kurz", "1000", "2345"],
+        ),
+        (
+            SheetNote::ControlInMaskedArea {
+                course: s("Kurz"),
+                controls: vec![
+                    StopName::Start(s("S1")),
+                    StopName::Control(s("31")),
+                    StopName::Control(s("32")),
+                    StopName::Finish(s("F1")),
+                ],
+            },
+            vec!["Kurz", "31", "32"],
+        ),
+        (
+            SheetNote::ControlInMaskedArea {
+                course: s("Kurz"),
+                controls: vec![StopName::Control(s("32"))],
+            },
+            vec!["Kurz", "32"],
+        ),
+        (
+            SheetNote::MaskCoversNothing {
+                course: s("Kurz"),
+                mask: s("fenster"),
+            },
+            vec!["Kurz", "fenster"],
+        ),
+        (
+            SheetNote::WhiteOutsCoverNothing {
+                course: s("Kurz"),
+                ids: vec![s("whiteout-1"), s("whiteout-3")],
+            },
+            vec!["Kurz", "whiteout-1", "whiteout-3"],
+        ),
+        (
+            SheetNote::WhiteOutsCoverNothing {
+                course: s("Kurz"),
+                ids: (1..=12).map(|i| format!("whiteout-{i}")).collect(),
+            },
+            vec!["Kurz", "whiteout-10", "12", "2"],
+        ),
+        (
+            SheetNote::ElementCoversWindow {
+                course: s("Kurz"),
+                element: s("descriptions"),
+                mask: s("fenster"),
+            },
+            vec!["Kurz", "descriptions", "fenster"],
+        ),
+        (
+            SheetNote::MaskLeavesNoWindow {
+                course: s("Kurz"),
+                mask: s("fenster"),
+            },
+            vec!["Kurz", "fenster"],
+        ),
+        (
+            SheetNote::MaskCheckLimited { course: s("Kurz") },
+            vec!["Kurz"],
+        ),
+        (
+            SheetNote::Mask(MaskNote::MaskUnused { id: s("spare") }),
+            vec!["spare", "[[masks]]"],
+        ),
+        (
+            SheetNote::Mask(MaskNote::WhiteOutByNumber {
+                course: s("Kurz"),
+                id: s("whiteout-2"),
+                centre: [-12.25, 40.0],
+                stand_in: false,
+            }),
+            vec!["Kurz", "whiteout-2", "-12", "40", "Purple Pen"],
+        ),
+        (
+            SheetNote::Mask(MaskNote::WhiteOutByNumber {
+                course: s("Kurz"),
+                id: s("whiteout-2"),
+                centre: [-12.25, 40.0],
+                stand_in: true,
+            }),
+            vec!["Kurz", "whiteout-2", "[[masks]]", "-12", "40", "Purple Pen"],
+        ),
+        (
+            SheetNote::MapCroppedToCourse {
+                overflow_mm: (12.0, 0.0),
+            },
+            vec!["12"],
+        ),
+        (
+            SheetNote::CoursePlaceholderNotFilled {
+                element: s("t2"),
+                name: s("length_km"),
+            },
+            vec!["t2", "{length_km}"],
+        ),
+        (
+            SheetNote::CourseValueUnknown {
+                course: s("Kurz"),
+                id: s("t1"),
+                name: s("climb_m"),
+            },
+            vec!["Kurz", "t1", "{climb_m}"],
+        ),
+        (
+            SheetNote::Course(CourseNote::UnknownElement(s("Gizmo"))),
+            vec!["Gizmo"],
+        ),
+        (
+            SheetNote::Course(CourseNote::Forked {
+                family: s("Staffel"),
+                variants: vec![s("A1"), s("A2")],
+            }),
+            vec!["Staffel", "A1", "A2"],
+        ),
+        (
+            SheetNote::Course(CourseNote::AlternativeControls(s("Lang"))),
+            vec!["Lang"],
+        ),
+        (SheetNote::Course(CourseNote::NotesTruncated), vec![]),
+        (SheetNote::Course(CourseNote::WhiteOutLaterInM4), vec![]),
+        (SheetNote::Course(CourseNote::NoDescriptions), vec![]),
+        (
+            SheetNote::Course(CourseNote::MapIssueAsStart(s("ISSUE1"))),
+            vec!["ISSUE1"],
+        ),
+        (
+            SheetNote::Course(CourseNote::Variations(s("Schleife"))),
+            vec!["Schleife"],
+        ),
+        (SheetNote::Fit(FitNote::YUpDetected), vec![]),
+        (
+            SheetNote::Fit(FitNote::OrientationAssumed),
+            vec!["course_y_axis", "[sources]"],
+        ),
+        (
+            SheetNote::Fit(FitNote::AxisAgainstFormat {
+                set: YAxis::Down,
+                format: YAxis::Up,
+            }),
+            vec!["course_y_axis = \"down\"", "Purple Pen"],
+        ),
+        (SheetNote::Fit(FitNote::ScaleUnchecked), vec![]),
+        (
+            SheetNote::Fit(FitNote::GeorefChecked {
+                controls: 4,
+                metres: 3.25,
+            }),
+            vec!["4", "3"],
+        ),
+        (
+            SheetNote::Fit(FitNote::GeorefSkipped(SkipReason::NotGeoreferenced)),
+            vec![],
+        ),
+        (
+            SheetNote::Fit(FitNote::GeorefSkipped(SkipReason::UnsupportedCrs(s(
+                "EPSG:31467",
+            )))),
+            vec!["EPSG:31467", "UTM"],
+        ),
+        (
+            SheetNote::Fit(FitNote::GeorefSkipped(SkipReason::NoLatLng)),
+            vec![],
+        ),
+        (
+            SheetNote::Fit(FitNote::GeorefSkipped(SkipReason::CheckOff)),
+            vec![],
+        ),
+        (
+            SheetNote::Fit(FitNote::GeorefCheckOff),
+            vec!["course_georef_check"],
+        ),
+        (
+            SheetNote::Fit(FitNote::PlacedByGeoref(vec![s("33")])),
+            vec!["33"],
+        ),
+        (
+            SheetNote::Stale(Stale::Assignment { course: s("Alt") }),
+            vec!["Alt"],
+        ),
+        (
+            SheetNote::Stale(Stale::Correction {
+                control: s("47"),
+                scope: CorrectionScope::Layout(s("a3")),
+            }),
+            vec!["47", "a3"],
+        ),
+        (
+            SheetNote::Stale(Stale::Correction {
+                control: s("48"),
+                scope: CorrectionScope::Course(s("Kurz")),
+            }),
+            vec!["48", "Kurz"],
+        ),
+        (
+            SheetNote::Stale(Stale::CorrectionOverridesChangedBase { control: s("49") }),
+            vec!["49"],
+        ),
+        (
+            SheetNote::Stale(Stale::Mask {
+                course: s("Kurz"),
+                mask: s("whiteout-9"),
+            }),
+            vec!["Kurz", "whiteout-9"],
+        ),
+        (
+            SheetNote::Stale(Stale::VariationRow {
+                table: freemapper_print::courses::RowTable::Assignment,
+                course: s("Gabel A"),
+                base: s("Gabel"),
+            }),
+            vec!["Gabel A", "[[assignments]]"],
+        ),
+        (
+            SheetNote::Stale(Stale::VariationRow {
+                table: freemapper_print::courses::RowTable::Correction,
+                course: s("Gabel B"),
+                base: s("Gabel"),
+            }),
+            vec!["Gabel B", "[[numbers]]"],
+        ),
+        (
+            SheetNote::Stale(Stale::VariationRow {
+                table: freemapper_print::courses::RowTable::DescriptionPlacement,
+                course: s("Gabel C"),
+                base: s("Gabel"),
+            }),
+            vec!["Gabel C", "[[description_placements]]"],
+        ),
+        (
+            SheetNote::Stale(Stale::VariationsOnPlainCourse { course: s("Kurz") }),
+            vec!["Kurz", "variations"],
+        ),
+        (
+            SheetNote::NumberConflict(NumberConflict {
+                course: s("Kurz"),
+                control: s("31"),
+                conflicts: vec![
+                    Conflict::Symbol(s("32")),
+                    Conflict::Leg(s("S1"), s("31")),
+                    Conflict::Number(s("33")),
+                    Conflict::Element(s("title")),
+                    Conflict::OutsideFrame,
+                    Conflict::MapSymbol {
+                        line: false,
+                        code: s("204"),
+                        count: 2,
+                    },
+                    Conflict::MapSymbol {
+                        line: true,
+                        code: s("506"),
+                        count: 1,
+                    },
+                ],
+                proposal: freemapper_print::course::NumberPlacement {
+                    direction: 112.5,
+                    gap_mm: 0.8,
+                },
+                free: true,
+                searched: true,
+            }),
+            vec![
+                "Kurz", "31", "32", "S1", "33", "title", "112", "5°", "0", "8 mm", "2 ", "204",
+                "506",
+            ],
+        ),
+        (
+            SheetNote::NumberConflict(NumberConflict {
+                course: s("Kurz"),
+                control: s("32"),
+                conflicts: vec![Conflict::MapSymbol {
+                    line: true,
+                    code: s("501.1"),
+                    count: 3,
+                }],
+                proposal: freemapper_print::course::NumberPlacement {
+                    direction: 45.0,
+                    gap_mm: 0.5,
+                },
+                free: false,
+                searched: true,
+            }),
+            vec!["Kurz", "32", "501", "3 ", "45°"],
+        ),
+        (
+            SheetNote::NumberConflict(NumberConflict {
+                course: s("Kurz"),
+                control: s("33"),
+                conflicts: vec![Conflict::Symbol(s("31"))],
+                proposal: freemapper_print::course::NumberPlacement {
+                    direction: 45.0,
+                    gap_mm: 0.5,
+                },
+                free: false,
+                searched: false,
+            }),
+            vec!["Kurz", "33"],
+        ),
+        (
+            SheetNote::NumberSearchLimited { course: s("Kurz") },
+            vec!["Kurz"],
+        ),
+        (
+            SheetNote::NumberGapOutOfRange {
+                course: s("Kurz"),
+                control: s("31"),
+                gap_mm: 0.25,
+                min: 0.5,
+                max: 5.0,
+            },
+            vec!["Kurz", "31", "25 mm", "5 mm"],
+        ),
+    ];
+    // Each kind of masked object, once and several times.
+    for kind in [
+        MaskedObject::MarkedRoute,
+        MaskedObject::CrossingPoint,
+        MaskedObject::ForbiddenRoute,
+        MaskedObject::Boundary,
+        MaskedObject::OutOfBoundsArea,
+        MaskedObject::DangerousArea,
+        MaskedObject::Text,
+    ] {
+        for count in [1, 7] {
+            let fields = if count == 1 {
+                vec!["Kurz"]
+            } else {
+                vec!["Kurz", "7 "]
+            };
+            notes.push((
+                SheetNote::OverprintInMaskedArea {
+                    course: s("Kurz"),
+                    kind,
+                    count,
+                },
+                fields,
+            ));
+        }
+    }
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let mut seen = std::collections::HashSet::new();
+        let (info, note_word) = match lang.code().as_str() {
+            "de" => ("Zur Information: ", "Hinweis: "),
+            _ => ("Info: ", "Note: "),
+        };
+        for (note, fields) in &notes {
+            let line = sheet_note_line(&texts, note);
+            // Notes that do not count toward the exit code say so in their prefix.
+            let prefix = if note.is_info() { info } else { note_word };
+            assert!(line.starts_with(prefix), "{line}");
+            assert!(!line.starts_with("note-"), "{line}");
+            assert!(seen.insert(line.clone()), "two notes share {line}");
+            for f in fields {
+                assert!(line.contains(f), "{}: {f} missing in {line}", lang.code());
+            }
+        }
+    }
+}
+
+/// Every note about the variations has its own text in each language, with what it names, and the prefix of
+/// its weight: an error stops the export.
+#[test]
+fn every_variation_note_has_its_own_text() {
+    use freemapper_print::course::{Shape, VariationError as V};
+    let s = |t: &str| t.to_string();
+    let mut notes: Vec<(VariationNote, Vec<&str>)> = vec![
+        (
+            VariationNote::Unchosen {
+                course: s("Schleife"),
+                count: 6,
+                codes: vec![s("ABC"), s("ACB")],
+            },
+            vec![
+                "Schleife",
+                "6 ",
+                "ABC, ACB",
+                "--variant",
+                "variations",
+                "[sources] assignments",
+            ],
+        ),
+        (
+            VariationNote::Unchosen {
+                course: s("Acht"),
+                count: 40320,
+                codes: Vec::new(),
+            },
+            vec!["Acht", "40320", "--variant"],
+        ),
+        (
+            VariationNote::Unchosen {
+                course: s("Riesig"),
+                count: u64::MAX,
+                codes: Vec::new(),
+            },
+            vec!["Riesig", "18"],
+        ),
+        (
+            VariationNote::Unknown {
+                course: s("Gabel"),
+                code: s("abc"),
+                valid: vec![s("A"), s("B")],
+            },
+            vec!["Gabel", "abc", "A, B"],
+        ),
+        (
+            VariationNote::TooMany {
+                course: s("Gabel"),
+                chosen: 501,
+                max: 500,
+            },
+            vec!["Gabel", "501", "500"],
+        ),
+        (
+            VariationNote::AssignmentsUnmatched {
+                course: s("Gabel"),
+                codes: vec![s("C"), s("D")],
+            },
+            vec!["Gabel C", "Gabel D"],
+        ),
+        (
+            VariationNote::FamilyUnknown {
+                families: vec![s("Staffel")],
+                more: 0,
+            },
+            vec!["Staffel"],
+        ),
+        (
+            VariationNote::FamilyUnknown {
+                families: vec![s("F1"), s("F2")],
+                more: 99_998,
+            },
+            vec!["F1", "F2", "99998"],
+        ),
+        (
+            VariationNote::TeamRowsUnmatched {
+                rows: 3,
+                courses: vec![s("Gabel"), s("Unbekannt X")],
+            },
+            vec!["3", "Gabel", "Unbekannt X"],
+        ),
+        (
+            VariationNote::TeamRowsUnmatched {
+                rows: 30,
+                courses: vec![s("Gabel")],
+            },
+            vec!["30", "Gabel"],
+        ),
+        (
+            VariationNote::TooManyInAll {
+                chosen: 2001,
+                max: 2000,
+            },
+            vec!["2001", "2000"],
+        ),
+        (
+            VariationNote::NameTaken {
+                course: s("Gabel"),
+                name: s("Gabel A"),
+            },
+            vec!["Gabel", "Gabel A", "Purple Pen"],
+        ),
+        (
+            VariationNote::ControlNotVisited {
+                course: s("Gabel B"),
+                control: s("34"),
+            },
+            vec!["Gabel B", "34"],
+        ),
+    ];
+    let reasons = [
+        V::UnknownKind {
+            id: 7,
+            value: s("split"),
+        },
+        V::MissingEnd { id: 7 },
+        V::MissingBranches { id: 7 },
+        V::BranchesWithoutVariation { id: 7 },
+        V::Undefined { id: 7 },
+        V::Mismatch { id: 7 },
+        V::Unreachable { id: 7 },
+        V::UsedTwice { id: 7 },
+        V::TooManyBranches,
+        V::TooDeep,
+        V::Unverified {
+            shape: Shape::LoopInLoopBody,
+        },
+        V::Unverified {
+            shape: Shape::TwoForksInLoopBody,
+        },
+        V::Unverified {
+            shape: Shape::SplitInForkInLoopBody,
+        },
+        V::Unverified {
+            shape: Shape::DeepNesting,
+        },
+        V::Unverified {
+            shape: Shape::LoopAtEnd,
+        },
+        V::Unverified {
+            shape: Shape::LoopAtStart,
+        },
+        V::Score,
+        V::Control { id: 7 },
+        V::TooManyStops,
+        V::TooLarge,
+    ];
+    for reason in reasons {
+        notes.push((
+            VariationNote::Unreadable {
+                course: s("Wirr"),
+                reason,
+            },
+            vec!["Wirr"],
+        ));
+    }
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let mut seen = std::collections::HashSet::new();
+        let (info, note_word, error) = match lang.code().as_str() {
+            "de" => ("Zur Information: ", "Hinweis: ", "Fehler: "),
+            _ => ("Info: ", "Note: ", "Error: "),
+        };
+        for (note, fields) in &notes {
+            let line = variation_note_line(&texts, note);
+            let prefix = if note.is_info() {
+                info
+            } else if note.is_error() {
+                error
+            } else {
+                note_word
+            };
+            assert!(line.starts_with(prefix), "{line}");
+            assert!(!line.contains("note-") && !line.contains('{'), "{line}");
+            assert!(seen.insert(line.clone()), "two notes share {line}");
+            for f in fields {
+                assert!(line.contains(f), "{}: {f} missing in {line}", lang.code());
+            }
+            // The reason is in the language of the texts, not core's English.
+            if let (VariationNote::Unreadable { reason, .. }, "de") = (note, lang.code().as_str()) {
+                assert!(!line.contains(&reason.to_string()), "{line}");
+            }
+        }
+    }
+}
+
+/// Every logo reason, with details that name themselves.
+fn all_logo_reasons() -> Vec<LogoSkipReason> {
+    use LogoSkipReason::*;
+    let detail = |d: &str| d.to_string();
+    vec![
+        NeedsFileAndWidth,
+        NotFound,
+        Unreadable {
+            error: detail("os-error-text"),
+        },
+        NotAFile,
+        FileTooLarge,
+        UnknownFormat,
+        TooManyPixels {
+            width: 6000,
+            height: 5000,
+        },
+        TooWideOrHigh {
+            width: 70000,
+            height: 2,
+        },
+        Undecodable {
+            error: detail("decoder-text"),
+        },
+        DecoderLimit,
+        SvgNotUtf8,
+        SvgUnreadable {
+            error: detail("xml-text"),
+        },
+        SvgUnsupported {
+            what: detail("the element <text>"),
+        },
+        SvgTooComplex {
+            what: detail("more than 20 000 path segments"),
+        },
+        CannotSize,
+        PixelBudget,
+        SvgBudget,
+    ]
+}
+
+#[test]
+fn logo_reasons_have_texts_in_every_language() {
+    let simplifications = [
+        LogoSimplification::Gradient,
+        LogoSimplification::Pattern,
+        LogoSimplification::Opacity,
+        LogoSimplification::Dashes,
+        LogoSimplification::Image,
+        LogoSimplification::Text,
+        LogoSimplification::ClipPath,
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let mut seen = std::collections::HashSet::new();
+        for reason in all_logo_reasons() {
+            let note = SheetNote::LogoSkipped {
+                id: "logo1".into(),
+                file: Some(PathBuf::from("logos/x.svg")),
+                reason: reason.clone(),
+            };
+            let line = sheet_note_line(&texts, &note);
+            assert!(!line.contains("logo-reason"), "{line}");
+            assert!(seen.insert(line.clone()), "two reasons share {line}");
+            if reason != LogoSkipReason::NeedsFileAndWidth {
+                assert!(line.contains("logos/x.svg"), "{line}");
+            }
+            // Details come through as they are.
+            for d in [
+                "os-error-text",
+                "decoder-text",
+                "xml-text",
+                "<text>",
+                "20 000",
+            ] {
+                if reason.to_string().contains(d) {
+                    assert!(line.contains(d), "{d} missing in {line}");
+                }
+            }
+            if lang.code() == "de" {
+                // No English remedy reaches a German run.
+                for english in ["export the logo", "save it", "not found", "on this sheet"] {
+                    assert!(!line.contains(english), "{line}");
+                }
+            }
+        }
+        for reason in simplifications {
+            let line = sheet_note_line(
+                &texts,
+                &SheetNote::LogoSimplified {
+                    id: "logo1".into(),
+                    reason,
+                },
+            );
+            assert!(!line.contains("logo-simplified"), "{line}");
+            assert!(seen.insert(line.clone()), "two reasons share {line}");
+            if lang.code() == "de" {
+                assert!(!line.contains(&reason.to_string()), "{line}");
+            }
+        }
+    }
+}
+
+#[test]
+fn footer_notes_name_only_what_the_footer_holds() {
+    let notes = |content| {
+        [
+            SheetNote::FooterOverlapsMap { content },
+            SheetNote::FooterOutsidePage { content },
+            SheetNote::FooterCoversElement {
+                id: "bar".into(),
+                content,
+            },
+        ]
+    };
+    for (lang, copyright, credit) in [
+        ("en", "copyright lines", "credit line"),
+        ("de", "Quellenangaben", "Namensnennung"),
+    ] {
+        let texts = Texts::new(
+            &text::available()
+                .into_iter()
+                .find(|l| l.code() == lang)
+                .unwrap(),
+        );
+        for n in notes(FooterContent::Copyright) {
+            let line = sheet_note_line(&texts, &n);
+            assert!(line.contains(copyright) && !line.contains(credit), "{line}");
+        }
+        for n in notes(FooterContent::Credit) {
+            let line = sheet_note_line(&texts, &n);
+            assert!(line.contains(credit) && !line.contains(copyright), "{line}");
+        }
+        for n in notes(FooterContent::CopyrightAndCredit) {
+            let line = sheet_note_line(&texts, &n);
+            assert!(line.contains(credit), "{line}");
+        }
+        // The covers-element text holds in every position: no "inside the map frame".
+        let line = sheet_note_line(&texts, &notes(FooterContent::Credit)[2]);
+        assert!(
+            !line.contains("inside the map frame") && !line.contains("im Kartenausschnitt"),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn notes_cannot_inject_escape_sequences() {
+    let line = sheet_note_line(
+        &Texts::new(&Lang::english()),
+        &SheetNote::UnknownPart {
+            layout: "a\u{1b}[2J".into(),
+            name: "\u{202e}x".into(),
+        },
+    );
+    assert!(
+        !line.contains('\u{1b}') && !line.contains('\u{202e}'),
+        "{line:?}"
+    );
+}
+
+#[test]
+fn printable_keeps_newline_and_tab_readable() {
+    assert_eq!(
+        printable("a\nb\tc\u{1b}d\u{202e}"),
+        "a\\nb\\tc\\u{1b}d\\u{202e}"
+    );
+}
+
+#[test]
+fn zero_overflow_prints_no_note() {
+    let r = PrintReport {
+        overflow_mm: Some((0.0, 0.0)),
+        ..report()
+    };
+    assert_eq!(lines(&r, PaperArg::A4).len(), 2);
+}
+
+#[test]
+fn hint_names_the_next_allowed_scale_only() {
+    let r = PrintReport {
+        overflow_mm: Some((1.0, 0.0)),
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert!(
+        l[1].contains("for example 1:5000 (not standard, for training only)."),
+        "{l:?}"
+    );
+    let r = PrintReport {
+        print_scale: 3000,
+        symbol_factor: 4.0 / 3.0,
+        ..r
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert!(l[1].ends_with("for example 1:4000."), "{l:?}");
+    let r = PrintReport {
+        print_scale: 5000,
+        ..r
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert!(!l[1].contains("for example"), "{l:?}");
+    assert!(
+        l[1].contains("a print scale with a larger number."),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn non_standard_scale_warns() {
+    let r = PrintReport {
+        print_scale: 5000,
+        non_standard_scale: true,
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert_eq!(l.len(), 3, "{l:?}");
+    assert_eq!(
+        l[1],
+        "Warning: 1:5000 is not a standard scale for sprint maps. The map is reduced and the \
+         symbols keep their 1:4000 size. Use this print for training only."
+    );
+}
+
+#[test]
+fn a_free_scale_that_enlarges_the_symbols_does_not_claim_a_reduction() {
+    let r = PrintReport {
+        print_scale: 2000,
+        symbol_factor: 2.0,
+        non_standard_scale: true,
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert_eq!(l.len(), 3, "{l:?}");
+    assert_eq!(
+        l[1],
+        "Warning: 1:2000 is not a standard scale for sprint maps. The standard gives no symbol \
+         size for it, so the symbols grow from their 1:4000 size by the same rule. Use this \
+         print for training only."
+    );
+    // A reduction without a table row keeps the old text.
+    let r = PrintReport {
+        print_scale: 6000,
+        ..r
+    };
+    assert!(lines(&r, PaperArg::A4)[1].contains("The map is reduced"));
+}
+
+#[test]
+fn other_orientation_hint_only_after_an_explicit_choice() {
+    let r = PrintReport {
+        overflow_mm: Some((1.0, 0.0)),
+        ..report()
+    };
+    assert!(!lines(&r, PaperArg::A4)[1].contains("orientation"));
+    let explicit = report_lines(
+        &Texts::new(&Lang::english()),
+        &r,
+        PaperArg::A4,
+        OrientationArg::Landscape,
+        MapKind::Sprint,
+        4000,
+        Path::new("o.pdf"),
+    );
+    assert!(
+        explicit[1].contains("the other orientation"),
+        "{explicit:?}"
+    );
+}
+
+#[test]
+fn single_object_uses_singular() {
+    let r = PrintReport {
+        skipped_objects: 1,
+        truncated_objects: 1,
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A4).join("\n");
+    assert!(l.contains("1 object is not drawn"), "{l}");
+    assert!(l.contains("1 object was simplified"), "{l}");
+}
+
+#[test]
+fn single_axis_overflow_names_only_that_axis() {
+    let r = PrintReport {
+        overflow_mm: Some((0.0, 3.9)),
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A3);
+    assert!(l[1].contains("3.9 mm too tall"), "{l:?}");
+    assert!(!l[1].contains("too wide"), "{l:?}");
+    assert!(!l[1].contains("A3"), "no A3 hint on A3 paper: {l:?}");
+    let r = PrintReport {
+        overflow_mm: Some((58.0, 0.0)),
+        ..report()
+    };
+    let l = lines(&r, PaperArg::A4);
+    assert!(
+        l[1].contains("58.0 mm too wide") && !l[1].contains("too tall"),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn map_text_cannot_inject_escape_sequences() {
+    let r = PrintReport {
+        substituted_fonts: vec!["Evil\u{1b}[2J".into()],
+        missing_glyphs: vec!['\u{1b}', '\u{7}', '\u{202e}'],
+        source_objects: vec![],
+        ..report()
+    };
+    let all = lines(&r, PaperArg::A4).join("\n");
+    assert!(
+        !all.contains('\u{1b}') && !all.contains('\u{7}') && !all.contains('\u{202e}'),
+        "{all:?}"
+    );
+    assert!(all.contains("Evil\\u{1b}[2J"), "{all:?}");
+}
+
+#[test]
+fn layout_overflow_points_at_centre_and_crop() {
+    let texts = Texts::new(&Lang::english());
+    let report = PrintReport {
+        page_mm: (297.0, 210.0),
+        print_scale: 4000,
+        geometry_factor: 1.0,
+        symbol_factor: 1.0,
+        non_standard_scale: false,
+        overflow_mm: Some((0.0, 14.0)),
+        skipped_objects: 0,
+        unknown_type_objects: 0,
+        truncated_objects: 0,
+        objects_not_drawn_page_limit: 0,
+        dropped_pattern_objects: 0,
+        substituted_fonts: vec![],
+        missing_glyphs: vec![],
+        source_objects: vec![],
+    };
+    let sheet = print_notes(&texts, &report, Paper::A4, false, MapKind::Sprint, true);
+    assert!(
+        sheet[0].contains("map_frame.centre_map_mm") && sheet[0].contains("map_frame.crop"),
+        "{sheet:?}"
+    );
+    // `render` has neither.
+    let render = print_notes(&texts, &report, Paper::A4, false, MapKind::Sprint, false);
+    assert!(!render[0].contains("map_frame"), "{render:?}");
+}

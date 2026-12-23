@@ -455,7 +455,7 @@ fn mask_window(
                 id: a.id,
                 assign: a.assign,
             },
-            &|r| crate::window_comment(&texts, r),
+            &|r| crate::commands::masks::window_comment(&texts, r),
         )?)
     })
 }
@@ -511,7 +511,7 @@ fn mask_corridor(
                 assign: a.assign,
                 course: a.course,
             },
-            &|r| crate::corridor_comment(&texts, r),
+            &|r| crate::commands::masks::corridor_comment(&texts, r),
         )?)
     })
 }

@@ -137,7 +137,7 @@ fn bad(sentence: String) -> Response {
 }
 
 fn sentence(texts: &Texts, error: OpError) -> String {
-    format!("{:#}", crate::op_error(texts, error))
+    format!("{:#}", crate::errors::op_error(texts, error))
 }
 
 fn shown(path: &Path) -> String {
@@ -292,12 +292,14 @@ fn create(shared: &Shared, texts: &Texts, request: CreateRequest) -> Response {
             title: None,
             kind,
             courses,
-            sheet_lang: crate::sheet_lang(texts),
+            sheet_lang: crate::words::sheet_lang(texts),
         },
-        &|kind, contour, from_sidecar| crate::init_comments(texts, kind, contour, from_sidecar),
+        &|kind, contour, from_sidecar| {
+            crate::commands::init::init_comments(texts, kind, contour, from_sidecar)
+        },
         &mut |progress| {
             if matches!(progress, ops::init::InitProgress::SidecarUnusable { .. }) {
-                notes.push(crate::init_progress_line(texts, &progress));
+                notes.push(crate::commands::init::init_progress_line(texts, &progress));
             }
         },
     );
