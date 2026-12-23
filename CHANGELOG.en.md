@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
 ### Added
 
 - A map issue point from Purple Pen prints as a bar across the marked route to the start, also in the middle of that route. The control description gives it a row of its own with the length to the start. Before, it appeared as a second start. The note that the map issue point is used as the start is gone (#30, ADR 0093).

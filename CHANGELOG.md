@@ -7,6 +7,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.21.0] - 2026-12-23
+
 ### Hinzugefügt
 
 - Eine Kartenausgabe aus Purple Pen druckt als Querstrich über der Pflichtstrecke zum Start, auch in der Mitte dieser Strecke. Die Postenbeschreibung nennt sie in einer eigenen Zeile mit der Länge bis zum Start. Vorher erschien sie als zweiter Start. Der Hinweis, die Kartenausgabe diene als Start, entfällt (#30, ADR 0093).
