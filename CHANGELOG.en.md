@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-23
+
 ### Fixed
 
 - `check` and `export` name the Purple Pen special objects that do not print yet: registration mark, optional crossing point, temporary construction and image. Since v0.20.0 they were missing on the sheets without a note. `check` exits 1 for them again (ADR 0092).

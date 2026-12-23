@@ -7,6 +7,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.20.1] - 2026-12-23
+
 ### Behoben
 
 - `check` und `export` nennen die Sonderobjekte aus Purple Pen, die noch nicht gedruckt werden: Passermarke, optionale Querungsstelle, temporäres Bauwerk und Bild. Seit v0.20.0 fehlten sie ohne Hinweis auf den Blättern. `check` endet bei ihnen wieder mit Exit-Code 1 (ADR 0092).
