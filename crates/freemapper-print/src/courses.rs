@@ -327,8 +327,14 @@ pub fn fit_course_file(
         &settings,
     ));
     let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
+    let mut notes = fitted.event.notes.clone();
+    for note in undrawn_specials(&fitted.event) {
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
     Ok(LoadedCourses {
-        notes: fitted.event.notes.clone(),
+        notes,
         event: fitted.event,
         fit_notes: fitted.notes,
         stale,
@@ -802,6 +808,32 @@ pub fn mask_for<'a>(
             None => MaskRef::WhiteOut(w.mask.clone()),
         })
         .collect()
+}
+
+/// A note for every special object the reader reads and the print does not draw, named as the reader names a kind
+/// it does not know (ADR 0092). The match lists every kind, so a new one in the core has to be sorted in here.
+fn undrawn_specials(event: &FittedEvent) -> impl Iterator<Item = CourseNote> {
+    event.specials.iter().filter_map(|special| {
+        let kind = match special {
+            Special::RegistrationMark { .. } => "registration-mark",
+            Special::OptionalCrossing { .. } => "optional-crossing-point",
+            Special::TemporaryConstruction { .. } => "temporary-construction",
+            Special::Image { .. } => "image",
+            // The print puts the description box where the layout says, not where Purple Pen has it.
+            Special::Descriptions { .. }
+            | Special::OutOfBounds { .. }
+            | Special::Dangerous { .. }
+            | Special::ForbiddenRoute { .. }
+            | Special::Boundary { .. }
+            | Special::MarkedRoute { .. }
+            | Special::FirstAid { .. }
+            | Special::Water { .. }
+            | Special::Text { .. }
+            | Special::Line { .. }
+            | Special::WhiteOut { .. } => return None,
+        };
+        Some(CourseNote::UnknownElement(format!("special:{kind}")))
+    })
 }
 
 /// The white-outs of `event` as mask variants `whiteout-1`, `whiteout-2` … in file order. The first ring is the
