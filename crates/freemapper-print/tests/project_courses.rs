@@ -12,6 +12,8 @@ use freemapper_print::courses::{
 };
 use freemapper_print::omap::read::read_map_file;
 use freemapper_print::project::{self, FILE_NAME};
+use freemapper_print::render::page::{Shape, SheetItem};
+use freemapper_print::sheet::{LogoCache, render_course_sheet};
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures")
@@ -609,33 +611,72 @@ fn white_out_masks(specials: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// One red pixel.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+fn special_object(id: u32, kind: &str, body: &str) -> String {
+    format!(
+        "<special-object id=\"{id}\" kind=\"{kind}\"><location x=\"-80\" y=\"40\" />\
+         <location x=\"-70\" y=\"30\" /><location x=\"-70\" y=\"40\" />{body}\
+         <courses all=\"true\" /></special-object>\n"
+    )
+}
+
 #[test]
-fn special_objects_that_print_does_not_draw_are_named() {
-    let special = |id: u32, kind: &str, body: &str| {
-        format!(
-            "<special-object id=\"{id}\" kind=\"{kind}\"><location x=\"-80\" y=\"40\" />\
-             <location x=\"-70\" y=\"30\" /><location x=\"-70\" y=\"40\" />{body}\
-             <courses all=\"true\" /></special-object>\n"
-        )
+fn only_an_image_that_cannot_be_read_is_named_as_undrawn() {
+    let image = |id, data: &str| {
+        let body = format!("<image-data format=\"png\">{data}</image-data>");
+        special_object(id, "image", &body)
+    };
+    let drawn = [
+        special_object(1, "registration-mark", ""),
+        special_object(2, "optional-crossing-point", ""),
+        special_object(3, "temporary-construction", ""),
+        special_object(4, "out-of-bounds", ""),
+        // Placed by print itself.
+        special_object(5, "descriptions", ""),
+        special_object(6, "rectangle", ""),
+        special_object(7, "ellipse", ""),
+        image(8, PNG),
+    ]
+    .concat();
+    let named = |specials: &str| -> Vec<String> {
+        let (_d, path) = ppen_dir(specials, "");
+        let lp = project::load(&path).unwrap();
+        let map = read_map_file(&lp.map_path()).unwrap();
+        let loaded = load_courses(&lp, &map).unwrap().unwrap();
+        loaded
+            .notes
+            .iter()
+            .filter_map(|n| match n {
+                CourseNote::UnknownElement(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(named(&drawn), Vec::<String>::new());
+    // `AAAA` is base64 and no image. The kind is named once.
+    let broken = [drawn, image(9, "AAAA"), image(10, "R0lGODlhAQABAAAAACw=")].concat();
+    assert_eq!(named(&broken), ["special:image"]);
+}
+
+#[test]
+fn special_objects_print_with_the_look_of_the_course_file() {
+    let text = |id, font: &str, color: &str| {
+        let body = format!(
+            "<text>Rot</text><font name=\"{font}\" bold=\"true\" italic=\"false\" height=\"4\" />\
+             <appearance color=\"{color}\" />"
+        );
+        special_object(id, "text", &body)
     };
     let specials = [
-        special(1, "registration-mark", ""),
-        special(2, "optional-crossing-point", ""),
-        special(3, "temporary-construction", ""),
-        special(4, "temporary-construction", ""),
-        special(5, "image", "<image-data format=\"png\">AAAA</image-data>"),
-        // Drawn, or placed by print itself: no note.
-        special(6, "out-of-bounds", ""),
-        special(7, "descriptions", ""),
-        special(
-            8,
-            "rectangle",
-            "<appearance line-kind=\"single\" line-width=\"0.5\" />",
-        ),
-        special(
-            9,
-            "ellipse",
-            "<appearance line-kind=\"single\" line-width=\"0.5\" />",
+        special_object(1, "water", ""),
+        text(2, "Comic Sans MS", "black"),
+        text(3, "Arial", "0.1,0.2,0.3,0"),
+        special_object(
+            4,
+            "image",
+            &format!("<image-data format=\"png\">{PNG}</image-data>"),
         ),
     ]
     .concat();
@@ -643,24 +684,25 @@ fn special_objects_that_print_does_not_draw_are_named() {
     let lp = project::load(&path).unwrap();
     let map = read_map_file(&lp.map_path()).unwrap();
     let loaded = load_courses(&lp, &map).unwrap().unwrap();
-    // Each kind once, under the name an unread kind has too.
-    let named: Vec<&str> = loaded
-        .notes
+    let course = &loaded.event.courses[0];
+    let layout = &lp.project.layouts[0];
+    let (page, report) =
+        render_course_sheet(&lp, &map, &loaded, course, layout, &LogoCache::new()).unwrap();
+    let own = &page.overprint.own;
+    assert!(matches!(own[0], SheetItem::Image { .. }), "{own:?}");
+    let colours: Vec<[f64; 4]> = own[1..]
         .iter()
-        .filter_map(|n| match n {
-            CourseNote::UnknownElement(name) => Some(name.as_str()),
-            _ => None,
+        .map(|i| match i {
+            SheetItem::Shape {
+                colour,
+                shape: Shape::Text { bold: true, .. },
+            } => colour.cmyk,
+            other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(
-        named,
-        [
-            "special:registration-mark",
-            "special:optional-crossing-point",
-            "special:temporary-construction",
-            "special:image",
-        ]
-    );
+    assert_eq!(colours, [[0.1, 0.2, 0.3, 0.0], [0.0, 0.0, 0.0, 1.0]]);
+    // Arimo has the widths of Arial; the other font is named.
+    assert_eq!(report.print.substituted_fonts, ["Comic Sans MS"]);
 }
 
 #[test]

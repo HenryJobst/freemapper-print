@@ -861,7 +861,14 @@ Noch nicht alles in einer Datei wird gedruckt:
 - Von einer Bahn mit Gabelungen oder Schleifen (Varianten in Purple Pen) werden nur die Varianten gedruckt, die
   Sie wählen; ohne Wahl fehlt sie, und `check` sagt, wie Sie wählen (siehe „Gabelungen und Schleifen“ unten).
 - Eine Bahn mit alternativen Posten an einer Stelle fehlt. `check` sagt, welche.
+- Platzhalter in Texten aus Purple Pen wie `$(CourseName)` ersetzt das Programm nicht; sie stehen so auf dem Blatt.
 - Ein Element, das das Programm nicht kennt, wird übersprungen, mit einem Hinweis.
+
+Sonderobjekte aus Purple Pen sehen auf dem Blatt aus wie dort: Linien, Rechtecke, Ellipsen und Texte haben die Farbe,
+die Breite und die Linienart aus der Datei, Texte dazu fett, kursiv und ihre Größe. Als Schrift nimmt das Programm
+immer Arimo, deren Buchstaben so breit sind wie die von Arial; ersetzt sie eine andere Schrift, sagt `check` das.
+Bilder werden gedruckt, wenn sie PNG oder JPEG sind. Das Feld für die Postenbeschreibung übernimmt das Programm nicht
+aus der Datei, denn wo sie steht, sagen das Layout und `[[description_placements]]`.
 
 Abdeckflächen (White-out) druckt das Programm als Abdeckungen der Bahnen, für die sie gelten, jede für sich, auch
 wenn sie sich überlappen (ADR 0045). Dort fehlt die Karte; Bahnaufdruck, Beschreibungskasten und Fußzeile bleiben.
@@ -1613,8 +1620,8 @@ Diese Hinweise kommen von `render`, `check` und `export`:
 - „Hinweis: … Die Kartenart kommt stattdessen aus der Kartendatei.“: Die Datei `freemapper.toml` neben der
   Karte ist kaputt. Das Programm bestimmt die Kartenart dann aus der Kartendatei. Eine Kartenart, die das
   Programm nicht kennt, ist kein Fehler: Auch dann entscheidet die Kartendatei, ohne Hinweis.
-- „Die Schrift Arimo ersetzt …“: Das PDF enthält nur die Schrift Arimo. Andere Schriften der Karte ersetzt das
-  Programm durch sie.
+- „Die Schrift Arimo ersetzt …“: Das PDF enthält nur die Schrift Arimo. Andere Schriften der Karte und der
+  Texte aus Purple Pen ersetzt das Programm durch sie.
 - „Die eingebettete Schrift kann diese Zeichen nicht darstellen …“: Ein Zeichen der Karte fehlt in Arimo und
   wird nicht gedruckt.
 - „Die Fußzeile mit Quellenangaben und Namensnennung steht auf einem weißen Kasten … und deckt einen Teil der
@@ -1706,7 +1713,7 @@ nicht für den Exit-Code.
 | „Zur Information: Die Projektdatei schaltet die Prüfung mit geografischen Koordinaten ab …“ | `course_georef_check = false` ist gesetzt. |
 | „Zur Information: … nur geografische Koordinaten. Die Georeferenzierung der Karte hat sie platziert.“ | Für diese Posten hat die Bahndatei keine Kartenposition. Prüfen Sie einen davon auf dem Blatt. |
 | „Zur Information: Die Bahndatei hat keine Postenbeschreibungen.“ | Die Datei ist IOF-XML oder eine `.ppen` ohne Beschreibungen. |
-| „Die Bahndatei enthält das Element …, das diese Version nicht liest. Es fehlt auf den Blättern.“ | Das Element fehlt auf den Blättern. Sehen Sie in Ihrem Bahnlegungsprogramm nach, was es ist. Beginnt der Name mit `special:`, ist es ein Sonderobjekt aus Purple Pen, das noch nicht gedruckt wird: `registration-mark` (Passermarke), `optional-crossing-point` (optionale Querungsstelle), `temporary-construction` (temporäres Bauwerk) oder `image` (Bild). Brauchen die Läufer eine Querungsstelle oder ein Bauwerk, zeichnen Sie sie in die Karte ein. |
+| „Die Bahndatei enthält das Element …, das diese Version nicht liest. Es fehlt auf den Blättern.“ | Das Element fehlt auf den Blättern. Sehen Sie in Ihrem Bahnlegungsprogramm nach, was es ist. Bei `special:image` ist es ein Bild, das weder PNG noch JPEG ist, beschädigt ist oder zu viele Pixel hat (25 Millionen je Bild, 50 Millionen in der Datei). Speichern Sie es als PNG oder kleiner und fügen Sie es in Purple Pen neu ein. |
 | „Zur Information: Die Bahndatei hat Abdeckflächen (White-out). Jede deckt die Karte auf den Bahnen ab, für die sie gilt, außer wenn die Zuordnung einer Bahn eine eigene Abdeckung nennt.“ | Nur zur Information. Das White-out aus Purple Pen deckt die Karte auf den Bahnen ab, für die es in Purple Pen gilt. Prüfen Sie auf den Blättern, ob das so gewollt ist; eine eigene Abdeckung in der Zuordnung ersetzt es für diese Bahn. |
 | „Die Bahn … hat … Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. …“ | Wählen Sie die Varianten, die gedruckt werden sollen: `variations = ["…"]` in der Zuordnung der Bahn, `export --course "…" --variant CODE` oder eine Staffelzuordnung unter `[sources] assignments` (Kapitel 8, „Gabelungen und Schleifen“). Bei bis zu 50 Varianten nennt der Hinweis die Codes, sonst zeigt `check` die ersten zehn in seiner Zeile zur Bahn. |
 | „Die Bahn … hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb wird sie nicht gedruckt: …“ | Der Grund folgt. Entweder ist der Aufbau in der Datei kaputt (öffnen Sie sie in Purple Pen und speichern Sie sie neu), oder die Bahn hat eine Form, für deren Buchstaben das Programm kein Beispiel von Purple Pen hat, etwa eine Schleife in einer Schleife. Der IOF-XML-Export von Purple Pen schreibt jede Variante als eigene Bahn, ohne Postenbeschreibungen. |

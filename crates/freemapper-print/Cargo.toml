@@ -16,6 +16,7 @@ test-hooks = []
 page-rules = ["freemapper-web/page-rules"]
 
 [dependencies]
+base64.workspace = true
 freemapper-contract.workspace = true
 freemapper-course.workspace = true
 freemapper-fs.workspace = true

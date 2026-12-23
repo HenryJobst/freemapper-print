@@ -12,7 +12,7 @@ mod description_ink;
 pub mod description_size;
 pub mod description_spot;
 pub mod layout;
-mod logo;
+pub(crate) mod logo;
 mod mask_check;
 mod north_lines;
 pub mod placeholders;

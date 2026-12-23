@@ -831,7 +831,14 @@ Not everything in a file is printed yet:
 - A course with forks or loops (Purple Pen variations) prints only the variations you choose; without a choice it
   is left out, and `check` says how to choose (see "Forks and loops" below).
 - A course with alternative controls at one stop is left out. `check` says which.
+- The program does not fill in placeholders in texts from Purple Pen, such as `$(CourseName)`; they print as they are.
 - An element the program does not know is skipped, with a note.
+
+Special objects from Purple Pen look on the sheet as they do there. Lines, rectangles, ellipses and texts have the
+colour, width and line kind of the file, and texts are bold, italic and as large as in the file. The font is always
+Arimo, whose letters are as wide as those of Arial; `check` says when it replaces another font. Images print when they
+are PNG or JPEG. The program does not take the place of the control description from the file, because the layout and
+`[[description_placements]]` say where it goes.
 
 White-out areas print as masks of the courses they belong to, each on its own, also where they overlap (ADR 0045).
 The map is missing there; the course overprint, the description box and the footer stay. When a course's
@@ -1547,7 +1554,7 @@ These notes come from `render`, `check` and `export`:
   The program then takes the map kind from the map file. A map kind the program does not know is no error:
   the map file decides then too, without a note.
 - "the font Arimo replaces ...": the PDF contains only the Arimo font. The program replaces the other fonts of
-  the map with it.
+  the map and of the texts from Purple Pen with it.
 - "the embedded font has no glyph for these characters, so they are missing in the PDF": a character of the map
   is not in Arimo and is not printed.
 - "the footer with the copyright and credit lines sits on a white box … and covers part of the map" (`render`
@@ -1637,7 +1644,7 @@ the exit code.
 | "Info: the project file switches the check against latitude and longitude off …" | `course_georef_check = false` is set. |
 | "Info: control … only latitude and longitude. The map's georeferencing placed them." | The course file has no map position for these controls. Check one of them on the sheet. |
 | "Info: the course file has no control descriptions." | The file is IOF XML, or a `.ppen` without descriptions. |
-| "the course file contains the element …, which this version does not read. It is left out." | The element is missing on the sheets. Look at what it is in your course-setting program. A name that starts with `special:` is a special object from Purple Pen that does not print yet: `registration-mark`, `optional-crossing-point`, `temporary-construction` or `image`. Draw a crossing or a construction site into the map if the runners need it. |
+| "the course file contains the element …, which this version does not read. It is left out." | The element is missing on the sheets. Look at what it is in your course-setting program. `special:image` is an image that is neither PNG nor JPEG, is damaged or has too many pixels (25 million per image, 50 million in the file). Save it as PNG or smaller and insert it in Purple Pen again. |
 | "Info: the course file has white-out areas. Each one hides the map on the courses it belongs to, unless a course's assignment names a mask of its own." | For information only. Purple Pen's white-out hides the map on the courses it belongs to in Purple Pen. Check on the sheets that this is what you want; a mask of its own in the assignment replaces it for that course. |
 | "course … has … variations (forks or loops in Purple Pen) and none is chosen, so it does not print. …" | Choose the variations to print: `variations = ["…"]` on the course's assignment, `export --course "…" --variant CODE`, or a team table under `[sources] assignments` (chapter 8, "Forks and loops"). With up to 50 variations the note lists the codes; otherwise `check` shows the first ten in its line for the course. |
 | "course … has forks or loops that this program cannot read, so it does not print: …" | The reason follows. Either the structure in the file is broken (open it in Purple Pen and save it again), or the course has a shape whose letters the program has no Purple Pen sample for, such as a loop inside a loop. Purple Pen's IOF XML export writes each variation as a course of its own, without control descriptions. |

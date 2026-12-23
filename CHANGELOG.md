@@ -11,14 +11,16 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 - Eine Kartenausgabe aus Purple Pen druckt als Querstrich über der Pflichtstrecke zum Start, auch in der Mitte dieser Strecke. Die Postenbeschreibung nennt sie in einer eigenen Zeile mit der Länge bis zum Start. Vorher erschien sie als zweiter Start. Der Hinweis, die Kartenausgabe diene als Start, entfällt (#30, ADR 0093).
 - Die Postenbeschreibung hat eine Zeile für eine Strecke, die nur am Anfang abgeflaggt ist, mit der Länge dieses Teils. Ist die letzte Strecke nur am Ende abgeflaggt, steht beim Ziel das Symbol 14.2. `check` meldet auch abgeflaggte Teile einer Strecke, die unter einer Abdeckung liegen (#29, ADR 0093).
-- Rechtecke und Ellipsen aus Purple Pen werden gedruckt. Abgerundete Ecken eines Rechtecks druckt das Programm eckig.
+- Alle Sonderobjekte aus Purple Pen werden gedruckt: neu sind Passermarke, optionale Querungsstelle, temporäres Bauwerk, Bild (PNG und JPEG), Rechteck und Ellipse. `check` nennt nur noch Bilder, die das Programm nicht lesen kann (#31, ADR 0094).
+- Linien und Texte aus Purple Pen haben die Farbe, Breite, Linienart und den Schriftschnitt der Bahndatei. Vorher waren sie immer einfach violett. `check` nennt Schriften, die Arimo ersetzt (#31, ADR 0094).
 
 ### Geändert
 
-- freemapper-core wechselt auf v0.50.0 (core ADR 0059, 0062).
+- freemapper-core wechselt auf v0.51.0 (core ADR 0059, 0062, 0063).
 
 ### Behoben
 
+- Texte aus Purple Pen haben ihre richtige Größe. Vorher waren sie etwa 28 % zu klein, weil das Programm die Ziffernhöhe als Schriftgröße nahm.
 - `scripts/e2e.sh` endet auch dann von selbst, wenn ein Namensfilter alle Tests einer Datei auslässt. Vorher blieb ein Chrome offen, und das Skript hing.
 
 ## [0.20.1] - 2026-12-23
