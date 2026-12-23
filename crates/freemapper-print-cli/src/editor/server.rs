@@ -829,6 +829,30 @@ mod tests {
     }
 
     #[test]
+    fn a_logo_or_team_table_saved_again_changes_the_sources_signature() {
+        let dir = luebeck_copy();
+        let file = dir.path().join("freemapper-print.toml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let logo = "\n[[shared]]\nid = \"club\"\nkind = \"logo\"\nfile = \"club.svg\"\nwidth_mm = 10.0\n\
+                    anchor = { to = \"page\", corner = \"bottom_left\", offset_mm = [5.0, 5.0] }\n";
+        let text = text.replacen("[sources]\n", "[sources]\nassignments = \"teams.xml\"\n", 1);
+        std::fs::write(&file, format!("{text}{logo}")).unwrap();
+        let run = start_on(dir.path().to_path_buf(), true, None);
+        let sources = || {
+            let (_, body) = get(&run, "/api/revision");
+            body_json(&body)["sources"].clone()
+        };
+        let mut seen = vec![sources()];
+        for name in ["club.svg", "teams.xml"] {
+            std::fs::write(dir.path().join(name), "<svg/>").unwrap();
+            let now = sources();
+            assert!(!seen.contains(&now), "{name}: {now} in {seen:?}");
+            seen.push(now);
+        }
+        finish(run);
+    }
+
+    #[test]
     fn hit_finds_a_number_a_map_object_and_a_mask_through_the_route() {
         use super::super::preview::draw;
         // A number: Training of the Viktoriapark example.

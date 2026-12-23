@@ -15,6 +15,9 @@ the number style (`ScoreLabelStyle`).
   course's score column, in place of what the box held: A is box 0, B box 1 (it replaces the code), H box 7 (it
   replaces the extra text), `none` shows nothing. A control without points, or with 0, stays as before. This is
   Purple Pen's rule (`DescriptionFormatter.GetRegularLine`).
+- **Order (added 2026-12-23).** The rows of a score course go by control kind, then by points upwards (none counts
+  as 0), then by code, as in Purple Pen's `CourseView.CreateScoreCourseView`. The spec had left sorting by value
+  out, so v0.20.0 sorted by code only, while the manual promised Purple Pen's order.
 - **Layout key.** `score_points = "off" | "dash" | "parentheses"` on `[[layouts]]`, default `"off"`, written to the
   file only when it is not the default. Another value is refused when the file is read, with the line. It is per
   layout, so one event can print a clean map and a map with values.

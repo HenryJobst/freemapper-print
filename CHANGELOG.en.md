@@ -9,6 +9,11 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Fixed
 
+- `check` and `export` name the Purple Pen special objects that do not print yet: registration mark, optional crossing point, temporary construction and image. Since v0.20.0 they were missing on the sheets without a note. `check` exits 1 for them again (ADR 0092).
+- The editor no longer loses steps. If you moved an element with the arrow keys and went on to the next one while the sheet was still being drawn, the waiting steps of the first element were dropped.
+- The editor draws the sheet again when a logo or the team table is saved again. Before, the preview kept the old logo until the project, map or course file changed.
+- The description of a score course lists the controls by points, lowest first, then by code, as Purple Pen does. Before, it went by code only (ADR 0091).
+- The manual describes how a partly flagged leg prints since v0.20.0.
 - The German manual links TOML at `https://toml.io/en/`. The German address `toml.io/de/` no longer exists.
 
 ## [0.20.0] - 2026-12-15

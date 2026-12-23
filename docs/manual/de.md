@@ -1015,7 +1015,7 @@ Der Kasten ist so aufgebaut, wie Purple Pen ihn aufbaut. Er zeigt den Titel der 
 und Anstieg, den Start, je Posten eine Zeile mit Nummer, Code und den Symbolen der Spalten C bis H, Zeilen für
 Pflichtstrecken und Kartenwechsel mit ihrer Länge und das Ziel. Der zweite Titel einer Bahn aus Purple Pen
 bekommt eine eigene Zeile, ein Kartenwechsel („map flip“) die Zeile 15.6. Eine Bahn mit Wertung (Score-Lauf) führt ihre Posten
-nach Code auf, wie Purple Pen es tut. Die Punkte eines Postens stehen in der Spalte, die die Option `score-column` der Bahn nennt (A, wenn sie nichts sagt; B ersetzt den Code, H den Zusatztext, `none` zeigt keine Punkte). Ein Posten ohne Punkte lässt sie leer. Auf der Karte kann der Layout-Schlüssel `score_points` die Punkte hinter den Code schreiben.
+wie Purple Pen auf: nach Punkten, die niedrigsten zuerst, und bei gleichen oder fehlenden Punkten nach Code. Die Punkte eines Postens stehen in der Spalte, die die Option `score-column` der Bahn nennt (A, wenn sie nichts sagt; B ersetzt den Code, H den Zusatztext, `none` zeigt keine Punkte). Ein Posten ohne Punkte lässt sie leer. Auf der Karte kann der Layout-Schlüssel `score_points` die Punkte hinter den Code schreiben.
 
 ![Tabelle mit Titel, Bahn A mit 2,4 km, Start, acht Zeilen mit Nummer, Code und Symbol und der Zielzeile](img/description-box.webp)
 
@@ -1035,7 +1035,8 @@ Noch nicht gemacht:
 
 - Eine Kartenausgabe („map issue“) wird als Start gelesen. Ihre eigene Zeile mit der Länge der Pflichtstrecke zum
   Start fehlt.
-- Eine Strecke, die nur teilweise abgeflaggt ist, wird als nicht abgeflaggt gezeichnet und beschrieben.
+- Eine Strecke, die nur teilweise abgeflaggt ist, wird im abgeflaggten Teil gestrichelt gedruckt, bekommt in der
+  Beschreibung aber keine eigene Zeile.
 - Eine lange Bahn wird nicht auf mehrere Spalten verteilt.
 - Der Kasten hat keine Textspalte neben den Symbolen und keine Legende für eigene Symbole.
 
@@ -1709,7 +1710,7 @@ nicht für den Exit-Code.
 | „Zur Information: Die Projektdatei schaltet die Prüfung mit geografischen Koordinaten ab …“ | `course_georef_check = false` ist gesetzt. |
 | „Zur Information: … nur geografische Koordinaten. Die Georeferenzierung der Karte hat sie platziert.“ | Für diese Posten hat die Bahndatei keine Kartenposition. Prüfen Sie einen davon auf dem Blatt. |
 | „Zur Information: Die Bahndatei hat keine Postenbeschreibungen.“ | Die Datei ist IOF-XML oder eine `.ppen` ohne Beschreibungen. |
-| „Die Bahndatei enthält das Element …, das diese Version nicht liest. Es fehlt auf den Blättern.“ | Das Element fehlt auf den Blättern. Sehen Sie in Ihrem Bahnlegungsprogramm nach, was es ist. |
+| „Die Bahndatei enthält das Element …, das diese Version nicht liest. Es fehlt auf den Blättern.“ | Das Element fehlt auf den Blättern. Sehen Sie in Ihrem Bahnlegungsprogramm nach, was es ist. Beginnt der Name mit `special:`, ist es ein Sonderobjekt aus Purple Pen, das noch nicht gedruckt wird: `registration-mark` (Passermarke), `optional-crossing-point` (optionale Querungsstelle), `temporary-construction` (temporäres Bauwerk), `image` (Bild), `rectangle` oder `ellipse`. Brauchen die Läufer eine Querungsstelle oder ein Bauwerk, zeichnen Sie sie in die Karte ein. |
 | „Zur Information: Die Bahndatei hat Abdeckflächen (White-out). Jede deckt die Karte auf den Bahnen ab, für die sie gilt, außer wenn die Zuordnung einer Bahn eine eigene Abdeckung nennt.“ | Nur zur Information. Das White-out aus Purple Pen deckt die Karte auf den Bahnen ab, für die es in Purple Pen gilt. Prüfen Sie auf den Blättern, ob das so gewollt ist; eine eigene Abdeckung in der Zuordnung ersetzt es für diese Bahn. |
 | „Die Bahn … hat … Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. …“ | Wählen Sie die Varianten, die gedruckt werden sollen: `variations = ["…"]` in der Zuordnung der Bahn, `export --course "…" --variant CODE` oder eine Staffelzuordnung unter `[sources] assignments` (Kapitel 8, „Gabelungen und Schleifen“). Bei bis zu 50 Varianten nennt der Hinweis die Codes, sonst zeigt `check` die ersten zehn in seiner Zeile zur Bahn. |
 | „Die Bahn … hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb wird sie nicht gedruckt: …“ | Der Grund folgt. Entweder ist der Aufbau in der Datei kaputt (öffnen Sie sie in Purple Pen und speichern Sie sie neu), oder die Bahn hat eine Form, für deren Buchstaben das Programm kein Beispiel von Purple Pen hat, etwa eine Schleife in einer Schleife. Der IOF-XML-Export von Purple Pen schreibt jede Variante als eigene Bahn, ohne Postenbeschreibungen. |

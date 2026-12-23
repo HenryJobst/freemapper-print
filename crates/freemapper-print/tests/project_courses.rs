@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use freemapper_print::course::NumberPlacement;
 use freemapper_print::course::fit::{FitError, SkipReason, YAxis};
+use freemapper_print::course::{CourseNote, NumberPlacement};
 use freemapper_print::courses::{
     CorrectionScope, CourseLoadError, LayoutNote, LoadedCourses, MaskNote, MaskRef, Stale,
     base_changed, layout_for, load_courses, mask_for,
@@ -607,6 +607,50 @@ fn white_out_masks(specials: &str) -> Vec<Vec<String>> {
         .iter()
         .map(|c| mask_ids(&lp.project, &loaded, c))
         .collect()
+}
+
+#[test]
+fn special_objects_that_print_does_not_draw_are_named() {
+    let special = |id: u32, kind: &str, body: &str| {
+        format!(
+            "<special-object id=\"{id}\" kind=\"{kind}\"><location x=\"-80\" y=\"40\" />\
+             <location x=\"-70\" y=\"30\" /><location x=\"-70\" y=\"40\" />{body}\
+             <courses all=\"true\" /></special-object>\n"
+        )
+    };
+    let specials = [
+        special(1, "registration-mark", ""),
+        special(2, "optional-crossing-point", ""),
+        special(3, "temporary-construction", ""),
+        special(4, "temporary-construction", ""),
+        special(5, "image", "<image-data format=\"png\">AAAA</image-data>"),
+        // Drawn, or placed by print itself: no note.
+        special(6, "out-of-bounds", ""),
+        special(7, "descriptions", ""),
+    ]
+    .concat();
+    let (_d, path) = ppen_dir(&specials, "");
+    let lp = project::load(&path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let loaded = load_courses(&lp, &map).unwrap().unwrap();
+    // Each kind once, under the name an unread kind has too.
+    let named: Vec<&str> = loaded
+        .notes
+        .iter()
+        .filter_map(|n| match n {
+            CourseNote::UnknownElement(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            "special:registration-mark",
+            "special:optional-crossing-point",
+            "special:temporary-construction",
+            "special:image",
+        ]
+    );
 }
 
 #[test]

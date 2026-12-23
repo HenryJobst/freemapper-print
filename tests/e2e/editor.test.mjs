@@ -290,6 +290,46 @@ test("arrow keys move 0.5 mm, Shift+arrow 5 mm, on a course sheet and on a layou
     assert.equal(await page.locator("#confirm").evaluate((d) => d.open), false, "asked only once");
   }));
 
+test("steps of two elements all arrive while the sheet is still being drawn", { skip, timeout: 120000 }, () =>
+  withEditor(async (page) => {
+    const select = async (id) => {
+      await page.locator(`#pane-tree [role=treeitem][data-key="element:${id}"]`).click();
+      await page.locator("#props h3").filter({ hasText: `Element ${id}` }).waitFor();
+      await page.locator("#sheet").focus();
+    };
+    // Both elements are shared: the page asks once for each, before the test proper.
+    for (const id of ["title", "scale_check_bar"]) {
+      await select(id);
+      await page.keyboard.press("ArrowRight");
+      await page.locator("#confirm").getByText(`${id} belongs to every layout`).waitFor();
+      await step(page, "Changed.", () => page.click("#confirm-yes"));
+    }
+    const offset = (id) => elementOffset(projectText(), "[[shared]]", id);
+    assert.deepEqual([offset("title"), offset("scale_check_bar")], [[2.5, 2], [1.5, 2]]);
+
+    // A large map: no drawing ends before the last key is pressed.
+    let draw;
+    const drawn = new Promise((resolve) => (draw = resolve));
+    await page.route("**/api/preview*", async (route) => {
+      await drawn;
+      await route.continue();
+    });
+    await select("title");
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowRight");
+    await select("scale_check_bar");
+    await page.keyboard.press("ArrowUp");
+    await select("title");
+    await page.keyboard.press("ArrowDown");
+    draw();
+
+    const want = [[4, 2.5], [1.5, 2.5]];
+    const end = Date.now() + TIMEOUT;
+    const now = () => [offset("title"), offset("scale_check_bar")];
+    while (JSON.stringify(now()) !== JSON.stringify(want) && Date.now() < end) await page.waitForTimeout(100);
+    assert.deepEqual(now(), want, "no step is lost");
+    await page.unrouteAll({ behavior: "wait" });
+  }));
+
 test("the box stops at the page edge", { skip, timeout: 120000 }, () =>
   withEditor(async (page) => {
     // The box of course A sits 12 mm from the right and the top edge; the mouse goes 40 mm past both.
