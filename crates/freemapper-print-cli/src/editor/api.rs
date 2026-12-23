@@ -17,6 +17,7 @@ use axum::extract::{Path as UrlPath, Request};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use fluent_bundle::FluentArgs;
+use freemapper_print::project::LoadedProject;
 use freemapper_print::web::{REVISION_HEADER, refused, revision, stale, texts_language};
 use serde::Deserialize;
 
@@ -36,7 +37,8 @@ struct Cached {
 }
 
 /// What a sheet depends on: the project file's revision (core `revision` of its bytes) and the signature of the
-/// map and course file it names (length and modification time), so a map saved again is noticed too.
+/// files it names, such as map, course file and logos (length and modification time), so a map saved again is
+/// noticed too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Stamp {
     pub(super) revision: String,
@@ -156,22 +158,13 @@ impl Api {
             })
     }
 
-    /// The signature of the map and the course file the project names: length and modification time of each.
+    /// The signature of the files the project names ([`named_files`]): length and modification time of each.
     /// Best effort: a project that does not load has the signature `unreadable`, and the next read says why.
     fn sources(&self) -> String {
         let Ok(loaded) = ops::load_project(&self.project) else {
             return "unreadable".to_owned();
         };
-        let mut files = vec![loaded.map_path()];
-        files.extend(
-            loaded
-                .project
-                .sources
-                .courses
-                .as_ref()
-                .map(|p| loaded.resolve(p)),
-        );
-        files
+        named_files(&loaded)
             .iter()
             .map(|file| match std::fs::metadata(file) {
                 Ok(meta) => {
@@ -482,8 +475,8 @@ pub(super) fn json(value: &serde_json::Value) -> Response {
         .into_response()
 }
 
-/// `GET api/revision`: `{ revision, sources, can_undo, can_redo }`: the revision of the project file and the signature of the map and
-/// course file it names, as they are now. The page reads the project again when either changes.
+/// `GET api/revision`: `{ revision, sources, can_undo, can_redo }`: the revision of the
+/// project file and the signature of the files it names, as they are now. The page reads the project again when either changes.
 pub(super) async fn get_revision(Current(api): Current, headers: HeaderMap) -> Response {
     let lang = api.lang(&headers);
     let project = api.project.clone();
@@ -977,31 +970,29 @@ fn scrub_notes(text: &str, project: &std::path::Path) -> String {
     scrub_tokens(&scrub_known(text, project), true)
 }
 
+/// Every file the project names: the map, the course file, the team table and the files of the elements (logos).
+fn named_files(loaded: &LoadedProject) -> Vec<std::path::PathBuf> {
+    let project = &loaded.project;
+    let sources = [&project.sources.courses, &project.sources.assignments];
+    let elements = project
+        .layouts
+        .iter()
+        .flat_map(|l| l.elements.iter())
+        .chain(project.shared.iter());
+    let named = sources
+        .into_iter()
+        .flatten()
+        .chain(elements.filter_map(|e| e.file.as_ref()));
+    std::iter::once(loaded.map_path())
+        .chain(named.map(|p| loaded.resolve(p)))
+        .collect()
+}
+
 /// `text` without the paths of the project folder and of the files the project names, and nothing else.
 fn scrub_known(text: &str, project: &std::path::Path) -> String {
     let mut files: Vec<std::path::PathBuf> = vec![project.to_path_buf()];
     if let Ok(loaded) = ops::load_project(project) {
-        files.push(loaded.map_path());
-        files.extend(
-            loaded
-                .project
-                .sources
-                .courses
-                .as_ref()
-                .map(|p| loaded.resolve(p)),
-        );
-        // The logos and other files the elements name, wherever they lie.
-        let elements = loaded
-            .project
-            .layouts
-            .iter()
-            .flat_map(|l| l.elements.iter())
-            .chain(loaded.project.shared.iter());
-        files.extend(
-            elements
-                .filter_map(|e| e.file.as_ref())
-                .map(|f| loaded.resolve(f)),
-        );
+        files.extend(named_files(&loaded));
     }
     // The longest first, so a folder never cuts the middle of a file's path.
     let mut paths: Vec<(String, String)> = files

@@ -83,8 +83,8 @@ const host = {
   acceptProposal: (conflict) => acceptProposal(conflict),
 };
 
-// A move: the shift (mm) not yet sent, and whether a request is on its way.
-const moves = { pending: null, sending: false };
+// The moves: the shifts (mm) not yet sent, in order, and whether a request is on its way.
+const moves = { waiting: [], sending: false };
 // The two steps of every move: a drag snaps to SNAP_MM and an arrow key moves by it; Shift+arrow moves by JUMP_MM.
 const SNAP_MM = 0.5;
 const JUMP_MM = 5.0;
@@ -546,10 +546,13 @@ function confirmShared(id) {
   });
 }
 
-// Sends a shift of the element; shifts that arrive while one is on its way are added up and sent next. The control
+// Sends a shift of the element. Shifts that arrive while one is on its way wait in order, each for the sheet it was
+// made on; shifts of one element that follow each other are added up and sent as one. The control
 // description of a course sheet fixes the course's own placement row at the shifted spot; every other element moves
 // its anchor (a shared one in every layout, after asking).
 async function moveElement(id, dx, dy) {
+  const course = state.shown.course;
+  const layout = state.shown.layout || state.layout;
   const description = isCourseDescription(id);
   if (description && !state.description.own_layout) {
     // The row's anchor belongs to the page of the course's own layout.
@@ -560,20 +563,21 @@ async function moveElement(id, dx, dy) {
     await refresh();
     return;
   }
-  const same = moves.pending?.id === id;
-  moves.pending = { id, description, dx: (same ? moves.pending.dx : 0) + dx, dy: (same ? moves.pending.dy : 0) + dy };
+  const last = moves.waiting.at(-1);
+  if (last && last.id === id && last.course === course && last.layout === layout) {
+    last.dx += dx;
+    last.dy += dy;
+  } else {
+    moves.waiting.push({ id, description, course, layout, dx, dy });
+  }
   if (moves.sending) return;
   moves.sending = true;
   try {
-    while (moves.pending) {
-      const next = moves.pending;
-      moves.pending = null;
-      const layout = state.shown.layout || state.layout;
-      if (next.description) {
-        await write("set_description_placement", { course: state.shown.course, layout, dx_mm: next.dx, dy_mm: next.dy });
-      } else {
-        await write("move_element", { layout, id: next.id, dx_mm: next.dx, dy_mm: next.dy });
-      }
+    while (moves.waiting.length) {
+      const next = moves.waiting.shift();
+      const shift = { layout: next.layout, dx_mm: next.dx, dy_mm: next.dy };
+      if (next.description) await write("set_description_placement", { course: next.course, ...shift });
+      else await write("move_element", { id: next.id, ...shift });
     }
   } finally {
     moves.sending = false;
@@ -739,7 +743,7 @@ async function openEditor() {
 }
 
 // The project file may change under the page (a text editor, an MCP session): the page says so and reads it again
-// when the person asks. A changed map or course file only draws the sheet again.
+// when the person asks. Another changed file (map, courses, a logo) only draws the sheet again.
 async function poll() {
   if (state.closed || state.writing || document.hidden) return;
   const known = state.revision;
@@ -819,7 +823,6 @@ async function refresh() {
   }
 }
 
-// One change: `POST api/op/{name}` with the revision the page last saw. Returns whether it was made.
 // What the last click on the frames button did, in words.
 let framesMessage = null;
 
@@ -862,6 +865,7 @@ function framesSection() {
   return section;
 }
 
+// One change: `POST api/op/{name}` with the revision the page last saw. Returns whether it was made.
 async function write(name, body) {
   state.writing = true;
   try {
