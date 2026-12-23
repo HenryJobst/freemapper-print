@@ -535,6 +535,26 @@ fn decode_raster(bytes: &[u8], format: ImageFormat) -> Result<RasterImage, LogoS
     })
 }
 
+/// The PNG or JPEG in the base64 text `data`, as a course file holds it. White space in the text is skipped. `None`
+/// for another format, a damaged image, one above the limits of a logo or one with more than `pixels_left`.
+/// Takes the pixels off `pixels_left` before it decodes them, so an image that turns out damaged counts as well.
+pub(crate) fn embedded_image(data: &str, pixels_left: &mut u64) -> Option<RasterImage> {
+    use base64::Engine;
+    let text: String = data.split_ascii_whitespace().collect();
+    if text.len() as u64 / 4 * 3 > MAX_FILE_BYTES {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .ok()?;
+    let format = image::guess_format(&bytes)
+        .ok()
+        .filter(|f| matches!(f, ImageFormat::Png | ImageFormat::Jpeg))?;
+    let (width, height) = raster_size(&bytes, format).ok()?;
+    *pixels_left = pixels_left.checked_sub(u64::from(width) * u64::from(height))?;
+    decode_raster(&bytes, format).ok()
+}
+
 /// An SVG parsed into paths, with its work count ([`svg_check::check_svg`]). Entities and the allow-list (`svg_check`) are checked on the XML
 /// before `usvg` resolves it, so a file that is refused never reaches `usvg`. Embedded images are
 /// never loaded, external files never read.
@@ -2745,5 +2765,25 @@ mod tests {
             }]
         );
         assert_eq!(fills(&items).len(), 4);
+    }
+
+    #[test]
+    fn a_damaged_embedded_image_counts_against_the_pixels_left() {
+        use base64::Engine;
+        let mut png = Vec::new();
+        image::GrayImage::from_fn(64, 64, |x, y| image::Luma([(x * 37 + y * 91) as u8]))
+            .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        let text = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let mut left = 10_000;
+        assert!(embedded_image(&text(&png), &mut left).is_some());
+        assert_eq!(left, 10_000 - 4096);
+        // The header is whole, the pixels end in the middle.
+        let cut = text(&png[..png.len() / 2]);
+        assert!(embedded_image(&cut, &mut left).is_none());
+        assert_eq!(left, 10_000 - 2 * 4096);
+        // Not enough left for a third one: nothing is decoded and nothing taken off.
+        assert!(embedded_image(&text(&png), &mut left).is_none());
+        assert_eq!(left, 10_000 - 2 * 4096);
     }
 }

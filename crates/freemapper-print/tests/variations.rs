@@ -985,6 +985,7 @@ fn plain_courses_render_the_same_through_the_variation_loader() {
             mask_notes: new.mask_notes.clone(),
             variations: Vec::new(),
             variation_notes: Vec::new(),
+            looks: new.looks.clone(),
         };
         // Equal loaded courses draw equal sheets; one sheet per project shows it in PDF bytes, and every PDF of
         // the examples is compared in a release build before a merge (the debug build takes seconds per sheet).

@@ -134,3 +134,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0091](0091-score-points-on-the-sheet.md) | Score points on the sheet | Accepted | 2026-12-15 |
 | [0092](0092-special-objects-that-do-not-print-are-named.md) | Special objects that do not print are named | Accepted | 2026-12-23 |
 | [0093](0093-map-issue-point-and-partly-flagged-legs-in-the-description.md) | Map issue point and partly flagged legs on the sheet | Accepted | 2026-12-23 |
+| [0094](0094-special-objects-print-as-in-purple-pen.md) | Special objects print as in Purple Pen | Accepted, narrows ADR 0092 | 2026-12-23 |

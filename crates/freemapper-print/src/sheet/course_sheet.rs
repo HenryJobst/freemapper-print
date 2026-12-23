@@ -13,7 +13,7 @@ use crate::describe::{DescriptionHeader, description_box, has_descriptions, move
 use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
-use crate::overprint::{applies, control_count, on_map, overprint_styled};
+use crate::overprint::{SpecialLooks, applies, control_count, on_map, overprint_with_looks};
 use crate::print::Orientation;
 use crate::project::{
     Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec, LoadedProject,
@@ -272,7 +272,7 @@ pub fn render_course_sheet(
         .map(|n| (n.resolved.control.clone(), n.centre))
         .collect();
     page.overprint = on_map(
-        overprint_styled(
+        overprint_with_looks(
             course,
             event,
             &centres,
@@ -280,6 +280,10 @@ pub fn render_course_sheet(
             &sizes,
             cf,
             layout.score_points.label_style(),
+            Some(SpecialLooks {
+                styles: &courses.looks.styles,
+                images: &courses.looks.images,
+            }),
         ),
         project.rules.purple_cmyk(),
         &page.colours,
@@ -295,6 +299,11 @@ pub fn render_course_sheet(
         .map(|m| map_clip(m.mask(), page.clip, map_to_page))
         .collect();
 
+    for font in courses.looks.replaced_fonts(event, &course.name) {
+        if !report.print.substituted_fonts.contains(&font) {
+            report.print.substituted_fonts.push(font);
+        }
+    }
     report.numbers = centres.clone();
     report.number_anchors = placed.numbers.iter().map(|n| n.anchor).collect();
     debug_assert_eq!(report.numbers.len(), report.number_anchors.len());
@@ -936,9 +945,23 @@ fn special_points(special: &Special<MapCoord>, course: &str) -> Vec<MapCoord> {
         {
             path.clone()
         }
+        Special::TemporaryConstruction { rings, courses, .. } if applies(courses, course) => {
+            rings.iter().flatten().copied().collect()
+        }
+        Special::Rectangle {
+            from, to, courses, ..
+        }
+        | Special::Ellipse {
+            from, to, courses, ..
+        }
+        | Special::Image {
+            from, to, courses, ..
+        } if applies(courses, course) => vec![*from, *to],
         Special::FirstAid { pt, courses, .. }
         | Special::Water { pt, courses, .. }
         | Special::Text { pt, courses, .. }
+        | Special::OptionalCrossing { pt, courses, .. }
+        | Special::RegistrationMark { pt, courses, .. }
             if applies(courses, course) =>
         {
             vec![*pt]

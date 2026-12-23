@@ -5,15 +5,18 @@
 //! are reported, never dropped. This module sits above [`crate::course`], which knows nothing of the project
 //! file, so that `course` can move into a crate of its own (ADR 0039).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::course::fit::{FitError, FitNote, FitOptions};
 use crate::course::model::{
     ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS, NumberPlacement,
 };
-use crate::course::{CourseError, CourseNote, fit, read_iof_xml, read_ppen_with_variations};
-use crate::course::{CourseFilter, RawEvent, Special};
+use crate::course::{
+    CourseError, CourseNote, fit, read_iof_xml, read_ppen_styled, read_ppen_with_variations,
+};
+use crate::course::{CourseFilter, RawEvent, Special, SpecialStyles};
 use crate::course::{
     TeamAssignments, Variations, read_team_assignments, share_specials, variation_name,
 };
@@ -22,6 +25,7 @@ use crate::omap::MapCoord;
 use crate::omap::MapDocument;
 use crate::overprint::applies;
 use crate::project::{LayoutSpec, LoadedProject, NumberCorrection, Project, white_out_id};
+use crate::render::page::RasterImage;
 use crate::variations::{
     CourseVariations, FIRST_CODES, VariantRequest, VariationNote, has_code, split_variation_name,
 };
@@ -49,7 +53,54 @@ pub struct LoadedCourses {
     pub variations: Vec<CourseVariations>,
     /// What the choice of variations found.
     pub variation_notes: Vec<VariationNote>,
+    /// The look of the special objects of `event` and their images.
+    pub looks: SpecialLook,
 }
+
+/// What the special objects of a course file look like, keyed by their index in `FittedEvent::specials`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SpecialLook {
+    pub styles: SpecialStyles,
+    /// The images that could be decoded.
+    pub images: BTreeMap<usize, Arc<RasterImage>>,
+}
+
+impl SpecialLook {
+    /// Decodes the images of `event`, at most [`MAX_SPECIAL_IMAGE_PIXELS`] pixels in all.
+    fn new(event: &FittedEvent, styles: SpecialStyles) -> Self {
+        let mut left = MAX_SPECIAL_IMAGE_PIXELS;
+        let images = event
+            .specials
+            .iter()
+            .enumerate()
+            .filter_map(|(i, special)| {
+                let Special::Image { data_base64, .. } = special else {
+                    return None;
+                };
+                let image = crate::sheet::logo::embedded_image(data_base64, &mut left)?;
+                Some((i, Arc::new(image)))
+            })
+            .collect();
+        SpecialLook { styles, images }
+    }
+
+    /// The fonts of the texts on the sheet of `course` that the embedded font replaces, sorted.
+    pub(crate) fn replaced_fonts(&self, event: &FittedEvent, course: &str) -> BTreeSet<String> {
+        self.styles
+            .texts
+            .iter()
+            .filter(|(i, look)| {
+                event.specials.get(**i).is_some_and(
+                    |s| matches!(s, Special::Text { courses, .. } if applies(courses, course)),
+                ) && crate::render::fonts::substituted(&look.font)
+            })
+            .map(|(_, look)| look.font.clone())
+            .collect()
+    }
+}
+
+/// Most pixels the images of one course file may have together: two of the largest logos.
+const MAX_SPECIAL_IMAGE_PIXELS: u64 = 50_000_000;
 
 /// Where a number correction applies.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +254,8 @@ pub struct CourseFile {
     pub file: String,
     pub raw: RawEvent,
     pub variations: Variations,
+    /// The look of the special objects of `raw`; empty for an IOF XML file.
+    pub styles: SpecialStyles,
     pub teams: Option<TeamAssignments>,
 }
 
@@ -225,11 +278,14 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
     };
     let bytes = read_capped(&path, &file)?;
     let read = if ppen {
-        read_ppen_with_variations(&bytes)
+        // Both readers give the same event, so the styles fit the special objects of the first.
+        read_ppen_with_variations(&bytes).and_then(|(raw, variations)| {
+            read_ppen_styled(&bytes).map(|(_, styles)| (raw, variations, styles))
+        })
     } else {
-        read_iof_xml(&bytes).map(|raw| (raw, Variations::default()))
+        read_iof_xml(&bytes).map(|raw| (raw, Variations::default(), SpecialStyles::default()))
     };
-    let (raw, variations) = read.map_err(|source| CourseLoadError::Read {
+    let (raw, variations, styles) = read.map_err(|source| CourseLoadError::Read {
         file: file.clone(),
         source,
     })?;
@@ -249,6 +305,7 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
         file,
         raw,
         variations,
+        styles,
         teams,
     }))
 }
@@ -275,6 +332,7 @@ pub fn fit_course_file(
         file,
         mut raw,
         variations: read,
+        styles,
         ..
     } = file;
     let variations = expand_chosen(
@@ -330,7 +388,8 @@ pub fn fit_course_file(
     ));
     let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
     let mut notes = fitted.event.notes.clone();
-    for note in undrawn_specials(&fitted.event) {
+    let looks = SpecialLook::new(&fitted.event, styles);
+    for note in undrawn_specials(&fitted.event, &looks) {
         if !notes.contains(&note) {
             notes.push(note);
         }
@@ -344,6 +403,7 @@ pub fn fit_course_file(
         mask_notes,
         variations,
         variation_notes,
+        looks,
     })
 }
 
@@ -815,30 +875,38 @@ pub fn mask_for<'a>(
 
 /// A note for every special object the reader reads and the print does not draw, named as the reader names a kind
 /// it does not know (ADR 0092). The match lists every kind, so a new one in the core has to be sorted in here.
-fn undrawn_specials(event: &FittedEvent) -> impl Iterator<Item = CourseNote> {
-    event.specials.iter().filter_map(|special| {
-        let kind = match special {
-            Special::RegistrationMark { .. } => "registration-mark",
-            Special::OptionalCrossing { .. } => "optional-crossing-point",
-            Special::TemporaryConstruction { .. } => "temporary-construction",
-            Special::Image { .. } => "image",
-            // The print puts the description box where the layout says, not where Purple Pen has it.
-            Special::Descriptions { .. }
-            | Special::OutOfBounds { .. }
-            | Special::Dangerous { .. }
-            | Special::ForbiddenRoute { .. }
-            | Special::Boundary { .. }
-            | Special::MarkedRoute { .. }
-            | Special::FirstAid { .. }
-            | Special::Water { .. }
-            | Special::Text { .. }
-            | Special::Line { .. }
-            | Special::Rectangle { .. }
-            | Special::Ellipse { .. }
-            | Special::WhiteOut { .. } => return None,
-        };
-        Some(CourseNote::UnknownElement(format!("special:{kind}")))
-    })
+fn undrawn_specials(event: &FittedEvent, looks: &SpecialLook) -> impl Iterator<Item = CourseNote> {
+    event
+        .specials
+        .iter()
+        .enumerate()
+        .filter_map(|(i, special)| {
+            let kind = match special {
+                // Neither PNG nor JPEG, damaged or too large.
+                Special::Image { .. } if !looks.images.contains_key(&i) => "image",
+                // The print puts the description box where the layout says, not where Purple Pen has it.
+                Special::Descriptions { .. }
+                | Special::Image { .. }
+                | Special::RegistrationMark { .. }
+                | Special::OptionalCrossing { .. }
+                | Special::TemporaryConstruction { .. }
+                | Special::OutOfBounds { .. }
+                | Special::Dangerous { .. }
+                | Special::ForbiddenRoute { .. }
+                | Special::Boundary { .. }
+                | Special::MarkedRoute { .. }
+                | Special::FirstAid { .. }
+                | Special::Water { .. }
+                | Special::Text { .. }
+                | Special::Line { .. }
+                | Special::Rectangle { .. }
+                | Special::Ellipse { .. }
+                | Special::WhiteOut { .. } => return None,
+            };
+            Some(CourseNote::UnknownElement(format!("special:{kind}")))
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 /// The white-outs of `event` as mask variants `whiteout-1`, `whiteout-2` … in file order. The first ring is the
