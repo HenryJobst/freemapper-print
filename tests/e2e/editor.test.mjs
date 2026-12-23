@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import test, { after, before } from "node:test";
+import test, { after, beforeEach } from "node:test";
 import { chromium } from "playwright-core";
 
 const env = (name) => process.env[name] ?? "";
@@ -31,8 +31,10 @@ const ORIGINAL = skip ? "" : fs.readFileSync(path.join(FIXTURE, "freemapper-prin
 const TIMEOUT = 60000;
 let browser;
 
-before(async () => {
-  if (!skip) browser = await chromium.launch({ executablePath: CHROME, headless: true });
+// Not in `before`: Node runs that even when a name filter leaves out every test of the file, but then never runs
+// `after`, and the open browser keeps the run from ending.
+beforeEach(async () => {
+  if (!skip) browser ??= await chromium.launch({ executablePath: CHROME, headless: true });
 });
 
 after(async () => {

@@ -7,6 +7,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- `scripts/e2e.sh` endet auch dann von selbst, wenn ein Namensfilter alle Tests einer Datei auslässt. Vorher blieb ein Chrome offen, und das Skript hing.
+
 ## [0.20.1] - 2026-12-23
 
 ### Behoben

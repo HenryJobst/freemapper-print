@@ -7,6 +7,10 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/e2e.sh` also ends by itself when a name filter leaves out every test of a file. Before, a Chrome stayed open and the script hung.
+
 ## [0.20.1] - 2026-12-23
 
 ### Fixed

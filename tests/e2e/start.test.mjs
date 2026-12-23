@@ -15,7 +15,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test, { after, before } from "node:test";
+import test, { after, beforeEach } from "node:test";
 import { chromium } from "playwright-core";
 
 const env = (name) => process.env[name] ?? "";
@@ -31,8 +31,10 @@ let home;
 let documents;
 const programs = [];
 
-before(async () => {
-  if (skip) return;
+// Not in `before`: Node runs that even when a name filter leaves out every test of the file, but then never runs
+// `after`, and the open browser keeps the run from ending.
+beforeEach(async () => {
+  if (skip || browser) return;
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
   home = fs.mkdtempSync(path.join(os.tmpdir(), "freemapper-print-e2e-start."));
   documents = path.join(home, "Documents");
