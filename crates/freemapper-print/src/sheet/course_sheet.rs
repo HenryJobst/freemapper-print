@@ -795,6 +795,8 @@ fn course_circles<'a>(
     sf: f64,
 ) -> Vec<(&'a str, Pt, f64)> {
     use crate::course::ControlKind;
+    use crate::course::extras::MapIssueAt;
+    use crate::overprint::{MAP_ISSUE_LENGTH_MM, MAP_ISSUE_WIDTH_MM};
     let half_line = sizes.line_width_mm / 2.0;
     course
         .stops
@@ -806,6 +808,17 @@ fn course_circles<'a>(
                 None | Some(ControlKind::MapExchange) => control.kind,
                 Some(k) => k,
             };
+            if kind == ControlKind::Start
+                && let Some(place) = control.map_issue
+            {
+                // The bar of a map issue point; one elsewhere on its route draws nothing here.
+                let reach = (MAP_ISSUE_LENGTH_MM / 2.0).hypot(MAP_ISSUE_WIDTH_MM / 2.0);
+                return (place == MapIssueAt::Beginning).then_some((
+                    stop.control.as_str(),
+                    at,
+                    reach * sf,
+                ));
+            }
             let r = match kind {
                 ControlKind::Control => sizes.circle_diameter_mm / 2.0,
                 ControlKind::Finish => sizes.finish_outer_mm / 2.0,
@@ -2725,6 +2738,36 @@ pub(crate) mod tests {
         let (masked, _) = ppen_sheet(&hidden_but(AROUND_31), "Kurz", |_| {});
         assert_eq!(plain.overprint.lower, masked.overprint.lower);
         assert_eq!(plain.overprint.upper, masked.overprint.upper);
+    }
+
+    #[test]
+    fn a_leg_flagged_in_part_counts_under_a_mask_with_that_part_only() {
+        use crate::course::{LegFlagKind, LegFlagPart};
+        // The window around 31 hides the start of the leg S1-31 and shows its end; the bend is hidden.
+        let run = |kind: LegFlagKind| {
+            let (_, report) = ppen_sheet(&hidden_but(AROUND_31), "Kurz", |courses| {
+                let event = &mut courses.event;
+                let start = event.controls.iter().find(|c| c.code == "S1").unwrap();
+                let to = event.controls.iter().find(|c| c.code == "31").unwrap();
+                let (a, b) = (start.position.unwrap(), to.position.unwrap());
+                // Ten map mm short of control 31, inside the window.
+                let d = f64::from(b.x - a.x).hypot(f64::from(b.y - a.y));
+                let near = |p: i32, q: i32| q - (f64::from(q - p) / d * 10_000.0).round() as i32;
+                let at = MapCoord::new(near(a.x, b.x), near(a.y, b.y));
+                let c = event.courses.iter_mut().find(|c| c.name == "Kurz").unwrap();
+                c.legs[0].bends = vec![at];
+                c.legs[0].flag_part = Some(LegFlagPart { kind, at });
+            });
+            report
+                .notes
+                .iter()
+                .any(|n| matches!(n, SheetNote::OverprintInMaskedArea { .. }))
+        };
+        assert!(
+            run(LegFlagKind::Beginning),
+            "its flagged beginning is hidden"
+        );
+        assert!(!run(LegFlagKind::End), "its flagged end is in the window");
     }
 
     #[test]

@@ -33,7 +33,7 @@
 
 pub mod symbols;
 
-use crate::course::{ControlKind, Course, CourseKind, FittedEvent};
+use crate::course::{ControlKind, Course, CourseKind, FittedEvent, LegFlagKind};
 use crate::omap::MapCoord;
 use crate::project::SheetLang;
 use crate::render::fonts::{ASCENT, DESCENT, face, text_width};
@@ -260,8 +260,8 @@ fn score_box(column: crate::course::ScoreColumn) -> Option<usize> {
 }
 
 /// The stops of `course` in the order of their rows: file order, and for a score course the order of Purple
-/// Pen's `CourseView.CreateScoreCourseView` (commit 201417f): by control kind (start, map exchange, control; the
-/// enum order of `ControlPointKind`, map issue points read as starts), then by points (upwards, none
+/// Pen's `CourseView.CreateScoreCourseView` (commit 201417f): by control kind (map issue point, start, map exchange,
+/// control; the enum order of `ControlPointKind`), then by points (upwards, none
 /// counts as 0), then by code ([`compare_codes`]), then by control id. Purple Pen gives starts and map exchanges no code, so they
 /// compare equal there and go by control id; the position of the control in the file stands in for its id.
 fn order(course: &Course<MapCoord>, event: &FittedEvent, score: bool) -> Vec<usize> {
@@ -273,11 +273,12 @@ fn order(course: &Course<MapCoord>, event: &FittedEvent, score: bool) -> Vec<usi
         let code = &course.stops[i].control;
         event.controls.iter().position(|c| &c.code == code)
     };
-    let rank = |i: usize| match control(i).map(|k| event.controls[k].kind) {
-        Some(ControlKind::Start) => 0,
-        Some(ControlKind::MapExchange) => 1,
-        Some(ControlKind::Control) => 2,
-        _ => 3,
+    let rank = |i: usize| match control(i).map(|k| &event.controls[k]) {
+        Some(c) if c.is_map_issue() => 0,
+        Some(c) if c.kind == ControlKind::Start => 1,
+        Some(c) if c.kind == ControlKind::MapExchange => 2,
+        Some(c) if c.kind == ControlKind::Control => 3,
+        _ => 4,
     };
     let points = |i: usize| course.stops[i].points.unwrap_or(0);
     order.sort_by(|&a, &b| {
@@ -285,7 +286,7 @@ fn order(course: &Course<MapCoord>, event: &FittedEvent, score: bool) -> Vec<usi
             .cmp(&rank(b))
             .then_with(|| points(a).cmp(&points(b)))
             .then_with(|| {
-                if rank(a) == 2 && rank(b) == 2 {
+                if rank(a) == 3 && rank(b) == 3 {
                     compare_codes(&course.stops[a].control, &course.stops[b].control)
                 } else {
                     std::cmp::Ordering::Equal
@@ -373,11 +374,23 @@ fn rows(
             Some(k) => k,
         })
     };
-    let leg_m = |i: usize| -> Option<f64> {
+    let is_issue = |i: usize| {
+        kind_of(i) == Some(ControlKind::Start) && control_of(i).is_some_and(|c| c.is_map_issue())
+    };
+    // The length of leg `i`; `flagged` stops at the bend up to which its beginning is flagged.
+    let length_m = |i: usize, flagged: bool| -> Option<f64> {
         let leg = course.legs.get(i)?;
         let mut points = vec![control_of(i)?.position?];
         points.extend(&leg.bends);
         points.push(control_of(i + 1)?.position?);
+        let part = leg
+            .flag_part
+            .filter(|p| flagged && !leg.marked_route && p.kind == LegFlagKind::Beginning);
+        if let Some(part) = part
+            && let Some(bend) = leg.bends.iter().position(|b| *b == part.at)
+        {
+            points.truncate(bend + 2);
+        }
         let mm: f64 = points
             .windows(2)
             .map(|w| {
@@ -388,6 +401,7 @@ fn rows(
             .sum();
         Some(mm * f64::from(map_scale) / 1000.0)
     };
+    let leg_m = |i: usize| length_m(i, false);
     // The same numbers as on the map: the overprint counts from the course's first control number.
     let mut number = u64::from(course.first_control_number).saturating_sub(1);
     let n = course.stops.len();
@@ -407,12 +421,22 @@ fn rows(
         let column = |c: usize| columns.and_then(|d| d.columns[c].clone());
         if shown {
             match kind {
+                ControlKind::Start if is_issue(i) => {
+                    let id = column(0).unwrap_or_else(|| "13.6".into());
+                    rows.push(Row::Instruction {
+                        symbol: known(&id, standard, unknown),
+                        text: leg_m(i).map(distance_text).unwrap_or_default(),
+                    });
+                }
                 ControlKind::Finish => {
-                    let marked = i > 0 && course.legs.get(i - 1).is_some_and(|l| l.marked_route);
-                    let id = if marked {
-                        "14.1".to_string()
-                    } else {
-                        column(0).unwrap_or_else(|| "14.3".into())
+                    // The way to the finish decides its symbol: flagged whole (14.1) or at its end (14.2).
+                    let last = i.checked_sub(1).and_then(|l| course.legs.get(l));
+                    let id = match last {
+                        Some(l) if l.marked_route => "14.1".to_string(),
+                        Some(l) if l.flag_part.is_some_and(|p| p.kind == LegFlagKind::End) => {
+                            "14.2".to_string()
+                        }
+                        _ => column(0).unwrap_or_else(|| "14.3".into()),
                     };
                     rows.push(Row::Instruction {
                         symbol: known(&id, standard, unknown),
@@ -493,8 +517,13 @@ fn rows(
                 },
             );
         }
-        // A marked route that does not end at the finish or a map exchange.
-        if course.legs.get(i).is_some_and(|l| l.marked_route)
+        // A marked route, or one at the beginning of the leg, that does not end at the finish or a map exchange.
+        // The route from a map issue point stands in the point's own row.
+        let flagged = course.legs.get(i).is_some_and(|l| {
+            l.marked_route || l.flag_part.is_some_and(|p| p.kind != LegFlagKind::End)
+        });
+        if flagged
+            && !is_issue(i)
             && !matches!(
                 next,
                 Some(ControlKind::Finish | ControlKind::MapExchange) | None
@@ -502,7 +531,7 @@ fn rows(
         {
             rows.push(Row::Instruction {
                 symbol: known("13.2", standard, unknown),
-                text: leg_m(i).map(distance_text).unwrap_or_default(),
+                text: length_m(i, true).map(distance_text).unwrap_or_default(),
             });
         }
     }
@@ -801,6 +830,7 @@ pub(crate) mod tests {
                 standard: "2018".into(),
                 column_f_text: None,
             }),
+            map_issue: None,
         }
     }
 
@@ -1070,6 +1100,96 @@ pub(crate) mod tests {
         // The size follows the cell: 5 mm cells give a 40 mm wide box.
         let b5 = boxed(&ev, 5.0);
         assert!(close(b5.element.rect.max.0, 40.0 + 0.25));
+    }
+
+    /// `seven` with a map issue point 100 mm (400 m) before the start.
+    fn with_issue() -> FittedEvent {
+        let mut ev = seven();
+        let mut issue = control("ISSUE1", ControlKind::Start, (-100, 0), [None; 6]);
+        issue.map_issue = Some(crate::course::extras::MapIssueAt::Beginning);
+        let mut cs = std::mem::take(&mut ev.controls);
+        cs.insert(0, issue);
+        let mut ev = event(cs);
+        ev.courses[0].legs[0].marked_route = true;
+        ev
+    }
+
+    fn instructions(b: &DescriptionBox) -> Vec<(&str, &str)> {
+        b.rows
+            .iter()
+            .filter_map(|r| match r {
+                Row::Instruction { symbol, text } => {
+                    Some((symbol.as_deref().unwrap_or(""), text.as_str()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_map_issue_point_has_a_row_with_the_length_to_the_start() {
+        let ev = with_issue();
+        let b = boxed(&ev, 6.0);
+        // One row more than without it, directly before the start; the marked route has no row of its own.
+        assert_eq!(b.rows.len(), boxed(&seven(), 6.0).rows.len() + 1);
+        assert_eq!(instructions(&b), [("13.6", "400 m"), ("14.3", "400 m")]);
+        assert!(
+            matches!(b.rows[2], Row::Instruction { .. }),
+            "{:?}",
+            b.rows[2]
+        );
+        assert!(
+            matches!(&b.rows[3], Row::Control(c) if c[0] == Cell::Symbol("start".into())),
+            "{:?}",
+            b.rows[3]
+        );
+    }
+
+    #[test]
+    fn a_score_course_starts_with_its_map_issue_point() {
+        let mut ev = with_issue();
+        ev.courses[0].kind = CourseKind::Score;
+        // In Purple Pen's order the map issue point comes before the start, whatever the file says.
+        ev.controls.swap(0, 1);
+        let b = boxed(&ev, 6.0);
+        assert_eq!(instructions(&b), [("13.6", "400 m")]);
+        assert!(
+            matches!(b.rows[2], Row::Instruction { .. }),
+            "{:?}",
+            b.rows[2]
+        );
+    }
+
+    #[test]
+    fn a_leg_flagged_in_part_has_the_rows_of_purple_pen() {
+        use crate::course::LegFlagPart;
+        // Control 32 to 33 (100 mm) flagged at its beginning, up to the bend 40 mm on: 160 m. Flagged at its end
+        // it has no row.
+        let at = MapCoord::new(240_000, 0);
+        for (kind, want) in [
+            (
+                LegFlagKind::Beginning,
+                vec![("13.2", "160 m"), ("14.3", "400 m")],
+            ),
+            (LegFlagKind::End, vec![("14.3", "400 m")]),
+        ] {
+            let mut ev = seven();
+            ev.courses[0].legs[2].bends = vec![at];
+            ev.courses[0].legs[2].flag_part = Some(LegFlagPart { kind, at });
+            assert_eq!(instructions(&boxed(&ev, 6.0)), want, "{kind:?}");
+        }
+        // The last leg flagged at its end leads to the funnel: 14.2 with the length of the whole leg.
+        let at = MapCoord::new(750_000, 0);
+        for (kind, symbol) in [(LegFlagKind::End, "14.2"), (LegFlagKind::Beginning, "14.3")] {
+            let mut ev = seven();
+            ev.courses[0].legs[7].bends = vec![at];
+            ev.courses[0].legs[7].flag_part = Some(LegFlagPart { kind, at });
+            assert_eq!(
+                instructions(&boxed(&ev, 6.0)),
+                [(symbol, "400 m")],
+                "{kind:?}"
+            );
+        }
     }
 
     #[test]

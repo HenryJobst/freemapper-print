@@ -627,6 +627,16 @@ fn special_objects_that_print_does_not_draw_are_named() {
         // Drawn, or placed by print itself: no note.
         special(6, "out-of-bounds", ""),
         special(7, "descriptions", ""),
+        special(
+            8,
+            "rectangle",
+            "<appearance line-kind=\"single\" line-width=\"0.5\" />",
+        ),
+        special(
+            9,
+            "ellipse",
+            "<appearance line-kind=\"single\" line-width=\"0.5\" />",
+        ),
     ]
     .concat();
     let (_d, path) = ppen_dir(&specials, "");
@@ -651,6 +661,32 @@ fn special_objects_that_print_does_not_draw_are_named() {
             "special:image",
         ]
     );
+}
+
+#[test]
+fn a_map_issue_point_is_no_start_and_needs_no_note() {
+    let (dir, path) = ppen_dir("", "");
+    let file = dir.path().join("c.ppen");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("kind=\"start\""));
+    std::fs::write(
+        &file,
+        text.replacen("kind=\"start\"", "kind=\"map-issue\"", 1),
+    )
+    .unwrap();
+    let lp = project::load(&path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let loaded = load_courses(&lp, &map).unwrap().unwrap();
+    assert!(
+        !loaded
+            .notes
+            .iter()
+            .any(|n| matches!(n, CourseNote::MapIssueAsStart(_))),
+        "{:?}",
+        loaded.notes
+    );
+    let issues = loaded.event.controls.iter().filter(|c| c.is_map_issue());
+    assert_eq!(issues.count(), 1);
 }
 
 #[test]

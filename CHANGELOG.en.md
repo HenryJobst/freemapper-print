@@ -7,6 +7,16 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Added
+
+- A map issue point from Purple Pen prints as a bar across the marked route to the start, also in the middle of that route. The control description gives it a row of its own with the length to the start. Before, it appeared as a second start. The note that the map issue point is used as the start is gone (#30, ADR 0093).
+- The control description has a row for a leg flagged only at its beginning, with the length of that part. If the last leg is flagged only at its end, the finish row has the symbol 14.2. `check` also reports flagged parts of a leg that lie under a mask (#29, ADR 0093).
+- Rectangles and ellipses from Purple Pen print. A rectangle with rounded corners prints with square ones.
+
+### Changed
+
+- freemapper-core moves to v0.50.0 (core ADR 0059, 0062).
+
 ### Fixed
 
 - `scripts/e2e.sh` also ends by itself when a name filter leaves out every test of a file. Before, a Chrome stayed open and the script hung.

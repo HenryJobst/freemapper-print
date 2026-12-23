@@ -9,11 +9,12 @@
 
 use std::collections::BTreeMap;
 
-use crate::course::{ControlKind, Course, CourseKind, FittedEvent, Special};
+use crate::course::extras::MapIssueAt;
+use crate::course::{ControlKind, Course, FittedEvent, Special};
 use crate::courses::StopName;
 use crate::mask::{self, Mask, MaskPolygon, to_internal};
 use crate::omap::MapCoord;
-use crate::overprint::{applies, leg_lines};
+use crate::overprint::{applies, flagged_lines};
 use crate::render::page::{PaperBox, Pt};
 use crate::rules::CourseSymbolSizes;
 
@@ -465,7 +466,11 @@ pub(super) fn mask_notes(
                 continue;
             };
             let kind = stop.kind.unwrap_or(control.kind);
-            if kind == ControlKind::EndOfMarkedRoute {
+            let issue = control.map_issue.filter(|_| kind == ControlKind::Start);
+            if kind == ControlKind::EndOfMarkedRoute
+                || issue.is_some_and(|at| at != MapIssueAt::Beginning)
+            {
+                // Nothing is drawn there.
                 continue;
             }
             let Some(hidden) = hider.hidden(to_page(at)) else {
@@ -477,16 +482,18 @@ pub(super) fn mask_notes(
             if kind == ControlKind::CrossingPoint {
                 found(&mut counts, MaskedObject::CrossingPoint);
             } else if !controls.iter().any(|c| c.code() == stop.control) {
-                controls.push(StopName::new(&stop.control, kind));
+                controls.push(match issue {
+                    Some(_) => StopName::Control(stop.control.clone()),
+                    None => StopName::new(&stop.control, kind),
+                });
             }
         }
-        // Marked-route legs, from where they leave their first stop's symbol to where they reach the second's.
-        if course.kind == CourseKind::Normal {
+        // Marked-route legs and the flagged parts of legs, from where they leave their first stop's symbol to where
+        // they reach the second's.
+        {
             let mut legs: BTreeMap<usize, Vec<Vec<Pt>>> = BTreeMap::new();
-            for (i, piece) in leg_lines(course, event, to_page, sizes, course_factor) {
-                if course.legs[i].marked_route {
-                    legs.entry(i).or_default().push(piece);
-                }
+            for (i, piece) in flagged_lines(course, event, to_page, sizes, course_factor) {
+                legs.entry(i).or_default().push(piece);
             }
             for pieces in legs.values() {
                 let mut hidden = false;

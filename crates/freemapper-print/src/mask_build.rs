@@ -776,6 +776,7 @@ mod tests {
                     position: Some(MapCoord::new(um(x), um(-y))),
                     geo: None,
                     description: None,
+                    map_issue: None,
                 })
                 .collect(),
             courses: vec![Course {

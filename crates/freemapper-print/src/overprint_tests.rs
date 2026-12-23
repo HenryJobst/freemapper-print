@@ -31,6 +31,7 @@ fn control(code: &str, kind: ControlKind, x_mm: f64, y_mm: f64) -> Control<MapCo
         position: Some(MapCoord::new(um(x_mm), um(y_mm))),
         geo: None,
         description: None,
+        map_issue: None,
     }
 }
 
