@@ -425,7 +425,7 @@ fn refusal(lang: &Lang, error: OpError, project: &std::path::Path) -> Response {
 /// [`refusal`]'s sentence.
 fn sentence(lang: &Lang, error: OpError, project: &std::path::Path) -> String {
     let texts = Texts::new(lang);
-    let message = format!("{:#}", crate::op_error(&texts, error));
+    let message = format!("{:#}", crate::errors::op_error(&texts, error));
     scrub(&message, project)
 }
 
@@ -1083,7 +1083,7 @@ pub(super) async fn post_export(
     if !out_dir.is_absolute() {
         return refused(&texts.get(
             "editor-export-relative",
-            Some(&args!("path" => crate::printable(&request.out_dir))),
+            Some(&args!("path" => crate::words::printable(&request.out_dir))),
         ));
     }
     let project = api.project.clone();

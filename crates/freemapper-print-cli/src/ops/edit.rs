@@ -116,7 +116,7 @@ pub fn set_layout(args: &LayoutArgs) -> Result<LayoutResult, OpError> {
             print_scale: None,
             map_frame: MapFrameSpec::default(),
             north_lines: NorthLines::Auto,
-            score_points: crate::project::ScorePoints::default(),
+            score_points: freemapper_print::project::ScorePoints::default(),
             hide_parts: Vec::new(),
             view: Vec::new(),
             elements: Vec::new(),

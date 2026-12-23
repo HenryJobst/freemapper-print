@@ -243,9 +243,22 @@ mod tests {
         let ids = TEXTS.message_ids("en");
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut scanned = 0;
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_none_or(|e| e != "rs") {
+        let mut dirs = vec![dir.clone()];
+        let mut files = Vec::new();
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else {
+                    files.push(path);
+                }
+            }
+        }
+        for path in files {
+            // `tests.rs` and `page_tests.rs` hold test code only; `ids_in_source` skips the test modules of the others.
+            let name = path.file_name().unwrap().to_string_lossy();
+            if !name.ends_with(".rs") || name.ends_with("tests.rs") {
                 continue;
             }
             let source = std::fs::read_to_string(&path).unwrap();
@@ -259,7 +272,7 @@ mod tests {
             }
         }
         assert!(
-            scanned >= 2,
+            scanned >= 20,
             "expected the CLI sources under {}",
             dir.display()
         );

@@ -1467,7 +1467,7 @@ mod tests {
                 id: Some("w1".into()),
                 assign: true,
             },
-            &|r| crate::window_comment(&english(), r),
+            &|r| crate::commands::masks::window_comment(&english(), r),
         )
         .unwrap();
         let text = project_text(by_page.path());
@@ -1510,7 +1510,7 @@ mod tests {
                 assign: true,
                 course: Some("Training".into()),
             },
-            &|r| crate::corridor_comment(&english(), r),
+            &|r| crate::commands::masks::corridor_comment(&english(), r),
         )
         .unwrap();
         assert_eq!(project_text(by_page.path()), project_text(by_op.path()));
@@ -1600,7 +1600,7 @@ mod tests {
                 assign: false,
                 course: Some("Training".into()),
             },
-            &|r| crate::corridor_comment(&english(), r),
+            &|r| crate::commands::masks::corridor_comment(&english(), r),
         )
         .unwrap();
         assert_eq!(project_text(dir.path()), project_text(by_op.path()));
@@ -2638,9 +2638,11 @@ mod tests {
                 title: None,
                 kind: None,
                 courses: Some(courses),
-                sheet_lang: crate::sheet_lang(&texts),
+                sheet_lang: crate::words::sheet_lang(&texts),
             },
-            &|kind, contour, sidecar| crate::init_comments(&texts, kind, contour, sidecar),
+            &|kind, contour, sidecar| {
+                crate::commands::init::init_comments(&texts, kind, contour, sidecar)
+            },
             &mut |_| {},
         )
         .unwrap();

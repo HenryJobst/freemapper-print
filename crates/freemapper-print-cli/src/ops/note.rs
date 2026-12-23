@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Notes as typed values. [`Notice`] holds the note of the library as it came, with the course it is about;
-//! `Notice::describe` (in `main.rs`, next to the formatting functions) turns it into a [`Note`] with the message
+//! `Notice::describe` (in `notes.rs`, next to the formatting functions) turns it into a [`Note`] with the message
 //! the CLI prints. Serialised on its own, a notice gives its kind, severity and course.
 
 use freemapper_print::course::{CourseNote, FitNote};
