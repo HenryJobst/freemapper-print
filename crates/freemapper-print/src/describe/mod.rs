@@ -13,7 +13,7 @@
 //!   exchange control show the start triangle in A; a control shows its number in A (not on score courses)
 //!   and its code in B. A finish and a crossing point are instruction rows with their own symbol (14.3 and
 //!   13.3 when the file gives none); the finish row shows the length of the leg into it, and a marked leg
-//!   into the finish turns its symbol into 14.1. A marked leg elsewhere adds a 13.2 row with its length after
+//!   into the finish turns its symbol into 14.1. A marked leg elsewhere adds a 13.2 row (13.1 if only its beginning is flagged) with its length after
 //!   its first control, a leg into a map exchange control a 13.5 row, and a map exchange at a control a
 //!   13.5control row with "0 m", or a 15.6 row for a map flip (not in 2004). Score courses show only the start
 //!   and the controls, sorted as Purple Pen sorts them ([`compare_codes`]). A crossing point right after
@@ -529,8 +529,10 @@ fn rows(
                 Some(ControlKind::Finish | ControlKind::MapExchange) | None
             )
         {
+            let whole = course.legs.get(i).is_some_and(|l| l.marked_route);
+            let symbol = if whole { "13.2" } else { "13.1" };
             rows.push(Row::Instruction {
-                symbol: known("13.2", standard, unknown),
+                symbol: known(symbol, standard, unknown),
                 text: length_m(i, true).map(distance_text).unwrap_or_default(),
             });
         }
@@ -1169,7 +1171,7 @@ pub(crate) mod tests {
         for (kind, want) in [
             (
                 LegFlagKind::Beginning,
-                vec![("13.2", "160 m"), ("14.3", "400 m")],
+                vec![("13.1", "160 m"), ("14.3", "400 m")],
             ),
             (LegFlagKind::End, vec![("14.3", "400 m")]),
         ] {

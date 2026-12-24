@@ -12,6 +12,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 - Bahnblätter übernehmen die Darstellungseinstellungen aus Purple Pen: Größe der Postenkreise, Linienbreite, Höhe, Fettdruck und Umrandung der Postennummern, Mittelpunkt und Violett. Blätter, deren Bahndatei hier von der Norm abweicht, sehen deshalb anders aus als bisher; `check` nennt die Abweichungen als Information. `course_appearance = "standard"` unter `[sources]` stellt auf die Normmaße zurück. Werte außerhalb der Grenzen gelten nicht, und `check` warnt (#32, ADR 0096).
 - freemapper-core wechselt auf v0.52.0.
 
+### Behoben
+
+- Eine Strecke, die nur am Anfang abgeflaggt ist, hat in der Postenbeschreibung das Symbol 13.1 wie in Purple Pen. Vorher stand dort 13.2, das Symbol für eine ganz abgeflaggte Strecke.
+
 ## [0.21.0] - 2026-12-23
 
 ### Hinzugefügt
