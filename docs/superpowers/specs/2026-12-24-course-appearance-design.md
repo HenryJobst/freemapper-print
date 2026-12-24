@@ -1,7 +1,7 @@
 # Appearance settings of the course file: design
 
 Date: 2026-12-24
-Status: Proposed; the approach (A) was picked by the user on 2026-12-24
+Status: Accepted by the user on 2026-12-24 (approach A)
 
 ## Intent
 Purple Pen lets a course setter change how an event is drawn: circle size, line width, number height, purple and
