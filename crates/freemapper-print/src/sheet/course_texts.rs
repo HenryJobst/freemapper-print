@@ -21,7 +21,7 @@ use crate::project::LoadedProject;
 const OPEN: &str = "$(";
 /// Longest name between the parentheses that counts as a placeholder.
 const MAX_NAME_CHARS: usize = 40;
-/// Most bytes of values one sheet inserts; the placeholders after that stay as written.
+/// Most bytes of values one sheet inserts; a placeholder whose value no longer fits stays as written.
 const MAX_INSERTED_BYTES: usize = 100_000;
 /// Most names one note lists.
 const MAX_NAMES: usize = 50;

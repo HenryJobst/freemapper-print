@@ -839,7 +839,7 @@ Arimo, whose letters are as wide as those of Arial; `check` says when it replace
 are PNG or JPEG. The program does not take the place of the control description from the file, because the layout and
 `[[description_placements]]` say where it goes.
 
-In these texts the program fills in the placeholders of Purple Pen for each sheet (ADR 0098):
+In text objects from Purple Pen the program fills in the placeholders for each sheet (ADR 0098):
 
 | Placeholder | Becomes |
 |---|---|
@@ -855,7 +855,8 @@ In these texts the program fills in the placeholders of Purple Pen for each shee
 | `$(RelayTeam)`, `$(RelayLeg)` | `--` and `-`, because there is one sheet per variation and not one per team |
 
 Upper and lower case count. The program prints an unknown placeholder as written, and `check` warns. If the course file
-lacks the title, the length, the climb or the secondary title, the place stays empty, and `check` says so as Info. The
+lacks the title, the climb or the secondary title, the place stays empty, and `check` says so as Info. The program
+computes a missing length from the legs; only for a score course it stays empty. The
 `{…}` placeholders of chapter 7 work only in the text elements of the layout.
 
 The program also takes the appearance settings of Purple Pen (ADR 0096):
@@ -1757,8 +1758,8 @@ Notes about one course sheet:
 | "the element … covers control …. Move the element with its anchor so that runners can see the course." | A title block, logo, text, footer line or the box sits on a control, the start or the finish. Move it. |
 | "the descriptions of course … use symbol …, which the course file's description standard does not have. Its cell … stays empty." | The symbol id does not exist in the standard of the file (2004, 2018 or 2024). Pick another symbol in Purple Pen. |
 | "the course file has texts of its own for symbol … in the control description of course …, but none in the language of the sheet. …" | For information only. Enter a text in the language of the sheet in Purple Pen if it should replace the built-in one. |
-| "… a text from the course file contains $(…). Purple Pen has no such placeholder …" | Mostly a typo. The list is in chapter 8. Change the text in Purple Pen. |
-| "Info: … the placeholder $(…) stays empty …" | The course file lacks the title, length, climb or secondary title. Enter the value in Purple Pen. |
+| "… the texts from the course file contain $(…). Purple Pen has no such placeholder …" | Mostly a typo. The list is in chapter 8. Change the text in Purple Pen. |
+| "Info: … the placeholder $(…) stays empty …" | The course file lacks the title, climb or secondary title, or a score course has no length. Enter the value in Purple Pen. |
 | "Info: … the placeholder $(RelayTeam) prints as dashes …" | No sheet names a team or leg. Use `$(Variation)` if the sheet should name the variation. |
 | "the texts of the control descriptions in the course file could not be read …" | The reason is in brackets, mostly a text of more than 10,000 characters. Shorten it in Purple Pen. Until then the descriptions show symbols only. |
 | "the course overprint of course … asks for more hatch lines, dashes or crosses than one sheet draws, so some are left out." | A special object is very large or the file is damaged. Make the area smaller, or split it. |

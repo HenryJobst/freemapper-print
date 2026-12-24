@@ -869,7 +869,7 @@ immer Arimo, deren Buchstaben so breit sind wie die von Arial; ersetzt sie eine 
 Bilder werden gedruckt, wenn sie PNG oder JPEG sind. Das Feld für die Postenbeschreibung übernimmt das Programm nicht
 aus der Datei, denn wo sie steht, sagen das Layout und `[[description_placements]]`.
 
-In diesen Texten setzt das Programm für jedes Blatt die Platzhalter von Purple Pen ein (ADR 0098):
+In Textobjekten aus Purple Pen setzt das Programm für jedes Blatt deren Platzhalter ein (ADR 0098):
 
 | Platzhalter | wird zu |
 |---|---|
@@ -877,16 +877,17 @@ In diesen Texten setzt das Programm für jedes Blatt die Platzhalter von Purple 
 | `$(CourseName)` | Bahnname, bei einer Variante ohne ihren Code |
 | `$(Variation)` | Code der Variante, sonst leer |
 | `$(CourseLength)` | Länge in km wie in der Postenbeschreibung, ohne Einheit |
-| `$(CourseClimb)` | Steigung in Metern, auf 5 m gerundet, ohne Einheit |
+| `$(CourseClimb)` | Anstieg in Metern, auf 5 m gerundet, ohne Einheit |
 | `$(ClassList)` | zweiter Titel der Bahn |
 | `$(PrintScale)` | Maßstab, in dem das Blatt gedruckt wird, etwa `1:4000` |
 | `$(CoursePart)` | leer, weil ein Blatt immer die ganze Bahn zeigt |
 | `$(FileName)`, `$(MapFileName)` | Dateinamen der Bahndatei und der gedruckten Karte |
-| `$(RelayTeam)`, `$(RelayLeg)` | `--` und `-`, weil es ein Blatt je Variante gibt und nicht je Staffel |
+| `$(RelayTeam)`, `$(RelayLeg)` | `--` und `-`, weil es ein Blatt je Variante gibt und nicht je Mannschaft |
 
 Groß- und Kleinschreibung zählt. Einen unbekannten Platzhalter druckt das Programm so, wie er dasteht, und `check`
-warnt. Fehlt in der Bahndatei der Titel, die Länge, die Steigung oder der zweite Titel, bleibt die Stelle leer, und
-`check` sagt es als Information. Die Platzhalter `{…}` aus Kapitel 7 gelten nur in den Textelementen des Layouts.
+warnt. Fehlt in der Bahndatei der Titel, der Anstieg oder der zweite Titel, bleibt die Stelle leer, und
+`check` sagt es als Information. Eine fehlende Länge berechnet das Programm aus den Strecken, nur bei einer Score-Bahn
+bleibt sie leer. Die Platzhalter `{…}` aus Kapitel 7 gelten nur in den Textelementen des Layouts.
 
 Auch die Darstellungseinstellungen aus Purple Pen übernimmt das Programm (ADR 0096):
 
@@ -1828,9 +1829,9 @@ Hinweise zum Blatt einer Bahn:
 | „Das Element … deckt den Posten … der Bahn ab. Versetzen Sie das Element über seinen Anker …“ | Ein Titelblock, Logo, Text, eine Fußzeile oder der Kasten liegt auf einem Posten, dem Start oder dem Ziel. Versetzen Sie das Element. |
 | „Die Postenbeschreibung der Bahn … nutzt das Symbol …, das der Beschreibungsstandard der Bahndatei nicht kennt. Sein Kästchen bleibt leer.“ | Die Symbol-ID gibt es im Standard der Datei (2004, 2018 oder 2024) nicht. Wählen Sie in Purple Pen ein anderes Symbol. |
 | „Die Bahndatei hat für das Symbol … in der Postenbeschreibung der Bahn … eigene Texte, aber keinen in der Sprache des Blatts. …“ | Nur zur Information. Geben Sie in Purple Pen einen Text in der Sprache des Blatts ein, wenn er statt des eingebauten gelten soll. |
-| „… steht in einem Text aus der Bahndatei $(…). Das ist kein Platzhalter von Purple Pen …“ | Meist ein Tippfehler. Die Liste steht in Kapitel 8. Den Text in Purple Pen ändern. |
-| „Zur Information: … bleibt der Platzhalter $(…) leer …“ | Titel, Länge, Steigung oder zweiter Titel fehlen in der Bahndatei. Tragen Sie den Wert in Purple Pen ein. |
-| „Zur Information: … steht für den Platzhalter $(RelayTeam) nur Striche …“ | Staffel und Strecke stehen auf keinem Blatt. Nehmen Sie `$(Variation)`, wenn das Blatt die Variante nennen soll. |
+| „… steht in den Texten aus der Bahndatei $(…). Das ist kein Platzhalter von Purple Pen …“ | Meist ein Tippfehler. Die Liste steht in Kapitel 8. Den Text in Purple Pen ändern. |
+| „Zur Information: … bleibt der Platzhalter $(…) leer …“ | Titel, Anstieg oder zweiter Titel fehlen in der Bahndatei, oder eine Score-Bahn hat keine Länge. Tragen Sie den Wert in Purple Pen ein. |
+| „Zur Information: … steht für den Platzhalter $(RelayTeam) nur Striche …“ | Mannschaft und Strecke stehen auf keinem Blatt. Nehmen Sie `$(Variation)`, wenn das Blatt die Variante nennen soll. |
 | „Die Texte der Postenbeschreibungen in der Bahndatei ließen sich nicht lesen …“ | Der Grund steht in Klammern, meist ein Text über 10.000 Zeichen. Kürzen Sie ihn in Purple Pen. Bis dahin zeigen die Beschreibungen nur Symbole. |
 | „Der Bahnaufdruck der Bahn … verlangt mehr Schraffurlinien, Striche oder Kreuze, als ein Blatt zeichnet, deshalb fehlen einige.“ | Ein Sonderobjekt ist sehr groß, oder die Datei ist beschädigt. Verkleinern oder teilen Sie die Fläche. |
 | „Die Bahn … hat … Abdeckungen, ein Blatt wendet höchstens 1000 an. Die übrigen fehlen …“ | Meist hat die Bahndatei sehr viele Abdeckflächen (White-out). Fassen Sie sie in Purple Pen zu wenigen größeren zusammen, oder geben Sie der Bahn in der Zuordnung eine eigene Abdeckung. |

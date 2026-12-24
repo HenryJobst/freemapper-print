@@ -44,5 +44,6 @@ Checked against `ExpandText` in Purple Pen's `CourseFormatter.cs` at 201417f.
 - An unknown placeholder stays as written, with a warning per course.
 - A title, length, climb or class list the file lacks prints empty, with an info note. The relay placeholders give an info
   note too. An empty `$(Variation)` or `$(CoursePart)` is correct and gives none.
-- The values one sheet inserts are limited to 100,000 bytes; later placeholders stay as written.
+- The values one sheet inserts are limited to 100,000 bytes; a placeholder whose value no longer fits stays as
+  written.
 - Documents: ADR 0098, glossary, manual, AGENTS.md, changelogs.

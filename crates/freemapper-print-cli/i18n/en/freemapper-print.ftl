@@ -350,11 +350,14 @@ note-description-text-language = Note: the course file has texts of its own for 
         [one] symbol
        *[other] symbols
     } { $symbols } in the control description of course "{ $course }", but none in the language of the sheet. The built-in texts are used, and the key has no line for them.
-note-course-text-placeholder-unknown = Note: on the sheet of course "{ $course }" a text from the course file contains { $names }. Purple Pen has no such placeholder, so it is printed as written.
+note-course-text-placeholder-unknown = Note: on the sheet of course "{ $course }" the texts from the course file contain { $names }. { $count ->
+        [one] Purple Pen has no such placeholder, so it is printed as written.
+       *[other] Purple Pen has no such placeholders, so they are printed as written.
+    }
 note-course-text-value-unknown = Info: on the sheet of course "{ $course }" the { $count ->
         [one] placeholder { $names } stays
        *[other] placeholders { $names } stay
-    } empty, because the course file has no value.
+    } empty. The course file has no value for it; a score course has no length either unless one is entered.
 note-course-text-relay = Info: on the sheet of course "{ $course }" the { $count ->
         [one] placeholder { $names } prints
        *[other] placeholders { $names } print

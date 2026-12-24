@@ -23,7 +23,8 @@ written (issue #44). Purple Pen fills them in `ExpandText` (`CourseFormatter.cs`
   placeholders give `course_text_relay` (info). An empty `$(Variation)` or `$(CoursePart)` gives no note.
 - **One pass.** A value that contains `$(...)` prints as it is. Purple Pen replaces one placeholder after the other and
   can fill such a value again.
-- **Limits:** a sheet inserts at most 100,000 bytes of values, and later placeholders stay as written. A note lists at most
+- **Limits:** a sheet inserts at most 100,000 bytes of values. A placeholder whose value no longer fits stays as written,
+  without a note, since no real file comes near the limit. A note lists at most
   50 names. Without the first limit a hostile file could turn 16 MB of text into hundreds.
 - Print fills the texts before core draws them, so core stays as it is. A text that Purple Pen fits into its box is fitted
   with its filled content.

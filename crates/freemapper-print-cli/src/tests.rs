@@ -1402,3 +1402,27 @@ fn appearance_notes_name_every_difference_in_both_languages() {
         "{de}"
     );
 }
+
+#[test]
+fn placeholder_notes_say_what_prints() {
+    use PlaceholderProblem::{NoValue, Relay, Unknown};
+    for (problem, de, en) in [
+        (Unknown, "wie es dasteht", "as written"),
+        (NoValue, "leer", "empty"),
+        (Relay, "Striche", "dashes"),
+    ] {
+        for lang in text::available() {
+            let part = if lang.code().as_str() == "de" { de } else { en };
+            for names in [vec!["$(A)"], vec!["$(A)", "$(B)"]] {
+                let note = SheetNote::CourseTextPlaceholder {
+                    course: "Kurz".into(),
+                    problem,
+                    names: names.iter().map(|n| (*n).to_string()).collect(),
+                };
+                let line = sheet_note_line(&Texts::new(&lang), &note);
+                assert!(line.contains(part), "{line}");
+                assert!(line.contains(&names.join(", ")), "{line}");
+            }
+        }
+    }
+}

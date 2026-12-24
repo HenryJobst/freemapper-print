@@ -605,8 +605,13 @@ mod tests {
     }
 
     #[test]
-    fn description_notes_have_their_kind_course_and_severity() {
+    fn course_sheet_notes_have_their_kind_course_and_severity() {
         let c = || "Kurz".to_string();
+        let placeholder = |problem| SheetNote::CourseTextPlaceholder {
+            course: c(),
+            problem,
+            names: vec!["$(Foo)".into()],
+        };
         let cases = [
             (
                 SheetNote::DescriptionBelowStandard {
@@ -650,6 +655,21 @@ mod tests {
                 },
                 "description_covers_number",
                 Severity::Warning,
+            ),
+            (
+                placeholder(PlaceholderProblem::Unknown),
+                "course_text_placeholder_unknown",
+                Severity::Warning,
+            ),
+            (
+                placeholder(PlaceholderProblem::NoValue),
+                "course_text_value_unknown",
+                Severity::Info,
+            ),
+            (
+                placeholder(PlaceholderProblem::Relay),
+                "course_text_relay",
+                Severity::Info,
             ),
         ];
         for (note, kind, severity) in cases {
