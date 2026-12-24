@@ -13,7 +13,8 @@ use freemapper_print::numbers::{Conflict, NumberConflict};
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::{MapKind, is_standard};
 use freemapper_print::sheet::{
-    LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason, SheetNote,
+    LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason, PlaceholderProblem,
+    SheetNote,
 };
 use freemapper_print::variations::VariationNote;
 
@@ -237,6 +238,22 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
                 "course" => printable(course),
                 "symbols" => printable(&symbols.join(", ")),
                 "count" => symbols.len(),
+            )),
+        ),
+        SheetNote::CourseTextPlaceholder {
+            course,
+            problem,
+            names,
+        } => texts.get(
+            match problem {
+                PlaceholderProblem::Unknown => "note-course-text-placeholder-unknown",
+                PlaceholderProblem::NoValue => "note-course-text-value-unknown",
+                PlaceholderProblem::Relay => "note-course-text-relay",
+            },
+            Some(&args!(
+                "course" => printable(course),
+                "names" => printable(&names.join(", ")),
+                "count" => names.len(),
             )),
         ),
         SheetNote::DescriptionTextsNotRead(reason) => texts.get(

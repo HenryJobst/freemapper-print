@@ -138,3 +138,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0095](0095-main-rs-split-into-modules.md) | The command line code is split into modules | Accepted, narrows ADR 0054 | 2026-12-23 |
 | [0096](0096-appearance-settings-of-the-course-file.md) | Course sheets take the appearance settings of the course file | Accepted, extends ADR 0031 and 0034 | 2026-12-24 |
 | [0097](0097-text-lines-key-text-column-and-columns.md) | Text lines, key, text column and several columns in the control description | Accepted, extends ADR 0037 and 0081, corrects ADR 0093 | 2026-12-24 |
+| [0098](0098-placeholders-in-purple-pen-texts.md) | Placeholders in Purple Pen texts are filled per course sheet | Accepted, extends ADR 0094 | 2026-12-24 |

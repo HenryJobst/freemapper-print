@@ -349,6 +349,15 @@ note-description-text-language = Hinweis: Die Bahndatei hat für { $count ->
         [one] das Symbol
        *[other] die Symbole
     } { $symbols } in der Postenbeschreibung der Bahn „{ $course }“ eigene Texte, aber keinen in der Sprache des Blatts. Es gelten die eingebauten Texte, und die Legende hat dafür keine Zeile.
+note-course-text-placeholder-unknown = Hinweis: Auf dem Blatt der Bahn „{ $course }“ steht in einem Text aus der Bahndatei { $names }. Das ist kein Platzhalter von Purple Pen und wird so gedruckt, wie es dasteht.
+note-course-text-value-unknown = Zur Information: Auf dem Blatt der Bahn „{ $course }“ { $count ->
+        [one] bleibt der Platzhalter
+       *[other] bleiben die Platzhalter
+    } { $names } leer, weil in der Bahndatei der Wert fehlt.
+note-course-text-relay = Zur Information: Auf dem Blatt der Bahn „{ $course }“ { $count ->
+        [one] steht für den Platzhalter
+       *[other] stehen für die Platzhalter
+    } { $names } nur Striche. Das Programm druckt ein Blatt je Variante, nicht je Staffel und Strecke.
 note-description-texts-unread = Hinweis: Die Texte der Postenbeschreibungen in der Bahndatei ließen sich nicht lesen ({ $reason }). Die Beschreibungen zeigen nur Symbole, ohne Textzeilen und Legende.
 note-overprint-cut = Hinweis: Der Bahnaufdruck der Bahn „{ $course }“ verlangt mehr Schraffurlinien, Striche oder Kreuze, als ein Blatt zeichnet, deshalb fehlen einige.
 note-masks-capped = Hinweis: Die Bahn „{ $course }“ hat { $total } Abdeckungen, ein Blatt wendet höchstens { $applied } an. Die übrigen fehlen, und wo nur sie abdecken würden, ist die Karte zu sehen.

@@ -21,8 +21,9 @@ use freemapper_print::numbers::{Level, resolve};
 use freemapper_print::omap::read::read_map_file;
 use freemapper_print::omap::{MapCoord, MapDocument};
 use freemapper_print::project::{self, FILE_NAME};
+use freemapper_print::render::page::Shape;
 use freemapper_print::sheet::placeholders::{self, CourseValues, PlaceholderValues};
-use freemapper_print::sheet::{LogoCache, SheetNote, course_event_notes};
+use freemapper_print::sheet::{LogoCache, SheetNote, course_event_notes, render_course_sheet};
 use freemapper_print::variations::{
     FIRST_CODES, MAX_CHOSEN_VARIATIONS, SelectionError, VariantRequest, VariationNote,
     resolve_selection,
@@ -1332,4 +1333,100 @@ fn a_variation_shows_the_description_lines_of_its_own_branch() {
     assert!(lines("Gabel B").is_empty());
     // The same control on another course has no line.
     assert!(lines("Kurz").is_empty());
+}
+
+/// The texts of the course overprint on the sheet of `name`, and the placeholder notes as `problem: names`.
+fn purple_pen_texts(path: &Path, name: &str) -> (Vec<String>, Vec<String>) {
+    let lp = project::load(path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let courses = load_courses(&lp, &map).unwrap().unwrap();
+    let (page, report) = render_course_sheet(
+        &lp,
+        &map,
+        &courses,
+        event_course(&courses, name),
+        &lp.project.layouts[0],
+        &LogoCache::new(),
+    )
+    .unwrap();
+    let shapes = page.overprint.upper.iter();
+    let texts = shapes
+        .filter_map(|s| match s {
+            Shape::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    let notes = report
+        .notes
+        .iter()
+        .filter_map(|n| match n {
+            SheetNote::CourseTextPlaceholder {
+                course,
+                problem,
+                names,
+            } => {
+                assert_eq!(course, name);
+                Some(format!("{problem:?}: {}", names.join(" ")))
+            }
+            _ => None,
+        })
+        .collect();
+    (texts, notes)
+}
+
+#[test]
+fn placeholders_of_purple_pen_texts_are_filled_per_sheet() {
+    let text = "$(EventTitle)|$(CourseName)|$(Variation)|$(CourseLength) km|$(CourseClimb) m|$(ClassList)|\
+                $(PrintScale)|$(FileName)|$(MapFileName)|$(CoursePart)|$(RelayTeam)|$(Foo)|";
+    let body = fixture_text("luebeck-variations.ppen")
+        .replace(
+            "<title>Luebeck Variations</title>",
+            "<title>Stadt|OL</title>",
+        )
+        .replace(
+            "<name>Kurz</name>",
+            "<name>Kurz</name>\n    <secondary-title>D21|H21</secondary-title>",
+        )
+        .replace(
+            "</course-scribe-event>",
+            &format!(
+                "  <special-object id=\"1\" kind=\"text\">\n    <text>{text}</text>\n    \
+                 <location x=\"10\" y=\"-10\" />\n    <location x=\"60\" y=\"-20\" />\n    \
+                 <courses all=\"true\" />\n  </special-object>\n</course-scribe-event>"
+            ),
+        );
+    let rows = format!("print_scale = 3000\n{}", row("Gabel", &["A", "B"]));
+    let (_d, path) = project_with(&body, false, &rows);
+    let sheet = |name: &str| {
+        let (texts, notes) = purple_pen_texts(&path, name);
+        let text = texts.into_iter().find(|t| t.contains("Stadt")).unwrap();
+        let cells: Vec<String> = text.split('|').map(str::to_string).collect();
+        (cells, notes)
+    };
+    for code in ["A", "B"] {
+        let (cells, notes) = sheet(&format!("Gabel {code}"));
+        assert_eq!(cells[..3], ["Stadt OL", "Gabel", code]);
+        assert!(
+            cells[3].contains(',') && cells[3].ends_with(" km"),
+            "{cells:?}"
+        );
+        assert_eq!(
+            cells[4..],
+            [
+                " m", "", "1:3000", "c.ppen", "m.omap", "", "--", "$(Foo)", ""
+            ]
+        );
+        assert_eq!(
+            notes,
+            [
+                "Unknown: $(Foo)",
+                "NoValue: $(CourseClimb) $(ClassList)",
+                "Relay: $(RelayTeam)"
+            ]
+        );
+    }
+    let (cells, notes) = sheet("Kurz");
+    assert_eq!(cells[..3], ["Stadt OL", "Kurz", ""]);
+    assert_eq!(cells[5], "D21 H21");
+    assert_eq!(notes[1], "NoValue: $(CourseClimb)");
 }

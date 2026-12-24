@@ -24,6 +24,7 @@ use crate::project::{
 use crate::render::page::{MapClip, PaperBox, Pt, RenderedPage};
 use crate::scale::geometry_factor;
 
+use super::course_texts::{CourseTextValues, fill_course_texts};
 use super::description_ink::map_ink;
 use super::description_size::{size_ladder, size_notes};
 use super::description_spot::{SpotQuery, find_spot, find_with_ladder};
@@ -236,7 +237,7 @@ fn box_spec(id: &str) -> ElementSpec {
 /// Notes beyond the layout sheet's: [`SheetNote::CourseOutsideFrame`], [`SheetNote::DefaultLayout`] when
 /// `layout` is the first layout taken for a course without assignment, [`SheetNote::NoDescriptionBox`] (also
 /// when the layout has no `control_descriptions` element), [`SheetNote::UnknownDescriptionSymbol`],
-/// [`SheetNote::OverprintCut`], [`SheetNote::MasksCapped`], [`SheetNote::CourseValueUnknown`], [`SheetNote::NumberConflict`],
+/// [`SheetNote::CourseTextPlaceholder`], [`SheetNote::OverprintCut`], [`SheetNote::MasksCapped`], [`SheetNote::CourseValueUnknown`], [`SheetNote::NumberConflict`],
 /// [`SheetNote::NumberGapOutOfRange`] and the notes of the check against the masks (ADR 0046):
 /// [`SheetNote::ElementCoversWindow`], [`SheetNote::MaskCoversNothing`], [`SheetNote::WhiteOutsCoverNothing`],
 /// [`SheetNote::MaskLeavesNoWindow`], [`SheetNote::ControlInMaskedArea`],
@@ -321,10 +322,18 @@ pub fn render_course_sheet(
         .iter()
         .map(|n| (n.resolved.control.clone(), n.centre))
         .collect();
+    let text_values = CourseTextValues::new(
+        project,
+        courses,
+        course,
+        &source.header,
+        report.print.print_scale,
+    );
+    let (with_texts, text_notes) = fill_course_texts(event, &course.name, &text_values);
     page.overprint = on_map(
         overprint_with_course_look(
             course,
-            event,
+            &with_texts,
             &centres,
             to_page,
             &sizes,
@@ -420,6 +429,7 @@ pub fn render_course_sheet(
         }
     }
     let notes = &mut report.notes;
+    notes.extend(text_notes);
     notes.extend(placed.conflicts.into_iter().map(SheetNote::NumberConflict));
     if placed.search_limited {
         notes.push(SheetNote::NumberSearchLimited {

@@ -188,7 +188,10 @@ project file has `course_appearance = "standard"` under `[sources]`; then `cours
 the settings left aside. `course_appearance_range` and
 `course_appearance_unread` are warnings that a setting does not apply. `description_texts_unread` (warning) says that
 the description texts of the course file cannot be read, so the boxes show symbols only; `description_text_language`
-(info) names symbols whose own texts exist only in another language than the sheet's. The manual (chapters 5 and 8) lists
+(info) names symbols whose own texts exist only in another language than the sheet's. Texts from a Purple Pen file have
+their `$(...)` placeholders filled per sheet: `course_text_placeholder_unknown` (warning) names one Purple Pen does not
+have, which prints as written; `course_text_value_unknown` (info) one the file has no value for, which prints empty;
+`course_text_relay` (info) says that `$(RelayTeam)` or `$(RelayLeg)` print as dashes. The manual (chapters 5 and 8) lists
 every field and every `kind`.
 
 ### Forks and loops

@@ -350,6 +350,15 @@ note-description-text-language = Note: the course file has texts of its own for 
         [one] symbol
        *[other] symbols
     } { $symbols } in the control description of course "{ $course }", but none in the language of the sheet. The built-in texts are used, and the key has no line for them.
+note-course-text-placeholder-unknown = Note: on the sheet of course "{ $course }" a text from the course file contains { $names }. Purple Pen has no such placeholder, so it is printed as written.
+note-course-text-value-unknown = Info: on the sheet of course "{ $course }" the { $count ->
+        [one] placeholder { $names } stays
+       *[other] placeholders { $names } stay
+    } empty, because the course file has no value.
+note-course-text-relay = Info: on the sheet of course "{ $course }" the { $count ->
+        [one] placeholder { $names } prints
+       *[other] placeholders { $names } print
+    } as dashes. The program prints one sheet per variation, not one per relay team and leg.
 note-description-texts-unread = Note: the texts of the control descriptions in the course file could not be read ({ $reason }). The descriptions print symbols only, without text lines and key.
 note-overprint-cut = Note: the course overprint of course "{ $course }" asks for more hatch lines, dashes or crosses than one sheet draws, so some are left out.
 note-masks-capped = Note: course "{ $course }" has { $total } masks, and a sheet applies at most { $applied }. The others are left out, so the map shows where only they would hide it.

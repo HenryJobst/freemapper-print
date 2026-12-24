@@ -13,7 +13,7 @@ use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::{
     FooterContent, LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason,
-    SheetNote,
+    PlaceholderProblem, SheetNote,
 };
 use freemapper_print::variations::VariationNote;
 
@@ -336,6 +336,30 @@ fn every_sheet_note_has_a_text_with_its_fields() {
                 name: s("curse"),
             },
             vec!["t1", "{curse}"],
+        ),
+        (
+            SheetNote::CourseTextPlaceholder {
+                course: s("Kurz"),
+                problem: PlaceholderProblem::Unknown,
+                names: vec![s("$(Foo)"), s("$(Bar)")],
+            },
+            vec!["Kurz", "$(Foo), $(Bar)"],
+        ),
+        (
+            SheetNote::CourseTextPlaceholder {
+                course: s("Kurz"),
+                problem: PlaceholderProblem::NoValue,
+                names: vec![s("$(CourseClimb)")],
+            },
+            vec!["Kurz", "$(CourseClimb)"],
+        ),
+        (
+            SheetNote::CourseTextPlaceholder {
+                course: s("Kurz"),
+                problem: PlaceholderProblem::Relay,
+                names: vec![s("$(RelayTeam)"), s("$(RelayLeg)")],
+            },
+            vec!["Kurz", "$(RelayTeam), $(RelayLeg)"],
         ),
         (
             SheetNote::UnknownPart {
