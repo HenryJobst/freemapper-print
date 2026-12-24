@@ -1341,6 +1341,45 @@ fn numbers_workspace() -> (Workspace, PathBuf, String) {
     (ws, path, text)
 }
 
+/// The correction remembers the position of the file measured from the standard, so `check` finds it unchanged
+/// although the file has larger circles and numbers.
+#[test]
+fn a_correction_accepted_under_appearance_settings_is_not_stale() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/examples/luebeck-competition-courses");
+    let ws = tempfile::tempdir().unwrap();
+    for name in ["luebeck.omap", "freemapper-print.toml"] {
+        std::fs::copy(dir.join(name), ws.path().join(name)).unwrap();
+    }
+    let plain = "<course-appearance />";
+    let own = "<course-appearance control-circle-size-ratio=\"1.2\" number-size-ratio=\"1.5\" />";
+    let text = std::fs::read_to_string(dir.join("courses.ppen")).unwrap();
+    assert!(text.contains(plain));
+    std::fs::write(ws.path().join("courses.ppen"), text.replace(plain, own)).unwrap();
+    let p = ws.path().to_str().unwrap();
+    let accept = [
+        "numbers",
+        "accept",
+        p,
+        "--course",
+        "A",
+        "--control",
+        "32",
+        "--sheet",
+    ];
+    let o = run(
+        "en",
+        &[&accept[..], &["--direction", "90", "--gap", "2"]].concat(),
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let loaded = project::load(&ws.path().join("freemapper-print.toml")).unwrap();
+    assert!(loaded.project.numbers.last().unwrap().base_seen.is_some());
+    let o = run("en", &["check", p, "--json"]);
+    let json = String::from_utf8(o.stdout).unwrap();
+    assert!(json.contains("\"course_appearance\""), "{json}");
+    assert!(!json.contains("stale_changed_base"), "{json}");
+}
+
 #[test]
 fn check_lists_number_conflicts_with_proposals() {
     let (_ws, path, _) = numbers_workspace();

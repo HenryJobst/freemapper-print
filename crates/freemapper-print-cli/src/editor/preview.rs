@@ -19,7 +19,7 @@ use serde::Serialize;
 
 use crate::ops::{Notice, OpError, Sheet, load_project, read_courses, read_map};
 
-/// How near (mm on paper) a click must be to the centre of a control number to pick it.
+/// How near (mm on paper) a click must be to the centre of a control number to pick it, unless it is on the number.
 const NUMBER_REACH_MM: f64 = 2.5;
 /// How near (mm on paper) a click must be to a map line to pick it.
 const MAP_REACH_MM: f64 = 0.5;
@@ -313,7 +313,13 @@ impl Drawn {
             .report
             .numbers
             .iter()
-            .filter(|(_, c)| (c.0 - p.0).powi(2) + (c.1 - p.1).powi(2) <= reach2)
+            .zip(&self.report.number_anchors)
+            .filter(|((_, c), anchor)| {
+                let (dx, dy) = ((c.0 - p.0).abs(), (c.1 - p.1).abs());
+                let (w, h) = anchor.size;
+                dx * dx + dy * dy <= reach2 || (dx <= w / 2.0 && dy <= h / 2.0)
+            })
+            .map(|(number, _)| number)
             .min_by(|(_, a), (_, b)| {
                 let (da, db) = (
                     (a.0 - p.0).powi(2) + (a.1 - p.1).powi(2),
@@ -453,6 +459,20 @@ mod tests {
             .expect("a control number lies clear of the elements");
         let pick = drawn.pick((free.1).0, (free.1).1).unwrap();
         assert_eq!((pick.kind, pick.id.as_str()), ("number", free.0.as_str()));
+        // A number larger than the reach is picked near its edge too.
+        let (code, centre) = free.clone();
+        let mut large = drawn;
+        let at = large.report.numbers.iter().position(|(c, _)| *c == code);
+        large.report.numbers = vec![(code.clone(), centre)];
+        large.report.elements.clear();
+        large.report.number_anchors = vec![large.report.number_anchors[at.unwrap()]];
+        let on_edge = |drawn: &Drawn| {
+            let pick = drawn.pick(centre.0 + 3.0, centre.1 + 3.0)?;
+            (pick.kind == "number").then_some(pick.id)
+        };
+        assert_eq!(on_edge(&large), None);
+        large.report.number_anchors[0].size = (8.0, 8.0);
+        assert_eq!(on_edge(&large), Some(code));
         // Without a course or layout the first course is drawn.
         let first = draw(&viktoriapark(), None, None).unwrap();
         assert!(first.sheet.course.is_some());

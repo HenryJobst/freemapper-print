@@ -11,12 +11,13 @@
 
 use std::collections::HashMap;
 
+use crate::appearance::{Appearance, DrawnSizes};
 use crate::course::model::Offset;
 use crate::course::{Course, FittedEvent, NumberPlacement, Stop, placement_from_offset};
 use crate::courses::{Stale, base_changed, layout_for};
 use crate::omap::MapCoord;
 use crate::overprint::{
-    FullStrength, full_strength, labels_styled, leg_lines, number_size, stop_symbols,
+    FullStrength, full_strength, labels_styled, leg_lines, stop_symbols_with_look,
 };
 use crate::placement::{
     self, GapRange, Legs, OUTSIDE, Obstacle, ObstacleShape, Placement, Rect, Score, Target, Tier,
@@ -24,7 +25,7 @@ use crate::placement::{
 use crate::project::LoadedProject;
 use crate::render::bounds::shape_bounds;
 use crate::render::page::{PaperBox, Pt, RenderedPage, Shape, SymbolClass};
-use crate::rules::{CourseSymbolSizes, PlacementWeights, RuleSet};
+use crate::rules::{PlacementWeights, RuleSet};
 
 /// The gaps numbers may have under `rules` (ruling R29): the `number_gap` rule's range, else the fixed
 /// [`placement::DEFAULT_GAP_MM`].
@@ -97,16 +98,11 @@ pub struct ResolvedNumber {
 /// `sizes`: the box of `text` and the circle take them, and the gap is the shortest distance from the box to the
 /// outer edge of the circle line, in mm at the base scale (ruling R4). A sheet multiplies it by the course factor
 /// of its print scale, as it does the symbols. The formula is freemapper-course's [`placement_from_offset`].
-pub fn file_placement(
-    offset: Offset,
-    text: &str,
-    sizes: &CourseSymbolSizes,
-    ratio: f64,
-) -> Placement {
+pub fn file_placement(offset: Offset, text: &str, sizes: &DrawnSizes, ratio: f64) -> Placement {
     placement_from_offset(
         offset,
         r_outer(sizes, 1.0),
-        number_size(text, sizes.number_height_mm),
+        sizes.number_size(text, 1.0),
         ratio,
     )
     .into()
@@ -117,7 +113,7 @@ pub fn base_placement(
     course: &Course<MapCoord>,
     stop: &Stop,
     text: &str,
-    sizes: &CourseSymbolSizes,
+    sizes: &DrawnSizes,
 ) -> Option<Placement> {
     stop.number.map(Placement::from).or_else(|| {
         stop.number_text_at
@@ -126,8 +122,8 @@ pub fn base_placement(
 }
 
 /// Radius of the control circle plus half its line, times `factor`.
-fn r_outer(sizes: &CourseSymbolSizes, factor: f64) -> f64 {
-    (sizes.circle_diameter_mm / 2.0 + sizes.line_width_mm / 2.0) * factor
+fn r_outer(sizes: &DrawnSizes, factor: f64) -> f64 {
+    (sizes.symbols.circle_diameter_mm / 2.0 + sizes.symbols.line_width_mm / 2.0) * factor
 }
 
 /// The numbers of `course` printed with the layout `layout_id`, with their positions resolved on levels 2 to 4
@@ -140,8 +136,9 @@ pub fn resolve(
     project: &LoadedProject,
     layout_id: &str,
     settings: &str,
+    appearance: &Appearance,
 ) -> Vec<ResolvedNumber> {
-    let sizes = project.rules.course_symbol(project.project.map.kind);
+    let sizes = appearance.sizes(&project.rules, project.project.map.kind);
     let corrections = &project.project.numbers;
     // The text of a score number carries its points when the layout says so; its size decides the placement.
     let style = project
@@ -194,13 +191,16 @@ pub fn resolve(
 /// `event` in order, the course whose project rows apply to it
 /// ([`crate::courses::LoadedCourses::settings_name`]), so that a correction of a variation course stands over its
 /// printed variations.
+///
+/// Both sides are measured from the symbols of the standard, so that a changed setting of the course file does not
+/// count as a moved number.
 pub fn changed_bases(
     project: &LoadedProject,
     event: &FittedEvent,
     settings: &[&str],
 ) -> Vec<Stale> {
     debug_assert_eq!(settings.len(), event.courses.len());
-    let sizes = project.rules.course_symbol(project.project.map.kind);
+    let sizes = Appearance::default().sizes(&project.rules, project.project.map.kind);
     let mut out = Vec::new();
     for n in &project.project.numbers {
         let Some(seen) = &n.base_seen else { continue };
@@ -378,13 +378,20 @@ impl CourseShapes {
         course: &Course<MapCoord>,
         event: &FittedEvent,
         to_page: impl Fn(MapCoord) -> Pt + Copy,
-        sizes: &CourseSymbolSizes,
+        sizes: &DrawnSizes,
         course_factor: f64,
     ) -> Self {
         CourseShapes {
-            symbols: stop_symbols(course, event, to_page, sizes, course_factor),
-            legs: leg_lines(course, event, to_page, sizes, course_factor),
-            half_line: sizes.line_width_mm * course_factor / 2.0,
+            symbols: stop_symbols_with_look(
+                course,
+                event,
+                to_page,
+                &sizes.symbols,
+                course_factor,
+                &sizes.look,
+            ),
+            legs: leg_lines(course, event, to_page, &sizes.symbols, course_factor),
+            half_line: sizes.symbols.line_width_mm * course_factor / 2.0,
         }
     }
 }
@@ -548,7 +555,7 @@ fn target(
     stop: usize,
     text: &str,
     to_page: &impl Fn(MapCoord) -> Pt,
-    sizes: &CourseSymbolSizes,
+    sizes: &DrawnSizes,
     sf: f64,
 ) -> Option<Target> {
     let position = |i: usize| -> Option<Pt> {
@@ -560,7 +567,7 @@ fn target(
     let mut legs = Legs {
         incoming: None,
         outgoing: Vec::new(),
-        half_line: sizes.line_width_mm * sf / 2.0,
+        half_line: sizes.symbols.line_width_mm * sf / 2.0,
     };
     if course.kind == crate::course::CourseKind::Normal {
         // Leg `stop - 1` arrives here, leg `stop` leaves: the point before is the last bend or the stop before.
@@ -584,7 +591,7 @@ fn target(
     Some(Target {
         centre,
         circle_outer_r: r_outer(sizes, sf),
-        size: number_size(text, sizes.number_height_mm * sf),
+        size: sizes.number_size(text, sf),
         unit: sf,
         legs,
         gaps: GapRange::DEFAULT,
@@ -636,7 +643,7 @@ pub fn place_on_sheet(
     page: &RenderedPage,
     to_page: impl Fn(MapCoord) -> Pt + Copy,
     elements: &[(String, PaperBox)],
-    sizes: &CourseSymbolSizes,
+    sizes: &DrawnSizes,
     sf: f64,
     weights: &PlacementWeights,
     gap_rule: Option<NumberGap>,

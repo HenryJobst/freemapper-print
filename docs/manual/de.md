@@ -505,7 +505,7 @@ außerdem `layout`, `paper` und `print` und, außer bei einem Layout ohne Bahn, 
 
 Hinweise eines Blatts ohne Bahn tragen `course: null`, in einem Projekt ohne Bahndatei also alle. Die Texte von `message` und `reminder` benutzen die Wörter der Kommandozeile mit ihren Schaltern (etwa `--out-dir`), nicht die der MCP-Werkzeuge.
 
-Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise einer OCAD-Datei (bei `check` in `map_file`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (Kapitel 10, „Hinweise zu OCAD-Dateien“). Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
+Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise einer OCAD-Datei (bei `check` in `map_file`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (Kapitel 10, „Hinweise zu OCAD-Dateien“). Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Hinweise zu den Darstellungseinstellungen der Bahndatei: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
 
 Drei Namen bedeuten, dass eine Bahn nicht gedruckt wird: `course_variations` (eine Bahn mit Gabelungen oder Schleifen, von der keine Variante gewählt ist), `course_variations_unreadable` (Gabelungen oder Schleifen, die das Programm nicht lesen kann) und `course_alternative_controls` (alternative Posten an einer Station). Sie kommen als Hinweise mit dem Schweregrad `warning` und dem Namen der Bahn in `course`. Bei einer Bahndatei stehen sie bei `check` in `course_file`, bei `export` in `notes`; die Bahn hat kein Blatt in `courses` und keine Datei in `files`. Eine gewählte Variante wird als eigene Bahn `<Bahn> <Code>` gedruckt, mit einem Blatt in `courses` und einer Datei in `files`. `course_forked` informiert nur: Die Varianten einer Gabelung in IOF-XML drucken je ein eigenes Blatt.
 
@@ -870,6 +870,29 @@ immer Arimo, deren Buchstaben so breit sind wie die von Arial; ersetzt sie eine 
 Bilder werden gedruckt, wenn sie PNG oder JPEG sind. Das Feld für die Postenbeschreibung übernimmt das Programm nicht
 aus der Datei, denn wo sie steht, sagen das Layout und `[[description_placements]]`.
 
+Auch die Darstellungseinstellungen aus Purple Pen übernimmt das Programm (ADR 0096):
+
+| Einstellung | Auf dem Blatt |
+|---|---|
+| Größe der Postenkreise | Kreis, Start, Ziel und die übrigen Punktsymbole werden um den Faktor größer oder kleiner. |
+| Linienbreite | Der Faktor gilt für Kreise, Start, Ziel, Strecken, Pflichtstrecken und Sperrgrenzen. |
+| Postennummern | Höhe, Fettdruck und weiße Umrandung. |
+| Mittelpunkt | Ein Punkt in der Mitte jedes Postenkreises. |
+| Violett | Die eigene Farbe, wenn in der Datei alle vier CMYK-Werte stehen. |
+
+Der Faktor gilt zusätzlich zur Vergrößerung, die die Norm für den Druckmaßstab vorsieht. Bei Faktor 1,2 ist ein
+Postenkreis auf einer Waldkarte in 1:10000 also 9 mm groß (5 mm × 1,2 × 150 %). Faktoren gelten von 0,25 bis 4,
+Umrandung und Mittelpunkt bis 5 mm; andere Werte lässt das Programm weg, und `check` sagt es. `check` nennt auch jede
+Abweichung von der Norm, als Information. Nicht übernommen werden die Symbolskalierung, die Schriftart, die
+Überblendung, die automatische Lücke in Strecken und die Farbe der Postenbeschreibung.
+
+Sollen die Blätter der Norm folgen, was auch immer in der Bahndatei steht, setzen Sie in der Projektdatei:
+
+```toml
+[sources]
+course_appearance = "standard"   # Voreinstellung: "file"
+```
+
 Abdeckflächen (White-out) druckt das Programm als Abdeckungen der Bahnen, für die sie gelten, jede für sich, auch
 wenn sie sich überlappen (ADR 0045). Dort fehlt die Karte; Bahnaufdruck, Beschreibungskasten und Fußzeile bleiben.
 Nennt die Zuordnung einer Bahn eine eigene Abdeckung, gilt nur diese. `check` nennt die Abdeckflächen zur
@@ -978,7 +1001,8 @@ das Layout, dem die Bahn zugeordnet ist, mit diesen Änderungen:
   `map_frame.crop = true`, wie es `init --courses` tut. Eine Karte, die größer ist als der Ausschnitt, ist auf
   einem Bahnblatt zu erwarten und nur eine Zeile „Zur Information“. Ein Posten, der außerhalb des Ausschnitts oder
   auf seinem Rand liegt, ist ein Hinweis.
-- Das Programm zeichnet die Bahn in Violett (35/85/0/0 CMYK im Regelprofil) über die Karte, mit den
+- Wenn die Bahndatei keine eigenen Darstellungseinstellungen hat (siehe oben), gilt die Norm:
+  Das Programm zeichnet die Bahn in Violett (35/85/0/0 CMYK im Regelprofil) über die Karte, mit den
   Symbolgrößen, die das Regelprofil für die Kartenart vorgibt, aus ISSprOM 2019-2 und ISOM 2017-2. Das sind die
   Größen im Basismaßstab (Sprint 1:4000, Wald 1:15000). Auf dem Blatt bekommen sie die Größe, die die Norm für den
   Druckmaßstab vorgibt, den Bahnfaktor: 133 % bei 1:3000 auf einer Sprintkarte, 150 % bei 1:10000 auf einer
@@ -1721,6 +1745,9 @@ nicht für den Exit-Code.
 | „Fehler: Die Projektdatei wählt die Variante … der Bahn …, aber die Bahn hat keine solche Variante. …“ | Exportiert wird erst, wenn Sie den Code in `variations` berichtigen. Die Meldung nennt gültige Codes; Groß- und Kleinschreibung zählt. |
 | „Fehler: Von der Bahn … sind … Varianten gewählt, in einem Lauf werden aber höchstens 500 gedruckt …“ | Wählen Sie weniger, oder exportieren Sie sie in mehreren Läufen mit `--variant`. |
 | „Fehler: Die Variante … der Bahn … heißt wie eine andere Bahn der Bahndatei …“ | Zwei Bahnen würden unter einem Namen gedruckt. Benennen Sie eine der beiden in Purple Pen um. |
+| „Zur Information: Die Bahndatei weicht mit ihren Darstellungseinstellungen von der Norm ab …“ | Die Blätter sehen aus wie in Purple Pen eingestellt. Wollen Sie die Normmaße, setzen Sie `course_appearance = "standard"` unter `[sources]`. |
+| „Hinweis: Die Bahndatei setzt die Kreisgröße auf das …fache der Norm …“ und ähnlich für Linien, Nummern, Umrandung, Mittelpunkt und Violett | Der Wert liegt außerhalb der Grenzen und gilt nicht. Ändern Sie ihn in Purple Pen. |
+| „Hinweis: Die Darstellungseinstellungen der Bahndatei ließen sich nicht lesen …“ | Ein Wert im Element `course-appearance` der Bahndatei ist unbrauchbar, der Hinweis nennt ihn. Öffnen Sie die Datei in Purple Pen, stellen Sie die Darstellung neu ein und speichern Sie. |
 | „Hinweis: Die Staffelzuordnung nennt …, aber die Bahn … hat keine solche Variante. …“ | Die Staffelzuordnung ist vermutlich älter als die Bahndatei. Exportieren Sie sie neu aus Purple Pen. Die anderen Varianten werden gedruckt. |
 | „Zur Information: Die Staffelzuordnung nennt … als Bahnen mit Gabelungen oder Schleifen, aber die Bahndatei hat keine solche Bahn. …“ | Das Programm übergeht die Einträge dieser Bahnen. Prüfen Sie, ob die Staffelzuordnung zu dieser Bahndatei gehört. |
 | „Hinweis: Die Staffelzuordnung hat … Einträge ohne Variante einer Bahn mit Gabelungen oder Schleifen: …“ | Diese Einträge nennen eine Bahn ohne Code oder eine Bahn, die die Bahndatei nicht hat. Exportieren Sie die Staffelzuordnung neu aus Purple Pen. |
@@ -1945,7 +1972,8 @@ andere Fenster. Hat ein Fenster mehrere Nachbarn, die zu nah liegen, kommt das e
 teilen sich den Platz, der dann bleibt. Für jedes verkleinerte Fenster schreibt der Befehl eine Zeile, und der
 Kommentar über der Tabelle wiederholt sie.
 
-Kleiner als 5 mm Radius wird kein Fenster, sonst passt der Postenkreis nicht mehr hinein. Bräuchte der Abstand das,
+Kleiner als 5 mm Radius wird kein Fenster, sonst passt der Postenkreis nicht mehr hinein. Hat die Bahndatei größere
+Kreise eingestellt, können sie trotzdem über so ein Fenster hinausragen. Bräuchte der Abstand einen kleineren Radius,
 schreibt der Befehl nichts, nennt die beiden Posten und ihren Abstand auf dem Papier und endet mit Exit-Code 2.
 Lassen Sie dann einen der beiden weg, mit `--controls`, `--no-start` oder `--no-finish`, oder geben Sie einen
 kleineren `--gap` an; die Meldung nennt den größten, der noch passt. Eine Abdeckung, die Sie von Hand schreiben,

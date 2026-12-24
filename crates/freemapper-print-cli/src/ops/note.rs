@@ -4,6 +4,7 @@
 //! `Notice::describe` (in `notes.rs`, next to the formatting functions) turns it into a [`Note`] with the message
 //! the CLI prints. Serialised on its own, a notice gives its kind, severity and course.
 
+use freemapper_print::appearance::AppearanceNote;
 use freemapper_print::course::{CourseNote, FitNote};
 use freemapper_print::courses::{CorrectionScope, MaskNote, Stale};
 use freemapper_print::export::ExportError;
@@ -337,6 +338,16 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::Stale(stale) => stale_kind(stale),
         N::Mask(note) => mask_note_kind(note),
         N::Variation(note) => variation_note_kind(note),
+        N::Appearance(note) => (appearance_note_kind(note), None),
+    }
+}
+
+fn appearance_note_kind(note: &AppearanceNote) -> &'static str {
+    match note {
+        AppearanceNote::Applied(_) => "course_appearance",
+        AppearanceNote::Unused(_) => "course_appearance_unused",
+        AppearanceNote::OutOfRange { .. } => "course_appearance_range",
+        AppearanceNote::NotRead(_) => "course_appearance_unread",
     }
 }
 
@@ -409,6 +420,38 @@ fn mask_note_kind(note: &MaskNote) -> (&'static str, Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_notes_have_their_kind_and_severity() {
+        use freemapper_print::appearance::{Difference, Setting};
+        let differences = vec![Difference::BoldNumbers];
+        let range = AppearanceNote::OutOfRange {
+            setting: Setting::Circle,
+            value: 9.0,
+        };
+        for (note, kind, severity) in [
+            (
+                AppearanceNote::Applied(differences.clone()),
+                "course_appearance",
+                Severity::Info,
+            ),
+            (
+                AppearanceNote::Unused(differences),
+                "course_appearance_unused",
+                Severity::Info,
+            ),
+            (range, "course_appearance_range", Severity::Warning),
+            (
+                AppearanceNote::NotRead(String::new()),
+                "course_appearance_unread",
+                Severity::Warning,
+            ),
+        ] {
+            let notice = Notice::sheet(None, SheetNote::Appearance(note));
+            assert_eq!((notice.kind(), notice.severity()), (kind, severity));
+            assert_eq!(notice.course, None);
+        }
+    }
 
     #[test]
     fn variation_notes_have_their_kind_course_and_severity() {

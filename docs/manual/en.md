@@ -489,7 +489,7 @@ left of the page), `cell_mm`, `auto` and `fallback`. A note has `kind` (a stable
 
 Notes of a sheet that has no course carry `course: null`, so in a project without a course file all notes do. The texts of `message` and `reminder` use the wording of the command line, with its switches (`--out-dir`, say), not the wording of the MCP tools.
 
-The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from an OCAD file (`map_file` in `check`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (chapter 10, "Notes about OCAD files"). Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
+The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from an OCAD file (`map_file` in `check`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (chapter 10, "Notes about OCAD files"). Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Notes about the appearance settings of the course file: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
 
 Three kinds mean that a course is left out of the print: `course_variations` (a course with forks or loops and no variation chosen), `course_variations_unreadable` (forks or loops the program cannot read) and `course_alternative_controls` (alternative controls at one stop). They come as notes with severity `warning` and the name of the course in `course`. With a course file they are in `course_file` of `check` and in `notes` of `export`; the course has no sheet in `courses`, and no file in `files`. A chosen variation prints as a course of its own named `<course> <code>`, with a sheet in `courses` and a file in `files`. `course_forked` only informs: the variants of a fork in IOF XML each print as a sheet of their own.
 
@@ -840,6 +840,29 @@ Arimo, whose letters are as wide as those of Arial; `check` says when it replace
 are PNG or JPEG. The program does not take the place of the control description from the file, because the layout and
 `[[description_placements]]` say where it goes.
 
+The program also takes the appearance settings of Purple Pen (ADR 0096):
+
+| Setting | On the sheet |
+|---|---|
+| Control circle size | Circle, start, finish and the other point symbols grow or shrink by the factor. |
+| Line width | The factor applies to circles, start, finish, legs, marked routes and out-of-bounds boundaries. |
+| Control numbers | Height, bold type and white outline. |
+| Centre dot | A dot in the centre of each control circle. |
+| Purple | The file's own colour, if it has all four CMYK values. |
+
+The factor comes on top of the enlargement the standard sets for the print scale. With a factor of 1.2, a control
+circle on a forest map at 1:10000 is 9 mm wide (5 mm × 1.2 × 150 %). Factors apply from 0.25 to 4, outline and centre
+dot up to 5 mm; the program leaves other values out, and `check` says so. `check` also names every difference from the
+standard, as Info. Not taken over are the scaling of the symbols, the font, the blending, the automatic gap in legs
+and the colour of the control descriptions.
+
+If the sheets should follow the standard whatever the course file says, set this in the project file:
+
+```toml
+[sources]
+course_appearance = "standard"   # default: "file"
+```
+
 White-out areas print as masks of the courses they belong to, each on its own, also where they overlap (ADR 0045).
 The map is missing there; the course overprint, the description box and the footer stay. When a course's
 assignment names a mask of its own, only that one applies. `check` lists the white-out areas for information.
@@ -943,7 +966,8 @@ sheet is the layout the course is assigned to, with these changes:
   usually cut from a larger map, so set `map_frame.crop = true`, as `init --courses` does. A map larger than the
   frame is expected on a course sheet and is only an Info line. A control that lies outside the frame or across its
   edge is a note.
-- The program draws the course over the map in purple (35/85/0/0 CMYK in the rule profile) and with the symbol sizes
+- Unless the course file has appearance settings of its own (see above), the standard applies:
+  the program draws the course over the map in purple (35/85/0/0 CMYK in the rule profile) and with the symbol sizes
   that the rule profile sets for the map kind, from ISSprOM 2019-2 and ISOM 2017-2. These are the sizes at the base
   scale (1:4000 sprint, 1:15000 forest). On the sheet they take the size the standard sets for the print scale,
   the course factor: 133 % at 1:3000 on a sprint map, 150 % at 1:10000 on a forest map. That does not depend on the
@@ -1652,6 +1676,9 @@ the exit code.
 | "Error: … variations are chosen over all courses together, and at most 2000 print in one run …" | Choose fewer, or split the team table and export in several runs. |
 | "Error: … variations of course … are chosen, and at most 500 print in one run …" | Choose fewer, or export them in several runs with `--variant`. |
 | "Error: variation … of course … has the same name as another course of the course file …" | Two courses would print under one name. Rename one of them in Purple Pen. |
+| "Info: the appearance settings of the course file differ from the standard …" | The sheets look as set in Purple Pen. For the standard sizes, set `course_appearance = "standard"` under `[sources]`. |
+| "Note: the course file sets the circle size to … times the standard …", and alike for lines, numbers, outline, centre dot and purple | The value is outside the limits and does not apply. Change it in Purple Pen. |
+| "Note: the appearance settings of the course file could not be read …" | A value in the `course-appearance` element of the course file is unusable, and the note names it. Open the file in Purple Pen, set the appearance again and save. |
 | "the team table assigns …, and course … has no such variation. …" | The team table is probably older than the course file. Export it again from Purple Pen. The other variations print. |
 | "Info: the team table names … as courses with forks or loops, and the course file has no such course …" | The rows of those courses are ignored. Check that the team table belongs to this course file. |
 | "the team table has … rows without a variation of a course with forks or loops: …" | Those rows name a course without a code, or a course the course file does not have. Export the team table again from Purple Pen. |
@@ -1867,8 +1894,8 @@ for, a radius from `--radius-for` too, and the start and the finish count like a
 several neighbours that are too close, the tightest pair comes first, and the others share the room that is left.
 The command prints one line for each window it made smaller, and the comment above the table repeats them.
 
-No window gets smaller than 5 mm radius, or the control circle would no longer fit inside. If the gap would need
-that, the command writes nothing, names the two controls and their distance on paper, and ends with exit code 2.
+No window gets smaller than 5 mm radius, or the control circle would no longer fit inside. Larger circles set in the
+course file can still reach beyond such a window. If the gap would need a smaller radius, the command writes nothing, names the two controls and their distance on paper, and ends with exit code 2.
 Then leave one of them out with `--controls`, `--no-start` or `--no-finish`, or give a smaller `--gap`; the message
 names the largest one that fits. A mask you write by hand is not checked for the gap, and its windows may overlap.
 

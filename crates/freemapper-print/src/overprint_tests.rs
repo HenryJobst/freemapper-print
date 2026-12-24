@@ -183,7 +183,7 @@ fn file_numbers(
         .filter_map(|(i, control, text)| {
             let at = to_page(control.position?);
             let p = match course.stops[i].number_text_at {
-                Some(o) => crate::numbers::file_placement(o, &text, sizes, 1.0),
+                Some(o) => crate::numbers::file_placement(o, &text, &(*sizes).into(), 1.0),
                 None => Placement {
                     direction: 0.0,
                     gap_mm: 1.0,

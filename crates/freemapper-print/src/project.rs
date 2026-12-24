@@ -277,6 +277,26 @@ pub struct Sources {
         skip_serializing_if = "std::clone::Clone::clone"
     )]
     pub course_georef_check: bool,
+    /// Whether the course sheets take the appearance settings of the course file (ADR 0096).
+    #[serde(default, skip_serializing_if = "CourseAppearance::is_file")]
+    pub course_appearance: CourseAppearance,
+}
+
+/// Where the sizes, the number look and the colour of the course overprint come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CourseAppearance {
+    /// The standard, changed by the appearance settings of the course file.
+    #[default]
+    File,
+    /// The standard alone.
+    Standard,
+}
+
+impl CourseAppearance {
+    fn is_file(&self) -> bool {
+        *self == Self::File
+    }
 }
 
 fn default_true() -> bool {
@@ -292,6 +312,7 @@ impl Sources {
             assignments: None,
             course_y_axis: None,
             course_georef_check: true,
+            course_appearance: CourseAppearance::default(),
         }
     }
 }

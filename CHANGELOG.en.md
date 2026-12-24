@@ -7,6 +7,11 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- Course sheets take the appearance settings of Purple Pen: size of the control circles, line width, height, bold type and outline of the control numbers, centre dot and purple. Sheets whose course file differs from the standard here look different than before; `check` names the differences as Info. `course_appearance = "standard"` under `[sources]` goes back to the standard sizes. Values outside the limits do not apply, and `check` warns (#32, ADR 0096).
+- freemapper-core moves to v0.52.0.
+
 ## [0.21.0] - 2026-12-23
 
 ### Added

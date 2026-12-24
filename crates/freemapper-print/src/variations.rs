@@ -599,6 +599,7 @@ mod tests {
             crate::course::read_ppen_with_variations(&std::fs::read(path).unwrap()).unwrap();
         CourseFile {
             styles: Default::default(),
+            appearance: Default::default(),
             file: "c.ppen".into(),
             raw,
             variations,
