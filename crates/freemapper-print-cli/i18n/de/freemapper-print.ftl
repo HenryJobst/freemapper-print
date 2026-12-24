@@ -472,15 +472,15 @@ note-appearance-range-line = Hinweis: Die Bahndatei setzt die Linienbreite auf d
 note-appearance-range-number = Hinweis: Die Bahndatei setzt die Höhe der Postennummern auf das { $value }fache der Norm. Erlaubt ist das { $min }- bis { $max }fache, deshalb gilt das Normmaß.
 note-appearance-range-outline = Hinweis: Die Bahndatei gibt den Postennummern eine Umrandung von { $value } mm. Erlaubt sind { $min } bis { $max } mm, deshalb haben sie keine.
 note-appearance-range-dot = Hinweis: Die Bahndatei setzt in die Postenkreise einen Mittelpunkt von { $value } mm. Erlaubt sind { $min } bis { $max } mm, deshalb fehlt er.
-note-appearance-range-purple = Hinweis: Im Purpur der Bahndatei steht der Farbanteil { $value }. Erlaubt ist { $min } bis { $max }, deshalb gilt das Purpur der Norm.
-note-appearance-unread = Hinweis: Die Darstellungseinstellungen der Bahndatei ließen sich nicht lesen, weil sie zu viele oder zu lange eigene Texte hat. Die Blätter folgen der Norm.
+note-appearance-range-purple = Hinweis: Im Violett der Bahndatei steht der Farbanteil { $value }. Erlaubt ist { $min } bis { $max }, deshalb gilt das Violett der Norm.
+note-appearance-unread = Hinweis: Die Darstellungseinstellungen der Bahndatei ließen sich nicht lesen ({ $reason }). Keine davon gilt, die Blätter folgen der Norm.
 appearance-circle = Kreis { $percent } %
 appearance-line = Linie { $percent } %
 appearance-number = Nummern { $percent } %
 appearance-bold = fette Nummern
 appearance-outline = Nummern mit { $size } mm Umrandung
 appearance-dot = Mittelpunkt { $size } mm
-appearance-purple = Purpur CMYK { $cmyk }
+appearance-purple = Violett CMYK { $cmyk }
 note-fit-y-up = Zur Information: Die y-Achse der Bahndatei zeigt nach oben; das Programm hat sie zur Karte passend gedreht.
 note-fit-orientation-assumed = Hinweis: Die Bahn passt mit der y-Achse nach oben und nach unten auf die Karte, und nichts in der Datei entscheidet. Das Programm hat „oben“ genommen. Prüfen Sie ein Blatt und tragen Sie dann in der Projektdatei unter [sources] course_y_axis = "up" oder "down" ein.
 note-fit-axis-against-format = Hinweis: Die Projektdatei setzt unter [sources] course_y_axis = "{ $set }", aber Purple Pen schreibt die y-Achse immer nach oben. So steht die Bahn gespiegelt auf dem Blatt. Stammt die Datei aus Purple Pen, löschen Sie die Zeile.

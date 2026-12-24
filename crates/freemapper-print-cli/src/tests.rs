@@ -1346,7 +1346,7 @@ fn appearance_notes_name_every_difference_in_both_languages() {
     assert!(
         de.contains(
             "Kreis 120 %, Linie 80 %, Nummern 112,5 %, fette Nummern, Nummern mit 0,25 mm Umrandung, \
-             Mittelpunkt 0,4 mm, Purpur CMYK 10/90/0/0."
+             Mittelpunkt 0,4 mm, Violett CMYK 10/90/0/0."
         ),
         "{de}"
     );
@@ -1360,6 +1360,14 @@ fn appearance_notes_name_every_difference_in_both_languages() {
         value: 1e300,
     };
     assert!(line("en", &huge).len() < 600);
+    assert!(line("en", &huge).contains("1e300 times"));
+    let near = AppearanceNote::OutOfRange {
+        setting: Setting::Circle,
+        value: 4.0004,
+    };
+    assert!(line("de", &near).contains("4,0004fache"));
+    let unread = AppearanceNote::NotRead("bad number".into());
+    assert!(line("de", &unread).contains("(bad number)"));
     let low = AppearanceNote::OutOfRange {
         setting: Setting::Circle,
         value: 0.1,

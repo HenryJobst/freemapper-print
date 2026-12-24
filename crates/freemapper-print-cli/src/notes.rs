@@ -380,10 +380,11 @@ pub(crate) fn appearance_note_line(texts: &Texts, note: &AppearanceNote) -> Stri
             Some(&args!("differences" => list(d))),
         ),
         AppearanceNote::OutOfRange { setting, value } => {
-            let value = if value.abs() < 1e6 {
-                short_decimal(texts, *value, 3)
+            // In full, so that a value just outside the limits does not read like the limit.
+            let value = if *value == 0.0 || (1e-6..1e6).contains(&value.abs()) {
+                texts.decimal(&value.to_string())
             } else {
-                value.to_string()
+                texts.decimal(&format!("{value:e}"))
             };
             let (id, min, max) = match setting {
                 Setting::Circle => ("note-appearance-range-circle", RATIO_RANGE.0, RATIO_RANGE.1),
@@ -402,7 +403,10 @@ pub(crate) fn appearance_note_line(texts: &Texts, note: &AppearanceNote) -> Stri
                 )),
             )
         }
-        AppearanceNote::NotRead => texts.plain("note-appearance-unread"),
+        AppearanceNote::NotRead(reason) => texts.get(
+            "note-appearance-unread",
+            Some(&args!("reason" => printable(reason))),
+        ),
     }
 }
 

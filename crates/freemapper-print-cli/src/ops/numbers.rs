@@ -138,14 +138,15 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
     // 0.1 degrees and 0.01 mm, as the placement rounds.
     let direction = (direction * 10.0).round() / 10.0;
     let gap = (gap * 100.0).round() / 100.0;
-    // The course file's own position (level 2), so that `check` notices when the file moves the number.
+    // The course file's own position (level 2), so that `check` notices when the file moves the number. It is
+    // measured from the symbols of the standard, as `changed_bases` does.
     let base_seen = freemapper_print::numbers::resolve(
         course,
         &courses.event,
         &loaded,
         &layout.id,
         courses.settings_name(&course.name),
-        &courses.appearance,
+        &Default::default(),
     )
     .into_iter()
     .find(|n| n.control == args.control)

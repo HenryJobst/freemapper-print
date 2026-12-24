@@ -15,7 +15,7 @@ use crate::course::model::{
     ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS, NumberPlacement,
 };
 use crate::course::{
-    CourseError, CourseNote, fit, read_iof_xml, read_ppen_full, read_ppen_styled,
+    CourseError, CourseNote, fit, read_iof_xml, read_ppen_with_appearance,
     read_ppen_with_variations,
 };
 use crate::course::{CourseFilter, RawEvent, Special, SpecialStyles};
@@ -324,13 +324,15 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
     }))
 }
 
-/// The look of the special objects and the appearance settings of a `.ppen`. The reader of the settings keeps more
-/// texts than the others and can refuse a file that they read; then the file prints without its settings.
+/// The look of the special objects and the appearance settings of a `.ppen`. A setting without a usable value costs the
+/// file its settings and nothing else.
 fn styles_and_appearance(bytes: &[u8]) -> Result<(SpecialStyles, FileAppearance), CourseError> {
-    match read_ppen_full(bytes) {
-        Ok((_, styles, extras)) => Ok((styles, FileAppearance::Read(extras.event.appearance))),
-        Err(_) => read_ppen_styled(bytes).map(|(_, styles)| (styles, FileAppearance::NotRead)),
-    }
+    let (_, styles, appearance) = read_ppen_with_appearance(bytes)?;
+    let appearance = appearance.map_or_else(
+        |e| FileAppearance::NotRead(e.to_string()),
+        FileAppearance::Read,
+    );
+    Ok((styles, appearance))
 }
 
 /// Chooses the variations that print (see [`crate::variations`]), expands them into the event at the place of
@@ -414,7 +416,6 @@ pub fn fit_course_file(
         project,
         &fitted.event,
         &settings,
-        &appearance,
     ));
     let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
     let mut notes = fitted.event.notes.clone();

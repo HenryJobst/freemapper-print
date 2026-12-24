@@ -191,14 +191,16 @@ pub fn resolve(
 /// `event` in order, the course whose project rows apply to it
 /// ([`crate::courses::LoadedCourses::settings_name`]), so that a correction of a variation course stands over its
 /// printed variations.
+///
+/// Both sides are measured from the symbols of the standard, so that a changed setting of the course file does not
+/// count as a moved number.
 pub fn changed_bases(
     project: &LoadedProject,
     event: &FittedEvent,
     settings: &[&str],
-    appearance: &Appearance,
 ) -> Vec<Stale> {
     debug_assert_eq!(settings.len(), event.courses.len());
-    let sizes = appearance.sizes(&project.rules, project.project.map.kind);
+    let sizes = Appearance::default().sizes(&project.rules, project.project.map.kind);
     let mut out = Vec::new();
     for n in &project.project.numbers {
         let Some(seen) = &n.base_seen else { continue };

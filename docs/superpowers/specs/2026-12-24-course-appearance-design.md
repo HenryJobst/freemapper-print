@@ -44,8 +44,9 @@ Checked against Purple Pen at 201417f (`CourseObject.cs`, `EventDB.cs`).
   scale. Values in mm (dot, outline) take the course factor too.
 - **One place.** The sizes and the colour of a sheet come from one function in print, so drawing, number placement, the
   mask check and the frame around a course use the same values. Number placement measures the bold and outlined number.
-- **Core.** The reader exists (`read_ppen_full`). Its text budget can refuse a file that the plain reader accepts; then
-  print falls back to the plain reader and `check` says the appearance was not read. `freemapper-render` gets a new
+- **Core.** `read_ppen_full` reads the settings, but refuses files for texts and punch patterns that have nothing to do
+  with the look. A new reader, `read_ppen_with_appearance`, reads the settings alone (found in the review). When one of
+  them has no usable value, print follows the standard and `check` names it. `freemapper-render` gets a new
   function for bold, outline, dot and the circle ratio of the two symbols with fixed sizes; the present signatures
   stay. This needs a core release.
 - **Project key.** `[sources] course_appearance = "file" | "standard"`, default `"file"`, for the whole event.

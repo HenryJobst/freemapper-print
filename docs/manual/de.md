@@ -878,7 +878,7 @@ Auch die Darstellungseinstellungen aus Purple Pen übernimmt das Programm (ADR 0
 | Linienbreite | Der Faktor gilt für Kreise, Start, Ziel, Strecken, Pflichtstrecken und Sperrgrenzen. |
 | Postennummern | Höhe, Fettdruck und weiße Umrandung. |
 | Mittelpunkt | Ein Punkt in der Mitte jedes Postenkreises. |
-| Purpur | Die eigene Farbe, wenn in der Datei alle vier CMYK-Werte stehen. |
+| Violett | Die eigene Farbe, wenn in der Datei alle vier CMYK-Werte stehen. |
 
 Der Faktor gilt zusätzlich zur Vergrößerung, die die Norm für den Druckmaßstab vorsieht. Bei Faktor 1,2 ist ein
 Postenkreis auf einer Waldkarte in 1:10000 also 9 mm groß (5 mm × 1,2 × 150 %). Faktoren gelten von 0,25 bis 4,
@@ -1001,7 +1001,8 @@ das Layout, dem die Bahn zugeordnet ist, mit diesen Änderungen:
   `map_frame.crop = true`, wie es `init --courses` tut. Eine Karte, die größer ist als der Ausschnitt, ist auf
   einem Bahnblatt zu erwarten und nur eine Zeile „Zur Information“. Ein Posten, der außerhalb des Ausschnitts oder
   auf seinem Rand liegt, ist ein Hinweis.
-- Das Programm zeichnet die Bahn in Violett (35/85/0/0 CMYK im Regelprofil) über die Karte, mit den
+- Wenn die Bahndatei keine eigenen Darstellungseinstellungen hat (siehe oben), gilt die Norm:
+  Das Programm zeichnet die Bahn in Violett (35/85/0/0 CMYK im Regelprofil) über die Karte, mit den
   Symbolgrößen, die das Regelprofil für die Kartenart vorgibt, aus ISSprOM 2019-2 und ISOM 2017-2. Das sind die
   Größen im Basismaßstab (Sprint 1:4000, Wald 1:15000). Auf dem Blatt bekommen sie die Größe, die die Norm für den
   Druckmaßstab vorgibt, den Bahnfaktor: 133 % bei 1:3000 auf einer Sprintkarte, 150 % bei 1:10000 auf einer
@@ -1745,8 +1746,8 @@ nicht für den Exit-Code.
 | „Fehler: Von der Bahn … sind … Varianten gewählt, in einem Lauf werden aber höchstens 500 gedruckt …“ | Wählen Sie weniger, oder exportieren Sie sie in mehreren Läufen mit `--variant`. |
 | „Fehler: Die Variante … der Bahn … heißt wie eine andere Bahn der Bahndatei …“ | Zwei Bahnen würden unter einem Namen gedruckt. Benennen Sie eine der beiden in Purple Pen um. |
 | „Zur Information: Die Bahndatei weicht mit ihren Darstellungseinstellungen von der Norm ab …“ | Die Blätter sehen aus wie in Purple Pen eingestellt. Wollen Sie die Normmaße, setzen Sie `course_appearance = "standard"` unter `[sources]`. |
-| „Hinweis: Die Bahndatei setzt die Kreisgröße auf das …fache der Norm …“ und ähnlich für Linien, Nummern, Umrandung, Mittelpunkt und Purpur | Der Wert liegt außerhalb der Grenzen und gilt nicht. Ändern Sie ihn in Purple Pen. |
-| „Hinweis: Die Darstellungseinstellungen der Bahndatei ließen sich nicht lesen …“ | Die Bahndatei hat zu viele oder zu lange eigene Beschreibungstexte. Kürzen Sie sie in Purple Pen, wenn die Einstellungen gelten sollen. |
+| „Hinweis: Die Bahndatei setzt die Kreisgröße auf das …fache der Norm …“ und ähnlich für Linien, Nummern, Umrandung, Mittelpunkt und Violett | Der Wert liegt außerhalb der Grenzen und gilt nicht. Ändern Sie ihn in Purple Pen. |
+| „Hinweis: Die Darstellungseinstellungen der Bahndatei ließen sich nicht lesen …“ | Ein Wert im Element `course-appearance` der Bahndatei ist unbrauchbar, der Hinweis nennt ihn. Öffnen Sie die Datei in Purple Pen, stellen Sie die Darstellung neu ein und speichern Sie. |
 | „Hinweis: Die Staffelzuordnung nennt …, aber die Bahn … hat keine solche Variante. …“ | Die Staffelzuordnung ist vermutlich älter als die Bahndatei. Exportieren Sie sie neu aus Purple Pen. Die anderen Varianten werden gedruckt. |
 | „Zur Information: Die Staffelzuordnung nennt … als Bahnen mit Gabelungen oder Schleifen, aber die Bahndatei hat keine solche Bahn. …“ | Das Programm übergeht die Einträge dieser Bahnen. Prüfen Sie, ob die Staffelzuordnung zu dieser Bahndatei gehört. |
 | „Hinweis: Die Staffelzuordnung hat … Einträge ohne Variante einer Bahn mit Gabelungen oder Schleifen: …“ | Diese Einträge nennen eine Bahn ohne Code oder eine Bahn, die die Bahndatei nicht hat. Exportieren Sie die Staffelzuordnung neu aus Purple Pen. |
@@ -1971,7 +1972,8 @@ andere Fenster. Hat ein Fenster mehrere Nachbarn, die zu nah liegen, kommt das e
 teilen sich den Platz, der dann bleibt. Für jedes verkleinerte Fenster schreibt der Befehl eine Zeile, und der
 Kommentar über der Tabelle wiederholt sie.
 
-Kleiner als 5 mm Radius wird kein Fenster, sonst passt der Postenkreis nicht mehr hinein. Bräuchte der Abstand das,
+Kleiner als 5 mm Radius wird kein Fenster, sonst passt der Postenkreis nicht mehr hinein. Hat die Bahndatei größere
+Kreise eingestellt, können sie trotzdem über so ein Fenster hinausragen. Bräuchte der Abstand einen kleineren Radius,
 schreibt der Befehl nichts, nennt die beiden Posten und ihren Abstand auf dem Papier und endet mit Exit-Code 2.
 Lassen Sie dann einen der beiden weg, mit `--controls`, `--no-start` oder `--no-finish`, oder geben Sie einen
 kleineren `--gap` an; die Meldung nennt den größten, der noch passt. Eine Abdeckung, die Sie von Hand schreiben,

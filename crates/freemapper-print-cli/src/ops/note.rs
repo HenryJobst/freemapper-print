@@ -347,7 +347,7 @@ fn appearance_note_kind(note: &AppearanceNote) -> &'static str {
         AppearanceNote::Applied(_) => "course_appearance",
         AppearanceNote::Unused(_) => "course_appearance_unused",
         AppearanceNote::OutOfRange { .. } => "course_appearance_range",
-        AppearanceNote::NotRead => "course_appearance_unread",
+        AppearanceNote::NotRead(_) => "course_appearance_unread",
     }
 }
 
@@ -442,7 +442,7 @@ mod tests {
             ),
             (range, "course_appearance_range", Severity::Warning),
             (
-                AppearanceNote::NotRead,
+                AppearanceNote::NotRead(String::new()),
                 "course_appearance_unread",
                 Severity::Warning,
             ),

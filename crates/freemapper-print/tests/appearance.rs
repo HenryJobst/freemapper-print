@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use freemapper_print::appearance::{AppearanceNote, Difference};
 use freemapper_print::courses::{LoadedCourses, load_courses};
+use freemapper_print::numbers::resolve;
 use freemapper_print::omap::read::read_map_file;
 use freemapper_print::project::{self, FILE_NAME, LoadedProject};
 use freemapper_print::render::page::{RenderedPage, Shape, SheetItem};
@@ -242,13 +243,49 @@ fn a_number_placed_in_the_file_stays_and_is_reported_when_the_circle_reaches_it(
     );
 }
 
+/// The correction was made before the file had settings. They move no number, so it is not stale.
 #[test]
-fn a_number_correction_stays_when_the_file_gets_settings() {
-    let body = "[[numbers]]\ncontrol = \"31\"\nlayout = \"a4\"\ndirection = 90.0\ngap_mm = 2.0\n";
-    let (_d, path) = dir(&plain_courses(), "number-size-ratio=\"2\"", "", body);
-    let own = draw(&path, "A");
-    assert_eq!(own.project.project.numbers.len(), 1);
-    assert!(own.courses.stale.is_empty(), "{:?}", own.courses.stale);
+fn settings_do_not_make_a_number_correction_stale() {
+    let (_d, path) = dir(&plain_courses(), "", "", "");
+    let plain = draw(&path, "A");
+    let course = &plain.courses.event.courses[0];
+    let (code, seen) = resolve(
+        course,
+        &plain.courses.event,
+        &plain.project,
+        "a4",
+        &course.name,
+        &Default::default(),
+    )
+    .into_iter()
+    .find_map(|n| Some((n.control, n.base?)))
+    .expect("the fixture places numbers");
+    let body = |gap: f64| {
+        format!(
+            "[[numbers]]\ncontrol = \"{}\"\ncourse = \"{}\"\ndirection = 90.0\ngap_mm = 2.0\n\
+             base_seen = {{ direction = {}, gap_mm = {gap} }}\n",
+            code, course.name, seen.direction
+        )
+    };
+    for settings in [
+        "",
+        "control-circle-size-ratio=\"1.2\"",
+        "line-width-ratio=\"1.3\"",
+        "number-size-ratio=\"2\"",
+        "number-outline-width=\"0.3\"",
+    ] {
+        let (_d, path) = dir(&plain_courses(), settings, "", &body(seen.gap_mm));
+        let own = draw(&path, &course.name);
+        assert_eq!(own.project.project.numbers.len(), 1);
+        assert!(
+            own.courses.stale.is_empty(),
+            "{settings}: {:?}",
+            own.courses.stale
+        );
+    }
+    // A number the file has moved is still reported.
+    let (_d, path) = dir(&plain_courses(), "", "", &body(seen.gap_mm + 3.0));
+    assert_eq!(draw(&path, &course.name).courses.stale.len(), 1);
 }
 
 #[test]
@@ -261,30 +298,53 @@ fn a_printed_variation_takes_the_settings() {
     assert!(circles(&own.page).iter().all(|(_, w)| near(*w, 0.175)));
 }
 
-/// The settings reader has a text budget the others do not have.
+/// The rest of the file is good, so it prints after the standard, and the note names the setting.
 #[test]
-fn a_file_whose_settings_cannot_be_read_still_prints() {
-    let texts: String = (0..70)
+fn a_setting_without_a_usable_value_costs_the_file_its_settings_only() {
+    for (bad, name) in [
+        (
+            "control-circle-size-ratio=\"NaN\"",
+            "control-circle-size-ratio",
+        ),
+        ("number-bold=\"yes\"", "number-bold"),
+    ] {
+        let settings = format!("{bad} center-dot-diameter=\"0.4\"");
+        let (_d, path) = dir(&plain_courses(), &settings, "", "");
+        let own = draw(&path, "A");
+        assert!(
+            matches!(&own.courses.appearance_notes[..], [AppearanceNote::NotRead(why)] if why.contains(name)),
+            "{:?}",
+            own.courses.appearance_notes
+        );
+        assert_eq!(dots(&own.page), 0);
+    }
+}
+
+/// Texts and punch patterns that another reader refuses say nothing about the look.
+#[test]
+fn many_own_texts_leave_the_settings_alone() {
+    let texts: String = (0..5000)
         .map(|i| {
             format!(
-                "<custom-symbol-text iof-2004-ref=\"{i}\"><symbol-text lang=\"de\">{}</symbol-text>\
-                 </custom-symbol-text>",
-                "x".repeat(2)
+                "<custom-symbol-text iof-2004-ref=\"{i}\"><symbol-text lang=\"de\">x</symbol-text>\
+                 </custom-symbol-text>"
             )
         })
         .collect();
     let (d, path) = dir(&plain_courses(), FULL, "", "");
     let file = d.path().join("c.ppen");
-    // More custom texts than the reader of the settings takes.
-    let text = std::fs::read_to_string(&file).unwrap().replacen(
-        "</event>",
-        &format!("{}</event>", texts.repeat(200)),
-        1,
-    );
-    std::fs::write(&file, text).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replacen("</event>", &format!("{texts}</event>"), 1),
+    )
+    .unwrap();
     let own = draw(&path, "A");
-    assert_eq!(own.courses.appearance_notes, [AppearanceNote::NotRead]);
-    assert_eq!(dots(&own.page), 0);
+    assert!(matches!(
+        own.courses.appearance_notes[..],
+        [AppearanceNote::Applied(_)]
+    ));
+    assert!(dots(&own.page) > 0);
 }
 
 #[test]

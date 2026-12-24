@@ -184,7 +184,8 @@ starting with `variation_`; `variation_unknown`, `variation_too_many`, `variatio
 `variation_name_taken` are errors that stop `export`. `stale_variation_row` means a row of the project file names a
 variation and has no effect. `course_appearance` (info) names how the appearance settings of a Purple Pen file
 (circle size, line width, numbers, centre dot, purple) differ from the standard; the sheets follow the file unless the
-project file has `course_appearance = "standard"` under `[sources]`. `course_appearance_range` and
+project file has `course_appearance = "standard"` under `[sources]`; then `course_appearance_unused` (info) names
+the settings left aside. `course_appearance_range` and
 `course_appearance_unread` are warnings that a setting does not apply. The manual (chapters 5 and 8) lists
 every field and every `kind`.
 

@@ -55,13 +55,13 @@ pub enum AppearanceNote {
     /// The value is outside its limits and does not apply.
     OutOfRange { setting: Setting, value: f64 },
     /// The settings could not be read; the sheets follow the standard.
-    NotRead,
+    NotRead(String),
 }
 
 impl AppearanceNote {
     /// Whether the user should look at it; the others only inform.
     pub fn is_warning(&self) -> bool {
-        matches!(self, Self::OutOfRange { .. } | Self::NotRead)
+        matches!(self, Self::OutOfRange { .. } | Self::NotRead(_))
     }
 }
 
@@ -70,7 +70,8 @@ impl AppearanceNote {
 pub enum FileAppearance {
     /// `None`: the file has none, as every IOF XML file.
     Read(Option<FileSettings>),
-    NotRead,
+    /// A setting has no usable value; the text says which.
+    NotRead(String),
 }
 
 impl Default for FileAppearance {
@@ -124,10 +125,13 @@ impl Appearance {
         let settings = match read {
             FileAppearance::Read(Some(settings)) => settings,
             FileAppearance::Read(None) => return Default::default(),
-            FileAppearance::NotRead if use_file => {
-                return (Self::default(), vec![AppearanceNote::NotRead]);
+            FileAppearance::NotRead(reason) if use_file => {
+                return (
+                    Self::default(),
+                    vec![AppearanceNote::NotRead(reason.clone())],
+                );
             }
-            FileAppearance::NotRead => return Default::default(),
+            FileAppearance::NotRead(_) => return Default::default(),
         };
         let (differences, mut notes) = differences(settings, rules.purple_cmyk());
         if !use_file {
@@ -163,6 +167,7 @@ impl Appearance {
                 }
                 Difference::Line(ratio) => {
                     s.line_width_mm *= ratio;
+                    look.line_ratio *= ratio;
                     s.out_of_bounds_line_mm *= ratio;
                 }
                 Difference::Number(ratio) => s.number_height_mm *= ratio,
@@ -206,7 +211,11 @@ fn differences(s: &FileSettings, purple: [f64; 4]) -> (Vec<Difference>, Vec<Appe
     let number = own(Setting::Number, s.number_size_ratio, 1.0, RATIO_RANGE);
     let outline = own(Setting::Outline, s.number_outline_mm, 0.0, look);
     let dot = own(Setting::CentreDot, s.center_dot_mm, 0.0, look);
-    let cmyk = s.purple_cmyk.filter(|own| {
+    // Purple Pen takes its own purple when a part is negative, so such a file asks for the standard.
+    let cmyk = s
+        .purple_cmyk
+        .filter(|own| own.iter().all(|v| v.is_nan() || *v >= 0.0));
+    let cmyk = cmyk.filter(|own| {
         own.iter()
             .zip(purple)
             .any(|(a, b)| (a - b).abs() > SAME || a.is_nan())
@@ -279,15 +288,10 @@ mod tests {
                 ..std
             };
             assert_eq!(drawn.symbols, expected);
-            assert_eq!(
-                drawn.look,
-                CourseLook {
-                    circle_ratio: 1.5,
-                    number_bold: true,
-                    number_outline_mm: 0.3,
-                    center_dot_mm: 0.4,
-                }
-            );
+            let look = drawn.look;
+            assert_eq!((look.circle_ratio, look.line_ratio), (1.5, 0.5));
+            assert!(look.number_bold);
+            assert_eq!((look.number_outline_mm, look.center_dot_mm), (0.3, 0.4));
         }
         assert_eq!(a.purple_cmyk(base()), [0.1, 0.9, 0.2, 0.0]);
         let [AppearanceNote::Applied(d)] = &notes[..] else {
@@ -372,6 +376,20 @@ mod tests {
     }
 
     #[test]
+    fn a_negative_purple_asks_for_the_standard_without_a_note() {
+        for cmyk in [[-1.0; 4], [0.1, 0.9, -1.0, 0.0]] {
+            let settings = FileSettings {
+                purple_cmyk: Some(cmyk),
+                ..FileSettings::default()
+            };
+            assert_eq!(
+                Appearance::new(&file(settings), true, base()),
+                Default::default()
+            );
+        }
+    }
+
+    #[test]
     fn the_standard_leaves_the_settings_out_and_says_so() {
         let mut settings = full();
         settings.line_width_ratio = Some(100.0);
@@ -386,12 +404,15 @@ mod tests {
 
     #[test]
     fn settings_that_could_not_be_read_warn_unless_the_standard_is_asked_for() {
-        let (a, notes) = Appearance::new(&FileAppearance::NotRead, true, base());
+        let (a, notes) = Appearance::new(&FileAppearance::NotRead("why".into()), true, base());
         assert_eq!(
             (a, notes),
-            (Appearance::default(), vec![AppearanceNote::NotRead])
+            (
+                Appearance::default(),
+                vec![AppearanceNote::NotRead("why".into())]
+            )
         );
-        let (_, notes) = Appearance::new(&FileAppearance::NotRead, false, base());
+        let (_, notes) = Appearance::new(&FileAppearance::NotRead("why".into()), false, base());
         assert!(notes.is_empty());
     }
 

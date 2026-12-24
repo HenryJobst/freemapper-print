@@ -966,7 +966,8 @@ sheet is the layout the course is assigned to, with these changes:
   usually cut from a larger map, so set `map_frame.crop = true`, as `init --courses` does. A map larger than the
   frame is expected on a course sheet and is only an Info line. A control that lies outside the frame or across its
   edge is a note.
-- The program draws the course over the map in purple (35/85/0/0 CMYK in the rule profile) and with the symbol sizes
+- Unless the course file has appearance settings of its own (see above), the standard applies:
+  the program draws the course over the map in purple (35/85/0/0 CMYK in the rule profile) and with the symbol sizes
   that the rule profile sets for the map kind, from ISSprOM 2019-2 and ISOM 2017-2. These are the sizes at the base
   scale (1:4000 sprint, 1:15000 forest). On the sheet they take the size the standard sets for the print scale,
   the course factor: 133 % at 1:3000 on a sprint map, 150 % at 1:10000 on a forest map. That does not depend on the
@@ -1677,7 +1678,7 @@ the exit code.
 | "Error: variation … of course … has the same name as another course of the course file …" | Two courses would print under one name. Rename one of them in Purple Pen. |
 | "Info: the appearance settings of the course file differ from the standard …" | The sheets look as set in Purple Pen. For the standard sizes, set `course_appearance = "standard"` under `[sources]`. |
 | "Note: the course file sets the circle size to … times the standard …", and alike for lines, numbers, outline, centre dot and purple | The value is outside the limits and does not apply. Change it in Purple Pen. |
-| "Note: the appearance settings of the course file could not be read …" | The course file has too many or too long description texts of its own. Shorten them in Purple Pen if the settings should apply. |
+| "Note: the appearance settings of the course file could not be read …" | A value in the `course-appearance` element of the course file is unusable, and the note names it. Open the file in Purple Pen, set the appearance again and save. |
 | "the team table assigns …, and course … has no such variation. …" | The team table is probably older than the course file. Export it again from Purple Pen. The other variations print. |
 | "Info: the team table names … as courses with forks or loops, and the course file has no such course …" | The rows of those courses are ignored. Check that the team table belongs to this course file. |
 | "the team table has … rows without a variation of a course with forks or loops: …" | Those rows name a course without a code, or a course the course file does not have. Export the team table again from Purple Pen. |
@@ -1893,8 +1894,8 @@ for, a radius from `--radius-for` too, and the start and the finish count like a
 several neighbours that are too close, the tightest pair comes first, and the others share the room that is left.
 The command prints one line for each window it made smaller, and the comment above the table repeats them.
 
-No window gets smaller than 5 mm radius, or the control circle would no longer fit inside. If the gap would need
-that, the command writes nothing, names the two controls and their distance on paper, and ends with exit code 2.
+No window gets smaller than 5 mm radius, or the control circle would no longer fit inside. Larger circles set in the
+course file can still reach beyond such a window. If the gap would need a smaller radius, the command writes nothing, names the two controls and their distance on paper, and ends with exit code 2.
 Then leave one of them out with `--controls`, `--no-start` or `--no-finish`, or give a smaller `--gap`; the message
 names the largest one that fits. A mask you write by hand is not checked for the gap, and its windows may overlap.
 
