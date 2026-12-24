@@ -356,7 +356,7 @@ note-course-text-placeholder-unknown = Hinweis: Auf dem Blatt der Bahn „{ $cou
 note-course-text-value-unknown = Zur Information: Auf dem Blatt der Bahn „{ $course }“ { $count ->
         [one] bleibt der Platzhalter
        *[other] bleiben die Platzhalter
-    } { $names } leer. Die Bahndatei hat dafür keinen Wert; eine Score-Bahn hat ohne Eintrag auch keine Länge.
+    } { $names } leer. Die Bahndatei hat dafür keinen Wert.
 note-course-text-relay = Zur Information: Auf dem Blatt der Bahn „{ $course }“ { $count ->
         [one] steht für den Platzhalter
        *[other] stehen für die Platzhalter

@@ -357,7 +357,7 @@ note-course-text-placeholder-unknown = Note: on the sheet of course "{ $course }
 note-course-text-value-unknown = Info: on the sheet of course "{ $course }" the { $count ->
         [one] placeholder { $names } stays
        *[other] placeholders { $names } stay
-    } empty. The course file has no value for it; a score course has no length either unless one is entered.
+    } empty. The course file has no value for it.
 note-course-text-relay = Info: on the sheet of course "{ $course }" the { $count ->
         [one] placeholder { $names } prints
        *[other] placeholders { $names } print
