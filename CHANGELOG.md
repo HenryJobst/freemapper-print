@@ -7,6 +7,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.22.0] - 2026-12-24
+
 ### Hinzugefügt
 
 - Die Postenbeschreibung druckt die Textzeilen, die in Purple Pen über und unter einem Posten stehen, und eine Legende für Symbole mit eigenem Text (#33, ADR 0097).

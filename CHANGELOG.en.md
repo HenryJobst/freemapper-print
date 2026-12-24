@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
 ### Added
 
 - The control description prints the text lines that Purple Pen has above and below a control, and a key for symbols with a text of their own (#33, ADR 0097).
