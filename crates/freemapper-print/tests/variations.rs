@@ -986,6 +986,8 @@ fn plain_courses_render_the_same_through_the_variation_loader() {
             variations: Vec::new(),
             variation_notes: Vec::new(),
             looks: new.looks.clone(),
+            appearance: new.appearance.clone(),
+            appearance_notes: new.appearance_notes.clone(),
         };
         // Equal loaded courses draw equal sheets; one sheet per project shows it in PDF bytes, and every PDF of
         // the examples is compared in a release build before a merge (the debug build takes seconds per sheet).
@@ -1103,6 +1105,7 @@ fn variation_sheet_takes_the_base_rows() {
         &lp,
         "a3-4000",
         courses_v.settings_name("Gabel A"),
+        &Default::default(),
     );
     let n32 = resolved.iter().find(|n| n.control == "32").unwrap();
     assert_eq!(n32.level, Level::Sheet);
@@ -1120,6 +1123,7 @@ fn a_base_correction_with_base_seen_is_unchanged_for_its_variations() {
         &lp,
         "a4",
         "Gabel",
+        &Default::default(),
     )
     .into_iter()
     .find(|n| n.control == "32")

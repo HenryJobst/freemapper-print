@@ -182,7 +182,10 @@ course in `course`. A printed variation is a course of its own named `<course> <
 to count), `first_codes` (at most ten) and `chosen` (the codes that print). The notes about choosing have kinds
 starting with `variation_`; `variation_unknown`, `variation_too_many`, `variation_too_many_in_all` and
 `variation_name_taken` are errors that stop `export`. `stale_variation_row` means a row of the project file names a
-variation and has no effect. The manual (chapters 5 and 8) lists
+variation and has no effect. `course_appearance` (info) names how the appearance settings of a Purple Pen file
+(circle size, line width, numbers, centre dot, purple) differ from the standard; the sheets follow the file unless the
+project file has `course_appearance = "standard"` under `[sources]`. `course_appearance_range` and
+`course_appearance_unread` are warnings that a setting does not apply. The manual (chapters 5 and 8) lists
 every field and every `kind`.
 
 ### Forks and loops

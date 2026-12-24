@@ -136,3 +136,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0093](0093-map-issue-point-and-partly-flagged-legs-in-the-description.md) | Map issue point and partly flagged legs on the sheet | Accepted | 2026-12-23 |
 | [0094](0094-special-objects-print-as-in-purple-pen.md) | Special objects print as in Purple Pen | Accepted, narrows ADR 0092 | 2026-12-23 |
 | [0095](0095-main-rs-split-into-modules.md) | The command line code is split into modules | Accepted, narrows ADR 0054 | 2026-12-23 |
+| [0096](0096-appearance-settings-of-the-course-file.md) | Course sheets take the appearance settings of the course file | Accepted, extends ADR 0031 and 0034 | 2026-12-24 |

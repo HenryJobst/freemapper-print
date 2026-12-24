@@ -9,12 +9,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::appearance::{Appearance, AppearanceNote, FileAppearance};
 use crate::course::fit::{FitError, FitNote, FitOptions};
 use crate::course::model::{
     ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS, NumberPlacement,
 };
 use crate::course::{
-    CourseError, CourseNote, fit, read_iof_xml, read_ppen_styled, read_ppen_with_variations,
+    CourseError, CourseNote, fit, read_iof_xml, read_ppen_full, read_ppen_styled,
+    read_ppen_with_variations,
 };
 use crate::course::{CourseFilter, RawEvent, Special, SpecialStyles};
 use crate::course::{
@@ -24,7 +26,9 @@ use crate::mask::{Mask, MaskPolygon};
 use crate::omap::MapCoord;
 use crate::omap::MapDocument;
 use crate::overprint::applies;
-use crate::project::{LayoutSpec, LoadedProject, NumberCorrection, Project, white_out_id};
+use crate::project::{
+    CourseAppearance, LayoutSpec, LoadedProject, NumberCorrection, Project, white_out_id,
+};
 use crate::render::page::RasterImage;
 use crate::variations::{
     CourseVariations, FIRST_CODES, VariantRequest, VariationNote, has_code, split_variation_name,
@@ -55,6 +59,10 @@ pub struct LoadedCourses {
     pub variation_notes: Vec<VariationNote>,
     /// The look of the special objects of `event` and their images.
     pub looks: SpecialLook,
+    /// How the courses look compared with the standard, from the settings of the course file.
+    pub appearance: Appearance,
+    /// What the appearance settings of the course file do.
+    pub appearance_notes: Vec<AppearanceNote>,
 }
 
 /// What the special objects of a course file look like, keyed by their index in `FittedEvent::specials`.
@@ -256,6 +264,8 @@ pub struct CourseFile {
     pub variations: Variations,
     /// The look of the special objects of `raw`; empty for an IOF XML file.
     pub styles: SpecialStyles,
+    /// The appearance settings of the file.
+    pub appearance: FileAppearance,
     pub teams: Option<TeamAssignments>,
 }
 
@@ -278,14 +288,17 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
     };
     let bytes = read_capped(&path, &file)?;
     let read = if ppen {
-        // Both readers give the same event, so the styles fit the special objects of the first.
+        // All readers give the same event, so the styles fit the special objects of the first.
         read_ppen_with_variations(&bytes).and_then(|(raw, variations)| {
-            read_ppen_styled(&bytes).map(|(_, styles)| (raw, variations, styles))
+            styles_and_appearance(&bytes).map(|(styles, look)| (raw, variations, styles, look))
         })
     } else {
-        read_iof_xml(&bytes).map(|raw| (raw, Variations::default(), SpecialStyles::default()))
+        read_iof_xml(&bytes).map(|raw| {
+            let (variations, styles, look) = Default::default();
+            (raw, variations, styles, look)
+        })
     };
-    let (raw, variations, styles) = read.map_err(|source| CourseLoadError::Read {
+    let (raw, variations, styles, appearance) = read.map_err(|source| CourseLoadError::Read {
         file: file.clone(),
         source,
     })?;
@@ -306,8 +319,18 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
         raw,
         variations,
         styles,
+        appearance,
         teams,
     }))
+}
+
+/// The look of the special objects and the appearance settings of a `.ppen`. The reader of the settings keeps more
+/// texts than the others and can refuse a file that they read; then the file prints without its settings.
+fn styles_and_appearance(bytes: &[u8]) -> Result<(SpecialStyles, FileAppearance), CourseError> {
+    match read_ppen_full(bytes) {
+        Ok((_, styles, extras)) => Ok((styles, FileAppearance::Read(extras.event.appearance))),
+        Err(_) => read_ppen_styled(bytes).map(|(_, styles)| (styles, FileAppearance::NotRead)),
+    }
 }
 
 /// Chooses the variations that print (see [`crate::variations`]), expands them into the event at the place of
@@ -333,8 +356,14 @@ pub fn fit_course_file(
         mut raw,
         variations: read,
         styles,
+        appearance,
         ..
     } = file;
+    let (appearance, appearance_notes) = Appearance::new(
+        &appearance,
+        project.project.sources.course_appearance == CourseAppearance::File,
+        &project.rules,
+    );
     let variations = expand_chosen(
         &mut raw,
         &read,
@@ -385,6 +414,7 @@ pub fn fit_course_file(
         project,
         &fitted.event,
         &settings,
+        &appearance,
     ));
     let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
     let mut notes = fitted.event.notes.clone();
@@ -404,6 +434,8 @@ pub fn fit_course_file(
         variations,
         variation_notes,
         looks,
+        appearance,
+        appearance_notes,
     })
 }
 

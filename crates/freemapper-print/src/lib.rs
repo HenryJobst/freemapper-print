@@ -6,6 +6,7 @@
 //! All domain logic lives in this library. The binary crate `freemapper-print-cli` holds the CLI, the MCP
 //! server and the layout editor (ADR 0001). Terms follow `docs/glossary.md`.
 
+pub mod appearance;
 pub mod courses;
 pub mod describe;
 pub mod export;

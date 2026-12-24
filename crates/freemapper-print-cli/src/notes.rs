@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use fluent_bundle::FluentArgs;
+use freemapper_print::appearance::{AppearanceNote, Difference, MAX_LOOK_MM, RATIO_RANGE, Setting};
 use freemapper_print::course::fit::{SkipReason, YAxis};
 use freemapper_print::course::{CourseNote, FitNote};
 use freemapper_print::courses::{CorrectionScope, MaskNote, Stale};
@@ -361,6 +362,68 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
         SheetNote::Stale(stale) => stale_line(texts, stale),
         SheetNote::Mask(note) => mask_note_line(texts, note),
         SheetNote::Variation(note) => variation_note_line(texts, note),
+        SheetNote::Appearance(note) => appearance_note_line(texts, note),
+    }
+}
+
+pub(crate) fn appearance_note_line(texts: &Texts, note: &AppearanceNote) -> String {
+    let list = |differences: &[Difference]| {
+        let words: Vec<String> = differences.iter().map(|d| difference(texts, d)).collect();
+        words.join(", ")
+    };
+    match note {
+        AppearanceNote::Applied(d) => {
+            texts.get("note-appearance", Some(&args!("differences" => list(d))))
+        }
+        AppearanceNote::Unused(d) => texts.get(
+            "note-appearance-unused",
+            Some(&args!("differences" => list(d))),
+        ),
+        AppearanceNote::OutOfRange { setting, value } => {
+            let value = if value.abs() < 1e6 {
+                short_decimal(texts, *value, 3)
+            } else {
+                value.to_string()
+            };
+            let (id, min, max) = match setting {
+                Setting::Circle => ("note-appearance-range-circle", RATIO_RANGE.0, RATIO_RANGE.1),
+                Setting::Line => ("note-appearance-range-line", RATIO_RANGE.0, RATIO_RANGE.1),
+                Setting::Number => ("note-appearance-range-number", RATIO_RANGE.0, RATIO_RANGE.1),
+                Setting::Outline => ("note-appearance-range-outline", 0.0, MAX_LOOK_MM),
+                Setting::CentreDot => ("note-appearance-range-dot", 0.0, MAX_LOOK_MM),
+                Setting::Purple => ("note-appearance-range-purple", 0.0, 1.0),
+            };
+            texts.get(
+                id,
+                Some(&args!(
+                    "value" => value,
+                    "min" => short_decimal(texts, min, 2),
+                    "max" => short_decimal(texts, max, 2),
+                )),
+            )
+        }
+        AppearanceNote::NotRead => texts.plain("note-appearance-unread"),
+    }
+}
+
+/// One setting of the course file that differs from the standard, in words.
+fn difference(texts: &Texts, d: &Difference) -> String {
+    let percent = |id, ratio: f64| {
+        let percent = short_decimal(texts, ratio * 100.0, 1);
+        texts.get(id, Some(&args!("percent" => percent)))
+    };
+    let size = |id, mm: f64| texts.get(id, Some(&args!("size" => short_decimal(texts, mm, 2))));
+    match *d {
+        Difference::Circle(r) => percent("appearance-circle", r),
+        Difference::Line(r) => percent("appearance-line", r),
+        Difference::Number(r) => percent("appearance-number", r),
+        Difference::BoldNumbers => texts.plain("appearance-bold"),
+        Difference::Outline(v) => size("appearance-outline", v),
+        Difference::CentreDot(v) => size("appearance-dot", v),
+        Difference::Purple(cmyk) => {
+            let parts = cmyk.map(|v| short_decimal(texts, v * 100.0, 1));
+            texts.get("appearance-purple", Some(&args!("cmyk" => parts.join("/"))))
+        }
     }
 }
 

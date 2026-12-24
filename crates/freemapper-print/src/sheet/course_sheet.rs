@@ -13,7 +13,7 @@ use crate::describe::{DescriptionHeader, description_box, has_descriptions, move
 use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
-use crate::overprint::{SpecialLooks, applies, control_count, on_map, overprint_with_looks};
+use crate::overprint::{SpecialLooks, applies, control_count, on_map, overprint_with_course_look};
 use crate::print::Orientation;
 use crate::project::{
     Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec, LoadedProject,
@@ -243,7 +243,8 @@ pub fn render_course_sheet(
         )
     };
     let kind = project.project.map.kind;
-    let sizes = project.rules.course_symbol(kind);
+    let drawn = courses.appearance.sizes(&project.rules, kind);
+    let sizes = drawn.symbols;
     // Course symbols take the standard's size at the print scale (ruling R35): the profile gives them at the base
     // scale, while the map's own symbols come enlarged for the scale the map is drawn at.
     let cf = project.rules.course_factor(kind, report.print.print_scale);
@@ -251,11 +252,18 @@ pub fn render_course_sheet(
     let placed = place_on_sheet(
         course,
         event,
-        resolve(course, event, project, &layout.id, settings),
+        resolve(
+            course,
+            event,
+            project,
+            &layout.id,
+            settings,
+            &courses.appearance,
+        ),
         &page,
         to_page,
         &rects,
-        &sizes,
+        &drawn,
         cf,
         &project.rules.placement_weights(),
         crate::numbers::number_gap(&project.rules),
@@ -272,7 +280,7 @@ pub fn render_course_sheet(
         .map(|n| (n.resolved.control.clone(), n.centre))
         .collect();
     page.overprint = on_map(
-        overprint_with_looks(
+        overprint_with_course_look(
             course,
             event,
             &centres,
@@ -284,8 +292,9 @@ pub fn render_course_sheet(
                 styles: &courses.looks.styles,
                 images: &courses.looks.images,
             }),
+            &drawn.look,
         ),
-        project.rules.purple_cmyk(),
+        courses.appearance.purple_cmyk(&project.rules),
         &page.colours,
         &page.primitives,
     );
@@ -336,12 +345,12 @@ pub fn render_course_sheet(
             let obstacles = Obstacles {
                 hard: rects.iter().chain(&numbers).map(|(_, r)| *r).collect(),
                 numbers,
-                round: course_circles(course, event, &to_page, &sizes, cf)
+                round: course_circles(course, event, &to_page, &drawn, cf)
                     .into_iter()
                     .map(|(_, c, r)| (c, r))
                     .collect(),
                 lines: {
-                    let shapes = CourseShapes::new(course, event, to_page, &sizes, cf);
+                    let shapes = CourseShapes::new(course, event, to_page, &drawn, cf);
                     let half = shapes.half_line;
                     shapes
                         .legs
@@ -415,7 +424,7 @@ pub fn render_course_sheet(
         });
     }
     notes.extend(elements_over_course(
-        &rects, course, event, &to_page, &sizes, cf,
+        &rects, course, event, &to_page, &drawn, cf,
     ));
     // What the masks the sheet applies hide of the course (ADR 0046). Page mm back to the internal frame, the
     // inverse of `map_to_page`.
@@ -800,12 +809,13 @@ fn course_circles<'a>(
     course: &'a Course<MapCoord>,
     event: &FittedEvent,
     to_page: &impl Fn(MapCoord) -> Pt,
-    sizes: &crate::rules::CourseSymbolSizes,
+    drawn: &crate::appearance::DrawnSizes,
     sf: f64,
 ) -> Vec<(&'a str, Pt, f64)> {
     use crate::course::ControlKind;
     use crate::course::extras::MapIssueAt;
     use crate::overprint::{MAP_ISSUE_LENGTH_MM, MAP_ISSUE_WIDTH_MM};
+    let sizes = &drawn.symbols;
     let half_line = sizes.line_width_mm / 2.0;
     course
         .stops
@@ -825,7 +835,7 @@ fn course_circles<'a>(
                 return (place == MapIssueAt::Beginning).then_some((
                     stop.control.as_str(),
                     at,
-                    reach * sf,
+                    reach * drawn.look.circle_ratio * sf,
                 ));
             }
             let r = match kind {
@@ -850,10 +860,10 @@ fn elements_over_course(
     course: &Course<MapCoord>,
     event: &FittedEvent,
     to_page: &impl Fn(MapCoord) -> Pt,
-    sizes: &crate::rules::CourseSymbolSizes,
+    drawn: &crate::appearance::DrawnSizes,
     sf: f64,
 ) -> Vec<SheetNote> {
-    let symbols = course_circles(course, event, to_page, sizes, sf);
+    let symbols = course_circles(course, event, to_page, drawn, sf);
     let mut notes = Vec::new();
     for (id, rect) in rects {
         let mut controls: Vec<String> = Vec::new();
@@ -904,11 +914,17 @@ pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
         .iter()
         .cloned()
         .map(SheetNote::Variation);
+    let appearance = courses
+        .appearance_notes
+        .iter()
+        .cloned()
+        .map(SheetNote::Appearance);
     course
         .chain(fit)
         .chain(stale)
         .chain(masks)
         .chain(variations)
+        .chain(appearance)
         .collect()
 }
 

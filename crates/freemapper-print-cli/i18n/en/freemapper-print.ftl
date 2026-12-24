@@ -464,6 +464,24 @@ note-variation-team-rows-unmatched = Note: the team table has { $rows ->
 note-variation-too-many-in-all = Error: { $count } variations are chosen over all courses together, and at most { $max } print in one run, so none of them prints.
 note-variation-name-taken = Error: variation "{ $name }" of course "{ $course }" has the same name as another course of the course file, so it does not print. Rename one of them in Purple Pen.
 note-variation-control-not-visited = Info: variation "{ $course }" does not visit control { $control }, so the number correction of its course for that control has no effect on it.
+
+# Appearance settings of the course file (ADR 0096)
+note-appearance = Info: the appearance settings of the course file differ from the standard, and the sheets follow them: { $differences }. For the standard, set course_appearance = "standard" under [sources].
+note-appearance-unused = Info: the course file has appearance settings of its own ({ $differences }). The sheets follow the standard, because the project file says course_appearance = "standard".
+note-appearance-range-circle = Note: the course file sets the circle size to { $value } times the standard. { $min } to { $max } times is allowed, so the standard size applies.
+note-appearance-range-line = Note: the course file sets the line width to { $value } times the standard. { $min } to { $max } times is allowed, so the standard width applies.
+note-appearance-range-number = Note: the course file sets the height of the control numbers to { $value } times the standard. { $min } to { $max } times is allowed, so the standard height applies.
+note-appearance-range-outline = Note: the course file gives the control numbers an outline of { $value } mm. { $min } to { $max } mm is allowed, so they have none.
+note-appearance-range-dot = Note: the course file puts a centre dot of { $value } mm into the control circles. { $min } to { $max } mm is allowed, so it is left out.
+note-appearance-range-purple = Note: the purple of the course file has a colour part of { $value }. { $min } to { $max } is allowed, so the purple of the standard applies.
+note-appearance-unread = Note: the appearance settings of the course file could not be read, because it has too many or too long texts of its own. The sheets follow the standard.
+appearance-circle = circle { $percent } %
+appearance-line = line { $percent } %
+appearance-number = numbers { $percent } %
+appearance-bold = bold numbers
+appearance-outline = numbers with a { $size } mm outline
+appearance-dot = centre dot { $size } mm
+appearance-purple = purple CMYK { $cmyk }
 note-fit-y-up = Info: the course file's y axis points up; the program turned it to match the map.
 note-fit-orientation-assumed = Note: the course fits the map with its y axis pointing up and pointing down, and nothing in the file decides, so the program assumes it points up. Check a sheet, then set course_y_axis = "up" or "down" under [sources] in the project file.
 note-fit-axis-against-format = Note: the project file sets course_y_axis = "{ $set }" under [sources], but Purple Pen always writes the y axis pointing up, so the course prints mirrored. If the file comes from Purple Pen, delete the line.

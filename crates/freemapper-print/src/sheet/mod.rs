@@ -23,6 +23,7 @@ mod text;
 use std::borrow::Cow;
 use std::path::PathBuf;
 
+use crate::appearance::AppearanceNote;
 use crate::course::{CourseNote, FitNote};
 use crate::courses::{MaskNote, Stale};
 use crate::omap::view::NORTH_LINE_CODE;
@@ -290,6 +291,8 @@ pub enum SheetNote {
     /// A remark about the choice of course variations: some are errors that stop the export
     /// ([`SheetNote::is_error`]).
     Variation(VariationNote),
+    /// What the appearance settings of the course file do to the sheets.
+    Appearance(AppearanceNote),
 }
 
 /// A kind of course overprint object that [`SheetNote::OverprintInMaskedArea`] counts, in the order the notes
@@ -342,6 +345,7 @@ impl SheetNote {
             SheetNote::Mask(note) => !note.is_warning(),
             SheetNote::MaskCoversNothing { .. } | SheetNote::WhiteOutsCoverNothing { .. } => true,
             SheetNote::Variation(note) => note.is_info(),
+            SheetNote::Appearance(note) => !note.is_warning(),
             _ => false,
         }
     }

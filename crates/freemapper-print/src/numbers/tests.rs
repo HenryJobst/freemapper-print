@@ -3,6 +3,7 @@
 use super::*;
 use crate::courses::{LoadedCourses, layout_for};
 use crate::omap::MapDocument;
+use crate::overprint::number_size;
 use crate::render::page::{FillRule, Primitive, RenderColour};
 use crate::sheet::course_sheet::course_project;
 use crate::sheet::{LogoCache, SheetNote, SheetReport, render_course_sheet};
@@ -71,7 +72,9 @@ fn position(courses: &LoadedCourses, code: &str) -> MapCoord {
 
 #[test]
 fn file_offset_round_trips_at_the_print_scale() {
-    let sizes = crate::rules::base().course_symbol(crate::scale::MapKind::Sprint);
+    let sizes: DrawnSizes = crate::rules::base()
+        .course_symbol(crate::scale::MapKind::Sprint)
+        .into();
     let offset = Offset {
         dx_mm: 8.0,
         dy_mm: -6.0,
@@ -82,7 +85,7 @@ fn file_offset_round_trips_at_the_print_scale() {
         (p.direction - (6f64).atan2(8.0).to_degrees()).abs() < 1e-9,
         "{p:?}"
     );
-    let size = number_size("12", sizes.number_height_mm);
+    let size = number_size("12", sizes.symbols.number_height_mm);
     let b = placement::number_box((0.0, 0.0), r_outer(&sizes, 1.0), size, p);
     assert!((b.centre().0 - 8.0).abs() < 1e-9 && (b.centre().1 + 6.0).abs() < 1e-9);
     // Purple Pen prints the course at 1:5000 from a 1:4000 map without item scaling (ratio 5000/4000): the
@@ -112,8 +115,9 @@ fn levels_resolve_most_specific_wins() {
         &project,
         "a4",
         "Kurz",
+        &Default::default(),
     );
-    let sizes = project.rules.course_symbol(project.project.map.kind);
+    let sizes: DrawnSizes = project.rules.course_symbol(project.project.map.kind).into();
     // The file puts 31's number 4 mm right and 3 mm up (IOF XML, y up).
     let base = file_placement(
         Offset {
@@ -154,6 +158,7 @@ fn levels_resolve_most_specific_wins() {
         &project,
         "a4",
         "D/H 12",
+        &Default::default(),
     );
     assert_eq!(dh[0].control, "33");
     assert_eq!(
@@ -176,6 +181,7 @@ fn levels_resolve_most_specific_wins() {
         &project,
         "a3",
         "D/H 12",
+        &Default::default(),
     );
     assert_eq!(dh[0].level, Level::Layout);
     assert_eq!((dh[1].level, dh[1].base), (Level::Automatic, None));
@@ -185,6 +191,7 @@ fn levels_resolve_most_specific_wins() {
         &project,
         "a3",
         "Kurz",
+        &Default::default(),
     );
     let expected = Placement {
         direction: 270.0,
@@ -199,6 +206,7 @@ fn levels_resolve_most_specific_wins() {
         &project,
         "a4",
         "Kurz",
+        &Default::default(),
     );
     assert_eq!(kurz[0].level, Level::CourseFile);
     assert_eq!(kurz[1].level, Level::Automatic);
@@ -227,7 +235,9 @@ fn file_positions_draw_where_the_file_puts_them() {
 
 /// The centre of the box of the control number `text` drawn in the upper purple of `page`.
 fn text_centre(page: &RenderedPage, text: &str) -> Pt {
-    let sizes = crate::rules::base().course_symbol(crate::scale::MapKind::Sprint);
+    let sizes: DrawnSizes = crate::rules::base()
+        .course_symbol(crate::scale::MapKind::Sprint)
+        .into();
     page.overprint
         .upper
         .iter()
@@ -235,7 +245,7 @@ fn text_centre(page: &RenderedPage, text: &str) -> Pt {
             Shape::Text {
                 origin, text: t, ..
             } if t == text => {
-                let (w, h) = number_size(text, sizes.number_height_mm);
+                let (w, h) = number_size(text, sizes.symbols.number_height_mm);
                 Some((origin.0 + w / 2.0, origin.1 - h / 2.0))
             }
             _ => None,
@@ -308,8 +318,8 @@ fn numbers_never_moved_silently() {
         page.page_mm.0 / 2.0 + f64::from(c32.x) / 1000.0 * gf - page.centre_mm.0,
         page.page_mm.1 / 2.0 + f64::from(c32.y) / 1000.0 * gf - page.centre_mm.1,
     );
-    let sizes = project.rules.course_symbol(project.project.map.kind);
-    let size = number_size("2", sizes.number_height_mm * sf);
+    let sizes: DrawnSizes = project.rules.course_symbol(project.project.map.kind).into();
+    let size = number_size("2", sizes.symbols.number_height_mm * sf);
     let drawn = placement::number_box(
         at,
         r_outer(&sizes, sf),
@@ -423,7 +433,7 @@ fn automatic_numbers_are_free_and_behind() {
 #[test]
 fn corrections_over_a_changed_base_are_stale() {
     let (_dir, project, _, _) = course_project(A4);
-    let sizes = project.rules.course_symbol(project.project.map.kind);
+    let sizes: DrawnSizes = project.rules.course_symbol(project.project.map.kind).into();
     let base = file_placement(
         Offset {
             dx_mm: 4.0,
@@ -629,7 +639,14 @@ fn automatic_gaps_stay_in_the_rule_range() {
     assert_eq!((gaps.min, gaps.max), (0.5, 5.0));
     for name in ["Kurz", "D/H 12"] {
         let c = course(&courses, name);
-        let resolved = resolve(c, &courses.event, &project, "a4", &c.name);
+        let resolved = resolve(
+            c,
+            &courses.event,
+            &project,
+            "a4",
+            &c.name,
+            &Default::default(),
+        );
         for r in resolved.iter().filter(|r| r.level == Level::Automatic) {
             assert_eq!(r.placement, automatic_start(gaps));
         }
@@ -664,7 +681,14 @@ fn on_blank_page_within(
     budget: usize,
 ) -> SheetNumbers {
     let c = course(courses, name);
-    let resolved = resolve(c, &courses.event, project, "a4", &c.name);
+    let resolved = resolve(
+        c,
+        &courses.event,
+        project,
+        "a4",
+        &c.name,
+        &Default::default(),
+    );
     let page = RenderedPage {
         primitives,
         clip: PaperBox {
@@ -691,7 +715,7 @@ fn on_blank_page_within(
         &page,
         to_page,
         &[],
-        &project.rules.course_symbol(project.project.map.kind),
+        &project.rules.course_symbol(project.project.map.kind).into(),
         1.0,
         &project.rules.placement_weights(),
         number_gap(&project.rules),
@@ -804,8 +828,8 @@ fn proposals_in_stop_order_take_different_places() {
         page.page_mm.0 / 2.0 + f64::from(c31.x) / 1000.0 * gf - page.centre_mm.0,
         page.page_mm.1 / 2.0 + f64::from(c31.y) / 1000.0 * gf - page.centre_mm.1,
     );
-    let sizes = project.rules.course_symbol(project.project.map.kind);
-    let size = number_size("31", sizes.number_height_mm * sf);
+    let sizes: DrawnSizes = project.rules.course_symbol(project.project.map.kind).into();
+    let size = number_size("31", sizes.symbols.number_height_mm * sf);
     let boxes: Vec<Rect> = conflicts
         .iter()
         .map(|c| {

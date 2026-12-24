@@ -73,3 +73,16 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+[patch."https://github.com/HenryJobst/freemapper-core"]
+freemapper-text = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-text" }
+freemapper-rules = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-rules" }
+freemapper-fs = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-fs" }
+freemapper-omap = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-omap" }
+freemapper-printrules = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-printrules" }
+freemapper-render = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-render" }
+freemapper-course = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-course" }
+freemapper-web = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-web" }
+freemapper-update = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-update" }
+freemapper-contract = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-contract" }
+freemapper-georef = { path = "/Users/henryprivat/Documents/gitrepos/freemapper-core/.worktrees/course-look/crates/freemapper-georef" }

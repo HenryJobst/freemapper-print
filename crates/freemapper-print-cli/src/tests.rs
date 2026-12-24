@@ -19,7 +19,7 @@ use freemapper_print::variations::VariationNote;
 
 use crate::args::{Cli, OrientationArg, PaperArg, localised_command};
 use crate::commands::sheets::{check_document, export_document, report_lines};
-use crate::notes::{print_notes, sheet_note_line, variation_note_line};
+use crate::notes::{appearance_note_line, print_notes, sheet_note_line, variation_note_line};
 use crate::text::{Lang, Texts};
 use crate::words::{paper_name, printable};
 use crate::{ops, owns_stdout, text};
@@ -1321,4 +1321,52 @@ fn layout_overflow_points_at_centre_and_crop() {
     // `render` has neither.
     let render = print_notes(&texts, &report, Paper::A4, false, MapKind::Sprint, false);
     assert!(!render[0].contains("map_frame"), "{render:?}");
+}
+
+#[test]
+fn appearance_notes_name_every_difference_in_both_languages() {
+    use freemapper_print::appearance::{AppearanceNote, Difference, Setting};
+    let applied = AppearanceNote::Applied(vec![
+        Difference::Circle(1.2),
+        Difference::Line(0.8),
+        Difference::Number(1.125),
+        Difference::BoldNumbers,
+        Difference::Outline(0.25),
+        Difference::CentreDot(0.4),
+        Difference::Purple([0.1, 0.9, 0.0, 0.0]),
+    ]);
+    let line = |lang: &str, note: &AppearanceNote| {
+        let lang = text::available()
+            .into_iter()
+            .find(|l| l.code().as_str() == lang)
+            .unwrap();
+        appearance_note_line(&Texts::new(&lang), note)
+    };
+    let de = line("de", &applied);
+    assert!(
+        de.contains(
+            "Kreis 120 %, Linie 80 %, Nummern 112,5 %, fette Nummern, Nummern mit 0,25 mm Umrandung, \
+             Mittelpunkt 0,4 mm, Purpur CMYK 10/90/0/0."
+        ),
+        "{de}"
+    );
+    let en = line("en", &applied);
+    assert!(
+        en.contains("circle 120 %, line 80 %, numbers 112.5 %, bold numbers"),
+        "{en}"
+    );
+    let huge = AppearanceNote::OutOfRange {
+        setting: Setting::Circle,
+        value: 1e300,
+    };
+    assert!(line("en", &huge).len() < 600);
+    let low = AppearanceNote::OutOfRange {
+        setting: Setting::Circle,
+        value: 0.1,
+    };
+    let de = line("de", &low);
+    assert!(
+        de.contains("0,1fache") && de.contains("0,25- bis 4fache"),
+        "{de}"
+    );
 }

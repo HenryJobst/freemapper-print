@@ -389,6 +389,8 @@ mod tests {
         for name in [
             "symbols",
             "percent",
+            "differences",
+            "cmyk",
             "list",
             "version",
             "message",

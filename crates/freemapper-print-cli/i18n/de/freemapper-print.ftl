@@ -463,6 +463,24 @@ note-variation-team-rows-unmatched = Hinweis: Die Staffelzuordnung hat { $rows -
 note-variation-too-many-in-all = Fehler: Über alle Bahnen zusammen sind { $count } Varianten gewählt, in einem Lauf werden aber höchstens { $max } gedruckt, deshalb wird keine gedruckt.
 note-variation-name-taken = Fehler: Die Variante „{ $name }“ der Bahn „{ $course }“ heißt wie eine andere Bahn der Bahndatei und wird deshalb nicht gedruckt. Eine der beiden in Purple Pen umbenennen.
 note-variation-control-not-visited = Zur Information: Die Variante „{ $course }“ läuft Posten { $control } nicht an, deshalb wirkt die Nummernkorrektur ihrer Bahn für diesen Posten bei ihr nicht.
+
+# Darstellungseinstellungen der Bahndatei (ADR 0096)
+note-appearance = Zur Information: Die Bahndatei weicht mit ihren Darstellungseinstellungen von der Norm ab, und die Blätter folgen ihr: { $differences }. Für die Norm setzen Sie course_appearance = "standard" unter [sources].
+note-appearance-unused = Zur Information: Die Bahndatei hat eigene Darstellungseinstellungen ({ $differences }). Die Blätter folgen der Norm, weil in der Projektdatei course_appearance = "standard" steht.
+note-appearance-range-circle = Hinweis: Die Bahndatei setzt die Kreisgröße auf das { $value }fache der Norm. Erlaubt ist das { $min }- bis { $max }fache, deshalb gilt das Normmaß.
+note-appearance-range-line = Hinweis: Die Bahndatei setzt die Linienbreite auf das { $value }fache der Norm. Erlaubt ist das { $min }- bis { $max }fache, deshalb gilt das Normmaß.
+note-appearance-range-number = Hinweis: Die Bahndatei setzt die Höhe der Postennummern auf das { $value }fache der Norm. Erlaubt ist das { $min }- bis { $max }fache, deshalb gilt das Normmaß.
+note-appearance-range-outline = Hinweis: Die Bahndatei gibt den Postennummern eine Umrandung von { $value } mm. Erlaubt sind { $min } bis { $max } mm, deshalb haben sie keine.
+note-appearance-range-dot = Hinweis: Die Bahndatei setzt in die Postenkreise einen Mittelpunkt von { $value } mm. Erlaubt sind { $min } bis { $max } mm, deshalb fehlt er.
+note-appearance-range-purple = Hinweis: Im Purpur der Bahndatei steht der Farbanteil { $value }. Erlaubt ist { $min } bis { $max }, deshalb gilt das Purpur der Norm.
+note-appearance-unread = Hinweis: Die Darstellungseinstellungen der Bahndatei ließen sich nicht lesen, weil sie zu viele oder zu lange eigene Texte hat. Die Blätter folgen der Norm.
+appearance-circle = Kreis { $percent } %
+appearance-line = Linie { $percent } %
+appearance-number = Nummern { $percent } %
+appearance-bold = fette Nummern
+appearance-outline = Nummern mit { $size } mm Umrandung
+appearance-dot = Mittelpunkt { $size } mm
+appearance-purple = Purpur CMYK { $cmyk }
 note-fit-y-up = Zur Information: Die y-Achse der Bahndatei zeigt nach oben; das Programm hat sie zur Karte passend gedreht.
 note-fit-orientation-assumed = Hinweis: Die Bahn passt mit der y-Achse nach oben und nach unten auf die Karte, und nichts in der Datei entscheidet. Das Programm hat „oben“ genommen. Prüfen Sie ein Blatt und tragen Sie dann in der Projektdatei unter [sources] course_y_axis = "up" oder "down" ein.
 note-fit-axis-against-format = Hinweis: Die Projektdatei setzt unter [sources] course_y_axis = "{ $set }", aber Purple Pen schreibt die y-Achse immer nach oben. So steht die Bahn gespiegelt auf dem Blatt. Stammt die Datei aus Purple Pen, löschen Sie die Zeile.

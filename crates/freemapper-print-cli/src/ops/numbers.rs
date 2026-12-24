@@ -145,6 +145,7 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
         &loaded,
         &layout.id,
         courses.settings_name(&course.name),
+        &courses.appearance,
     )
     .into_iter()
     .find(|n| n.control == args.control)
