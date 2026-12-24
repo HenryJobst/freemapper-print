@@ -319,6 +319,8 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::DescriptionCoversElement { course, .. } => ("description_covers_element", Some(course)),
         N::DescriptionCoversNumber { course, .. } => ("description_covers_number", Some(course)),
         N::UnknownDescriptionSymbol { course, .. } => ("unknown_description_symbol", Some(course)),
+        N::DescriptionTextLanguage { course, .. } => ("description_text_language", Some(course)),
+        N::DescriptionTextsNotRead(_) => ("description_texts_unread", None),
         N::OverprintCut { course } => ("overprint_cut", Some(course)),
         N::MasksCapped { course, .. } => ("masks_capped", Some(course)),
         N::OverprintInMaskedArea { course, .. } => ("overprint_in_masked_area", Some(course)),

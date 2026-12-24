@@ -13,7 +13,7 @@ says which start is a map issue point and draws it (core ADR 0062).
 The rows follow Purple Pen's `DescriptionFormatter`:
 - A map issue point has an instruction row with its symbol (13.6) and the length of the leg to the start. The marked
   route has no second row. In a score course the point comes first, before the start.
-- A leg flagged at its beginning has the row 13.2 with the length up to the bend. A leg flagged at its end has no row,
+- A leg flagged at its beginning has the row 13.2 (corrected to 13.1 by ADR 0097) with the length up to the bend. A leg flagged at its end has no row,
   except the last one: the finish row then has the symbol 14.2 and the length of the whole leg.
 
 Around the drawing:

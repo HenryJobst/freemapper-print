@@ -9,7 +9,10 @@ use std::collections::HashSet;
 
 use crate::course::{Course, CourseKind, FittedEvent, SourceFormat, Special};
 use crate::courses::{LoadedCourses, MaskRef, layout_for, mask_for};
-use crate::describe::{DescriptionHeader, description_box, has_descriptions, moved};
+use crate::describe::{
+    BoxShape, BoxSource, DescriptionHeader, FileDescriptions, description_box, has_descriptions,
+    moved,
+};
 use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
@@ -47,8 +50,47 @@ pub struct DescriptionSource<'a> {
     pub course: &'a Course<MapCoord>,
     pub event: &'a FittedEvent,
     pub header: DescriptionHeader,
+    pub descriptions: &'a FileDescriptions,
     /// How the box is placed: by the layout's element, or by the course's row of `[[description_placements]]`.
     pub plan: BoxPlan,
+    /// The `columns` of the course's row, which count more than those of an element.
+    row_columns: Option<u8>,
+}
+
+impl<'a> DescriptionSource<'a> {
+    /// What the box of `course` on `layout` is drawn from.
+    pub(super) fn new(
+        project: &LoadedProject,
+        layout: &LayoutSpec,
+        courses: &'a LoadedCourses,
+        course: &'a Course<MapCoord>,
+        values: &CourseValues,
+    ) -> Self {
+        let settings = courses.settings_name(&course.name);
+        DescriptionSource {
+            course,
+            event: &courses.event,
+            header: description_header(project, course, values),
+            descriptions: &courses.descriptions,
+            plan: box_plan(project, layout, course, settings, courses),
+            row_columns: project
+                .project
+                .description_placement(settings)
+                .and_then(|row| row.columns),
+        }
+    }
+
+    /// The form of the box that `element` draws, or that the course's row draws without one.
+    pub(super) fn shape(&self, element: Option<&ElementSpec>) -> BoxShape {
+        let content = element.and_then(|e| e.content).unwrap_or_default();
+        BoxShape {
+            kind: content.kind(self.descriptions.kind(self.course)),
+            columns: self
+                .row_columns
+                .or_else(|| element.and_then(|e| e.columns))
+                .unwrap_or(1),
+        }
+    }
 }
 
 /// How the description box of a course sheet is placed.
@@ -77,12 +119,15 @@ pub(super) fn box_plan(
     layout: &LayoutSpec,
     course: &Course<MapCoord>,
     settings: &str,
-    event: &FittedEvent,
+    courses: &LoadedCourses,
 ) -> BoxPlan {
+    let event = &courses.event;
     let Some(row) = project.project.description_placement(settings) else {
         return BoxPlan::Element;
     };
-    if event.source.format == SourceFormat::IofXml || !has_descriptions(course, event) {
+    if event.source.format == SourceFormat::IofXml
+        || !has_descriptions(course, event, &courses.descriptions)
+    {
         return BoxPlan::Element;
     }
     let cell_mm = row
@@ -118,7 +163,7 @@ pub(super) fn description_header(
 }
 
 /// The first `control_descriptions` element `layout` shows.
-fn description_element<'a>(
+pub(super) fn description_element<'a>(
     project: &'a LoadedProject,
     layout: &'a LayoutSpec,
 ) -> Option<&'a ElementSpec> {
@@ -178,6 +223,8 @@ fn box_spec(id: &str) -> ElementSpec {
         file: None,
         width_mm: None,
         cell_mm: None,
+        content: None,
+        columns: None,
     }
 }
 
@@ -217,12 +264,7 @@ pub fn render_course_sheet(
     let centre = course_centre(course, event, |w, h| {
         fits_frame(layout, map.georef.scale_denominator, w, h)
     });
-    let source = DescriptionSource {
-        course,
-        event,
-        header: description_header(project, course, &values),
-        plan: box_plan(project, layout, course, settings, event),
-    };
+    let source = DescriptionSource::new(project, layout, courses, course, &values);
     let (mut page, mut report, mut rects, on_top) = render_body(
         project,
         map,
@@ -479,7 +521,7 @@ pub fn render_course_sheet(
             course: course.name.clone(),
             reason: if event.source.format == SourceFormat::IofXml {
                 NoBoxReason::IofXml
-            } else if row && !has_descriptions(course, event) {
+            } else if row && !has_descriptions(course, event, &courses.descriptions) {
                 NoBoxReason::NoDescriptions
             } else {
                 NoBoxReason::NoElement
@@ -521,13 +563,12 @@ pub(crate) fn map_clip(mask: &Mask, frame: PaperBox, to_page: impl Fn(Pt) -> Pt)
     )
 }
 
-/// The description box a `control_descriptions` element draws on a course sheet, hung on `anchor` with cells of
-/// `cell_mm`; `None` on a layout sheet (silently), and with a [`SheetNote::NoDescriptionBox`] for a course from IOF
+/// The description box the `control_descriptions` element `spec` draws on a course sheet, with cells of `cell_mm`; `None` on a layout sheet (silently), and with a [`SheetNote::NoDescriptionBox`] for a course from IOF
 /// XML, a course without any descriptions, or a box that would reach past the page edge. The cell size does not
 /// follow the print scale. Each symbol id the standard does not know gives a [`SheetNote::UnknownDescriptionSymbol`].
 pub(super) fn place_descriptions(
     ctx: &SheetContext<'_>,
-    anchor: &Anchor,
+    spec: &ElementSpec,
     cell_mm: f64,
     notes: &mut Vec<SheetNote>,
 ) -> Option<PlacedElement> {
@@ -546,18 +587,19 @@ pub(super) fn place_descriptions(
         note(notes, NoBoxReason::IofXml);
         return None;
     }
-    if !has_descriptions(course, source.event) {
+    if !has_descriptions(course, source.event, source.descriptions) {
         note(notes, NoBoxReason::NoDescriptions);
         return None;
     }
     let drawn = draw_box(
         ctx.project,
         source,
+        source.shape(Some(spec)),
         ctx.map.georef.scale_denominator,
         cell_mm,
         notes,
     );
-    let at = anchor_point(anchor, ctx.page, ctx.frame, drawn.rect.max);
+    let at = anchor_point(&spec.anchor, ctx.page, ctx.frame, drawn.rect.max);
     let placed = moved(drawn, at);
     if !inside(placed.rect, ctx.page) {
         note(notes, NoBoxReason::OutsidePage);
@@ -566,29 +608,39 @@ pub(super) fn place_descriptions(
     Some(placed)
 }
 
-/// The description box of `source` with cells of `cell_mm`, its top-left corner at (0, 0). Each symbol id the
-/// standard does not know gives a [`SheetNote::UnknownDescriptionSymbol`], once.
+/// The description box of `source` in the form `shape` with cells of `cell_mm`, its top-left corner at (0, 0). Each
+/// symbol id the standard does not know gives a [`SheetNote::UnknownDescriptionSymbol`], once, and symbols with own
+/// texts in other languages only a [`SheetNote::DescriptionTextLanguage`].
 pub(super) fn draw_box(
     project: &LoadedProject,
     source: &DescriptionSource<'_>,
+    shape: BoxShape,
     map_scale: u32,
     cell_mm: f64,
     notes: &mut Vec<SheetNote>,
 ) -> PlacedElement {
-    let course = source.course;
+    let course = source.course.name.clone();
     let drawn = description_box(
-        course,
-        source.event,
+        &BoxSource {
+            course: source.course,
+            event: source.event,
+            descriptions: source.descriptions,
+            header: &source.header,
+            lang: project.project.event.lang,
+            map_scale,
+        },
+        shape,
         cell_mm,
-        project.project.event.lang,
-        &source.header,
-        map_scale,
     );
-    for id in drawn.unknown_symbols {
-        let n = SheetNote::UnknownDescriptionSymbol {
-            course: course.name.clone(),
-            id,
-        };
+    let unknown = drawn.unknown_symbols.into_iter().map(|id| {
+        let course = course.clone();
+        SheetNote::UnknownDescriptionSymbol { course, id }
+    });
+    let language = (!drawn.other_language.is_empty()).then(|| SheetNote::DescriptionTextLanguage {
+        course: course.clone(),
+        symbols: drawn.other_language,
+    });
+    for n in unknown.chain(language) {
         if !notes.contains(&n) {
             notes.push(n);
         }
@@ -690,12 +742,16 @@ impl AutoSheet<'_> {
         // The notes of the drawing (unknown symbols) count only when the box goes on this sheet; a back page
         // draws the box again and gives its own.
         let mut box_notes = Vec::new();
+        let box_shape = self
+            .source
+            .shape(description_element(self.project, self.layout));
         let drawn: Vec<(f64, PlacedElement)> = ladder
             .iter()
             .map(|&cell| {
                 let element = draw_box(
                     self.project,
                     self.source,
+                    box_shape,
                     self.map_scale,
                     cell,
                     &mut box_notes,
@@ -905,7 +961,14 @@ pub fn page_to_map_mm(page_mm: Pt, centre_mm: Pt, factor: f64, (x, y): Pt) -> Pt
 /// found, the entries of the project file that no longer match the course file, the masks no course uses, and
 /// what the choice of course variations found.
 pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
-    let course = courses.notes.iter().cloned().map(SheetNote::Course);
+    // The reader looks at the symbols alone; a file with texts for its controls has descriptions too.
+    let texts = courses.descriptions.any();
+    let course = courses
+        .notes
+        .iter()
+        .filter(|n| !(texts && matches!(n, crate::course::CourseNote::NoDescriptions)))
+        .cloned()
+        .map(SheetNote::Course);
     let fit = courses.fit_notes.iter().cloned().map(SheetNote::Fit);
     let stale = courses.stale.iter().cloned().map(SheetNote::Stale);
     let masks = courses.mask_notes.iter().cloned().map(SheetNote::Mask);
@@ -919,12 +982,18 @@ pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
         .iter()
         .cloned()
         .map(SheetNote::Appearance);
+    let descriptions = courses
+        .descriptions
+        .not_read
+        .clone()
+        .map(SheetNote::DescriptionTextsNotRead);
     course
         .chain(fit)
         .chain(stale)
         .chain(masks)
         .chain(variations)
         .chain(appearance)
+        .chain(descriptions)
         .collect()
 }
 

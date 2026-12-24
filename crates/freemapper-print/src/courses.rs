@@ -15,13 +15,14 @@ use crate::course::model::{
     ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS, NumberPlacement,
 };
 use crate::course::{
-    CourseError, CourseNote, fit, read_iof_xml, read_ppen_with_appearance,
-    read_ppen_with_variations,
+    CourseError, CourseNote, DescriptionTexts, fit, read_iof_xml, read_ppen_descriptions,
+    read_ppen_with_appearance, read_ppen_with_variations,
 };
 use crate::course::{CourseFilter, RawEvent, Special, SpecialStyles};
 use crate::course::{
     TeamAssignments, Variations, read_team_assignments, share_specials, variation_name,
 };
+use crate::describe::FileDescriptions;
 use crate::mask::{Mask, MaskPolygon};
 use crate::omap::MapCoord;
 use crate::omap::MapDocument;
@@ -63,6 +64,8 @@ pub struct LoadedCourses {
     pub appearance: Appearance,
     /// What the appearance settings of the course file do.
     pub appearance_notes: Vec<AppearanceNote>,
+    /// The description texts of the course file.
+    pub descriptions: FileDescriptions,
 }
 
 /// What the special objects of a course file look like, keyed by their index in `FittedEvent::specials`.
@@ -266,6 +269,8 @@ pub struct CourseFile {
     pub styles: SpecialStyles,
     /// The appearance settings of the file.
     pub appearance: FileAppearance,
+    /// The description texts of the file, or why they could not be read.
+    pub descriptions: Result<DescriptionTexts, String>,
     pub teams: Option<TeamAssignments>,
 }
 
@@ -290,18 +295,22 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
     let read = if ppen {
         // All readers give the same event, so the styles fit the special objects of the first.
         read_ppen_with_variations(&bytes).and_then(|(raw, variations)| {
-            styles_and_appearance(&bytes).map(|(styles, look)| (raw, variations, styles, look))
+            let (styles, look) = styles_and_appearance(&bytes)?;
+            // The texts cost the file nothing else when they cannot be read.
+            let texts = read_ppen_descriptions(&bytes).map_err(|e| e.to_string());
+            Ok((raw, variations, styles, look, texts))
         })
     } else {
         read_iof_xml(&bytes).map(|raw| {
             let (variations, styles, look) = Default::default();
-            (raw, variations, styles, look)
+            (raw, variations, styles, look, Ok(Default::default()))
         })
     };
-    let (raw, variations, styles, appearance) = read.map_err(|source| CourseLoadError::Read {
-        file: file.clone(),
-        source,
-    })?;
+    let (raw, variations, styles, appearance, descriptions) =
+        read.map_err(|source| CourseLoadError::Read {
+            file: file.clone(),
+            source,
+        })?;
     let teams = match &sources.assignments {
         Some(rel) => {
             let path = project.resolve(rel);
@@ -320,6 +329,7 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
         variations,
         styles,
         appearance,
+        descriptions,
         teams,
     }))
 }
@@ -359,8 +369,19 @@ pub fn fit_course_file(
         variations: read,
         styles,
         appearance,
+        descriptions,
         ..
     } = file;
+    let mut descriptions = match descriptions {
+        Ok(texts) => FileDescriptions {
+            texts,
+            ..Default::default()
+        },
+        Err(reason) => FileDescriptions {
+            not_read: Some(reason),
+            ..Default::default()
+        },
+    };
     let (appearance, appearance_notes) = Appearance::new(
         &appearance,
         project.project.sources.course_appearance == CourseAppearance::File,
@@ -371,6 +392,7 @@ pub fn fit_course_file(
         &read,
         choice,
         &mut variation_notes,
+        &mut descriptions,
         MAX_TOTAL_POINTS,
     )
     .map_err(|what| CourseLoadError::Read {
@@ -437,6 +459,7 @@ pub fn fit_course_file(
         looks,
         appearance,
         appearance_notes,
+        descriptions,
     })
 }
 
@@ -456,7 +479,7 @@ pub fn load_courses(
 /// prints of each course. Each variation goes where its course would stand, in the order chosen, and the special
 /// objects of the course apply to it. A variation whose name a course of the event already has is left out with
 /// [`VariationNote::NameTaken`]: a plain course, or, when two variation courses share a name, the same variation
-/// of the earlier one (the first wins). The copies are paid from `max_points` minus the points already in `raw`;
+/// of the earlier one (the first wins). `descriptions` learns which visits each variation runs through. The copies are paid from `max_points` minus the points already in `raw`;
 /// an overrun is the message of a `CourseError::Limit`. The names are looked up in a set; each insertion moves the
 /// courses after it, which [`crate::variations::MAX_PRINTED_VARIATIONS`] bounds together with the reader's course
 /// cap.
@@ -465,6 +488,7 @@ fn expand_chosen(
     read: &Variations,
     choice: Vec<Vec<String>>,
     notes: &mut Vec<VariationNote>,
+    descriptions: &mut FileDescriptions,
     max_points: usize,
 ) -> Result<Vec<CourseVariations>, String> {
     let mut budget = max_points.saturating_sub(raw.points());
@@ -488,6 +512,8 @@ fn expand_chosen(
                     "more than {max_points} points, gaps and special points in all courses and the chosen variations together"
                 )
             })?;
+            let visits = vc.visits(&code).map_err(|err| err.to_string())?;
+            descriptions.variations.insert(name.clone(), visits);
             let at = (vc.index + inserted).min(raw.courses.len());
             raw.courses.insert(at, course);
             inserted += 1;
@@ -1083,12 +1109,28 @@ mod tests {
         let choice = vec![vec!["A".to_string()], Vec::new()];
         // Room for the point of the file and the one of `Gabel A`: it expands.
         let mut ok = raw.clone();
-        let printed = expand_chosen(&mut ok, &read, choice.clone(), &mut Vec::new(), 2).unwrap();
+        let printed = expand_chosen(
+            &mut ok,
+            &read,
+            choice.clone(),
+            &mut Vec::new(),
+            &mut FileDescriptions::default(),
+            2,
+        )
+        .unwrap();
         assert_eq!(printed[0].chosen, ["A"]);
         assert_eq!(ok.points(), 2);
         // Room for the file only.
         let mut full = raw.clone();
-        let err = expand_chosen(&mut full, &read, choice, &mut Vec::new(), 1).unwrap_err();
+        let err = expand_chosen(
+            &mut full,
+            &read,
+            choice,
+            &mut Vec::new(),
+            &mut FileDescriptions::default(),
+            1,
+        )
+        .unwrap_err();
         assert!(err.contains("more than 1 points"), "{err}");
     }
 
@@ -1097,8 +1139,15 @@ mod tests {
         // The project loader refuses two corrections of one control and course; the notes do not rely on it.
         let (mut raw, read) = with_a_bend();
         let choice = vec![vec!["A".to_string(), "B".to_string()], Vec::new()];
-        let variations =
-            expand_chosen(&mut raw, &read, choice, &mut Vec::new(), usize::MAX).unwrap();
+        let variations = expand_chosen(
+            &mut raw,
+            &read,
+            choice,
+            &mut Vec::new(),
+            &mut FileDescriptions::default(),
+            usize::MAX,
+        )
+        .unwrap();
         let map = crate::omap::read::read_map_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../tests/fixtures/maps/luebeck.omap"
@@ -1157,6 +1206,7 @@ mod tests {
             &read,
             vec![a(), Vec::new(), a()],
             &mut notes,
+            &mut FileDescriptions::default(),
             usize::MAX,
         )
         .unwrap();

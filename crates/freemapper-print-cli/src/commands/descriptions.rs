@@ -102,6 +102,7 @@ pub(crate) fn descriptions_set(texts: &Texts, args: &DescriptionsSetArgs) -> any
         at,
         fallback: args.fallback.map(Into::into),
         cell_mm: args.cell_mm,
+        columns: args.columns,
         dry_run: args.dry_run,
     })
     .map_err(|e| op_error(texts, e))?;
@@ -129,9 +130,17 @@ pub(crate) fn description_row_text(texts: &Texts, row: &project::DescriptionPlac
             Some(&args!("cell" => short_decimal(texts, c, 3))),
         )
     });
+    let columns = row.columns.map_or_else(String::new, |n| {
+        texts.get("descriptions-row-columns", Some(&args!("count" => n)))
+    });
     texts.get(
         "descriptions-row",
-        Some(&args!("at" => at, "fallback" => token(&row.fallback), "cell" => cell)),
+        Some(&args!(
+            "at" => at,
+            "fallback" => token(&row.fallback),
+            "cell" => cell,
+            "columns" => columns,
+        )),
     )
 }
 

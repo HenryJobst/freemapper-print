@@ -4,8 +4,7 @@
 //! the front's size with the box at the top left and the credit line.
 
 use super::course_sheet::{
-    BoxPlan, DESCRIPTION_ID, DescriptionSource, box_plan, course_length_m, description_header,
-    draw_box,
+    BoxPlan, DESCRIPTION_ID, DescriptionSource, course_length_m, description_element, draw_box,
 };
 use super::description_size::{size_ladder, size_notes};
 use super::layout::overlap;
@@ -43,25 +42,14 @@ pub fn render_description_back(
         control_count(course, event),
         project.project.event.lang,
     );
-    let plan = box_plan(
-        project,
-        layout,
-        course,
-        courses.settings_name(&course.name),
-        event,
-    );
-    let start_mm = match plan {
+    let source = DescriptionSource::new(project, layout, courses, course, &values);
+    let shape = source.shape(description_element(project, layout));
+    let start_mm = match source.plan {
         BoxPlan::Auto { start_mm, .. }
         | BoxPlan::Fixed {
             cell_mm: start_mm, ..
         } => start_mm,
         BoxPlan::Element => project.rules.description_cell_mm(project.project.map.kind),
-    };
-    let source = DescriptionSource {
-        course,
-        event,
-        header: description_header(project, course, &values),
-        plan,
     };
     let page_mm = front.print.page_mm;
     let page_box = PaperBox {
@@ -90,6 +78,7 @@ pub fn render_description_back(
         let drawn = draw_box(
             project,
             &source,
+            shape,
             map.georef.scale_denominator,
             cell,
             &mut notes,

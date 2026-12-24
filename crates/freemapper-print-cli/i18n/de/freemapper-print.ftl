@@ -345,6 +345,11 @@ note-element-covers-course = Hinweis: Das Element { $id } deckt { $count ->
        *[other] die Posten { $controls }
     } der Bahn ab. Versetzen Sie das Element über seinen Anker, damit die Bahn sichtbar bleibt.
 note-unknown-description-symbol = Hinweis: Die Postenbeschreibung der Bahn „{ $course }“ nutzt das Symbol { $id }, das der Beschreibungsstandard der Bahndatei nicht kennt. Sein Kästchen bleibt leer.
+note-description-text-language = Hinweis: Die Bahndatei hat für { $count ->
+        [one] das Symbol
+       *[other] die Symbole
+    } { $symbols } in der Postenbeschreibung der Bahn „{ $course }“ eigene Texte, aber keinen in der Sprache des Blatts. Es gelten die eingebauten Texte, und die Legende hat dafür keine Zeile.
+note-description-texts-unread = Hinweis: Die Texte der Postenbeschreibungen in der Bahndatei ließen sich nicht lesen ({ $reason }). Die Beschreibungen zeigen nur Symbole, ohne Textzeilen und Legende.
 note-overprint-cut = Hinweis: Der Bahnaufdruck der Bahn „{ $course }“ verlangt mehr Schraffurlinien, Striche oder Kreuze, als ein Blatt zeichnet, deshalb fehlen einige.
 note-masks-capped = Hinweis: Die Bahn „{ $course }“ hat { $total } Abdeckungen, ein Blatt wendet höchstens { $applied } an. Die übrigen fehlen, und wo nur sie abdecken würden, ist die Karte zu sehen.
 note-overprint-in-masked-area = Hinweis: Auf dem Blatt der Bahn „{ $course }“ { $count ->
@@ -566,6 +571,7 @@ help-descriptions-course-list = Nur diese Bahn. Voreinstellung: jede Bahn der Ba
 help-descriptions-at = Wohin die Beschreibung kommt: auto, oder ECKE[:X,Y][:page|:frame], zum Beispiel top_right:5,5:frame. X und Y sind mm von der Ecke nach innen, 0, wenn sie fehlen. Voreinstellung ist die Seite; frame ist der Kartenrahmen. Ecken: top_left, top, top_right, left, centre, right, bottom_left, bottom, bottom_right. Voreinstellung: auto für eine neue Zeile, sonst der Wert der Zeile.
 help-descriptions-fallback = Was auto tut, wenn kein Platz frei ist: warn druckt den Kasten trotzdem dort, wo er am wenigsten Kartendetail verdeckt, auch über der Bahn oder einem anderen Element, und warnt; omit lässt die Beschreibung weg; back druckt sie auf eine Rückseite.
 help-descriptions-cell-mm = Zellgröße, mit der die Suche beginnt, in mm auf dem Papier, 4 bis 10. Die Automatik geht von da aus herunter, wenn der Kasten nicht passt.
+help-descriptions-columns = Spalten, auf die sich die Zeilen verteilen, 1 bis 4. Für eine lange Bahn wird der Kasten so breiter und niedriger. Ohne die Angabe entscheidet das Element des Layouts.
 help-descriptions-dry-run = Die Zeile mit allen Prüfungen des Schreibens ermitteln und ausgeben, aber nichts schreiben.
 descriptions-at-auto = automatisch
 descriptions-at-fixed = { $corner ->
@@ -583,7 +589,11 @@ descriptions-at-fixed = { $corner ->
        *[page] der Seite
     }, { $x } mm und { $y } mm nach innen
 descriptions-row-cell = , Startzelle { $cell } mm
-descriptions-row = Lage { $at }, Ausweichregel { $fallback }{ $cell }
+descriptions-row-columns = , { $count ->
+        [one] { $count } Spalte
+       *[other] { $count } Spalten
+    }
+descriptions-row = Lage { $at }, Ausweichregel { $fallback }{ $cell }{ $columns }
 descriptions-added = Platzierung der Bahn „{ $course }“ in { $path } eingetragen: { $row }. Mit check sehen Sie das Ergebnis.
 descriptions-changed = Platzierung der Bahn „{ $course }“ in { $path } geändert: { $row }. Mit check sehen Sie das Ergebnis.
 descriptions-unchanged = Die Bahn „{ $course }“ hat in { $path } schon diese Platzierung: { $row }.
@@ -598,6 +608,7 @@ descriptions-line-no-box = Bahn „{ $course }“ ({ $mode }): kein Kasten auf d
 error-descriptions-no-course-file = descriptions braucht eine Bahndatei, und das Projekt nennt keine unter [sources] courses
 error-descriptions-no-project = descriptions braucht die Projektdatei oder ihren Ordner oder einen der Unterbefehle list, set und accept
 error-descriptions-cell = --cell-mm muss eine Zahl von { $min } bis { $max } mm sein
+error-descriptions-columns = --columns muss eine ganze Zahl von 1 bis { $max } sein
 error-descriptions-at = --at nimmt auto oder ECKE[:X,Y][:page|:frame], und „{ $text }“ ist keins von beiden. Die Ecken sind top_left, top, top_right, left, centre, right, bottom_left, bottom und bottom_right.
 error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn „{ $course }“. Rufen Sie zuerst descriptions set mit --at auto auf.
 error-descriptions-fixed = nichts zu übernehmen: Die Lage der Bahn „{ $course }“ ist schon fest
@@ -721,7 +732,7 @@ error-not-editable-assignment = Das Projekt { $path } wurde nicht geändert: Die
 error-not-editable-description-placement = Das Projekt { $path } wurde nicht geändert: Die Zeile, die die Beschreibung der Bahn „{ $name }“ platziert, steht nicht als eigene Tabelle [[description_placements]] in der Datei, etwa weil die Zeilen als Liste in eckigen Klammern stehen. Deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 mcp-error-corridor-assign = assign braucht eine Bahn; course muss die Bahn nennen, auf deren Blatt der Korridor gedruckt wird
 mcp-error-numbers-position = direction und gap gehören zusammen; beide angeben oder beide weglassen, dann gilt der Vorschlag von check_project
-mcp-error-descriptions-accept-alone = accept nimmt kein at, fallback oder cell_mm; schicken Sie diese in einem eigenen Aufruf
+mcp-error-descriptions-accept-alone = accept nimmt kein at, fallback, cell_mm oder columns; schicken Sie diese in einem eigenen Aufruf
 mcp-error-project-link = { $path } ist ein Link, und der Server ändert keine Projektdatei über einen Link; den Pfad der Datei angeben, auf die er zeigt
 mcp-error-cancelled = Der Client hat den Aufruf abgebrochen, bevor er begann; es wurde nichts geschrieben
 
@@ -763,6 +774,7 @@ agent-descriptions-changed = Platzierung der Bahn „{ $course }“ in { $path }
 agent-descriptions-accepted = Beschreibung der Bahn „{ $course }“ in { $path } dort festgelegt, wo die Automatik sie hingesetzt hat: { $row }. Mit check_project sehen Sie das Ergebnis.
 agent-error-descriptions-no-course-file = set_description_placement braucht eine Bahndatei, und das Projekt nennt keine unter [sources] courses
 agent-error-descriptions-cell = cell_mm muss eine Zahl von { $min } bis { $max } mm sein
+agent-error-descriptions-columns = columns muss eine ganze Zahl von 1 bis { $max } sein
 agent-error-descriptions-at = at nimmt „auto“, den Text ECKE[:X,Y][:page|:frame] oder ein Objekt mit to, corner und offset_mm, und „{ $text }“ ist nichts davon. Die Ecken sind top_left, top, top_right, left, centre, right, bottom_left, bottom und bottom_right.
 agent-error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn „{ $course }“. Rufen Sie zuerst set_description_placement mit at auto auf.
 agent-error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung der Bahn „{ $course }“ keinen freien Platz gefunden. Mit check_project sehen Sie die Hinweise.

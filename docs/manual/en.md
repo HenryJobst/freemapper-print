@@ -141,10 +141,10 @@ project folder or the file `freemapper-print.toml` in it.
 | `numbers_accept` | `numbers accept` | `project`, `course`, `control`, `scope` (`sheet` or `layout_wide`) | `direction` and `gap`, only together | the correction written and the message |
 | `add_frame_layouts` | `frames` | `project` | `dry_run` | `found`, `skipped`, the layouts added (with `dry_run`: that would be) and `present` |
 | `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `score_points`, `hide_parts`, `view`, `hide_shared` | the layout as the file now holds it, and `change` |
-| `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | the element and `change` |
+| `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm`, `content`, `columns` | the element and `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | the assignment and `change` |
 | `set_variations` | | `project`, `course` | `codes`, `layout` | writes `variations` on the assignment of a course with forks or loops (chapter 8); the assignment and `change` |
-| `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `accept`, `dry_run` | the row as the file now holds it (or would hold it, with `dry_run`), `change` and the message |
+| `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `columns`, `accept`, `dry_run` | the row as the file now holds it (or would hold it, with `dry_run`), `change` and the message |
 | `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | the PDFs written with their size, the notes of the sheets and the reminder to print at actual size |
 | `check_update` | `update --check` | | | whether a newer version exists, with the version numbers and the release notes |
 | `install_update` | `update --yes` | | `confirm` | Installs only with `confirm` set to `true`; without it the tool returns an error. Installs the newest release and says that the running server keeps the old version until it is restarted |
@@ -165,7 +165,7 @@ replace no mask.
 `set_description_placement` writes the row of one course under `[[description_placements]]` (chapter 8). `at` is
 `"auto"`, an anchor `{ "to": "page", "corner": "top_right", "offset_mm": [5, 5] }`, or the text that `--at` takes,
 such as `"top_right:5,5:frame"`. Keys the call leaves out keep their value; a new row starts with `"auto"`.
-`accept: true` does what `descriptions accept` does and takes no `at`, `fallback` or `cell_mm`. `dry_run` makes
+`accept: true` does what `descriptions accept` does and takes no `at`, `fallback`, `cell_mm` or `columns`. `dry_run` makes
 every check of the write and writes nothing, for `accept` too. `list_descriptions` returns what `descriptions`
 prints. For the description placement the command line and the tools take the same values, check them the same
 way and answer with the same rows, numbers and messages; where `descriptions` ends with exit code 1 or 2, the tool
@@ -489,7 +489,7 @@ left of the page), `cell_mm`, `auto` and `fallback`. A note has `kind` (a stable
 
 Notes of a sheet that has no course carry `course: null`, so in a project without a course file all notes do. The texts of `message` and `reminder` use the wording of the command line, with its switches (`--out-dir`, say), not the wording of the MCP tools.
 
-The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from an OCAD file (`map_file` in `check`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (chapter 10, "Notes about OCAD files"). Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Notes about the appearance settings of the course file: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
+The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from an OCAD file (`map_file` in `check`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (chapter 10, "Notes about OCAD files"). Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Notes about the appearance settings of the course file: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Notes about the texts of the control description: `description_texts_unread` (warning), `description_text_language` (info). Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
 
 Three kinds mean that a course is left out of the print: `course_variations` (a course with forks or loops and no variation chosen), `course_variations_unreadable` (forks or loops the program cannot read) and `course_alternative_controls` (alternative controls at one stop). They come as notes with severity `warning` and the name of the course in `course`. With a course file they are in `course_file` of `check` and in `notes` of `export`; the course has no sheet in `courses`, and no file in `files`. A chosen variation prints as a course of its own named `<course> <code>`, with a sheet in `courses` and a file in `files`. `course_forked` only informs: the variants of a fork in IOF XML each print as a sheet of their own.
 
@@ -1002,6 +1002,8 @@ them:
 id = "descriptions"
 kind = "control_descriptions"
 cell_mm = 6.0                        # optional, 4 to 10, default from the rule profile
+content = "course_file"              # optional: course_file, symbols, text or symbols_and_text
+columns = 1                          # optional, 1 to 4
 anchor = { to = "map_frame", corner = "top_right", offset_mm = [2.0, 2.0] }
 ```
 
@@ -1024,10 +1026,30 @@ simply has no box, and `check` says so as Info. The same holds for IOF XML. A sy
 description standard does not know leaves its cell empty, and `check` names it. The description standards 2004,
 2018 and 2024 are read.
 
-Not done yet:
+#### Texts, text lines and key
 
-- A long course is not split into several columns.
-- The box has no column for text next to the symbols, and no key for custom symbols.
+The texts you enter in Purple Pen also stand on the sheet (ADR 0097):
+
+- Text lines above and below a control. A line that belongs to the control appears on every course that visits it, a
+  line at one visit only there. `|` starts a new line. A printed variation shows the lines of its own route.
+- The key at the end of the box, for example "▪ = warehouse", for symbols with a text of their own that Purple Pen
+  marks for it. It is left out as soon as the box shows texts.
+- Texts for the symbols, when the course is set to "Text" or "Symbols and text" in Purple Pen: "N side of boulder". If
+  a control has a description text of its own, that text stands there. Own symbol texts replace the built-in ones.
+
+`content` sets what the box shows for a layout, whatever the course file says: `symbols` for symbols, `text` for texts
+in their place, `symbols_and_text` for both. The texts are in the language of the sheet (`lang` under `[event]`), not in
+the language that Purple Pen has set for descriptions. If a symbol has own texts only in another language, the
+built-in text applies, and `check` says so as Info. A long text is wrapped and made smaller until it fits its row. Look
+at long texts of your own in the PDF.
+
+`columns` spreads the rows of a long course over two to four columns side by side. The first columns take the rows left
+over by the division. With 6 mm cells the box gets this wide:
+
+| Content | 1 column | 2 columns |
+|---|---|---|
+| `symbols` or `text` | 48 mm | 100 mm |
+| `symbols_and_text` | 78 mm | 160 mm |
 
 ### Placing the description per course
 
@@ -1055,6 +1077,7 @@ at = { to = "map_frame", corner = "top_right", offset_mm = [5.0, 5.0] }
 | `at` | `"auto"` (default) or an anchor as for elements (chapter 7): `to` (`page` or `map_frame`), `corner` and `offset_mm`. |
 | `fallback` | what `auto` does when no spot is free: `warn` (default), `omit` or `back`. A fixed `at` ignores it. |
 | `cell_mm` | the cell size to start from, 4 to 10 mm. Without it the element's `cell_mm` applies, else the 6 mm of the rule profile. |
+| `columns` | the number of columns for this course, 1 to 4. Without it the element's `columns` applies, else one column. |
 
 A course without a row prints as before. A row also draws a box on a layout that has no `control_descriptions`
 element. For a course from IOF XML, or one without descriptions, the row has no effect. A row for a course the
@@ -1133,7 +1156,7 @@ needs `./` in front (`descriptions ./set`), or the command takes it for the subc
 `:frame` for the map frame after it; X and Y are mm inward from the corner, and without them the box sits on the
 corner itself (`top_right`, `top_right:frame`). The corners are `top_left`, `top`,
 `top_right`, `left`, `centre`, `right`, `bottom_left`, `bottom` and `bottom_right`. `--fallback` takes `warn`,
-`omit` or `back`, `--cell-mm` a size from 4 to 10. Options you leave out keep their value; a new row starts with
+`omit` or `back`, `--cell-mm` a size from 4 to 10, `--columns` a number from 1 to 4. Options you leave out keep their value; a new row starts with
 `auto`. `--dry-run` prints the row and what would change, with every check of the write, and writes nothing.
 
 `descriptions accept` keeps the spot that `auto` found: the row gets a fixed `at` at the nearest page corner and, as
@@ -1715,6 +1738,8 @@ Notes about one course sheet:
 | "no control of course … has descriptions in the course file, so its sheet has no description box. Enter them in Purple Pen." | Enter the descriptions in Purple Pen. |
 | "the element … covers control …. Move the element with its anchor so that runners can see the course." | A title block, logo, text, footer line or the box sits on a control, the start or the finish. Move it. |
 | "the descriptions of course … use symbol …, which the course file's description standard does not have. Its cell … stays empty." | The symbol id does not exist in the standard of the file (2004, 2018 or 2024). Pick another symbol in Purple Pen. |
+| "the course file has texts of its own for symbol … in the control description of course …, but none in the language of the sheet. …" | For information only. Enter a text in the language of the sheet in Purple Pen if it should replace the built-in one. |
+| "the texts of the control descriptions in the course file could not be read …" | The reason is in brackets, mostly a text of more than 10,000 characters. Shorten it in Purple Pen. Until then the descriptions show symbols only. |
 | "the course overprint of course … asks for more hatch lines, dashes or crosses than one sheet draws, so some are left out." | A special object is very large or the file is damaged. Make the area smaller, or split it. |
 | "course … has … masks, and a sheet applies at most 1000. The others are left out …" | Usually the course file has very many white-out areas. Merge them into a few larger ones in Purple Pen, or give the course a mask of its own in its assignment. |
 | "on the sheet of course …, controls … lie where the mask hides the map …" | The centre of these controls (the start, the finish or a map exchange too) lies in a masked area inside the map frame. Runners would see no map around the circle. On a window course a window is usually missing; add it to the mask. Also check that the assignment names the right mask. |
@@ -1790,6 +1815,7 @@ Errors of `descriptions`:
 - "--at takes auto or CORNER[:X,Y][:page|:frame], and "…" is neither. …": check the spelling, for example
   `top_right:5,5`.
 - "--cell-mm must be a number from 4 to 10 mm".
+- "--columns must be a whole number from 1 to 4".
 - "nothing to accept: the project has no placement row for course …" (exit code 2, as the two below): run
   `descriptions set --at auto` first.
 - "nothing to accept: the position of course … is fixed already": the row has a fixed `at`. Change it with

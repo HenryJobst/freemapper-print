@@ -13,7 +13,7 @@
 //!   exchange control show the start triangle in A; a control shows its number in A (not on score courses)
 //!   and its code in B. A finish and a crossing point are instruction rows with their own symbol (14.3 and
 //!   13.3 when the file gives none); the finish row shows the length of the leg into it, and a marked leg
-//!   into the finish turns its symbol into 14.1. A marked leg elsewhere adds a 13.2 row (13.1 if only its beginning is flagged) with its length after
+//!   into the finish turns its symbol into 14.1. A marked leg elsewhere adds a 13.2 row with its length (13.1 when only its beginning is flagged) after
 //!   its first control, a leg into a map exchange control a 13.5 row, and a map exchange at a control a
 //!   13.5control row with "0 m", or a 15.6 row for a map flip (not in 2004). Score courses show only the start
 //!   and the controls, sorted as Purple Pen sorts them ([`compare_codes`]). A crossing point right after
@@ -30,31 +30,31 @@
 //!   Purple Pen's forms: `a|b` two lines, `a/b` a diagonal with one value above and one below, `x` printed
 //!   as `×`.
 //! - The box is black on white: a white background covers it and half a thick line around it.
+//! - Text lines of a control stand around its row: those of the control outside, those of the visit inside. `|` starts
+//!   a new row; rows of one group have no line between them. 0.50 bold, left.
+//! - A description shows symbols, a sentence in their place (columns C to H, or C to G beside the points of a score
+//!   course), or both, with the sentence in a column of five cells on the right: 0.40, left, wrapped, and shrunk by
+//!   5 % steps until it fits. The sentences come from freemapper-core.
+//! - With symbols alone a key follows the last row: "symbol = text" for each symbol of a start or control row whose own
+//!   text the event marks for the key and has in the sheet's language. 0.52, left.
+//! - Several columns stand 0.6 cells apart; the first ones take the rows left over. Each closes with a thick line.
+//!   Unlike Purple Pen each also opens with one, when a title or a group of text lines runs on, and a box never has
+//!   more columns than rows.
 
+mod draw;
+mod rows;
 pub mod symbols;
+mod texts;
 
-use crate::course::{ControlKind, Course, CourseKind, FittedEvent, LegFlagKind};
+use crate::course::{Course, FittedEvent};
 use crate::omap::MapCoord;
 use crate::project::SheetLang;
-use crate::render::fonts::{ASCENT, DESCENT, face, text_width};
-use crate::render::page::{Cap, DirectColour, FillRule, Join, PaperBox, Pt, Shape, SheetItem};
+use crate::render::page::{PaperBox, Pt, Shape, SheetItem};
 use crate::sheet::PlacedElement;
-use symbols::{Standard, SymbolGeometry, symbol, symbol_text};
+use symbols::Standard;
 
-/// Line widths in cells (Purple Pen's `thickDescriptionLine` 5 and `thinDescriptionLine` 2.5 per 100).
-const THICK: f64 = 0.05;
-const THIN: f64 = 0.025;
-/// Text sizes in em per cell (Purple Pen's sizes with Arial, whose metrics Arimo shares).
-const TITLE_EM: f64 = 0.56;
-const COLUMN_A_EM: f64 = 0.63;
-const COLUMN_B_EM: f64 = 0.56;
-const COLUMN_F_EM: f64 = 0.50;
-const COLUMN_F_SMALL_EM: f64 = 0.42;
-const INSTRUCTION_EM: f64 = 0.56;
-/// Width of a row in cells.
-const WIDTH: f64 = 8.0;
-/// Segments of a circle of a symbol drawn as a polygon.
-const CIRCLE_SEGMENTS: usize = 48;
+pub use rows::compare_codes;
+pub use texts::{BoxShape, FileDescriptions};
 
 /// The texts of the two header rows: the event title, and the course with its length and climb.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -86,13 +86,28 @@ pub enum Row {
     SecondaryTitle(String),
     /// Course name, length and climb (normal course), or course name and number of controls (score course).
     Header(Vec<String>),
-    /// Columns A to H of a start, control or map exchange control.
-    Control(Box<[Cell; 8]>),
-    /// An instruction row eight cells wide: the symbol (`None` when the id is unknown) and the distance text.
+    /// Columns A to H of a start, control or map exchange control, and its sentence.
+    Control(Box<[Cell; 8]>, String),
+    /// An instruction row eight cells wide: the symbol (`None` when the id is unknown), the distance text and the
+    /// sentence.
     Instruction {
         symbol: Option<String>,
         text: String,
+        sentence: String,
     },
+    /// A text line above or below the row of a control.
+    Text(TextGroup, String),
+    /// A line of the key: the symbol and what it means.
+    Key { symbol: String, text: String },
+}
+
+/// Whose text lines a row belongs to. Neighbours of one group have no line between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextGroup {
+    BeforeControl,
+    BeforeVisit,
+    AfterVisit,
+    AfterControl,
 }
 
 /// A drawn description box with its top-left corner at (0, 0).
@@ -103,44 +118,56 @@ pub struct DescriptionBox {
     /// Symbol ids the course uses that the description standard does not know, each once, in row order.
     /// Their cells stay empty.
     pub unknown_symbols: Vec<String>,
+    /// Symbol ids the box shows in words whose own texts the event has only in other languages, each once, in row
+    /// order. They print the built-in text, and none in the key.
+    pub other_language: Vec<String>,
 }
 
-/// Whether any stop of `course` has a control with descriptions.
-pub fn has_descriptions(course: &Course<MapCoord>, event: &FittedEvent) -> bool {
-    course.stops.iter().any(|s| {
-        event
-            .controls
-            .iter()
-            .any(|c| c.code == s.control && c.description.is_some())
+/// Everything the rows of a description box come from.
+#[derive(Debug, Clone, Copy)]
+pub struct BoxSource<'a> {
+    pub course: &'a Course<MapCoord>,
+    pub event: &'a FittedEvent,
+    pub descriptions: &'a FileDescriptions,
+    pub header: &'a DescriptionHeader,
+    pub lang: SheetLang,
+    /// Turns leg lengths on the map into metres.
+    pub map_scale: u32,
+}
+
+/// Whether any stop of `course` has a control with descriptions or with a text for them.
+pub fn has_descriptions(
+    course: &Course<MapCoord>,
+    event: &FittedEvent,
+    descriptions: &FileDescriptions,
+) -> bool {
+    course.stops.iter().enumerate().any(|(i, s)| {
+        descriptions.has_control(&s.control)
+            || descriptions.has_visit(course, i)
+            || event
+                .controls
+                .iter()
+                .any(|c| c.code == s.control && c.description.is_some())
     })
 }
 
-/// The description box of `course`, `cell_mm` per cell, with its top-left corner at (0, 0). `map_scale` turns
-/// leg lengths on the map into metres. The size does not depend on the print scale.
-pub fn description_box(
-    course: &Course<MapCoord>,
-    event: &FittedEvent,
-    cell_mm: f64,
-    lang: SheetLang,
-    header: &DescriptionHeader,
-    map_scale: u32,
-) -> DescriptionBox {
-    let standard = course_standard(course, event);
-    let mut unknown = Vec::new();
-    let rows = rows(
-        course,
-        event,
-        lang,
-        header,
-        map_scale,
-        standard,
-        &mut unknown,
-    );
-    let element = draw(&rows, cell_mm, standard);
+/// The description box of `source` in the form `shape`, `cell_mm` per cell, with its top-left corner at (0, 0).
+/// The size does not depend on the print scale.
+pub fn description_box(source: &BoxSource<'_>, shape: BoxShape, cell_mm: f64) -> DescriptionBox {
+    let standard = course_standard(source.course, source.event);
+    let rows::Rows {
+        rows,
+        unknown_symbols,
+        other_language,
+    } = rows::rows(source, shape.kind, standard);
+    let points_in_h = source.course.kind == crate::course::CourseKind::Score
+        && source.course.score_column == crate::course::ScoreColumn::H;
+    let element = draw::draw(&rows, shape, cell_mm, standard, points_in_h);
     DescriptionBox {
         element,
         rows,
-        unknown_symbols: unknown,
+        unknown_symbols,
+        other_language,
     }
 }
 
@@ -231,585 +258,12 @@ fn course_standard(course: &Course<MapCoord>, event: &FittedEvent) -> Standard {
         .unwrap_or(Standard::Iof2018)
 }
 
-/// `id` when the standard knows it, else `None` with the id added to `unknown` once.
-fn known(id: &str, standard: Standard, unknown: &mut Vec<String>) -> Option<String> {
-    if symbol(id, standard).is_some() {
-        Some(id.to_string())
-    } else {
-        if !unknown.iter().any(|u| u == id) {
-            unknown.push(id.to_string());
-        }
-        None
-    }
-}
-
-/// `metres` rounded to 10 m (ties to even, as .NET's `Math.Round`), as "400 m".
-fn distance_text(metres: f64) -> String {
-    format!("{} m", ((metres / 10.0).round_ties_even() * 10.0) as i64)
-}
-
-/// The box of a description row that holds the points of a score control: column A is box 0, B box 1, H box 7.
-fn score_box(column: crate::course::ScoreColumn) -> Option<usize> {
-    use crate::course::ScoreColumn;
-    match column {
-        ScoreColumn::A => Some(0),
-        ScoreColumn::B => Some(1),
-        ScoreColumn::H => Some(7),
-        ScoreColumn::None => None,
-    }
-}
-
-/// The stops of `course` in the order of their rows: file order, and for a score course the order of Purple
-/// Pen's `CourseView.CreateScoreCourseView` (commit 201417f): by control kind (map issue point, start, map exchange,
-/// control; the enum order of `ControlPointKind`), then by points (upwards, none
-/// counts as 0), then by code ([`compare_codes`]), then by control id. Purple Pen gives starts and map exchanges no code, so they
-/// compare equal there and go by control id; the position of the control in the file stands in for its id.
-fn order(course: &Course<MapCoord>, event: &FittedEvent, score: bool) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..course.stops.len()).collect();
-    if !score {
-        return order;
-    }
-    let control = |i: usize| {
-        let code = &course.stops[i].control;
-        event.controls.iter().position(|c| &c.code == code)
-    };
-    let rank = |i: usize| match control(i).map(|k| &event.controls[k]) {
-        Some(c) if c.is_map_issue() => 0,
-        Some(c) if c.kind == ControlKind::Start => 1,
-        Some(c) if c.kind == ControlKind::MapExchange => 2,
-        Some(c) if c.kind == ControlKind::Control => 3,
-        _ => 4,
-    };
-    let points = |i: usize| course.stops[i].points.unwrap_or(0);
-    order.sort_by(|&a, &b| {
-        rank(a)
-            .cmp(&rank(b))
-            .then_with(|| points(a).cmp(&points(b)))
-            .then_with(|| {
-                if rank(a) == 3 && rank(b) == 3 {
-                    compare_codes(&course.stops[a].control, &course.stops[b].control)
-                } else {
-                    std::cmp::Ordering::Equal
-                }
-            })
-            .then_with(|| control(a).cmp(&control(b)))
-    });
-    order
-}
-
-/// Purple Pen's `Util.CompareCodes` (commit 201417f): codes that are whole numbers come first in numeric order,
-/// then the others in text order. A whole number is what `int.TryParse` with `NumberStyles.None` takes: digits
-/// only, no sign or spaces, within `i32`. Purple Pen compares the others by the current culture; this compares
-/// them by Unicode code points.
-pub fn compare_codes(a: &str, b: &str) -> std::cmp::Ordering {
-    let int = |s: &str| {
-        if !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) {
-            s.parse::<i32>().ok()
-        } else {
-            None
-        }
-    };
-    match (int(a), int(b)) {
-        (Some(x), Some(y)) => x.cmp(&y),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => a.cmp(b),
-    }
-}
-
-fn rows(
-    course: &Course<MapCoord>,
-    event: &FittedEvent,
-    lang: SheetLang,
-    header: &DescriptionHeader,
-    map_scale: u32,
-    standard: Standard,
-    unknown: &mut Vec<String>,
-) -> Vec<Row> {
-    // Purple Pen splits both titles at `|` and draws an empty event title as an empty row.
-    let mut rows: Vec<Row> = header
-        .event
-        .split('|')
-        .map(|t| Row::Title(t.to_string()))
-        .collect();
-    if let Some(secondary) = &course.secondary_title {
-        rows.extend(
-            secondary
-                .split('|')
-                .map(|t| Row::SecondaryTitle(t.to_string())),
-        );
-    }
-    let score = course.kind == CourseKind::Score;
-    rows.push(Row::Header(if score {
-        let count = crate::overprint::control_count(course, event);
-        let text = symbol_text("number_controls", lang).unwrap_or("{0}");
-        vec![
-            header.course.clone(),
-            text.replace("{0}", &count.to_string()),
-        ]
-    } else {
-        let unit = |v: &str, u: &str| {
-            if v.is_empty() {
-                String::new()
-            } else {
-                format!("{v} {u}")
-            }
-        };
-        vec![
-            header.course.clone(),
-            unit(&header.length_km, "km"),
-            unit(&header.climb_m, "m"),
-        ]
-    }));
-
-    let control_of = |i: usize| {
-        let code = &course.stops.get(i)?.control;
-        event.controls.iter().find(|c| &c.code == code)
-    };
-    // The control kind of stop `i` as Purple Pen sees it: a map exchange at a normal control stays a control.
-    let kind_of = |i: usize| {
-        let control = control_of(i)?;
-        Some(match course.stops[i].kind {
-            None | Some(ControlKind::MapExchange) => control.kind,
-            Some(k) => k,
-        })
-    };
-    let is_issue = |i: usize| {
-        kind_of(i) == Some(ControlKind::Start) && control_of(i).is_some_and(|c| c.is_map_issue())
-    };
-    // The length of leg `i`; `flagged` stops at the bend up to which its beginning is flagged.
-    let length_m = |i: usize, flagged: bool| -> Option<f64> {
-        let leg = course.legs.get(i)?;
-        let mut points = vec![control_of(i)?.position?];
-        points.extend(&leg.bends);
-        points.push(control_of(i + 1)?.position?);
-        let part = leg
-            .flag_part
-            .filter(|p| flagged && !leg.marked_route && p.kind == LegFlagKind::Beginning);
-        if let Some(part) = part
-            && let Some(bend) = leg.bends.iter().position(|b| *b == part.at)
-        {
-            points.truncate(bend + 2);
-        }
-        let mm: f64 = points
-            .windows(2)
-            .map(|w| {
-                let dx = f64::from(w[1].x) - f64::from(w[0].x);
-                let dy = f64::from(w[1].y) - f64::from(w[0].y);
-                dx.hypot(dy) / 1000.0
-            })
-            .sum();
-        Some(mm * f64::from(map_scale) / 1000.0)
-    };
-    let leg_m = |i: usize| length_m(i, false);
-    // The same numbers as on the map: the overprint counts from the course's first control number.
-    let mut number = u64::from(course.first_control_number).saturating_sub(1);
-    let n = course.stops.len();
-    for i in order(course, event, score) {
-        let (Some(control), Some(kind)) = (control_of(i), kind_of(i)) else {
-            continue;
-        };
-        let prev = i.checked_sub(1).and_then(kind_of);
-        let next = kind_of(i + 1);
-        let shown = if score {
-            matches!(kind, ControlKind::Control | ControlKind::Start)
-        } else {
-            !(kind == ControlKind::CrossingPoint && prev == Some(ControlKind::CrossingPoint))
-                && !(kind == ControlKind::MapExchange && i + 1 == n)
-        };
-        let columns = control.description.as_ref();
-        let column = |c: usize| columns.and_then(|d| d.columns[c].clone());
-        if shown {
-            match kind {
-                ControlKind::Start if is_issue(i) => {
-                    let id = column(0).unwrap_or_else(|| "13.6".into());
-                    rows.push(Row::Instruction {
-                        symbol: known(&id, standard, unknown),
-                        text: leg_m(i).map(distance_text).unwrap_or_default(),
-                    });
-                }
-                ControlKind::Finish => {
-                    // The way to the finish decides its symbol: flagged whole (14.1) or at its end (14.2).
-                    let last = i.checked_sub(1).and_then(|l| course.legs.get(l));
-                    let id = match last {
-                        Some(l) if l.marked_route => "14.1".to_string(),
-                        Some(l) if l.flag_part.is_some_and(|p| p.kind == LegFlagKind::End) => {
-                            "14.2".to_string()
-                        }
-                        _ => column(0).unwrap_or_else(|| "14.3".into()),
-                    };
-                    rows.push(Row::Instruction {
-                        symbol: known(&id, standard, unknown),
-                        text: i
-                            .checked_sub(1)
-                            .and_then(leg_m)
-                            .map(distance_text)
-                            .unwrap_or_default(),
-                    });
-                }
-                ControlKind::CrossingPoint => {
-                    let id = column(0).unwrap_or_else(|| "13.3".into());
-                    rows.push(Row::Instruction {
-                        symbol: known(&id, standard, unknown),
-                        text: String::new(),
-                    });
-                }
-                _ => {
-                    let mut cells: [Cell; 8] = Default::default();
-                    if matches!(kind, ControlKind::Start | ControlKind::MapExchange) {
-                        cells[0] = Cell::Symbol("start".into());
-                    }
-                    if kind == ControlKind::Control {
-                        number += 1;
-                        if !score {
-                            cells[0] = Cell::Text(number.to_string());
-                        }
-                        cells[1] = Cell::Text(control.code.clone());
-                    }
-                    for c in 0..6 {
-                        if let Some(id) = column(c)
-                            && let Some(id) = known(&id, standard, unknown)
-                        {
-                            cells[c + 2] = Cell::Symbol(id);
-                        }
-                    }
-                    if let Some(text) = columns.and_then(|d| d.column_f_text.clone()) {
-                        cells[5] = Cell::Text(text);
-                    }
-                    // The points of a score control go into the box of the course's score column, in place of
-                    // what it held (column B replaces the code, H the extra text), as Purple Pen does.
-                    if score
-                        && kind == ControlKind::Control
-                        && let Some(points) = course.stops[i].points.filter(|p| *p > 0)
-                        && let Some(box_index) = score_box(course.score_column)
-                    {
-                        cells[box_index] = Cell::Text(points.to_string());
-                    }
-                    rows.push(Row::Control(Box::new(cells)));
-                }
-            }
-        }
-        if score {
-            continue;
-        }
-        // Map exchange rows.
-        if next == Some(ControlKind::MapExchange) {
-            rows.push(Row::Instruction {
-                symbol: known("13.5", standard, unknown),
-                text: leg_m(i).map(distance_text).unwrap_or_default(),
-            });
-        } else if course.stops[i].kind == Some(ControlKind::MapExchange)
-            && kind == ControlKind::Control
-            && i > 0
-        {
-            // A map flip has its own symbol from 2018 on (Purple Pen's `exchangeIsFlip`).
-            rows.push(
-                if course.stops[i].map_flip && standard != Standard::Iof2004 {
-                    Row::Instruction {
-                        symbol: known("15.6", standard, unknown),
-                        text: String::new(),
-                    }
-                } else {
-                    Row::Instruction {
-                        symbol: known("13.5control", standard, unknown),
-                        text: "0 m".into(),
-                    }
-                },
-            );
-        }
-        // A marked route, or one at the beginning of the leg, that does not end at the finish or a map exchange.
-        // The route from a map issue point stands in the point's own row.
-        let flagged = course.legs.get(i).is_some_and(|l| {
-            l.marked_route || l.flag_part.is_some_and(|p| p.kind != LegFlagKind::End)
-        });
-        if flagged
-            && !is_issue(i)
-            && !matches!(
-                next,
-                Some(ControlKind::Finish | ControlKind::MapExchange) | None
-            )
-        {
-            let whole = course.legs.get(i).is_some_and(|l| l.marked_route);
-            let symbol = if whole { "13.2" } else { "13.1" };
-            rows.push(Row::Instruction {
-                symbol: known(symbol, standard, unknown),
-                text: length_m(i, true).map(distance_text).unwrap_or_default(),
-            });
-        }
-    }
-    rows
-}
-
-/// The drawing of `rows`: white background, lines, symbols and texts.
-fn draw(rows: &[Row], cell: f64, standard: Standard) -> PlacedElement {
-    let thick = THICK * cell;
-    let thin = THIN * cell;
-    let (ox, oy) = (thick / 2.0, thick / 2.0);
-    let width = WIDTH * cell + thick;
-    let height = rows.len() as f64 * cell + thick;
-    let rect = PaperBox {
-        min: (0.0, 0.0),
-        max: (width, height),
-    };
-    let mut items = vec![SheetItem::Shape {
-        colour: DirectColour::WHITE,
-        shape: Shape::Fill {
-            rings: vec![vec![
-                (0.0, 0.0),
-                (width, 0.0),
-                (width, height),
-                (0.0, height),
-            ]],
-            rule: FillRule::EvenOdd,
-        },
-    }];
-    let mut line = |a: Pt, b: Pt, w: f64| {
-        items.push(SheetItem::Shape {
-            colour: DirectColour::BLACK,
-            shape: Shape::Stroke {
-                path: vec![a, b],
-                closed: false,
-                width: w,
-                cap: Cap::Flat,
-                join: Join::Miter,
-            },
-        });
-    };
-    // Purple Pen's thick line counter: a thick top line whenever it is 0.
-    let mut counter = 0;
-    for (r, row) in rows.iter().enumerate() {
-        let y0 = oy + r as f64 * cell;
-        let x = |cells: f64| ox + cells * cell;
-        let title_after_title = r > 0
-            && matches!(
-                (&rows[r - 1], row),
-                (Row::Title(_), Row::Title(_)) | (Row::SecondaryTitle(_), Row::SecondaryTitle(_))
-            );
-        if !title_after_title {
-            let w = if !matches!(row, Row::Control(_)) || counter == 0 {
-                thick
-            } else {
-                thin
-            };
-            line((x(0.0), y0), (x(WIDTH), y0), w);
-        }
-        if r + 1 == rows.len() {
-            line((x(0.0), y0 + cell), (x(WIDTH), y0 + cell), thick);
-        }
-        let (top, bottom) = (y0 - thick / 2.0, y0 + cell + thick / 2.0);
-        let mut vertical = |at: f64, w: f64| line((x(at), top), (x(at), bottom), w);
-        vertical(0.0, thick);
-        vertical(WIDTH, thick);
-        match row {
-            Row::Header(boxes) if boxes.len() == 3 => {
-                vertical(3.0, thick);
-                vertical(6.0, thick);
-            }
-            Row::Header(_) => vertical(3.0, thick),
-            Row::Control(_) => {
-                for (at, w) in [
-                    (1.0, thin),
-                    (2.0, thin),
-                    (3.0, thick),
-                    (4.0, thin),
-                    (5.0, thin),
-                    (6.0, thick),
-                    (7.0, thin),
-                ] {
-                    vertical(at, w);
-                }
-            }
-            _ => {}
-        }
-        counter = match row {
-            Row::Control(cells) if matches!(cells[0], Cell::Symbol(_)) => 0,
-            Row::Control(_) => (counter + 1) % 3,
-            _ => 0,
-        };
-    }
-
-    for (r, row) in rows.iter().enumerate() {
-        let y0 = oy + r as f64 * cell;
-        let x = |cells: f64| ox + cells * cell;
-        let span = |from: f64, to: f64| (x(from), y0, x(to), y0 + cell);
-        match row {
-            Row::Title(t) | Row::SecondaryTitle(t) => {
-                items.extend(text(t, span(0.0, WIDTH), TITLE_EM * cell, true));
-            }
-            Row::Header(boxes) => {
-                let edges: &[f64] = if boxes.len() == 3 {
-                    &[0.0, 3.0, 6.0, 8.0]
-                } else {
-                    &[0.0, 3.0, 8.0]
-                };
-                for (i, b) in boxes.iter().enumerate() {
-                    items.extend(text(b, span(edges[i], edges[i + 1]), TITLE_EM * cell, true));
-                }
-            }
-            Row::Control(cells) => {
-                for (i, c) in cells.iter().enumerate() {
-                    let at = span(i as f64, i as f64 + 1.0);
-                    match c {
-                        Cell::Empty => {}
-                        Cell::Symbol(id) => {
-                            if let Some(g) = symbol(id, standard) {
-                                items.extend(symbol_items(g, (at.0, at.1), cell));
-                            }
-                        }
-                        Cell::Text(t) if i == 0 => {
-                            items.extend(text(t, at, COLUMN_A_EM * cell, true));
-                        }
-                        Cell::Text(t) if i == 5 => {
-                            items.extend(column_f(t, at, cell, thin));
-                        }
-                        Cell::Text(t) => items.extend(text(t, at, COLUMN_B_EM * cell, false)),
-                    }
-                }
-            }
-            Row::Instruction {
-                symbol: id,
-                text: t,
-            } => {
-                if let Some(g) = id.as_deref().and_then(|id| symbol(id, standard)) {
-                    items.extend(symbol_items(g, (x(0.0), y0), cell));
-                }
-                items.extend(text(t, span(3.0, 5.0), INSTRUCTION_EM * cell, true));
-            }
-        }
-    }
-    PlacedElement { items, rect }
-}
-
-/// One line of `s` centred in `rect` (left, top, right, bottom) as Purple Pen's `DrawSingleLineText` places it:
-/// the middle of ascent and descent on the middle of the rectangle. Text wider than the rectangle shrinks to
-/// 95 % of the size that fits. `None` for an empty text.
-fn text(s: &str, rect: (f64, f64, f64, f64), em: f64, bold: bool) -> Option<SheetItem> {
-    if s.is_empty() {
-        return None;
-    }
-    let f = face(bold, false);
-    let available = rect.2 - rect.0;
-    let mut size = em;
-    let mut w = text_width(s, f) * size;
-    if w > available {
-        size *= available / w * 0.95;
-        w = text_width(s, f) * size;
-    }
-    let cx = (rect.0 + rect.2) / 2.0;
-    let cy = (rect.1 + rect.3) / 2.0;
-    Some(SheetItem::Shape {
-        colour: DirectColour::BLACK,
-        shape: Shape::Text {
-            origin: (cx - w / 2.0, cy + (ASCENT - DESCENT) / 2.0 * size),
-            size,
-            bold,
-            italic: false,
-            text: s.to_string(),
-            rotation: 0.0,
-            stroke: None,
-        },
-    })
-}
-
-/// Column F text in the forms of Purple Pen's `RenderColumnFText`: `a|b` as two lines, `a/b` with a diagonal
-/// from the top right to the bottom left, `a` above it in the top left and `b` below in the bottom right;
-/// otherwise one line. Every `x` prints as `×`.
-fn column_f(s: &str, rect: (f64, f64, f64, f64), cell: f64, thin: f64) -> Vec<SheetItem> {
-    let s = s.replace('x', "\u{d7}");
-    let (l, t, r, b) = rect;
-    let (w, h) = (r - l, b - t);
-    let small = COLUMN_F_SMALL_EM * cell;
-    if let Some((first, second)) = s.split_once('|') {
-        let mid = t + h / 2.0;
-        return [
-            text(first, (l, t, r, mid), small, false),
-            text(second, (l, mid, r, b), small, false),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-    }
-    if let Some((first, second)) = s.split_once('/') {
-        let mid = t + h / 2.0;
-        let mut items = vec![SheetItem::Shape {
-            colour: DirectColour::BLACK,
-            shape: Shape::Stroke {
-                path: vec![(r, t), (l, b)],
-                closed: false,
-                width: thin,
-                cap: Cap::Flat,
-                join: Join::Miter,
-            },
-        }];
-        items.extend(text(first, (l, t, l + w * 0.63, mid), small, false));
-        items.extend(text(second, (l + w * 0.37, mid, r, b), small, false));
-        return items;
-    }
-    text(&s, rect, COLUMN_F_EM * cell, false)
-        .into_iter()
-        .collect()
-}
-
-/// The shapes of symbol `g` with its top-left corner at `at`, `cell` mm per cell.
-fn symbol_items(g: &SymbolGeometry, at: Pt, cell: f64) -> Vec<SheetItem> {
-    let p = |q: &Pt| (at.0 + q.0 * cell, at.1 + q.1 * cell);
-    let black = |shape| SheetItem::Shape {
-        colour: DirectColour::BLACK,
-        shape,
-    };
-    let mut items = Vec::new();
-    for ring in &g.fills {
-        items.push(black(Shape::Fill {
-            rings: vec![ring.iter().map(p).collect()],
-            rule: FillRule::EvenOdd,
-        }));
-    }
-    for s in &g.strokes {
-        items.push(black(Shape::Stroke {
-            path: s.points.iter().map(p).collect(),
-            closed: s.closed,
-            width: s.width * cell,
-            cap: if s.round_ends { Cap::Round } else { Cap::Flat },
-            join: if s.round_corners {
-                Join::Round
-            } else {
-                Join::Miter
-            },
-        }));
-    }
-    for c in &g.circles {
-        let centre = p(&c.centre);
-        let ring: Vec<Pt> = (0..CIRCLE_SEGMENTS)
-            .map(|i| {
-                let a = i as f64 / CIRCLE_SEGMENTS as f64 * std::f64::consts::TAU;
-                (
-                    centre.0 + c.radius * cell * a.cos(),
-                    centre.1 + c.radius * cell * a.sin(),
-                )
-            })
-            .collect();
-        items.push(black(match c.stroke {
-            Some(w) => Shape::Stroke {
-                path: ring,
-                closed: true,
-                width: w * cell,
-                cap: Cap::Flat,
-                join: Join::Round,
-            },
-            None => Shape::Fill {
-                rings: vec![ring],
-                rule: FillRule::EvenOdd,
-            },
-        }));
-    }
-    items
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::course::{
-        Control, ControlKind, CourseKind, CourseSource, Description, Leg, SourceFormat, Stop,
+        Control, ControlKind, CourseKind, CourseSource, Description, Leg, LegFlagKind,
+        SourceFormat, Stop,
     };
     use crate::render::page::{Shape, SheetItem};
 
@@ -929,8 +383,64 @@ pub(crate) mod tests {
         }
     }
 
+    /// The instruction row of `symbol` with its German sentence.
+    fn instruction(symbol: &str, text: &str) -> Row {
+        Row::Instruction {
+            symbol: Some(symbol.into()),
+            text: text.into(),
+            sentence: symbols::directive_text(symbol, text, symbols::TextLang::De).unwrap(),
+        }
+    }
+
+    fn scaled(ev: &FittedEvent, map_scale: u32) -> DescriptionBox {
+        let source = BoxSource {
+            course: &ev.courses[0],
+            event: ev,
+            descriptions: &FileDescriptions::default(),
+            header: &header(),
+            lang: SheetLang::De,
+            map_scale,
+        };
+        description_box(&source, BoxShape::default(), 6.0)
+    }
+
     fn boxed(ev: &FittedEvent, cell: f64) -> DescriptionBox {
-        description_box(&ev.courses[0], ev, cell, SheetLang::De, &header(), 4000)
+        boxed_with(ev, cell, SheetLang::De, &header())
+    }
+
+    fn boxed_with(
+        ev: &FittedEvent,
+        cell: f64,
+        lang: SheetLang,
+        header: &DescriptionHeader,
+    ) -> DescriptionBox {
+        shaped(
+            ev,
+            cell,
+            lang,
+            header,
+            &FileDescriptions::default(),
+            BoxShape::default(),
+        )
+    }
+
+    fn shaped(
+        ev: &FittedEvent,
+        cell: f64,
+        lang: SheetLang,
+        header: &DescriptionHeader,
+        descriptions: &FileDescriptions,
+        shape: BoxShape,
+    ) -> DescriptionBox {
+        let source = BoxSource {
+            course: &ev.courses[0],
+            event: ev,
+            descriptions,
+            header,
+            lang,
+            map_scale: 4000,
+        };
+        description_box(&source, shape, cell)
     }
 
     /// Horizontal strokes as (y, width) and vertical ones as (x, width, top y).
@@ -990,7 +500,7 @@ pub(crate) mod tests {
         let numbers: Vec<&Cell> = b.rows[3..10]
             .iter()
             .map(|r| match r {
-                Row::Control(cells) => &cells[0],
+                Row::Control(cells, _) => &cells[0],
                 other => panic!("{other:?}"),
             })
             .collect();
@@ -1009,13 +519,13 @@ pub(crate) mod tests {
             b.rows[1],
             Row::Header(vec!["Lang".into(), "3,2 km".into(), "25 m".into()])
         );
-        let Row::Control(start) = &b.rows[2] else {
+        let Row::Control(start, _) = &b.rows[2] else {
             panic!("{:?}", b.rows[2])
         };
         assert_eq!(start[0], Cell::Symbol("start".into()));
         assert_eq!(start[1], Cell::Empty);
         assert_eq!(start[3], Cell::Symbol("1.1".into()));
-        let Row::Control(third) = &b.rows[5] else {
+        let Row::Control(third, _) = &b.rows[5] else {
             panic!()
         };
         assert_eq!(third[0], Cell::Text("3".into()));
@@ -1023,13 +533,7 @@ pub(crate) mod tests {
         assert_eq!(third[2], Cell::Symbol("0.1N".into()));
         assert_eq!(third[7], Cell::Symbol("12.1".into()));
         // The finish row shows the length of the last leg, 100 mm at 1:4000, rounded to 10 m.
-        assert_eq!(
-            b.rows[10],
-            Row::Instruction {
-                symbol: Some("14.3".into()),
-                text: "400 m".into()
-            }
-        );
+        assert_eq!(b.rows[10], instruction("14.3", "400 m"));
         assert!(b.unknown_symbols.is_empty(), "{:?}", b.unknown_symbols);
 
         // Cells of 6 mm; Purple Pen's lines are 5 % (thick) and 2.5 % (thin) of a cell.
@@ -1120,7 +624,7 @@ pub(crate) mod tests {
         b.rows
             .iter()
             .filter_map(|r| match r {
-                Row::Instruction { symbol, text } => {
+                Row::Instruction { symbol, text, .. } => {
                     Some((symbol.as_deref().unwrap_or(""), text.as_str()))
                 }
                 _ => None,
@@ -1141,7 +645,7 @@ pub(crate) mod tests {
             b.rows[2]
         );
         assert!(
-            matches!(&b.rows[3], Row::Control(c) if c[0] == Cell::Symbol("start".into())),
+            matches!(&b.rows[3], Row::Control(c, _) if c[0] == Cell::Symbol("start".into())),
             "{:?}",
             b.rows[3]
         );
@@ -1206,20 +710,8 @@ pub(crate) mod tests {
         course.legs[7].marked_route = true;
         let b = boxed(&ev, 6.0);
         assert_eq!(b.rows.len(), 12);
-        assert_eq!(
-            b.rows[5],
-            Row::Instruction {
-                symbol: Some("13.2".into()),
-                text: "470 m".into()
-            }
-        );
-        assert_eq!(
-            b.rows[11],
-            Row::Instruction {
-                symbol: Some("14.1".into()),
-                text: "400 m".into()
-            }
-        );
+        assert_eq!(b.rows[5], instruction("13.2", "470 m"));
+        assert_eq!(b.rows[11], instruction("14.1", "400 m"));
         // The route row draws its symbol across all eight cells and its length in cells D and E.
         let t = texts(&b);
         let len = t.iter().find(|x| x.0 == "470 m").unwrap();
@@ -1253,7 +745,7 @@ pub(crate) mod tests {
             b.unknown_symbols,
             vec!["99.9".to_string(), "2.10".to_string()]
         );
-        let Row::Control(cells) = &b.rows[4] else {
+        let Row::Control(cells, _) = &b.rows[4] else {
             panic!()
         };
         assert_eq!(cells[3], Cell::Empty);
@@ -1281,7 +773,7 @@ pub(crate) mod tests {
         ev.controls[1].description.as_mut().unwrap().column_f_text = Some("5x5|3".into());
         ev.controls[2].description.as_mut().unwrap().column_f_text = Some("2/4".into());
         let b = boxed(&ev, 6.0);
-        let Row::Control(cells) = &b.rows[3] else {
+        let Row::Control(cells, _) = &b.rows[3] else {
             panic!()
         };
         assert_eq!(cells[5], Cell::Text("5x5|3".into()));
@@ -1296,18 +788,18 @@ pub(crate) mod tests {
 
         // A score course: header with the number of controls, column A empty, no finish row.
         ev.courses[0].kind = CourseKind::Score;
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::En, &header(), 4000);
+        let b = boxed_with(&ev, 6.0, SheetLang::En, &header());
         assert_eq!(
             b.rows[1],
             Row::Header(vec!["Lang".into(), "7 controls".into()])
         );
         assert_eq!(b.rows.len(), 10);
-        let Row::Control(cells) = &b.rows[3] else {
+        let Row::Control(cells, _) = &b.rows[3] else {
             panic!()
         };
         assert_eq!(cells[0], Cell::Empty);
         assert_eq!(cells[1], Cell::Text("31".into()));
-        assert!(matches!(b.rows[9], Row::Control(_)));
+        assert!(matches!(b.rows[9], Row::Control(_, _)));
     }
 
     #[test]
@@ -1319,8 +811,8 @@ pub(crate) mod tests {
         ev.courses[0].stops[7].points = Some(30);
         ev.courses[0].stops[3].points = Some(0);
         let cells = |ev: &FittedEvent| -> Vec<Cell> {
-            let b = description_box(&ev.courses[0], ev, 6.0, SheetLang::En, &header(), 4000);
-            let Row::Control(c) = &b.rows[9] else {
+            let b = boxed_with(ev, 6.0, SheetLang::En, &header());
+            let Row::Control(c, _) = &b.rows[9] else {
                 panic!("{:?}", b.rows[9])
             };
             c.to_vec()
@@ -1344,8 +836,8 @@ pub(crate) mod tests {
         ev.courses[0].score_column = ScoreColumn::None;
         assert_eq!(cells(&ev), cells(&without));
         ev.courses[0].score_column = ScoreColumn::A;
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::En, &header(), 4000);
-        let Row::Control(zero) = &b.rows[5] else {
+        let b = boxed_with(&ev, 6.0, SheetLang::En, &header());
+        let Row::Control(zero, _) = &b.rows[5] else {
             panic!()
         };
         assert_eq!(zero[0], Cell::Empty, "0 points show nothing");
@@ -1369,7 +861,7 @@ pub(crate) mod tests {
         let i = b
             .rows
             .iter()
-            .position(|r| matches!(r, Row::Control(c) if c[1] == Cell::Text(code.into())))
+            .position(|r| matches!(r, Row::Control(c, _) if c[1] == Cell::Text(code.into())))
             .unwrap();
         b.rows[i + 1].clone()
     }
@@ -1380,7 +872,7 @@ pub(crate) mod tests {
         ev.courses[0].secondary_title = Some("Damen|Lang".into());
         let mut h = header();
         h.event = "Lübeck|Training".into();
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &h, 4000);
+        let b = boxed_with(&ev, 6.0, SheetLang::De, &h);
         assert_eq!(
             b.rows[..4],
             [
@@ -1400,7 +892,7 @@ pub(crate) mod tests {
         assert!(at(0) && !at(1) && at(2) && !at(3) && at(4));
         // An empty event title still takes its row.
         h.event = String::new();
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &h, 4000);
+        let b = boxed_with(&ev, 6.0, SheetLang::De, &h);
         assert_eq!(b.rows[0], Row::Title(String::new()));
     }
 
@@ -1428,11 +920,11 @@ pub(crate) mod tests {
         }
         // The start last in the file still comes first.
         course.stops.rotate_left(1);
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &header(), 4000);
+        let b = boxed_with(&ev, 6.0, SheetLang::De, &header());
         let order: Vec<Cell> = b.rows[2..]
             .iter()
             .map(|r| match r {
-                Row::Control(c) => c[1].clone(),
+                Row::Control(c, _) => c[1].clone(),
                 other => panic!("{other:?}"),
             })
             .collect();
@@ -1465,11 +957,11 @@ pub(crate) mod tests {
         {
             stop.points = (points > 0).then_some(points);
         }
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &header(), 4000);
+        let b = boxed_with(&ev, 6.0, SheetLang::De, &header());
         let codes: Vec<Cell> = b.rows[3..]
             .iter()
             .map(|r| match r {
-                Row::Control(c) => c[1].clone(),
+                Row::Control(c, _) => c[1].clone(),
                 other => panic!("{other:?}"),
             })
             .collect();
@@ -1492,11 +984,11 @@ pub(crate) mod tests {
         stop.control = "STA2".into();
         course.stops.insert(0, stop);
         course.legs.insert(0, course.legs[0].clone());
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &header(), 4000);
+        let b = boxed_with(&ev, 6.0, SheetLang::De, &header());
         let starts: Vec<Option<Cell>> = b.rows[2..4]
             .iter()
             .map(|r| match r {
-                Row::Control(c) => Some(c[5].clone()),
+                Row::Control(c, _) => Some(c[5].clone()),
                 _ => None,
             })
             .collect();
@@ -1512,22 +1004,10 @@ pub(crate) mod tests {
     fn map_flip_has_its_own_row() {
         // sampleevent8: 41 is a map exchange at the control, 75 a map exchange that flips the map (2018).
         let ev = sample_event();
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &header(), 10000);
+        let b = scaled(&ev, 10_000);
         assert!(b.unknown_symbols.is_empty(), "{:?}", b.unknown_symbols);
-        assert_eq!(
-            after(&b, "75"),
-            Row::Instruction {
-                symbol: Some("15.6".into()),
-                text: String::new()
-            }
-        );
-        assert_eq!(
-            after(&b, "41"),
-            Row::Instruction {
-                symbol: Some("13.5control".into()),
-                text: "0 m".into()
-            }
-        );
+        assert_eq!(after(&b, "75"), instruction("15.6", ""));
+        assert_eq!(after(&b, "41"), instruction("13.5control", "0 m"));
         // 2004 has no 15.6: the flip is an ordinary exchange there.
         let mut ev = ev;
         for c in &mut ev.controls {
@@ -1535,14 +1015,8 @@ pub(crate) mod tests {
                 d.standard = "2004".into();
             }
         }
-        let b = description_box(&ev.courses[0], &ev, 6.0, SheetLang::De, &header(), 10000);
-        assert_eq!(
-            after(&b, "75"),
-            Row::Instruction {
-                symbol: Some("13.5control".into()),
-                text: "0 m".into()
-            }
-        );
+        let b = scaled(&ev, 10_000);
+        assert_eq!(after(&b, "75"), instruction("13.5control", "0 m"));
     }
 
     #[test]
@@ -1568,24 +1042,359 @@ pub(crate) mod tests {
             },
         );
         let b = boxed(&ev, 6.0);
-        assert_eq!(
-            b.rows[6],
-            Row::Instruction {
-                symbol: Some("13.5control".into()),
-                text: "0 m".into()
-            }
-        );
-        assert_eq!(
-            b.rows[9],
-            Row::Instruction {
-                symbol: Some("13.3".into()),
-                text: String::new()
-            }
-        );
+        assert_eq!(b.rows[6], instruction("13.5control", "0 m"));
+        assert_eq!(b.rows[9], instruction("13.3", ""));
         // The crossing point does not count: the control after it is number 6.
-        let Row::Control(cells) = &b.rows[10] else {
+        let Row::Control(cells, _) = &b.rows[10] else {
             panic!("{:?}", b.rows)
         };
         assert_eq!(cells[0], Cell::Text("6".into()));
+    }
+
+    use crate::course::extras::{CustomSymbol, StopExtras, SymbolText};
+    use crate::course::{ControlTexts, DescriptionKind, DescriptionTexts, ScoreColumn};
+
+    fn own_symbol(id: &str, show_key: bool, lang: &str, text: &str) -> CustomSymbol {
+        CustomSymbol {
+            iof_ref: id.into(),
+            show_key,
+            texts: vec![SymbolText {
+                lang: lang.into(),
+                plural: false,
+                gender: String::new(),
+                case: String::new(),
+                modified_case: String::new(),
+                text: text.into(),
+            }],
+        }
+    }
+
+    /// Lines around control 32 (stop 2): two of the control, two of the visit.
+    fn with_lines(ev: &mut FittedEvent) -> FileDescriptions {
+        ev.courses[0].id = Some(7);
+        let n = ev.courses[0].stops.len() as i64;
+        FileDescriptions {
+            texts: DescriptionTexts {
+                controls: [(
+                    "32".to_string(),
+                    ControlTexts {
+                        description: None,
+                        before: Some("a|b".into()),
+                        after: Some("f".into()),
+                    },
+                )]
+                .into(),
+                visits: [(
+                    102,
+                    StopExtras {
+                        text_before: Some("c".into()),
+                        text_after: Some("d||e".into()),
+                    },
+                )]
+                .into(),
+                stops: [(7, (100..100 + n).collect())].into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    fn drawn(
+        ev: &FittedEvent,
+        d: &FileDescriptions,
+        kind: DescriptionKind,
+        n: u8,
+    ) -> DescriptionBox {
+        let shape = BoxShape { kind, columns: n };
+        shaped(ev, 6.0, SheetLang::De, &header(), d, shape)
+    }
+
+    fn text_lines(b: &DescriptionBox) -> Vec<(TextGroup, &str)> {
+        b.rows
+            .iter()
+            .filter_map(|r| match r {
+                Row::Text(g, t) => Some((*g, t.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn text_lines_stand_around_their_control() {
+        use TextGroup::*;
+        let mut ev = seven();
+        let d = with_lines(&mut ev);
+        let b = drawn(&ev, &d, DescriptionKind::Symbols, 1);
+        let at = |code: &str| {
+            b.rows
+                .iter()
+                .position(|r| matches!(r, Row::Control(c, _) if c[1] == Cell::Text(code.into())))
+                .unwrap()
+        };
+        let line = |g, t: &str| Row::Text(g, t.into());
+        let (c31, c32) = (at("31"), at("32"));
+        assert_eq!(
+            b.rows[c31 + 1..c32],
+            [
+                line(BeforeControl, "a"),
+                line(BeforeControl, "b"),
+                line(BeforeVisit, "c")
+            ]
+        );
+        assert_eq!(
+            b.rows[c32 + 1..at("33")],
+            [
+                line(AfterVisit, "d"),
+                line(AfterVisit, ""),
+                line(AfterVisit, "e"),
+                line(AfterControl, "f")
+            ]
+        );
+        // No line between the rows of one group, a thick one between groups.
+        let (h, _) = lines(&b);
+        let top = |row: usize| {
+            let y = 0.15 + row as f64 * 6.0;
+            h.iter()
+                .find(|(at, _)| close(*at, y))
+                .map(|(_, w)| *w > 0.2)
+        };
+        assert_eq!(top(c31 + 1), Some(true));
+        assert_eq!(top(c31 + 2), None);
+        assert_eq!(top(c31 + 3), Some(true));
+        assert_eq!(top(c32 + 2), None);
+        assert_eq!(top(c32 + 4), Some(true));
+        // Bold, from 0.2 of a cell on.
+        let (_, x, _, size, bold) = texts(&b).into_iter().find(|t| t.0 == "f").unwrap();
+        assert!(close(x, 0.15 + 1.2) && close(size, 3.0) && bold);
+    }
+
+    #[test]
+    fn a_line_of_one_visit_prints_at_that_visit_only() {
+        let mut ev = seven();
+        let mut d = with_lines(&mut ev);
+        d.texts.controls.clear();
+        // Control 32 again at stop 4: the lines of visit 102 stay at stop 2.
+        ev.courses[0].stops[4].control = "32".into();
+        let b = drawn(&ev, &d, DescriptionKind::Symbols, 1);
+        assert_eq!(text_lines(&b).len(), 4);
+        // A variation has its own visits, found by its name.
+        d.texts.stops.clear();
+        assert!(text_lines(&drawn(&ev, &d, DescriptionKind::Symbols, 1)).is_empty());
+        let name = ev.courses[0].name.clone();
+        d.variations.insert(name, vec![1, 2, 3, 4, 102]);
+        let b = drawn(&ev, &d, DescriptionKind::Symbols, 1);
+        assert_eq!(text_lines(&b).len(), 4);
+    }
+
+    #[test]
+    fn the_key_names_marked_symbols_when_no_text_is_shown() {
+        let ev = seven();
+        let used = ev.controls[1].description.as_ref().unwrap().columns[1]
+            .clone()
+            .unwrap();
+        let of = |show, lang| FileDescriptions {
+            texts: DescriptionTexts {
+                symbols: vec![
+                    own_symbol(&used, show, lang, "Ding"),
+                    own_symbol("8.99", true, "de", "fremd"),
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let key = |b: &DescriptionBox| -> Vec<Row> {
+            b.rows
+                .iter()
+                .filter(|r| matches!(r, Row::Key { .. }))
+                .cloned()
+                .collect()
+        };
+        let b = drawn(&ev, &of(true, "de"), DescriptionKind::Symbols, 1);
+        let line = Row::Key {
+            symbol: used.clone(),
+            text: "Ding".into(),
+        };
+        assert_eq!(key(&b), std::slice::from_ref(&line));
+        assert_eq!(b.rows.last(), Some(&line));
+        let (_, x, _, size, bold) = texts(&b).into_iter().find(|t| t.0 == "= Ding").unwrap();
+        assert!(close(x, 0.15 + 12.0) && close(size, 0.52 * 6.0) && !bold);
+        for (d, kind, other) in [
+            (of(false, "de"), DescriptionKind::Symbols, false),
+            (of(false, "en"), DescriptionKind::Symbols, false),
+            (of(true, "en"), DescriptionKind::Symbols, true),
+            (of(true, "de"), DescriptionKind::Text, false),
+            (of(true, "de"), DescriptionKind::SymbolsAndText, false),
+            (of(false, "en"), DescriptionKind::Text, true),
+        ] {
+            let b = drawn(&ev, &d, kind, 1);
+            assert!(key(&b).is_empty(), "{kind:?}");
+            assert_eq!(b.other_language.len(), usize::from(other), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn width_and_lines_of_each_form() {
+        let ev = seven();
+        let d = FileDescriptions::default();
+        let plain = drawn(&ev, &d, DescriptionKind::Symbols, 1);
+        assert_eq!(plain, boxed(&ev, 6.0));
+        let n = plain.rows.len();
+        for (kind, columns, cells) in [
+            (DescriptionKind::Symbols, 1, 8.0),
+            (DescriptionKind::Text, 1, 8.0),
+            (DescriptionKind::SymbolsAndText, 1, 13.0),
+            (DescriptionKind::Symbols, 2, 16.6),
+            (DescriptionKind::SymbolsAndText, 3, 40.2),
+        ] {
+            let b = drawn(&ev, &d, kind, columns);
+            let (w, h) = b.element.rect.max;
+            let rows = n.div_ceil(usize::from(columns));
+            assert!(close(w, cells * 6.0 + 0.3), "{kind:?} {columns}: {w}");
+            assert!(close(h, rows as f64 * 6.0 + 0.3), "{kind:?} {columns}: {h}");
+        }
+        // Text alone keeps the number and the code; the sentence starts right of them.
+        let sentence = |b: &DescriptionBox, i: usize| match &b.rows[i] {
+            Row::Control(_, s) => s.clone(),
+            r => panic!("{r:?}"),
+        };
+        let b = drawn(&ev, &d, DescriptionKind::Text, 1);
+        let words = sentence(&b, 3);
+        assert!(!words.is_empty());
+        let first = words.split(' ').next().unwrap();
+        let t = texts(&b);
+        assert!(t.iter().any(|t| t.0 == "31"));
+        let line = t.iter().find(|t| t.0.starts_with(first)).unwrap();
+        assert!(close(line.1, 0.15 + 2.15 * 6.0) && line.3 < 2.41 && !line.4);
+        // Points in H keep their column, and nothing of C to G is drawn.
+        let mut score = seven();
+        score.courses[0].kind = CourseKind::Score;
+        score.courses[0].score_column = ScoreColumn::H;
+        score.courses[0].stops[1].points = Some(40);
+        let b = drawn(&score, &d, DescriptionKind::Text, 1);
+        assert!(texts(&b).iter().any(|t| t.0 == "40"));
+        let (_, v) = lines(&b);
+        assert!(v.iter().any(|l| close(l.0, 0.15 + 42.0)));
+        assert!(!v.iter().any(|l| close(l.0, 0.15 + 24.0)));
+    }
+
+    #[test]
+    fn columns_share_the_rows_and_close_with_a_thick_line() {
+        assert_eq!(
+            draw::places(7, 3),
+            [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (2, 0), (2, 1)]
+        );
+        assert_eq!(draw::places(6, 3).last(), Some(&(2, 1)));
+        let ev = seven();
+        let d = FileDescriptions::default();
+        let b = drawn(&ev, &d, DescriptionKind::Symbols, 2);
+        let (long, short) = (b.rows.len().div_ceil(2), b.rows.len() / 2);
+        let thick = |column: f64, row: usize| {
+            b.element.items.iter().any(|i| {
+                matches!(i, SheetItem::Shape { shape: Shape::Stroke { path, width, .. }, .. }
+                    if path.len() == 2
+                        && close(*width, 0.3)
+                        && close(path[0].0, 0.15 + column * 8.6 * 6.0)
+                        && close(path[1].0, 0.15 + (column * 8.6 + 8.0) * 6.0)
+                        && close(path[0].1, 0.15 + row as f64 * 6.0))
+            })
+        };
+        assert!(thick(0.0, 0) && thick(0.0, long) && thick(1.0, 0) && thick(1.0, short));
+        // Never more columns than rows.
+        let mut short = seven();
+        short.courses[0].stops.truncate(1);
+        short.courses[0].legs.clear();
+        let b = drawn(&short, &d, DescriptionKind::Symbols, 4);
+        assert_eq!(b.rows.len(), 3);
+        assert!(close(b.element.rect.max.0, (3.0 * 8.0 + 1.2) * 6.0 + 0.3));
+    }
+
+    #[test]
+    fn long_and_odd_texts_stay_in_their_row() {
+        let long = "lang ".repeat(2000);
+        let word = "x".repeat(400);
+        for text in [long.as_str(), &word, " ", "||", "\t\n", "ä ö\u{301} ü"] {
+            let mut ev = seven();
+            let mut d = with_lines(&mut ev);
+            let own = d.texts.controls.get_mut("32").unwrap();
+            own.description = Some(text.into());
+            own.before = Some(text.into());
+            for kind in [DescriptionKind::Text, DescriptionKind::SymbolsAndText] {
+                let b = drawn(&ev, &d, kind, 1);
+                let (w, h) = b.element.rect.max;
+                for (t, x, y, size, bold) in texts(&b) {
+                    let right = x + crate::render::fonts::text_width(
+                        &t,
+                        crate::render::fonts::face(bold, false),
+                    ) * size;
+                    assert!(x >= 0.0 && right <= w + 1e-6, "{t}: {right}");
+                    // A baseline and the ink around it lie in one row: 0.15 mm is half the thick line.
+                    assert!(y > 0.0 && y < h && size > 0.0, "{t}");
+                    let (top, bottom) = (
+                        y - crate::render::fonts::ASCENT * size - 0.15,
+                        y + crate::render::fonts::DESCENT * size - 0.15,
+                    );
+                    let row = ((top + 1e-6) / 6.0).floor();
+                    assert!(bottom <= (row + 1.0) * 6.0 + 1e-6, "{t}: {top} to {bottom}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn many_lines_of_one_text_stay_few_rows_and_lose_nothing() {
+        let mut ev = seven();
+        let mut d = with_lines(&mut ev);
+        let own = d.texts.controls.get_mut("32").unwrap();
+        own.before = Some("z|".repeat(4_000));
+        let b = drawn(&ev, &d, DescriptionKind::Symbols, 1);
+        let lines = text_lines(&b);
+        let before: Vec<_> = lines
+            .iter()
+            .filter(|l| l.0 == TextGroup::BeforeControl)
+            .collect();
+        assert_eq!(before.len(), rows::MAX_TEXT_LINES);
+        let letters: usize = before.iter().map(|l| l.1.matches('z').count()).sum();
+        assert_eq!(letters, 4_000);
+    }
+
+    #[test]
+    fn empty_texts_make_no_description() {
+        let mut ev = seven();
+        let mut d = with_lines(&mut ev);
+        for c in &mut ev.controls {
+            c.description = None;
+        }
+        assert!(d.any());
+        let own = d.texts.controls.get_mut("32").unwrap();
+        *own = ControlTexts {
+            description: Some(String::new()),
+            ..Default::default()
+        };
+        assert!(d.any() && has_descriptions(&ev.courses[0], &ev, &d));
+        d.texts.visits.get_mut(&102).unwrap().text_before = None;
+        d.texts.visits.get_mut(&102).unwrap().text_after = Some(String::new());
+        assert!(!d.any() && !has_descriptions(&ev.courses[0], &ev, &d));
+    }
+
+    #[test]
+    fn an_own_text_replaces_the_sentence_and_makes_a_description() {
+        let mut ev = seven();
+        let mut d = with_lines(&mut ev);
+        d.texts.controls.get_mut("32").unwrap().description = Some("am Tor".into());
+        let b = drawn(&ev, &d, DescriptionKind::SymbolsAndText, 1);
+        assert!(
+            b.rows
+                .iter()
+                .any(|r| matches!(r, Row::Control(_, s) if s == "am Tor"))
+        );
+        for c in &mut ev.controls {
+            c.description = None;
+        }
+        assert!(has_descriptions(&ev.courses[0], &ev, &d));
+        assert!(!has_descriptions(
+            &ev.courses[0],
+            &ev,
+            &FileDescriptions::default()
+        ));
     }
 }

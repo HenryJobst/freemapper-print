@@ -748,6 +748,8 @@ fn element_keys(e: &ElementSpec) -> Result<Keys, ProjectError> {
         file,
         width_mm,
         cell_mm,
+        content,
+        columns,
     } = e;
     // Two lines or more, one per line, as the starter writes them.
     let lines = match lines.len() {
@@ -771,6 +773,8 @@ fn element_keys(e: &ElementSpec) -> Result<Keys, ProjectError> {
         ("file", file.as_ref().map(value).transpose()?),
         ("width_mm", width_mm.map(|v| value(&v)).transpose()?),
         ("cell_mm", cell_mm.map(|v| value(&v)).transpose()?),
+        ("content", content.map(|v| value(&v)).transpose()?),
+        ("columns", columns.map(|v| value(&v)).transpose()?),
         ("anchor", Some(value(anchor)?)),
     ])
 }
@@ -801,6 +805,7 @@ fn placement_keys(d: &DescriptionPlacement) -> Result<Keys, ProjectError> {
         at,
         fallback,
         cell_mm,
+        columns,
     } = d;
     Ok(vec![
         ("course", Some(value(course)?)),
@@ -812,6 +817,7 @@ fn placement_keys(d: &DescriptionPlacement) -> Result<Keys, ProjectError> {
                 .transpose()?,
         ),
         ("cell_mm", cell_mm.map(|v| value(&v)).transpose()?),
+        ("columns", columns.map(|v| value(&v)).transpose()?),
     ])
 }
 
@@ -1251,6 +1257,8 @@ layout = "a4"
             file: None,
             width_mm: None,
             cell_mm: None,
+            content: None,
+            columns: None,
         }
     }
 
@@ -1545,6 +1553,7 @@ layout = "a4"
             at: DescriptionAt::Auto,
             fallback: DescriptionFallback::Omit,
             cell_mm: None,
+            columns: None,
         }
     }
 
@@ -1577,6 +1586,7 @@ layout = "a4"
         // The same course again changes its keys in place; there stays one row.
         let a2 = DescriptionPlacement {
             cell_mm: Some(5.0),
+            columns: Some(2),
             fallback: DescriptionFallback::Back,
             ..a
         };
@@ -1589,13 +1599,14 @@ layout = "a4"
         assert!(now.starts_with(PROJECT), "{now}");
         assert_eq!(now.matches("[[description_placements]]").count(), 2);
         assert!(
-            now.contains("fallback = \"back\"\ncell_mm = 5.0\n"),
+            now.contains("fallback = \"back\"\ncell_mm = 5.0\ncolumns = 2\n"),
             "{now}"
         );
         // Back to the defaults: the lines go.
         let plain = DescriptionPlacement {
             fallback: DescriptionFallback::Warn,
             cell_mm: None,
+            columns: None,
             ..a2
         };
         set_description_placement(&path, &plain).unwrap();

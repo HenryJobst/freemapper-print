@@ -142,10 +142,10 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | `numbers_accept` | `numbers accept` | `project`, `course`, `control`, `scope` (`sheet` oder `layout_wide`) | `direction` und `gap`, nur zusammen | die eingetragene Korrektur und die Meldung |
 | `add_frame_layouts` | `frames` | `project` | `dry_run` | `found`, `skipped`, die angelegten Layouts (mit `dry_run`: die angelegt würden) und `present` |
 | `set_layout` | | `project`, `id` | `paper`, `page_mm`, `orientation`, `print_scale`, `centre_map_mm`, `margin_mm`, `border_mm`, `crop`, `north_lines`, `score_points`, `hide_parts`, `view`, `hide_shared` | das Layout, wie es jetzt in der Datei steht, und `change` |
-| `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm` | das Element und `change` |
+| `set_element` | | `project`, `id`, `kind`, `anchor` | `layout`, `lines`, `size_pt`, `box_white`, `file`, `width_mm`, `cell_mm`, `content`, `columns` | das Element und `change` |
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | die Zuordnung und `change` |
 | `set_variations` | | `project`, `course` | `codes`, `layout` | schreibt `variations` in die Zuordnung einer Bahn mit Gabelungen oder Schleifen (Kapitel 8); die Zuordnung und `change` |
-| `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `accept`, `dry_run` | die Zeile, wie sie jetzt in der Datei steht (mit `dry_run`: stehen würde), `change` und die Meldung |
+| `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `columns`, `accept`, `dry_run` | die Zeile, wie sie jetzt in der Datei steht (mit `dry_run`: stehen würde), `change` und die Meldung |
 | `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | die geschriebenen PDFs mit Größe, die Hinweise der Blätter und die Erinnerung, in Originalgröße zu drucken |
 | `check_update` | `update --check` | | | ob es eine neuere Version gibt, mit den Versionsnummern und den Versionshinweisen |
 | `install_update` | `update --yes` | | `confirm` | Installiert nur mit `confirm` auf `true`; ohne gibt das Werkzeug einen Fehler zurück. Installiert das neueste Release und sagt, dass der laufende Server die alte Version behält, bis er neu gestartet wird |
@@ -166,7 +166,7 @@ mit `assign` ersetzen dagegen keine Abdeckung.
 `set_description_placement` schreibt die Zeile einer Bahn unter `[[description_placements]]` (Kapitel 8). `at` ist
 `"auto"`, ein Anker `{ "to": "page", "corner": "top_right", "offset_mm": [5, 5] }` oder der Text, den `--at` nimmt,
 etwa `"top_right:5,5:frame"`. Schlüssel, die der Aufruf nicht nennt, behalten ihren Wert; eine neue Zeile beginnt
-mit `"auto"`. `accept: true` tut, was `descriptions accept` tut, und nimmt dann kein `at`, `fallback` oder
+mit `"auto"`. `accept: true` tut, was `descriptions accept` tut, und nimmt dann kein `at`, `fallback`, `columns` oder
 `cell_mm`. `dry_run` macht alle Prüfungen des Schreibens und schreibt nichts, auch bei `accept`.
 `list_descriptions` liefert, was `descriptions` ausgibt. Bei der Platzierung der Beschreibung nehmen Kommandozeile
 und Werkzeuge dieselben Werte, prüfen sie gleich und antworten mit denselben Zeilen, Zahlen und Meldungen; wo
@@ -505,7 +505,7 @@ außerdem `layout`, `paper` und `print` und, außer bei einem Layout ohne Bahn, 
 
 Hinweise eines Blatts ohne Bahn tragen `course: null`, in einem Projekt ohne Bahndatei also alle. Die Texte von `message` und `reminder` benutzen die Wörter der Kommandozeile mit ihren Schaltern (etwa `--out-dir`), nicht die der MCP-Werkzeuge.
 
-Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise einer OCAD-Datei (bei `check` in `map_file`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (Kapitel 10, „Hinweise zu OCAD-Dateien“). Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Hinweise zu den Darstellungseinstellungen der Bahndatei: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
+Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise einer OCAD-Datei (bei `check` in `map_file`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (Kapitel 10, „Hinweise zu OCAD-Dateien“). Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Hinweise zu den Darstellungseinstellungen der Bahndatei: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Hinweise zu den Texten der Postenbeschreibung: `description_texts_unread` (Warnung), `description_text_language` (Information). Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
 
 Drei Namen bedeuten, dass eine Bahn nicht gedruckt wird: `course_variations` (eine Bahn mit Gabelungen oder Schleifen, von der keine Variante gewählt ist), `course_variations_unreadable` (Gabelungen oder Schleifen, die das Programm nicht lesen kann) und `course_alternative_controls` (alternative Posten an einer Station). Sie kommen als Hinweise mit dem Schweregrad `warning` und dem Namen der Bahn in `course`. Bei einer Bahndatei stehen sie bei `check` in `course_file`, bei `export` in `notes`; die Bahn hat kein Blatt in `courses` und keine Datei in `files`. Eine gewählte Variante wird als eigene Bahn `<Bahn> <Code>` gedruckt, mit einem Blatt in `courses` und einer Datei in `files`. `course_forked` informiert nur: Die Varianten einer Gabelung in IOF-XML drucken je ein eigenes Blatt.
 
@@ -1039,6 +1039,8 @@ festlegt:
 id = "descriptions"
 kind = "control_descriptions"
 cell_mm = 6.0                        # optional, 4 bis 10, sonst aus dem Regelprofil
+content = "course_file"              # optional: course_file, symbols, text oder symbols_and_text
+columns = 1                          # optional, 1 bis 4
 anchor = { to = "map_frame", corner = "top_right", offset_mm = [2.0, 2.0] }
 ```
 
@@ -1062,10 +1064,31 @@ Layout ohne das Element hat schlicht keinen Kasten, und `check` sagt das als Inf
 IOF-XML. Ein Symbol, das der Beschreibungsstandard der Bahndatei nicht kennt, lässt sein Kästchen leer, und
 `check` nennt es. Die Beschreibungsstandards 2004, 2018 und 2024 werden gelesen.
 
-Noch nicht gemacht:
+#### Texte, Textzeilen und Legende
 
-- Eine lange Bahn wird nicht auf mehrere Spalten verteilt.
-- Der Kasten hat keine Textspalte neben den Symbolen und keine Legende für eigene Symbole.
+Was Sie in Purple Pen an Texten eingeben, steht auch auf dem Blatt (ADR 0097):
+
+- Textzeilen über und unter einem Posten. Eine Zeile, die zum Posten gehört, erscheint auf jeder Bahn, die ihn
+  anläuft, eine Zeile an einem Besuch nur dort. `|` beginnt eine neue Zeile. Eine gedruckte Variante zeigt die Zeilen
+  ihres eigenen Wegs.
+- Die Legende am Ende des Kastens, etwa „▪ = Speicher“, für Symbole mit eigenem Text, die in Purple Pen dafür
+  vorgesehen sind. Sie entfällt, sobald der Kasten Texte zeigt.
+- Texte zu den Symbolen, wenn die Bahn in Purple Pen auf „Text“ oder „Symbole und Text“ steht: „Stein, N-Seite“. Hat
+  ein Posten einen eigenen Beschreibungstext, steht dieser da. Eigene Symboltexte ersetzen die eingebauten.
+
+Mit `content` legen Sie den Inhalt für ein Layout fest, was auch immer in der Bahndatei steht: `symbols` für Symbole,
+`text` für Texte an ihrer Stelle, `symbols_and_text` für beides. Die Texte erscheinen in der Sprache des Blatts
+(`lang` unter `[event]`), nicht in der Sprache, die in Purple Pen für Beschreibungen eingestellt ist. Hat ein Symbol
+eigene Texte nur in einer anderen Sprache, gilt der eingebaute Text, und `check` sagt das als Information. Ein langer
+Text wird umgebrochen und so weit verkleinert, bis er in seine Zeile passt. Sehen Sie sich lange eigene Texte im PDF an.
+
+`columns` verteilt die Zeilen einer langen Bahn auf zwei bis vier Spalten nebeneinander. Die ersten Spalten nehmen die
+Zeilen auf, die beim Teilen übrig bleiben. So breit wird der Kasten bei Kästchen von 6 mm:
+
+| Inhalt | 1 Spalte | 2 Spalten |
+|---|---|---|
+| `symbols` oder `text` | 48 mm | 100 mm |
+| `symbols_and_text` | 78 mm | 160 mm |
 
 ### Die Beschreibung je Bahn platzieren
 
@@ -1093,6 +1116,7 @@ at = { to = "map_frame", corner = "top_right", offset_mm = [5.0, 5.0] }
 | `at` | `"auto"` (Vorgabe) oder ein Anker wie bei den Elementen (Kapitel 7): `to` (`page` oder `map_frame`), `corner` und `offset_mm`. |
 | `fallback` | die Ausweichregel: was `auto` tut, wenn kein Platz frei ist, `warn` (Vorgabe), `omit` oder `back`. Eine feste Lage beachtet sie nicht. |
 | `cell_mm` | die Zellgröße, mit der die Suche beginnt, 4 bis 10 mm. Ohne sie gilt `cell_mm` des Elements, sonst die 6 mm des Regelprofils. |
+| `columns` | die Zahl der Spalten für diese Bahn, 1 bis 4. Ohne sie gilt `columns` des Elements, sonst eine Spalte. |
 
 Eine Bahn ohne Zeile druckt wie bisher. Eine Zeile zeichnet den Kasten auch auf einem Layout ohne Element
 `control_descriptions`. Für eine Bahn aus IOF-XML oder eine ohne Beschreibungen wirkt die Zeile nicht. Eine Zeile
@@ -1175,7 +1199,8 @@ Unterbefehl.
 (Vorgabe) oder `:frame` für den Kartenrahmen; X und Y sind mm von der Ecke nach innen, und ohne sie sitzt der
 Kasten genau an der Ecke (`top_right`, `top_right:frame`). Die Ecken heißen
 `top_left`, `top`, `top_right`, `left`, `centre`, `right`, `bottom_left`, `bottom` und `bottom_right`.
-`--fallback` nimmt `warn`, `omit` oder `back`, `--cell-mm` eine Größe von 4 bis 10. Weggelassene Optionen behalten
+`--fallback` nimmt `warn`, `omit` oder `back`, `--cell-mm` eine Größe von 4 bis 10,
+`--columns` eine Zahl von 1 bis 4. Weggelassene Optionen behalten
 ihren Wert; eine neue Zeile beginnt mit `auto`. `--dry-run` gibt die Zeile und das, was sich ändern würde, aus,
 mit allen Prüfungen des Schreibens, und schreibt nichts.
 
@@ -1784,6 +1809,8 @@ Hinweise zum Blatt einer Bahn:
 | „Kein Posten der Bahn … hat in der Bahndatei eine Beschreibung … Tragen Sie die Beschreibungen in Purple Pen ein.“ | Tragen Sie die Beschreibungen in Purple Pen ein. |
 | „Das Element … deckt den Posten … der Bahn ab. Versetzen Sie das Element über seinen Anker …“ | Ein Titelblock, Logo, Text, eine Fußzeile oder der Kasten liegt auf einem Posten, dem Start oder dem Ziel. Versetzen Sie das Element. |
 | „Die Postenbeschreibung der Bahn … nutzt das Symbol …, das der Beschreibungsstandard der Bahndatei nicht kennt. Sein Kästchen bleibt leer.“ | Die Symbol-ID gibt es im Standard der Datei (2004, 2018 oder 2024) nicht. Wählen Sie in Purple Pen ein anderes Symbol. |
+| „Die Bahndatei hat für das Symbol … in der Postenbeschreibung der Bahn … eigene Texte, aber keinen in der Sprache des Blatts. …“ | Nur zur Information. Geben Sie in Purple Pen einen Text in der Sprache des Blatts ein, wenn er statt des eingebauten gelten soll. |
+| „Die Texte der Postenbeschreibungen in der Bahndatei ließen sich nicht lesen …“ | Der Grund steht in Klammern, meist ein Text über 10.000 Zeichen. Kürzen Sie ihn in Purple Pen. Bis dahin zeigen die Beschreibungen nur Symbole. |
 | „Der Bahnaufdruck der Bahn … verlangt mehr Schraffurlinien, Striche oder Kreuze, als ein Blatt zeichnet, deshalb fehlen einige.“ | Ein Sonderobjekt ist sehr groß, oder die Datei ist beschädigt. Verkleinern oder teilen Sie die Fläche. |
 | „Die Bahn … hat … Abdeckungen, ein Blatt wendet höchstens 1000 an. Die übrigen fehlen …“ | Meist hat die Bahndatei sehr viele Abdeckflächen (White-out). Fassen Sie sie in Purple Pen zu wenigen größeren zusammen, oder geben Sie der Bahn in der Zuordnung eine eigene Abdeckung. |
 | „Auf dem Blatt der Bahn … liegen die Posten … dort, wo die Abdeckung die Karte verbirgt …“ | Der Mittelpunkt dieser Posten (auch Start, Ziel oder Kartenwechsel) liegt im Kartenausschnitt in einer abgedeckten Fläche. Die Läufer sähen um den Kreis keine Karte. Beim Fenster-OL fehlt meist ein Fenster; ergänzen Sie es in der Abdeckung. Prüfen Sie auch, ob die Zuordnung die richtige Abdeckung nennt. |
@@ -1865,6 +1892,7 @@ Fehler von `descriptions`:
 - „--at nimmt auto oder ECKE[:X,Y][:page|:frame], und „…“ ist keins von beiden. …“: Prüfen Sie die Schreibweise,
   etwa `top_right:5,5`.
 - „--cell-mm muss eine Zahl von 4 bis 10 mm sein“.
+- „--columns muss eine ganze Zahl von 1 bis 4 sein“.
 - „nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn …“ (Exit-Code 2, wie die beiden
   folgenden): Rufen Sie zuerst `descriptions set --at auto` auf.
 - „nichts zu übernehmen: Die Lage der Bahn … ist schon fest“: Die Zeile hat ein festes `at`. Ändern Sie es mit

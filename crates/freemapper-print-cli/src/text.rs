@@ -503,6 +503,7 @@ mod tests {
             "codes",
             "files",
             "cell_mm",
+            "columns",
             "min_mm",
             "new",
             "old",

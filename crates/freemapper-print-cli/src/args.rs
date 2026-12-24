@@ -219,6 +219,8 @@ pub(crate) struct DescriptionsSetArgs {
     pub(crate) fallback: Option<FallbackArg>,
     #[arg(long = "cell-mm", value_name = "MM", allow_negative_numbers = true)]
     pub(crate) cell_mm: Option<f64>,
+    #[arg(long, value_name = "N")]
+    pub(crate) columns: Option<u8>,
     #[arg(long)]
     pub(crate) dry_run: bool,
 }
@@ -491,6 +493,9 @@ pub(crate) fn localised_command(texts: &Texts) -> clap::Command {
                         })
                         .mut_arg("cell_mm", |a| {
                             a.help(texts.plain("help-descriptions-cell-mm"))
+                        })
+                        .mut_arg("columns", |a| {
+                            a.help(texts.plain("help-descriptions-columns"))
                         })
                         .mut_arg("dry_run", |a| {
                             a.help(texts.plain("help-descriptions-dry-run"))

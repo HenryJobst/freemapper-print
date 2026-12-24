@@ -231,6 +231,18 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-unknown-description-symbol",
             Some(&args!("course" => printable(course), "id" => printable(id))),
         ),
+        SheetNote::DescriptionTextLanguage { course, symbols } => texts.get(
+            "note-description-text-language",
+            Some(&args!(
+                "course" => printable(course),
+                "symbols" => printable(&symbols.join(", ")),
+                "count" => symbols.len(),
+            )),
+        ),
+        SheetNote::DescriptionTextsNotRead(reason) => texts.get(
+            "note-description-texts-unread",
+            Some(&args!("reason" => printable(reason))),
+        ),
         SheetNote::OverprintCut { course } => texts.get(
             "note-overprint-cut",
             Some(&args!("course" => printable(course))),

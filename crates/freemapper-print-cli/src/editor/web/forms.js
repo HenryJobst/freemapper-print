@@ -254,6 +254,9 @@ export function elementForm(spec, layout, heading, onSubmit) {
     if (file && file.input.value.trim()) body.file = file.input.value.trim();
     if (logoWidth) optional("width_mm", logoWidth);
     if (cell) optional("cell_mm", cell);
+    // No field in the form: the element keeps what the project file says.
+    if (cell && spec.content) body.content = spec.content;
+    if (cell && spec.columns) body.columns = spec.columns;
     return good ? body : null;
   };
   return finish(heading, rows, fields, build, onSubmit);

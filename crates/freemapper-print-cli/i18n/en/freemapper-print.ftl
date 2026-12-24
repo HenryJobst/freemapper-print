@@ -346,6 +346,11 @@ note-element-covers-course = Note: the element { $id } covers { $count ->
        *[other] controls { $controls }
     } of the course. Move the element with its anchor so that runners can see the course.
 note-unknown-description-symbol = Note: the descriptions of course "{ $course }" use symbol { $id }, which the course file's description standard does not have. Its cell in the description box stays empty.
+note-description-text-language = Note: the course file has texts of its own for { $count ->
+        [one] symbol
+       *[other] symbols
+    } { $symbols } in the control description of course "{ $course }", but none in the language of the sheet. The built-in texts are used, and the key has no line for them.
+note-description-texts-unread = Note: the texts of the control descriptions in the course file could not be read ({ $reason }). The descriptions print symbols only, without text lines and key.
 note-overprint-cut = Note: the course overprint of course "{ $course }" asks for more hatch lines, dashes or crosses than one sheet draws, so some are left out.
 note-masks-capped = Note: course "{ $course }" has { $total } masks, and a sheet applies at most { $applied }. The others are left out, so the map shows where only they would hide it.
 note-overprint-in-masked-area = Note: on the sheet of course "{ $course }", { $objects } { $count ->
@@ -567,6 +572,7 @@ help-descriptions-course-list = Only this course. Default: every course of the c
 help-descriptions-at = Where the description goes: auto, or CORNER[:X,Y][:page|:frame], for example top_right:5,5:frame. X and Y are mm inward from the corner, 0 when left out. The page is the default; frame is the map frame. Corners: top_left, top, top_right, left, centre, right, bottom_left, bottom, bottom_right. Default: auto for a new row, else the row's value.
 help-descriptions-fallback = What auto does when no spot is free: warn prints the box anyway where it covers the least map detail, even over the course or another element, and warns; omit leaves the description out; back prints it on a back page.
 help-descriptions-cell-mm = Cell size to start from, in mm on paper, 4 to 10. The automatic goes down from there when the box does not fit.
+help-descriptions-columns = Columns the rows are spread over, 1 to 4. A wider, lower box suits a long course. Without it the element of the layout decides.
 help-descriptions-dry-run = Work out the row and print it, with every check of the write, but write nothing.
 descriptions-at-auto = automatic
 descriptions-at-fixed = { $corner ->
@@ -584,7 +590,11 @@ descriptions-at-fixed = { $corner ->
        *[page] page
     }, { $x } mm and { $y } mm inward
 descriptions-row-cell = , start cell { $cell } mm
-descriptions-row = position { $at }, fallback { $fallback }{ $cell }
+descriptions-row-columns = , { $count ->
+        [one] { $count } column
+       *[other] { $count } columns
+    }
+descriptions-row = position { $at }, fallback { $fallback }{ $cell }{ $columns }
 descriptions-added = Added the placement of course "{ $course }" to { $path }: { $row }. Run check to see the result.
 descriptions-changed = Changed the placement of course "{ $course }" in { $path }: { $row }. Run check to see the result.
 descriptions-unchanged = Course "{ $course }" in { $path } already has this placement: { $row }.
@@ -599,6 +609,7 @@ descriptions-line-no-box = Course "{ $course }" ({ $mode }): no box on this shee
 error-descriptions-no-course-file = descriptions needs a course file, and the project names none under [sources] courses
 error-descriptions-no-project = descriptions needs the project file or its folder, or one of the subcommands list, set and accept
 error-descriptions-cell = --cell-mm must be a number from { $min } to { $max } mm
+error-descriptions-columns = --columns must be a whole number from 1 to { $max }
 error-descriptions-at = --at takes auto or CORNER[:X,Y][:page|:frame], and "{ $text }" is neither. The corners are top_left, top, top_right, left, centre, right, bottom_left, bottom and bottom_right.
 error-descriptions-no-row = nothing to accept: the project has no placement row for course "{ $course }". Run descriptions set with --at auto first.
 error-descriptions-fixed = nothing to accept: the position of course "{ $course }" is fixed already
@@ -722,7 +733,7 @@ error-not-editable-assignment = the project { $path } was not changed: the assig
 error-not-editable-description-placement = the project { $path } was not changed: the placement row of course "{ $name }" is not written as a table [[description_placements]] of its own (the rows may be a list in square brackets), so the program cannot change it. Change it by hand.
 mcp-error-corridor-assign = assign needs a course; give the course whose sheet prints the corridor
 mcp-error-numbers-position = direction and gap go together; give both, or leave both out to take the proposal of check_project
-mcp-error-descriptions-accept-alone = accept takes no at, fallback or cell_mm; send those in a call of their own
+mcp-error-descriptions-accept-alone = accept takes no at, fallback, cell_mm or columns; send those in a call of their own
 mcp-error-project-link = { $path } is a link, and the server does not change a project file through a link; give the path of the file it points to
 mcp-error-cancelled = the client cancelled the call before it began, so nothing was written
 
@@ -764,6 +775,7 @@ agent-descriptions-changed = Changed the placement of course "{ $course }" in { 
 agent-descriptions-accepted = Pinned the description of course "{ $course }" in { $path } where the automatic put it: { $row }. Call check_project to see the result.
 agent-error-descriptions-no-course-file = set_description_placement needs a course file, and the project names none under [sources] courses
 agent-error-descriptions-cell = cell_mm must be a number from { $min } to { $max } mm
+agent-error-descriptions-columns = columns must be a whole number from 1 to { $max }
 agent-error-descriptions-at = at takes "auto", the text CORNER[:X,Y][:page|:frame] or an object with to, corner and offset_mm, and "{ $text }" is none of these. The corners are top_left, top, top_right, left, centre, right, bottom_left, bottom and bottom_right.
 agent-error-descriptions-no-row = nothing to accept: the project has no placement row for course "{ $course }". Call set_description_placement with at auto first.
 agent-error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of course "{ $course }". Call check_project to see the notes.

@@ -274,6 +274,11 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             )),
         ))
         .into(),
+        E::DescriptionColumnsValue => UsageError(texts.get(
+            "error-descriptions-columns",
+            Some(&args!("max" => project::MAX_DESCRIPTION_COLUMNS.to_string())),
+        ))
+        .into(),
         // A usage error like `numbers accept` without a proposal: the course has nothing to accept (ADR 0081).
         E::DescriptionNotAccepted { course, reason } => {
             use ops::descriptions::Refusal;

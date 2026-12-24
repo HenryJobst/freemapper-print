@@ -28,14 +28,14 @@ them into rows and draws the rows in one to four columns.
 
 **Produces:**
 - `enum DescriptionKind { Symbols, Text, SymbolsAndText }`, default `Symbols`
-- `struct DescriptionTexts { kinds: BTreeMap<String, DescriptionKind>, symbols: Vec<CustomSymbol>, controls:
-  BTreeMap<String, ControlTexts>, visits: BTreeMap<i64, StopExtras>, stops: BTreeMap<String, Vec<i64>> }`, keyed by
-  course name, control code and course-control id; `struct ControlTexts { description, before, after: Option<String> }`
+- `struct DescriptionTexts { kinds: BTreeMap<u32, DescriptionKind>, symbols: Vec<CustomSymbol>, controls:
+  BTreeMap<String, ControlTexts>, visits: BTreeMap<i64, StopExtras>, stops: BTreeMap<u32, Vec<i64>> }`, keyed by
+  course id, control code and course-control id; `struct ControlTexts { description, before, after: Option<String> }`
 - `read_ppen_descriptions(bytes: &[u8]) -> Result<DescriptionTexts, CourseError>`
-- `VariationCourse::visit_ids(&self, code: &str) -> Result<Vec<i64>, VariationError>`, one id per stop of `expand`
+- `VariationCourse::visits(&self, code: &str) -> Result<Vec<i64>, CodeError>`, one id per stop of `expand`
 
 - [ ] Failing tests: `sheet-texts`-like fixture gives kinds, lines and texts; a control visited twice keeps its lines
-  apart; `visit_ids` has the length and order of the stops of `expand` for a fork and a loop; a text over the limit is
+  apart; `visits` has the length and order of the stops of `expand` for a fork and a loop; a text over the limit is
   an error that names it.
 - [ ] Implement, run the crate's tests, commit.
 

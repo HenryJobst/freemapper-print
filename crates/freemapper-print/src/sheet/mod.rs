@@ -212,6 +212,12 @@ pub enum SheetNote {
     /// The course's descriptions use the symbol `id`, which the description standard of the course file does not
     /// know. Its cell in the description box stays empty.
     UnknownDescriptionSymbol { course: String, id: String },
+    /// The box shows these symbols in words, and the course file has own texts for them, but none in the language of
+    /// the sheet: the built-in texts print, and no key line.
+    DescriptionTextLanguage {
+        course: String,
+        symbols: Vec<String>,
+    },
     /// A limit ([`crate::overprint::MAX_REPEATS`]) left out hatch lines, dashes or crosses of the course
     /// overprint.
     OverprintCut { course: String },
@@ -293,6 +299,8 @@ pub enum SheetNote {
     Variation(VariationNote),
     /// What the appearance settings of the course file do to the sheets.
     Appearance(AppearanceNote),
+    /// The description texts of the course file could not be read, for this reason: the descriptions print symbols.
+    DescriptionTextsNotRead(String),
 }
 
 /// A kind of course overprint object that [`SheetNote::OverprintInMaskedArea`] counts, in the order the notes
@@ -327,6 +335,7 @@ impl SheetNote {
             | SheetNote::CourseValueUnknown { .. }
             | SheetNote::DescriptionOmitted { .. }
             | SheetNote::DescriptionOnBackPage { .. }
+            | SheetNote::DescriptionTextLanguage { .. }
             | SheetNote::CoursePlaceholderNotFilled { .. } => true,
             // Only a box that a `.ppen` could fill but that cannot be drawn counts (ruling R25).
             SheetNote::NoDescriptionBox { reason, .. } => {
@@ -708,7 +717,7 @@ fn place_element(
                     .rules
                     .description_cell_mm(ctx.project.project.map.kind)
             });
-            course_sheet::place_descriptions(ctx, &spec.anchor, cell, notes)
+            course_sheet::place_descriptions(ctx, spec, cell, notes)
         }
     }
 }
@@ -1361,6 +1370,8 @@ mod tests {
             file: None,
             width_mm: None,
             cell_mm: None,
+            content: None,
+            columns: None,
         }
     }
 

@@ -916,6 +916,8 @@ fn description_box() -> project::ElementSpec {
         file: None,
         width_mm: None,
         cell_mm: None,
+        content: None,
+        columns: None,
     }
 }
 

@@ -7,10 +7,17 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Added
+
+- The control description prints the text lines that Purple Pen has above and below a control, and a key for symbols with a text of their own (#33, ADR 0097).
+- The control description can show texts, in place of the symbols or in a column beside them, in German or English. The setting of the course in Purple Pen applies; the element key `content` sets it for a layout (#33, ADR 0097).
+- `columns` spreads the control description over up to four columns, on the element of the layout or for one course with `descriptions set --columns` (#33, ADR 0097).
+- `check` reports when the texts of the control descriptions cannot be read (`description_texts_unread`) or when own symbol texts exist only in another language (`description_text_language`).
+
 ### Changed
 
 - Course sheets take the appearance settings of Purple Pen: size of the control circles, line width, height, bold type and outline of the control numbers, centre dot and purple. Sheets whose course file differs from the standard here look different than before; `check` names the differences as Info. `course_appearance = "standard"` under `[sources]` goes back to the standard sizes. Values outside the limits do not apply, and `check` warns (#32, ADR 0096).
-- freemapper-core moves to v0.52.0.
+- freemapper-core moves to v0.53.0 (core ADR 0064, 0065).
 
 ### Fixed
 

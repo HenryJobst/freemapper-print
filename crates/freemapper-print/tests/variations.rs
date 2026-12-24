@@ -988,6 +988,7 @@ fn plain_courses_render_the_same_through_the_variation_loader() {
             looks: new.looks.clone(),
             appearance: new.appearance.clone(),
             appearance_notes: new.appearance_notes.clone(),
+            descriptions: new.descriptions.clone(),
         };
         // Equal loaded courses draw equal sheets; one sheet per project shows it in PDF bytes, and every PDF of
         // the examples is compared in a release build before a merge (the debug build takes seconds per sheet).
@@ -1292,4 +1293,43 @@ fn course_event_notes_carry_the_variation_notes() {
         })),
         "{notes:?}"
     );
+}
+
+/// The text lines of a branch print on the variation that runs through it, and nowhere else.
+#[test]
+fn a_variation_shows_the_description_lines_of_its_own_branch() {
+    let from = "<next course-control=\"17\" />\n    <number-location x=\"3\" y=\"2\" />";
+    let body = fixture_text("luebeck-variations.ppen");
+    assert!(body.contains(from));
+    let body = body.replacen(
+        from,
+        &format!(
+            "{from}\n    <description-text-line location=\"before\">Nur Zweig eins</description-text-line>"
+        ),
+        1,
+    );
+    let (_dir, path) = project_with(
+        &body,
+        false,
+        "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nvariations = [\"A\", \"B\"]\n",
+    );
+    let courses = load(&path);
+    // The control of each stop that has a line of its visit.
+    let lines = |name: &str| -> Vec<&str> {
+        let course = courses
+            .event
+            .courses
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap();
+        (0..course.stops.len())
+            .filter(|&i| courses.descriptions.visit(course, i).is_some())
+            .map(|i| course.stops[i].control.as_str())
+            .collect()
+    };
+    let third = &courses.event.controls[2].code;
+    assert_eq!(lines("Gabel A"), [third]);
+    assert!(lines("Gabel B").is_empty());
+    // The same control on another course has no line.
+    assert!(lines("Kurz").is_empty());
 }
