@@ -1380,6 +1380,181 @@ fn a_correction_accepted_under_appearance_settings_is_not_stale() {
     assert!(!json.contains("stale_changed_base"), "{json}");
 }
 
+/// The kinds of the notes in `check --json` for the Lübeck courses with `edits` applied to the course file.
+fn description_notes(edits: &[(&str, &str)], columns: Option<&str>) -> (Option<i32>, String) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/examples/luebeck-competition-courses");
+    let ws = tempfile::tempdir().unwrap();
+    for name in ["luebeck.omap", "freemapper-print.toml"] {
+        std::fs::copy(dir.join(name), ws.path().join(name)).unwrap();
+    }
+    let mut text = std::fs::read_to_string(dir.join("courses.ppen"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    for (from, to) in edits {
+        assert!(text.contains(from), "{from}");
+        text = text.replacen(from, to, 1);
+    }
+    std::fs::write(ws.path().join("courses.ppen"), text).unwrap();
+    let p = ws.path().to_str().unwrap();
+    if let Some(n) = columns {
+        let set = ["descriptions", "set", p, "--course", "C", "--columns", n];
+        let o = run("en", &set);
+        if o.status.code() != Some(0) {
+            return (o.status.code(), stderr(&o));
+        }
+        let file = std::fs::read_to_string(ws.path().join("freemapper-print.toml")).unwrap();
+        assert!(file.contains(&format!("columns = {n}")), "{file}");
+        assert!(
+            stderr(&o).contains(&format!("{n} columns")),
+            "{}",
+            stderr(&o)
+        );
+    }
+    let o = run("en", &["check", p, "--json"]);
+    let json = String::from_utf8(o.stdout).unwrap();
+    (o.status.code(), json)
+}
+
+#[test]
+fn check_names_description_texts_it_cannot_use() {
+    let event = "<descriptions lang=\"de\" />";
+    let own = |lang: &str| {
+        format!(
+            "{event}\n    <custom-symbol-text iof-2004-ref=\"5.11\" show-key=\"true\">\n      \
+             <text lang=\"{lang}\">Speicher</text>\n    </custom-symbol-text>"
+        )
+    };
+    let (_, plain) = description_notes(&[], None);
+    assert!(!plain.contains("description_text"), "{plain}");
+    let (_, german) = description_notes(&[(event, &own("de"))], None);
+    assert!(!german.contains("description_text"), "{german}");
+    // An info: the exit code is the one of the file without own texts.
+    let (code, _) = description_notes(&[], None);
+    let (with, english) = description_notes(&[(event, &own("en"))], None);
+    assert!(
+        english.contains("\"description_text_language\""),
+        "{english}"
+    );
+    assert!(english.contains("5.11"), "{english}");
+    assert_eq!(with, code);
+    // A text over the reader's limit costs the texts only; the courses still print.
+    let code = "<code>51</code>";
+    let long = format!(
+        "{code}\n    <description-text>{}</description-text>",
+        "x".repeat(10_001)
+    );
+    let (exit, unread) = description_notes(&[(code, &long)], None);
+    assert_eq!(exit, Some(1));
+    assert!(unread.contains("\"description_texts_unread\""), "{unread}");
+    assert!(unread.contains("\"needs_attention\":true"), "{unread}");
+}
+
+/// Width of the box of course C in cells, with `element` lines in every description element, the `kind` of course C
+/// in the course file and `set` as arguments of `descriptions set`.
+fn box_width(element: &str, kind: &str, set: &[&str]) -> f64 {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/examples/luebeck-competition-courses");
+    let ws = tempfile::tempdir().unwrap();
+    std::fs::copy(dir.join("luebeck.omap"), ws.path().join("luebeck.omap")).unwrap();
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+    let head = "kind = \"control_descriptions\"";
+    let toml = read("freemapper-print.toml");
+    assert!(toml.contains(head));
+    std::fs::write(
+        ws.path().join("freemapper-print.toml"),
+        toml.replace(head, &format!("{head}\n{element}")),
+    )
+    .unwrap();
+    let ppen = read("courses.ppen");
+    let from = "<options print-scale=\"3000\" description-kind=\"symbols\"";
+    assert!(ppen.contains(from));
+    let to = from.replace("symbols", kind);
+    std::fs::write(ws.path().join("courses.ppen"), ppen.replace(from, &to)).unwrap();
+    let p = ws.path().to_str().unwrap();
+    let o = run(
+        "en",
+        &[&["descriptions", "set", p, "--course", "C"], set].concat(),
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let o = run("en", &["check", p, "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    let courses = v["courses"].as_array().unwrap();
+    let c = courses.iter().find(|c| c["course"] == "C").unwrap();
+    let d = &c["description"];
+    d["rect_mm"]["width"].as_f64().unwrap() / d["cell_mm"].as_f64().unwrap()
+}
+
+#[test]
+fn the_form_of_the_box_comes_from_row_element_and_course_file() {
+    let small = ["--cell-mm", "4"];
+    let two = ["--cell-mm", "4", "--columns", "2"];
+    for (element, kind, set, cells) in [
+        ("", "symbols", &small[..], 8.05),
+        ("", "text", &small, 8.05),
+        ("", "symbols-and-text", &small, 13.05),
+        ("content = \"symbols\"", "symbols-and-text", &small, 8.05),
+        ("content = \"symbols_and_text\"", "symbols", &small, 13.05),
+        ("columns = 3", "symbols", &small, 25.25),
+        ("columns = 3", "symbols", &two, 16.65),
+    ] {
+        let width = box_width(element, kind, set);
+        assert!(
+            (width - cells).abs() < 0.01,
+            "{element} {kind} {set:?}: {width}"
+        );
+    }
+}
+
+#[test]
+fn a_file_with_texts_alone_has_descriptions() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/examples/luebeck-competition-courses");
+    let ppen = std::fs::read_to_string(dir.join("courses.ppen")).unwrap();
+    let ppen: String = ppen
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("<description "))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let check = |text: &str| -> String {
+        let ws = tempfile::tempdir().unwrap();
+        for name in ["luebeck.omap", "freemapper-print.toml"] {
+            std::fs::copy(dir.join(name), ws.path().join(name)).unwrap();
+        }
+        let code = "<code>51</code>";
+        assert!(ppen.contains(code));
+        let own = format!("{code}<description-text>{text}</description-text>");
+        std::fs::write(ws.path().join("courses.ppen"), ppen.replace(code, &own)).unwrap();
+        let o = run("en", &["check", ws.path().to_str().unwrap(), "--json"]);
+        String::from_utf8(o.stdout).unwrap()
+    };
+    // Purple Pen may write an empty text; it says nothing, so the sheet has no box and says why.
+    let empty = check("");
+    assert!(empty.contains("\"course_no_descriptions\""), "{empty}");
+    assert!(empty.contains("\"no_description_box\""), "{empty}");
+    let text = check("Am Tor");
+    assert!(!text.contains("\"course_no_descriptions\""), "{text}");
+}
+
+#[test]
+fn descriptions_set_takes_columns() {
+    let width = |columns: Option<&str>| -> f64 {
+        let (_, json) = description_notes(&[], columns);
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let courses = v["courses"].as_array().unwrap();
+        let c = courses.iter().find(|c| c["course"] == "C").unwrap();
+        let d = &c["description"];
+        d["rect_mm"]["width"].as_f64().unwrap() / d["cell_mm"].as_f64().unwrap()
+    };
+    assert!((width(Some("2")) - 16.65).abs() < 0.01);
+    assert!((width(Some("3")) - 25.25).abs() < 0.01);
+    for bad in ["0", "5"] {
+        let (code, err) = description_notes(&[], Some(bad));
+        assert_eq!(code, Some(2), "{err}");
+        assert!(err.contains("--columns") && err.contains("1 to 4"), "{err}");
+    }
+}
+
 #[test]
 fn check_lists_number_conflicts_with_proposals() {
     let (_ws, path, _) = numbers_workspace();

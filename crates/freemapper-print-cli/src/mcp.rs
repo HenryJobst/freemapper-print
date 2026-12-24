@@ -452,8 +452,26 @@ struct ElementIn {
     width_mm: Option<f64>,
     /// control_descriptions: printed side of one cell in mm, 4 to 10. Default: the rule profile's size.
     cell_mm: Option<f64>,
+    /// control_descriptions: symbols, text, symbols_and_text, or course_file for what the course file sets per course. Default: course_file.
+    content: Option<ContentIn>,
+    /// control_descriptions: columns the rows are spread over, 1 to 4. Default: 1.
+    columns: Option<u8>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
     lang: Option<String>,
+}
+
+/// What a control description shows.
+#[derive(Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum ContentIn {
+    /// What the course file sets for the course.
+    CourseFile,
+    /// The IOF symbols in columns C to H.
+    Symbols,
+    /// A sentence in place of columns C to H.
+    Text,
+    /// The symbols, and the sentence in a column beside them.
+    SymbolsAndText,
 }
 
 /// What `auto` does when no spot is free.
@@ -492,7 +510,9 @@ struct DescriptionIn {
     fallback: Option<FallbackIn>,
     /// The cell size to start from, in mm on paper, 4 to 10.
     cell_mm: Option<f64>,
-    /// true: turn the spot that auto found into a fixed position (the nearest page corner and the offsets, with the cell size it used). Goes alone, without at, fallback and cell_mm.
+    /// Columns the rows are spread over, 1 to 4; counts more than the columns of the element.
+    columns: Option<u8>,
+    /// true: turn the spot that auto found into a fixed position (the nearest page corner and the offsets, with the cell size it used). Goes alone, without at, fallback, cell_mm and columns.
     #[serde(default)]
     accept: bool,
     /// true: report the row without writing it.
@@ -1615,8 +1635,8 @@ impl PrintServer {
         description = "Add a sheet element to a layout, or to the shared elements when layout is left \
                        out, or replace the element with the same id there. Which fields apply depends \
                        on kind: lines for title_block and text, size_pt for those and for credit_line \
-                       and copyright_line, file and width_mm for logo, cell_mm for \
-                       control_descriptions. Returns the element and change: added, changed or \
+                       and copyright_line, file and width_mm for logo, cell_mm, content and \
+                       columns for control_descriptions. Returns the element and change: added, changed or \
                        unchanged."
     )]
     async fn set_element(
@@ -1636,6 +1656,8 @@ impl PrintServer {
             file,
             width_mm,
             cell_mm,
+            content,
+            columns,
             lang,
         } = args;
         self.write(&context, lang.as_deref(), &project, move |texts, path| {
@@ -1670,6 +1692,13 @@ impl PrintServer {
                     file,
                     width_mm,
                     cell_mm,
+                    content: content.map(|c| match c {
+                        ContentIn::CourseFile => project::DescriptionContent::CourseFile,
+                        ContentIn::Symbols => project::DescriptionContent::Symbols,
+                        ContentIn::Text => project::DescriptionContent::Text,
+                        ContentIn::SymbolsAndText => project::DescriptionContent::SymbolsAndText,
+                    }),
+                    columns,
                 },
             })
             .map_err(|e| op_message(texts, e))?;
@@ -1685,7 +1714,7 @@ impl PrintServer {
                        list_descriptions and check_project report it), an anchor {to, corner, \
                        offset_mm}, or the text CORNER[:X,Y][:page|:frame] that --at takes. fallback \
                        says what auto does when nothing is free: warn, omit or back. cell_mm is the \
-                       cell size to start from, 4 to 10. Keys left out keep their value. accept true \
+                       cell size to start from, 4 to 10. columns, 1 to 4, spreads the rows. Keys left out keep their value. accept true \
                        pins the spot auto found as an anchor at the nearest page corner, with the cell \
                        size it used; it takes no other key and fails when there is no row, the row is \
                        fixed already, or auto found no spot. dry_run makes every check of the write \
@@ -1703,13 +1732,14 @@ impl PrintServer {
             at,
             fallback,
             cell_mm,
+            columns,
             accept,
             dry_run,
             lang,
         } = args;
         self.write(&context, lang.as_deref(), &project, move |texts, path| {
             let result = if accept {
-                if at.is_some() || fallback.is_some() || cell_mm.is_some() {
+                if at.is_some() || fallback.is_some() || cell_mm.is_some() || columns.is_some() {
                     return Err(texts.plain("mcp-error-descriptions-accept-alone"));
                 }
                 ops::descriptions::accept(path, &course, dry_run)
@@ -1746,6 +1776,7 @@ impl PrintServer {
                         FallbackIn::Back => project::DescriptionFallback::Back,
                     }),
                     cell_mm,
+                    columns,
                     dry_run,
                 })
             }
@@ -2811,6 +2842,18 @@ mod tests {
             )
             .await;
         assert_eq!(shared["layout"], Value::Null, "{shared}");
+        let box_with_text = client
+            .ok(
+                "set_element",
+                json!({
+                    "project": project, "layout": "a3", "id": "texts", "kind": "control_descriptions",
+                    "content": "symbols_and_text", "columns": 2,
+                    "anchor": { "to": "page", "corner": "top_left" }
+                }),
+            )
+            .await;
+        assert_eq!(box_with_text["element"]["content"], "symbols_and_text");
+        assert_eq!(box_with_text["element"]["columns"], 2, "{box_with_text}");
         // A value the project file refuses is not written.
         let before = file_text(&dir);
         let refused = client
@@ -2879,6 +2922,13 @@ mod tests {
             )
             .await;
         assert!(bad.contains("cell_mm"), "{bad}");
+        let bad = client
+            .refused(
+                "set_description_placement",
+                json!({ "project": project, "course": "Training", "columns": 5 }),
+            )
+            .await;
+        assert!(bad.starts_with("columns must"), "{bad}");
         let word = client
             .refused(
                 "set_description_placement",
@@ -2898,10 +2948,11 @@ mod tests {
         let set = client
             .ok(
                 "set_description_placement",
-                json!({ "project": project, "course": "Training", "at": "auto", "fallback": "omit" }),
+                json!({ "project": project, "course": "Training", "at": "auto", "fallback": "omit", "columns": 2 }),
             )
             .await;
         assert_eq!(set["change"], "added");
+        assert_eq!(set["row"]["columns"], 2);
         assert_eq!(set["row"]["fallback"], "omit");
         // `check_project` reports where the box went.
         let check = client
@@ -2926,6 +2977,7 @@ mod tests {
         assert_eq!(accepted["change"], "changed");
         assert_eq!(accepted["row"]["at"]["to"], "page", "{accepted}");
         assert_eq!(accepted["row"]["fallback"], "omit");
+        assert_eq!(accepted["row"]["columns"], 2);
         let check = client
             .ok("check_project", json!({ "project": project }))
             .await;

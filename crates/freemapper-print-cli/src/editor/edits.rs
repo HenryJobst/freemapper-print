@@ -176,6 +176,9 @@ struct ElementBody {
     file: Option<PathBuf>,
     width_mm: Option<f64>,
     cell_mm: Option<f64>,
+    /// The form has no field for these two; the page sends back what the element has.
+    content: Option<freemapper_print::project::DescriptionContent>,
+    columns: Option<u8>,
 }
 
 /// A logo file the page names must lie inside the project folder: relative, no `..`.
@@ -210,6 +213,8 @@ fn set_element(
                 file: a.file,
                 width_mm: a.width_mm,
                 cell_mm: a.cell_mm,
+                content: a.content,
+                columns: a.columns,
             },
         })?)
     })
@@ -391,6 +396,7 @@ fn set_description_placement(
             at,
             fallback: a.fallback,
             cell_mm,
+            columns: None,
             dry_run: false,
         })?)
     })

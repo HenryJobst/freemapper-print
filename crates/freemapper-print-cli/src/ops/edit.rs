@@ -550,6 +550,8 @@ mod tests {
             file: None,
             width_mm: None,
             cell_mm: None,
+            content: None,
+            columns: None,
         };
         let element = set_element(&ElementArgs {
             project: project.clone(),

@@ -7,18 +7,21 @@
 use crate::project::SheetLang;
 
 pub use crate::description_symbols::{
-    Circle, FLATNESS, MAX_DEPTH, MAX_POINTS_PER_SYMBOL, Standard, Stroke, SymbolGeometry, symbol,
+    Circle, FLATNESS, MAX_DEPTH, MAX_POINTS_PER_SYMBOL, Standard, Stroke, SymbolGeometry, TextLang,
+    control_text, custom_symbol_text, directive_text, symbol,
 };
 
 /// The description text of symbol `id` in `lang`, with placeholders such as `{0}` left in.
 pub fn symbol_text(id: &str, lang: SheetLang) -> Option<&'static str> {
-    crate::description_symbols::symbol_text(
-        id,
-        match lang {
-            SheetLang::De => crate::description_symbols::TextLang::De,
-            SheetLang::En => crate::description_symbols::TextLang::En,
-        },
-    )
+    crate::description_symbols::symbol_text(id, text_lang(lang))
+}
+
+/// `lang` as freemapper-core names it.
+pub fn text_lang(lang: SheetLang) -> TextLang {
+    match lang {
+        SheetLang::De => TextLang::De,
+        SheetLang::En => TextLang::En,
+    }
 }
 
 #[cfg(test)]

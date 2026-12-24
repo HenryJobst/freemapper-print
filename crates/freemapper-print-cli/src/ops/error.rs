@@ -157,6 +157,8 @@ pub enum OpError {
     DescriptionsNeedCourseFile,
     /// The `--cell-mm` is not a number from 4 to 10 (usage).
     DescriptionCellValue,
+    /// The `--columns` is not a number from 1 to 4 (usage).
+    DescriptionColumnsValue,
     /// `descriptions accept` took nothing for the course; the file is unchanged.
     DescriptionNotAccepted {
         course: String,

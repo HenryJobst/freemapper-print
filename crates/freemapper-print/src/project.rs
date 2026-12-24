@@ -103,7 +103,25 @@ pub struct DescriptionPlacement {
     /// The cell size to start from, in mm on paper (4 to 10); without it the element's, else the profile's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cell_mm: Option<f64>,
+    /// Columns the rows are spread over (1 to 4); without it the element's, else 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u8>,
 }
+
+/// What a description box shows (ADR 0097).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DescriptionContent {
+    /// What the course file sets for the course; symbols when it says nothing.
+    #[default]
+    CourseFile,
+    Symbols,
+    Text,
+    SymbolsAndText,
+}
+
+/// The most columns a description box can have.
+pub const MAX_DESCRIPTION_COLUMNS: u8 = 4;
 
 /// The position of a description: found by the program, or an anchor the person chose.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -530,6 +548,12 @@ pub struct ElementSpec {
     /// control_descriptions: printed side of one cell in mm; the rule profile's size when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cell_mm: Option<f64>,
+    /// control_descriptions: symbols, text or both; what the course file says when absent (ADR 0097).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<DescriptionContent>,
+    /// control_descriptions: columns the rows are spread over (1 to 4); 1 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u8>,
 }
 
 impl ElementSpec {
@@ -1331,6 +1355,7 @@ fn check_description_placements(file: &str, p: &Project) -> Result<(), ProjectEr
                 ));
             }
         }
+        check_columns(file, || at("columns"), d.columns)?;
         if let DescriptionAt::Fixed(a) = &d.at {
             for (k, v) in a.offset_mm.iter().enumerate() {
                 if !v.is_finite() {
@@ -1423,6 +1448,22 @@ fn non_empty(file: &str, field: String, v: &str) -> Result<(), ProjectError> {
     }
 }
 
+/// The number of columns of a description box is 1 to [`MAX_DESCRIPTION_COLUMNS`].
+fn check_columns(
+    file: &str,
+    field: impl Fn() -> String,
+    columns: Option<u8>,
+) -> Result<(), ProjectError> {
+    match columns {
+        Some(n) if !(1..=MAX_DESCRIPTION_COLUMNS).contains(&n) => Err(invalid(
+            file,
+            field(),
+            &format!("must be a whole number from 1 to {MAX_DESCRIPTION_COLUMNS}"),
+        )),
+        _ => Ok(()),
+    }
+}
+
 fn check_element(file: &str, at: &str, e: &ElementSpec) -> Result<(), ProjectError> {
     non_empty(file, format!("{at}.id"), &e.id)?;
     if e.id == crate::sheet::FOOTER_ID {
@@ -1460,6 +1501,16 @@ fn check_element(file: &str, at: &str, e: &ElementSpec) -> Result<(), ProjectErr
             e.cell_mm.is_some(),
             e.kind == ElementKind::ControlDescriptions,
         ),
+        (
+            "content",
+            e.content.is_some(),
+            e.kind == ElementKind::ControlDescriptions,
+        ),
+        (
+            "columns",
+            e.columns.is_some(),
+            e.kind == ElementKind::ControlDescriptions,
+        ),
     ];
     for (name, present, allowed) in stray {
         if present && !allowed {
@@ -1490,6 +1541,7 @@ fn check_element(file: &str, at: &str, e: &ElementSpec) -> Result<(), ProjectErr
             &format!("must lie between {MIN_CELL_MM} and {MAX_CELL_MM} mm"),
         ));
     }
+    check_columns(file, || format!("{at}.columns"), e.columns)?;
     if logo {
         if e.file.is_none() {
             return Err(invalid(file, format!("{at}.file"), "a logo needs a `file`"));
@@ -2239,6 +2291,8 @@ pub fn starter(
         file: None,
         width_mm: None,
         cell_mm: None,
+        content: None,
+        columns: None,
     };
     let mut title_block = element("title", ElementKind::TitleBlock, Corner::TopLeft);
     title_block.lines = vec![
@@ -2854,6 +2908,8 @@ mod tests {
             ("copyright_line", "box_white", "box_white = true"),
             ("title_block", "width_mm", "width_mm = 5.0"),
             ("text", "cell_mm", "cell_mm = 6.0"),
+            ("text", "content", "content = \"text\""),
+            ("credit_line", "columns", "columns = 2"),
             ("control_descriptions", "size_pt", "size_pt = 9.0"),
             ("control_descriptions", "lines", "lines = [\"a\"]"),
         ] {
@@ -2948,6 +3004,34 @@ mod tests {
         }
     }
 
+    #[test]
+    fn content_and_columns_of_a_description() {
+        let element = |lines: &str| shared("control_descriptions", lines);
+        for (word, content) in [
+            ("course_file", DescriptionContent::CourseFile),
+            ("symbols", DescriptionContent::Symbols),
+            ("text", DescriptionContent::Text),
+            ("symbols_and_text", DescriptionContent::SymbolsAndText),
+        ] {
+            let (_d, path) = temp_project(&format!(
+                "{HEAD}\n[[layouts]]\nid = \"a\"\n{}",
+                element(&format!("content = \"{word}\"\ncolumns = 4"))
+            ));
+            let shared = load(&path).unwrap().project.shared.remove(0);
+            assert_eq!((shared.content, shared.columns), (Some(content), Some(4)));
+            assert!(toml::to_string(&shared).unwrap().contains(word));
+        }
+        for (line, says) in [
+            ("columns = 0", "from 1 to 4"),
+            ("columns = 5", "from 1 to 4"),
+            ("columns = 300", "300"),
+            ("content = \"pictures\"", "pictures"),
+        ] {
+            let err = err_for("", &element(line), "");
+            assert!(err.contains(says), "{line}: {err}");
+        }
+    }
+
     const PLACEMENT_ROWS: &str = "[[description_placements]]\ncourse = \"A\"\nat = \"auto\"\nfallback = \"omit\"\n\n[[description_placements]]\ncourse = \"B\"\ncell_mm = 5.5\n\n[description_placements.at]\nto = \"page\"\ncorner = \"top_right\"\noffset_mm = [3.0, 4.0]\n";
 
     /// HEAD, one layout `a` and `rest` after it.
@@ -3019,7 +3103,7 @@ mod tests {
     fn description_placement_values_are_checked() {
         let row = |keys: &str| format!("[[description_placements]]\ncourse = \"A\"\n{keys}");
         let two = format!("{}{}", row(""), row("fallback = \"back\"\n"));
-        let cases: [(&str, String, &str); 10] = [
+        let cases: [(&str, String, &str); 12] = [
             ("", two, "description_placements[1].course"),
             (
                 "",
@@ -3035,6 +3119,16 @@ mod tests {
                 "",
                 row("cell_mm = nan\n"),
                 "description_placements[0].cell_mm",
+            ),
+            (
+                "",
+                row("columns = 0\n"),
+                "description_placements[0].columns",
+            ),
+            (
+                "",
+                row("columns = 5\n"),
+                "description_placements[0].columns",
             ),
             (
                 "[print]\nmin_cell_mm = 3.9\n",
@@ -3311,6 +3405,8 @@ mod tests {
             file: None,
             width_mm: None,
             cell_mm: None,
+            content: None,
+            columns: None,
         };
         let mut title = el("title", ElementKind::TitleBlock);
         title.lines = vec!["Line 1".into(), "Line 2".into()];

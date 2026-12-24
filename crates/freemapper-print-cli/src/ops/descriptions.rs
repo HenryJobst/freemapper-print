@@ -87,6 +87,7 @@ pub struct DescriptionArgs {
     pub at: Option<AtSpec>,
     pub fallback: Option<DescriptionFallback>,
     pub cell_mm: Option<f64>,
+    pub columns: Option<u8>,
     /// Work out the row and report it, but write nothing.
     pub dry_run: bool,
 }
@@ -199,6 +200,7 @@ pub(crate) fn is_description_note(note: &SheetNote, box_id: &str) -> bool {
                 | SheetNote::DescriptionCoversElement { .. }
                 | SheetNote::DescriptionCoversNumber { .. }
                 | SheetNote::UnknownDescriptionSymbol { .. }
+                | SheetNote::DescriptionTextLanguage { .. }
         ),
     }
 }
@@ -249,6 +251,12 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     // A variation has no row of its own: the row of its course with forks or loops places its box.
     let course = settings_course(&courses, &args.course)?;
     check_cell(args.cell_mm)?;
+    if args
+        .columns
+        .is_some_and(|n| !(1..=project::MAX_DESCRIPTION_COLUMNS).contains(&n))
+    {
+        return Err(OpError::DescriptionColumnsValue);
+    }
     let mut row = loaded
         .project
         .description_placement(&course)
@@ -258,6 +266,7 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
             at: DescriptionAt::Auto,
             fallback: DescriptionFallback::default(),
             cell_mm: None,
+            columns: None,
         });
     if let Some(at) = args.at {
         row.at = at.into();
@@ -267,6 +276,9 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     }
     if let Some(cell) = args.cell_mm {
         row.cell_mm = Some(cell);
+    }
+    if let Some(columns) = args.columns {
+        row.columns = Some(columns);
     }
     write_row(&loaded, row, args.dry_run)
 }
@@ -333,6 +345,7 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
         at: DescriptionAt::Fixed(anchor),
         fallback: old.fallback,
         cell_mm: pinned_cell(found.cell_mm, loaded.project.print.min_cell_mm()),
+        columns: old.columns,
     };
     write_row(&loaded, row, dry_run)
 }
@@ -404,6 +417,7 @@ mod tests {
             at: None,
             fallback: None,
             cell_mm: None,
+            columns: None,
             dry_run: false,
         }
     }
@@ -465,6 +479,7 @@ mod tests {
         let result = set(&DescriptionArgs {
             fallback: Some(DescriptionFallback::Omit),
             cell_mm: Some(5.0),
+            columns: None,
             ..args(dir.path())
         })
         .unwrap();
@@ -515,6 +530,7 @@ mod tests {
         for cell in [3.9, 10.1, f64::NAN] {
             let err = set(&DescriptionArgs {
                 cell_mm: Some(cell),
+                columns: None,
                 ..args(dir.path())
             })
             .unwrap_err();

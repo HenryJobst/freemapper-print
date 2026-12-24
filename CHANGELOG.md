@@ -7,10 +7,21 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Die Postenbeschreibung druckt die Textzeilen, die in Purple Pen über und unter einem Posten stehen, und eine Legende für Symbole mit eigenem Text (#33, ADR 0097).
+- Die Postenbeschreibung kann Texte zeigen, statt der Symbole oder in einer Spalte daneben, auf Deutsch oder Englisch. Es gilt, was in Purple Pen für die Bahn eingestellt ist; der Schlüssel `content` am Element legt es für ein Layout fest (#33, ADR 0097).
+- `columns` verteilt die Postenbeschreibung auf bis zu vier Spalten, am Element des Layouts oder für eine Bahn mit `descriptions set --columns` (#33, ADR 0097).
+- `check` meldet, wenn die Texte der Postenbeschreibungen nicht lesbar sind (`description_texts_unread`) oder eigene Symboltexte nur in einer anderen Sprache vorliegen (`description_text_language`).
+
 ### Geändert
 
 - Bahnblätter übernehmen die Darstellungseinstellungen aus Purple Pen: Größe der Postenkreise, Linienbreite, Höhe, Fettdruck und Umrandung der Postennummern, Mittelpunkt und Violett. Blätter, deren Bahndatei hier von der Norm abweicht, sehen deshalb anders aus als bisher; `check` nennt die Abweichungen als Information. `course_appearance = "standard"` unter `[sources]` stellt auf die Normmaße zurück. Werte außerhalb der Grenzen gelten nicht, und `check` warnt (#32, ADR 0096).
-- freemapper-core wechselt auf v0.52.0.
+- freemapper-core wechselt auf v0.53.0 (core ADR 0064, 0065).
+
+### Behoben
+
+- Eine Strecke, die nur am Anfang abgeflaggt ist, hat in der Postenbeschreibung das Symbol 13.1 wie in Purple Pen. Vorher stand dort 13.2, das Symbol für eine ganz abgeflaggte Strecke.
 
 ## [0.21.0] - 2026-12-23
 

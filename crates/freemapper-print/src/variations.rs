@@ -600,6 +600,7 @@ mod tests {
         CourseFile {
             styles: Default::default(),
             appearance: Default::default(),
+            descriptions: Ok(Default::default()),
             file: "c.ppen".into(),
             raw,
             variations,
