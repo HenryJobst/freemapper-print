@@ -13,7 +13,7 @@ use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::{
     FooterContent, LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason,
-    SheetNote,
+    PlaceholderProblem, SheetNote,
 };
 use freemapper_print::variations::VariationNote;
 
@@ -336,6 +336,30 @@ fn every_sheet_note_has_a_text_with_its_fields() {
                 name: s("curse"),
             },
             vec!["t1", "{curse}"],
+        ),
+        (
+            SheetNote::CourseTextPlaceholder {
+                course: s("Kurz"),
+                problem: PlaceholderProblem::Unknown,
+                names: vec![s("$(Foo)"), s("$(Bar)")],
+            },
+            vec!["Kurz", "$(Foo), $(Bar)"],
+        ),
+        (
+            SheetNote::CourseTextPlaceholder {
+                course: s("Kurz"),
+                problem: PlaceholderProblem::NoValue,
+                names: vec![s("$(CourseClimb)")],
+            },
+            vec!["Kurz", "$(CourseClimb)"],
+        ),
+        (
+            SheetNote::CourseTextPlaceholder {
+                course: s("Kurz"),
+                problem: PlaceholderProblem::Relay,
+                names: vec![s("$(RelayTeam)"), s("$(RelayLeg)")],
+            },
+            vec!["Kurz", "$(RelayTeam), $(RelayLeg)"],
         ),
         (
             SheetNote::UnknownPart {
@@ -1377,4 +1401,28 @@ fn appearance_notes_name_every_difference_in_both_languages() {
         de.contains("0,1fache") && de.contains("0,25- bis 4fache"),
         "{de}"
     );
+}
+
+#[test]
+fn placeholder_notes_say_what_prints() {
+    use PlaceholderProblem::{NoValue, Relay, Unknown};
+    for (problem, de, en) in [
+        (Unknown, "wie es dasteht", "as written"),
+        (NoValue, "leer", "empty"),
+        (Relay, "Striche", "dashes"),
+    ] {
+        for lang in text::available() {
+            let part = if lang.code().as_str() == "de" { de } else { en };
+            for names in [vec!["$(A)"], vec!["$(A)", "$(B)"]] {
+                let note = SheetNote::CourseTextPlaceholder {
+                    course: "Kurz".into(),
+                    problem,
+                    names: names.iter().map(|n| (*n).to_string()).collect(),
+                };
+                let line = sheet_note_line(&Texts::new(&lang), &note);
+                assert!(line.contains(part), "{line}");
+                assert!(line.contains(&names.join(", ")), "{line}");
+            }
+        }
+    }
 }

@@ -13,6 +13,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 - Die Postenbeschreibung kann Texte zeigen, statt der Symbole oder in einer Spalte daneben, auf Deutsch oder Englisch. Es gilt, was in Purple Pen für die Bahn eingestellt ist; der Schlüssel `content` am Element legt es für ein Layout fest (#33, ADR 0097).
 - `columns` verteilt die Postenbeschreibung auf bis zu vier Spalten, am Element des Layouts oder für eine Bahn mit `descriptions set --columns` (#33, ADR 0097).
 - `check` meldet, wenn die Texte der Postenbeschreibungen nicht lesbar sind (`description_texts_unread`) oder eigene Symboltexte nur in einer anderen Sprache vorliegen (`description_text_language`).
+- Platzhalter in Texten aus Purple Pen wie `$(CourseName)` oder `$(PrintScale)` füllt das Programm für jedes Bahnblatt aus. Bisher standen sie wörtlich auf der Karte. `$(RelayTeam)` und `$(RelayLeg)` werden zu Strichen. `check` nennt unbekannte Platzhalter und fehlende Werte (#44, ADR 0098).
 
 ### Geändert
 

@@ -7,6 +7,7 @@
 //! elements, each hung on an [`Anchor`](crate::project::Anchor) of the page or of the map frame.
 
 pub(crate) mod course_sheet;
+mod course_texts;
 mod description_back;
 mod description_ink;
 pub mod description_size;
@@ -41,6 +42,7 @@ pub use course_sheet::{
     DESCRIPTION_ID, MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem,
     course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet, variation_file_stem,
 };
+pub use course_texts::PlaceholderProblem;
 pub use description_back::render_description_back;
 pub use layout::anchor_point;
 pub use logo::{LogoBudget, LogoCache, MAX_PAGE_LOGO_PIXELS, MAX_PAGE_SVG_UNITS};
@@ -218,6 +220,13 @@ pub enum SheetNote {
         course: String,
         symbols: Vec<String>,
     },
+    /// Texts of the course file on the sheet of the course use the placeholders `names` (as written, `$(…)`), which
+    /// the program cannot fill as Purple Pen does (ADR 0098).
+    CourseTextPlaceholder {
+        course: String,
+        problem: PlaceholderProblem,
+        names: Vec<String>,
+    },
     /// A limit ([`crate::overprint::MAX_REPEATS`]) left out hatch lines, dashes or crosses of the course
     /// overprint.
     OverprintCut { course: String },
@@ -337,6 +346,9 @@ impl SheetNote {
             | SheetNote::DescriptionOnBackPage { .. }
             | SheetNote::DescriptionTextLanguage { .. }
             | SheetNote::CoursePlaceholderNotFilled { .. } => true,
+            SheetNote::CourseTextPlaceholder { problem, .. } => {
+                *problem != PlaceholderProblem::Unknown
+            }
             // Only a box that a `.ppen` could fill but that cannot be drawn counts (ruling R25).
             SheetNote::NoDescriptionBox { reason, .. } => {
                 matches!(reason, NoBoxReason::IofXml | NoBoxReason::NoElement)

@@ -12,7 +12,7 @@ use freemapper_print::omap::ocd::{OCD_MOSTLY_UNMAPPED, OCD_SYMBOL_UNMAPPED};
 use freemapper_print::omap::{ImportNote, ImportSeverity, MapDocument};
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
-use freemapper_print::sheet::SheetNote;
+use freemapper_print::sheet::{PlaceholderProblem, SheetNote};
 use freemapper_print::variations::VariationNote;
 use serde::Serialize;
 use serde::ser::SerializeStruct;
@@ -320,6 +320,16 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::DescriptionCoversNumber { course, .. } => ("description_covers_number", Some(course)),
         N::UnknownDescriptionSymbol { course, .. } => ("unknown_description_symbol", Some(course)),
         N::DescriptionTextLanguage { course, .. } => ("description_text_language", Some(course)),
+        N::CourseTextPlaceholder {
+            course, problem, ..
+        } => (
+            match problem {
+                PlaceholderProblem::Unknown => "course_text_placeholder_unknown",
+                PlaceholderProblem::NoValue => "course_text_value_unknown",
+                PlaceholderProblem::Relay => "course_text_relay",
+            },
+            Some(course),
+        ),
         N::DescriptionTextsNotRead(_) => ("description_texts_unread", None),
         N::OverprintCut { course } => ("overprint_cut", Some(course)),
         N::MasksCapped { course, .. } => ("masks_capped", Some(course)),
@@ -595,8 +605,13 @@ mod tests {
     }
 
     #[test]
-    fn description_notes_have_their_kind_course_and_severity() {
+    fn course_sheet_notes_have_their_kind_course_and_severity() {
         let c = || "Kurz".to_string();
+        let placeholder = |problem| SheetNote::CourseTextPlaceholder {
+            course: c(),
+            problem,
+            names: vec!["$(Foo)".into()],
+        };
         let cases = [
             (
                 SheetNote::DescriptionBelowStandard {
@@ -640,6 +655,21 @@ mod tests {
                 },
                 "description_covers_number",
                 Severity::Warning,
+            ),
+            (
+                placeholder(PlaceholderProblem::Unknown),
+                "course_text_placeholder_unknown",
+                Severity::Warning,
+            ),
+            (
+                placeholder(PlaceholderProblem::NoValue),
+                "course_text_value_unknown",
+                Severity::Info,
+            ),
+            (
+                placeholder(PlaceholderProblem::Relay),
+                "course_text_relay",
+                Severity::Info,
             ),
         ];
         for (note, kind, severity) in cases {

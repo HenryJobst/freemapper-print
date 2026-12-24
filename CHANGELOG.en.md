@@ -13,6 +13,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 - The control description can show texts, in place of the symbols or in a column beside them, in German or English. The setting of the course in Purple Pen applies; the element key `content` sets it for a layout (#33, ADR 0097).
 - `columns` spreads the control description over up to four columns, on the element of the layout or for one course with `descriptions set --columns` (#33, ADR 0097).
 - `check` reports when the texts of the control descriptions cannot be read (`description_texts_unread`) or when own symbol texts exist only in another language (`description_text_language`).
+- The program fills in placeholders in texts from Purple Pen, such as `$(CourseName)` or `$(PrintScale)`, for each course sheet. Before, they stood on the map as written. `$(RelayTeam)` and `$(RelayLeg)` become dashes. `check` names unknown placeholders and missing values (#44, ADR 0098).
 
 ### Changed
 
