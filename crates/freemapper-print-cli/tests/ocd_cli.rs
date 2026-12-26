@@ -77,11 +77,11 @@ fn json(o: &Output) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("stdout is no JSON ({e}): {}", stderr(o)))
 }
 
-/// Object counts per symbol code of the objects a map draws, without freemapper's own parts.
+/// Object counts per symbol code of the objects a map draws, without freemapper's title block and scale bar.
 fn counts_by_code(doc: &MapDocument) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     for part in &doc.parts {
-        if part.name == "base" || part.name == "peripheral information" {
+        if part.name == "peripheral information" {
             continue;
         }
         for object in &part.objects {
@@ -131,8 +131,8 @@ fn path_operators(pdf: &[u8]) -> BTreeMap<&'static str, usize> {
 
 #[test]
 fn render_ocd_and_omap_of_one_map_agree_in_structure() {
-    // Not byte-equal by design (core ADR 0051): the origin is rounded to whole metres, the colour tables differ and
-    // the walkable-area fill is not imported. So: the same sheet geometry, the same objects per symbol, and the
+    // Not byte-equal by design (core ADR 0051): the origin is rounded to whole metres and OCAD has no combined scale
+    // factor. So: the same sheet geometry, the same objects per symbol, and the
     // same amount of drawing in the two PDFs (path operators), which drops when the renderer loses objects of an
     // `.ocd` document.
     for name in ["sprint", "school", "shapes"] {
@@ -183,6 +183,8 @@ fn render_ocd_and_omap_of_one_map_agree_in_structure() {
             *cb.get_mut("704").unwrap() -= 2;
         }
         assert_eq!(ca, cb, "{name}: objects per symbol");
+        // The base area of a sprint map prints from the `.ocd` too (issue 46).
+        assert_eq!(ca.contains_key("990"), name == "sprint", "{name}: {ca:?}");
         let (pa, pb) = (path_operators(&a), path_operators(&b));
         assert!(
             pb["l"] > 0 && pb["S"] > 0,

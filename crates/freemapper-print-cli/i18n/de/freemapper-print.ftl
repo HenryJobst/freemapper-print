@@ -218,8 +218,8 @@ note-ocd-hidden-ignored = Zur Information: { $count ->
        *[other] { $count } ausgeblendete Objekte der OCAD-Datei werden
     } nicht gedruckt, wie auch OCAD sie nicht druckt.
 note-ocd-sheet-objects-ignored = Zur Information: { $count ->
-        [one] 1 Objekt aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) wird
-       *[other] { $count } Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) werden
+        [one] 1 Objekt aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste) wird
+       *[other] { $count } Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste) werden
     } nicht gedruckt.
 note-ocd-other = Hinweis: Der Import der OCAD-Datei meldet „{ $code }“ für { $count ->
         [one] 1 Objekt

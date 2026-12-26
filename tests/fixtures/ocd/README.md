@@ -20,7 +20,8 @@ The same files are public already, in freemapper and in freemapper-core under th
 Licence of the fixtures: AGPL-3.0-or-later. The embedded symbol set is ISSprOM 2019 or the school map 2019 from
 OpenOrienteering Mapper (GPL-3.0); those parts keep their licence.
 
-What the files hold, as the reader sees them (core ADR 0051): the writer's own sheet objects (walkable-area fill,
-title, scale bar, credit lines) are left out of the `.ocd` import and give `ocd_sheet_objects_ignored`; the files
+What the files hold, as the reader sees them (core ADR 0051): the writer's own sheet objects (title,
+scale bar, credit lines) are left out of the `.ocd` import and give `ocd_sheet_objects_ignored`; the files
 list background maps that the reader does not print (`ocd_template_ignored`). The `shapes` file has two texts of
-a second and third alignment that the reader cannot map back (`ocd_symbol_unmapped`).
+a second and third alignment that the reader does not map back (`ocd_symbol_unmapped`), because the file has none of
+freemapper's sheet symbols. The walkable-area fill is read as the base area.

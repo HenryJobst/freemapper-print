@@ -219,8 +219,8 @@ note-ocd-hidden-ignored = Info: { $count ->
        *[other] { $count } hidden objects of the OCAD file are left out, as OCAD leaves them out of its own print.
     }
 note-ocd-sheet-objects-ignored = Info: { $count ->
-        [one] 1 object of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file is left out.
-       *[other] { $count } objects of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out.
+        [one] 1 object of freemapper's own sheet symbols (title, texts, scale bar) in the OCAD file is left out.
+       *[other] { $count } objects of freemapper's own sheet symbols (title, texts, scale bar) in the OCAD file are left out.
     }
 note-ocd-other = Note: The import of the OCAD file reports "{ $code }" for { $count ->
         [one] 1 object

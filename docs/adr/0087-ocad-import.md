@@ -41,7 +41,7 @@ Course setters draw many maps in OCAD. Until now such a map had to be opened in 
 | `ocd_objects_cut` | warning | the object index ends in a dead link, the file is cut off |
 | `ocd_template_ignored` | info | background maps are not printed |
 | `ocd_hidden_ignored` | info | hidden objects and objects of hidden symbols |
-| `ocd_sheet_objects_ignored` | info | freemapper's own sheet symbols 990 to 994 |
+| `ocd_sheet_objects_ignored` | info | freemapper's own sheet symbols 991 to 994 (title, texts, scale bar) |
 
 - A warning-level import note sets `needs_attention`, so `check` exits 1 for an `.ocd` map that has one, even when every
   sheet is clean. Info notes do not count. `export` exits 0 as before. `map_file` appears in the JSON only when it has
@@ -52,14 +52,17 @@ Course setters draw many maps in OCAD. Until now such a map had to be opened in 
 - What stage 1 does not cover, and the docs say so: forest maps (ISOM) need stage 2 because core embeds no ISOM set.
   Core matches their numbers against ISSprOM 2019 and the school map 2019 without a note, so a forest `.ocd` prints
   with sprint symbols and the forest-only symbols are missing. Print therefore warns (`ocd_forest_symbols`, below);
-  freemapper's own sheet objects are left out and a freemapper-written `.ocd` prints without the walkable-area fill;
-  centre or right alignment of texts written by freemapper's writer is lost; rotated area patterns, double-line gaps
+  freemapper's own title, texts and scale bar are left out; rotated area patterns, double-line gaps
   and virtual borders are not read (core ADR 0051). Stage 2 translates symbols from their OCAD definition and has its
   own spec and plan.
 
 ## Rulings made while building
 The core rulings are in core ADR 0051. The following were made in print.
 
+- Ruling (2026-12-26, issue 46): a sprint `.ocd` that freemapper wrote prints the same areas and lines as its `.omap`,
+  the base area included, and a symbol whose number the writer had to move is found by name — the fix is in core
+  (ADR 0051 there), print only drops the walkable area from the text of `ocd_sheet_objects_ignored` — this replaces
+  "no walkable-area fill" in the first ruling below, and the structure test now compares the part `base` too.
 - Ruling: the render of an `.ocd` and of its `.omap` is compared with a tolerance, not byte for byte: same `/MediaBox`
   list, same scale and symbol-set name, equal per-symbol object counts without the parts "base" and "peripheral
   information", and the path operators `m l c h f* S` of the content streams within 2 operators (`shapes`) or 30 %
