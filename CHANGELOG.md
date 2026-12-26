@@ -7,10 +7,12 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.22.1] - 2026-12-26
+
 ### Behoben
 
 - Sprintkarten in 1:1000, die freemapper als OCAD-Datei geschrieben hat, druckt das Programm mit Symbolen in Normgröße. Bisher waren sie nur ein Viertel so groß (core ADR 0051).
-- Sprintkarten, die freemapper als OCAD-Datei geschrieben hat, drucken dieselben Flächen und Linien wie die `.omap`. Bisher fehlten die beige Grundfläche und je nach Karte Wasserflächen, Uferlinien und befestigte Flächen. Das gilt auch für früher geschriebene Dateien; OCAD-Dateien aus anderen Programmen werden wie bisher gelesen (#46, core ADR 0051).
+- Sprintkarten, die freemapper als OCAD-Datei geschrieben hat, drucken dieselben Flächen und Linien wie die `.omap`. Bisher fehlten die beige Grundfläche und je nach Karte Wasserflächen, Uferlinien und befestigte Flächen. Das gilt auch für früher geschriebene Dateien. Flächen, die über den Zeichenbereich von OCAD hinausreichen, schreibt freemapper nicht in die Datei; sie fehlen weiterhin. OCAD-Dateien aus anderen Programmen werden wie bisher gelesen (#46, core ADR 0051).
 - freemapper-core wechselt auf v0.55.2.
 
 ## [0.22.0] - 2026-12-24

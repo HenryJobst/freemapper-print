@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "freemapper-print"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "base64",
  "freemapper-contract",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "freemapper-print-cli"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "axum",

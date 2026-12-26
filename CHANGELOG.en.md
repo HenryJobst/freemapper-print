@@ -7,10 +7,12 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-26
+
 ### Fixed
 
 - Sprint maps at 1:1000 that freemapper wrote as OCAD files now print with symbols at the size of the specification. Until now they were a quarter of it (core ADR 0051).
-- Sprint maps that freemapper wrote as OCAD files print the same areas and lines as the `.omap`. Until now the beige base area was missing and, depending on the map, water areas, bank lines and paved areas. This includes files written earlier; OCAD files from other programs are read as before (#46, core ADR 0051).
+- Sprint maps that freemapper wrote as OCAD files print the same areas and lines as the `.omap`. Until now the beige base area was missing and, depending on the map, water areas, bank lines and paved areas. This includes files written earlier. freemapper does not write areas that reach beyond the drawing area of OCAD to the file, so they are still missing. OCAD files from other programs are read as before (#46, core ADR 0051).
 - freemapper-core moves to v0.55.2.
 
 ## [0.22.0] - 2026-12-24
