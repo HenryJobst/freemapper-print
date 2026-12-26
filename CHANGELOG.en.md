@@ -7,6 +7,10 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- Sprint maps at 1:1000 that freemapper wrote as OCAD files now print with symbols at the size of the specification. Until now they were a quarter of it. freemapper-core moves to v0.55.1 for this (core ADR 0051).
+
 ## [0.22.0] - 2026-12-24
 
 ### Added
