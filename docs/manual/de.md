@@ -297,9 +297,8 @@ Datei selbst liest es nicht. Das heißt:
   und drucken diese Datei. Das Übersetzen von ISOM-Symbolen ist für eine spätere Version geplant.
 - Eine OCAD-Datei hat keine Papierrahmen und keine Kartenteile. `frames` und `init` behandeln sie als Karte ohne
   Rahmen, mit Layouts aus Druckmaßstab und Papier, und `frames` meldet ohne Fehler, dass es keine Rahmen gibt.
-- Blattobjekte von freemapper in einer Datei, die freemapper geschrieben hat (Titel, Texte, Maßstabsleiste,
-  Fläche für begehbares Gebiet), werden weggelassen. Eine solche Datei druckt deshalb ohne die Fläche für begehbares
-  Gebiet. Ein zentrierter oder rechtsbündiger Text, den freemapper geschrieben hat, verliert seine Ausrichtung.
+- Sprintkarten, die freemapper als OCAD-Datei geschrieben hat, drucken dieselben Flächen und Linien wie ihre `.omap`,
+  auch die Grundfläche. Titel, Texte und Maßstabsleiste, die freemapper um die Karte setzt, werden weggelassen.
 - Gedrehte Flächenmuster, Lücken in Doppellinien und virtuelle Ränder werden nicht gelesen. Hintergrundkarten
   (Vorlagen) der OCAD-Datei werden nicht gedruckt. Grafiken, Bilder, Linientexte, Rechtecke und Objekte der
   OCAD-Bahnlegung auch nicht. Die Bahnen kommen wie bisher aus Purple Pen oder IOF-XML.
@@ -1750,7 +1749,7 @@ als 20 Nummern endet mit „und N weitere“.
 | `ocd_objects_cut` | „Hinweis: Die OCAD-Datei ist nach 120 Objekten abgeschnitten. Die Objekte danach fehlen.“ | Der Objektindex der Datei endet in einer toten Verknüpfung, meist weil die Kopie unvollständig ist. Kopieren Sie die Datei neu oder speichern Sie sie in OCAD erneut. |
 | `ocd_template_ignored` | „Zur Information: Die OCAD-Datei hat 1 Hintergrundkarte. Das Programm druckt sie nicht.“ | Hintergrundkarten gehören nicht zum Druck. |
 | `ocd_hidden_ignored` | „Zur Information: 2 ausgeblendete Objekte der OCAD-Datei werden nicht gedruckt, wie auch OCAD sie nicht druckt.“ | Ausgeblendete Objekte und Objekte ausgeblendeter Symbole werden nicht gedruckt, wie in OCAD. |
-| `ocd_sheet_objects_ignored` | „Zur Information: 14 Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste, Fläche für begehbares Gebiet) werden nicht gedruckt.“ | Die Datei stammt von freemapper. freemapper-print setzt einen eigenen Titelblock und eine eigene Maßstabsleiste aufs Blatt, die Fläche für begehbares Gebiet wird nicht gelesen. |
+| `ocd_sheet_objects_ignored` | „Zur Information: 13 Objekte aus freemappers eigenen Blattsymbolen (Titel, Texte, Maßstabsleiste) werden nicht gedruckt.“ | Die Datei stammt von freemapper. freemapper-print setzt einen eigenen Titelblock und eine eigene Maßstabsleiste aufs Blatt. |
 | `ocd_forest_symbols` | „Hinweis: Die Karte ist eine Waldkarte aus einer OCAD-Datei. Das Programm ordnet ihre Symbole den Sätzen für Sprint- und Schulkarten zu (ISSprOM 2019, Schulkarte 2019). Symbole, die nur Waldkarten haben, fehlen, und der Rest wird mit Sprintsymbolen gedruckt. …“ | Die Kartenart ist `forest`, und das Programm hat keinen ISOM-Satz. Speichern Sie die Karte in OpenOrienteering Mapper als `.omap` und drucken Sie diese Datei. Der Hinweis kommt vom Programm, nicht aus der Datei, er erscheint also auch bei einer `.ocd` ohne nicht zugeordnete Symbole. |
 
 Meldet ein neuerer Leser einen Code, der in dieser Tabelle fehlt, zeigt `check` eine Zeile mit dem Code, der Zahl der

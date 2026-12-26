@@ -286,9 +286,8 @@ than ISSprOM 2019, otherwise ISSprOM 2019. Colours and symbol shapes of the file
   symbols is planned for a later version.
 - An OCAD file has no paper frames and no map parts. `frames` and `init` treat it as a map without frames, with
   layouts from the print scale and the paper, and `frames` reports no frames without an error.
-- Freemapper's own sheet objects in a file that freemapper wrote (title, texts, scale bar, walkable-area fill) are
-  left out, so such a file prints without the walkable-area fill. A centred or right-aligned text that freemapper wrote
-  loses its alignment.
+- Sprint maps that freemapper wrote as an OCAD file print the same areas and lines as their `.omap`, the base area
+  included. The title, the texts and the scale bar that freemapper puts around the map are left out.
 - Rotated area patterns, double-line gaps and virtual borders are not read. Background maps (templates) of the
   OCAD file are not printed. Graphics, images, line texts, rectangles and objects of OCAD's course setting are not
   printed either. Courses come from Purple Pen or IOF XML as before.
@@ -1680,7 +1679,7 @@ for objects without a symbol number. A list of more than 20 numbers ends with "a
 | `ocd_objects_cut` | "Note: The OCAD file is cut off after … objects. Objects after that point are missing." | The object index of the file ends in a dead link, usually because the copy is incomplete. Copy the file again or save it anew in OCAD. |
 | `ocd_template_ignored` | "Info: The OCAD file has 1 background map. The program does not print it." | Background maps are not part of the print. |
 | `ocd_hidden_ignored` | "Info: 2 hidden objects of the OCAD file are left out, as OCAD leaves them out of its own print." | Objects that are hidden, or whose symbol is hidden, are not printed, as in OCAD. |
-| `ocd_sheet_objects_ignored` | "Info: … objects of freemapper's own sheet symbols (title, texts, scale bar, walkable-area fill) in the OCAD file are left out." | The file came from freemapper. freemapper-print puts its own title block and scale check bar on the sheet, and the walkable-area fill is not read. |
+| `ocd_sheet_objects_ignored` | "Info: … objects of freemapper's own sheet symbols (title, texts, scale bar) in the OCAD file are left out." | The file came from freemapper. freemapper-print puts its own title block and scale check bar on the sheet. |
 | `ocd_forest_symbols` | "Note: The map is a forest map read from an OCAD file. The program matches its symbols against the sprint and school map sets (ISSprOM 2019, school map 2019), so symbols that only forest maps have are missing and the rest print with sprint symbols. …" | The map kind is `forest`, and the program has no ISOM set. Save the map as `.omap` in OpenOrienteering Mapper and print that file. The note comes from the program, not from the file, so it also shows for an `.ocd` that holds no unmapped symbol. |
 
 If a newer reader reports a code this table lacks, `check` shows a line that names the code, the number of objects and
