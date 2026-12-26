@@ -76,7 +76,11 @@ pub fn part_name(course: &str, number: u32) -> String; // "<course>-<n>"
 pub fn course_parts<P: Clone>(course: &Course<P>, controls: &[Control<P>], show_finish: &BTreeSet<u32>) -> Vec<Course<P>>;
 /// Lets the objects of `part`'s course apply to `part` where `data` does not limit them to other parts.
 /// `limits` is the name under which `data` lists the course (the base course for a variation).
-pub fn share_part_specials<P>(specials: &mut [Special<P>], data: &PartData, limits: &str, part: &Course<P>);
+/// Each name it adds is paid from `text_left` (one budget of `MAX_TOTAL_TEXT_BYTES` per file), else `Limit`.
+pub fn share_part_specials<P>(specials: &mut [Special<P>], data: &PartData, limits: &str, part: &Course<P>,
+    text_left: &mut usize) -> Result<(), CourseError>;
+/// How many parts `course` has, 1 when nothing cuts it. Callers apply their cap with it before cutting.
+pub fn part_count<P>(course: &Course<P>, controls: &[Control<P>]) -> usize;
 impl<P> Course<P> { pub fn filter_name(&self) -> Cow<'_, str> }
 ```
 
@@ -191,6 +195,7 @@ impl LoadedCourses {
 
 Decisions:
 - `fit_course_file` cuts last, after the stale entries, `changed_bases` and the variation notes, which keep seeing whole courses. The parts take the place of their course. White-outs and `SpecialLook` are built after `share_part_specials`.
+- `part_count` is checked against the caps before anything is copied. The points of the parts are paid from what `MAX_TOTAL_POINTS` leaves, the names of special objects from one `MAX_TOTAL_TEXT_BYTES`; an overrun is `CourseLoadError::Read` with `CourseError::Limit`, as for variations.
 - Each part's `length_m` is set to `course_length_m` of the whole course and the number of controls comes from `part.controls`, so title block, header and `$(CourseLength)` show the whole.
 - `FileDescriptions::visit` looks up `part.course` and `first_stop + stop`.
 - `$(CourseName)` is the settings course, `$(Variation)` the code without the part, `$(CoursePart)` the number. `{course}` and the header's course name are the printed name.
