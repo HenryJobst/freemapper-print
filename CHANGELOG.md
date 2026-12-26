@@ -7,6 +7,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Sprintkarten in 1:1000, die freemapper als OCAD-Datei geschrieben hat, druckt das Programm mit Symbolen in Normgröße. Bisher waren sie nur ein Viertel so groß. freemapper-core wechselt dafür auf v0.55.1 (core ADR 0051).
+
 ## [0.22.0] - 2026-12-24
 
 ### Hinzugefügt
