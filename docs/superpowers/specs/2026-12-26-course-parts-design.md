@@ -1,7 +1,7 @@
 # Course parts: printing a course with map exchanges on several sheets, design
 
 Date: 2026-12-26
-Status: For approval
+Status: Accepted (user, 2026-12-27)
 Issue: #35
 
 ## Intent
