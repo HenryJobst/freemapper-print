@@ -85,7 +85,7 @@ impl<P> Course<P> { pub fn filter_name(&self) -> Cow<'_, str> }
 ```
 
 Decisions:
-- `filter_name` is `name` for a whole course and `"<part.course>\u{1F}<number>"` for a part. U+001F is not allowed in XML, so no course of a file has it; `share_part_specials` pushes this name into `CourseFilter::Only`.
+- `filter_name` is `name` for a whole course and `"<part.course>\u{1F}<number>"` for a part. Valid XML 1.0 cannot hold U+001F; the reader takes `&#31;`, so a crafted file can make such a name, and then a special object is shared, nothing more; `share_part_specials` pushes this name into `CourseFilter::Only`.
 - A stop cuts when its effective kind (`stop.kind`, else the control's kind) is `MapExchange` and it is neither first nor last. Score courses are never cut.
 - A part keeps `id`, `kind`, `climb_m`, `length_m`, scale, ratio, titles, load and score column; `family` too. `first_control_number` is the whole course's plus the numbered stops before `first_stop`, so an exchange at a control has one number on both parts. The rule for "numbered" is `numbered` in `freemapper-render/src/overprint/mod.rs:165`; move it to `freemapper-course` and use it from both.
 - The reader keeps the index of a special object as it stands in `RawEvent::specials` (objects left out do not count) and must accept the same course listed several times with different `part` values. A listing without `part` lifts the limit for that course. A `part` or `part-options` value that is no number from 0 on is ignored, not an error.
