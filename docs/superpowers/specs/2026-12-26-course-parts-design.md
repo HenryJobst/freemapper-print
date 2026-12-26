@@ -64,6 +64,11 @@ courses carry no map exchange.
 - A course is cut at each stop that is a map exchange. An exchange at the first or last stop cuts nothing. A chosen
   variation is cut like a course (`Gabel A-1`).
 - `{course}` in the title block is `<course>-<n>`; `$(CourseName)` stays the course, `$(CoursePart)` is `<n>`.
+  Length, climb and number of controls in the title block and in the header of the description are those of the
+  whole course.
+- A part keeps its identity (course and part number) apart from its printed name. If the file also has a course
+  named `X-2`, both print. The part's file gets " (2)" like any second file of one name, and its special objects
+  come from `X`, never from the course `X-2`.
 - The section centres on the stops and bends of the part, plus the finish when `show-finish` draws it.
 - Special objects follow their `part`. On an unsplit course every special object of the course prints, as today.
 
@@ -79,8 +84,10 @@ courses carry no map exchange.
 - Parts pair up from the front. A file that holds the whole course has the plain course name.
 - With `--single-file` the parts are consecutive pages. The manual says that such a file is not for duplex printing
   when it holds an odd number of pages before a flip pair.
-- Front and back need one page size and orientation. If the layouts differ, the parts still go into one file, with a
-  warning.
+- Front and back share one orientation. With `orientation = "auto"` on both, the pair takes the one in which less of
+  the map overflows over both parts; if one side is fixed, the other follows it. `check`, the editor and an export of
+  one part alone use the same choice. If page sizes or fixed orientations differ, the parts still go into one file,
+  with a warning.
 - A flip pair has no free back. `fallback = "back"` then acts as `warn`, and the note says why.
 
 ### Project file
@@ -96,22 +103,29 @@ course = "X"
 part = 2             # counts from 1
 layout = "a3"
 # mask = "m2"        # without it, the mask of the course's row
+# no_mask = true     # this part prints without a mask
 ```
 
 - `part` is optional; one row per course and part. A part without a row uses the course's row. `split` and
   `variations` belong to the course's row only.
 - `[[description_placements]]` takes `part` too, because a spot found on one part is wrong on another. Without it the
   row applies to all parts.
-- Number corrections stay per course and layout: a control has the same surroundings on both parts it is on.
+  A part's row replaces the course's row as a whole; keys are not mixed.
+- A `[[numbers]]` row of a course takes `part` too. At an exchange control one part has the leg in and the next the leg
+  out, so a good spot on one can lie on a leg of the other. A part's row wins over the course's, which wins over the
+  layout's.
+- A mask of the course's row applies to its parts unchanged. A window or corridor built for the whole course would
+  uncover the places of later parts, so `check` and `export` warn when a part's mask uncovers a control that only
+  other parts visit. Building one per part removes the warning: `masks window --course "X-1" --assign`.
 - For a variation course a part row applies to that part of every variation.
 
 ### Selecting and writing
 
 - `--course "X"` selects all parts, `--course "X-2"` one part, alone in its file. A course with exactly that name wins.
 - Commands that draw a sheet (`numbers accept`, `masks window`, `descriptions accept`) take a part; given the name of a
-  split course they refuse and list its parts, as they do for variations. `masks window --assign` and
-  `descriptions accept` write the row of the part. `numbers accept` writes the course's row.
+  split course they refuse and list its parts, as they do for variations. With a part they write the row of the part.
 - `descriptions set`, `assign_mask` and the editor write the row of whatever they are given: course or part.
+  `assign_mask` without a mask writes `no_mask = true` on a part.
 - `init` and `init --update` write one row per course, as today.
 
 ### Notes
@@ -122,16 +136,20 @@ layout = "a3"
 | `part_flip_page_differs` | warning | front and back of a flip pair have different pages |
 | `part_flip_third_side` | warning | a flip follows a flip, so a new sheet begins |
 | `part_back_taken` | warning | the description wants the back, which holds the next part |
+| `part_mask_uncovers` | warning | the mask of a part uncovers a control only other parts visit |
 | `stale_part_row` | warning | a row names a part the course does not have, or the course is not split |
 
-JSON output gains `course` base name and `part` per sheet as added fields; `version` stays 1.
+In JSON and MCP output `course` stays the printed name (`X-2`). Sheets and files of a part gain `base_course` (`X`) and
+`part` (2). `files` keeps one entry per sheet: the two of a flip pair have the same `path` and gain `page` (1 or 2).
+All fields are additions, so `version` stays 1.
 
 ## Approaches
 
 1. **Cut in core into ordinary courses (chosen by the author).** `freemapper-course` turns a course into parts, each
    an ordinary course plus what a part needs to know of the whole (number, length, climb, finish to show). print
-   handles them like printed variations. Costs a core release. Drawing, descriptions, masks and checks stay
-   as they are.
+   handles them like printed variations: centring, masks, numbers and checks work on them without knowing about parts.
+   Costs a core release with changes in `freemapper-course` and `freemapper-render`, and small ones in print's
+   descriptions (see Constraints).
 2. Pass a range of stops to every drawing step. No new courses, but overprint, numbers, description, masks, checks and
    centring each need the range, and one that forgets it shows a later part.
 3. Let the person split the course in Purple Pen. No work here, but numbers restart and lengths are wrong.
@@ -140,6 +158,10 @@ JSON output gains `course` base name and `part` per sheet as added fields; `vers
 
 - Core change first: read `part-options` and the `part` of special objects, cut the course. Additive, so that
   courseplan keeps building; its owner is told before the tag. The tag comes after green CI.
+- Four things a cut course needs beyond an ordinary one. The first three may change the drawing code in core:
+  an exchange at a control that ends a part keeps its row and loses its triangle; an exchange point that ends a part is
+  not drawn, its route is; the finish of `show-finish` is drawn without leg and row; the texts of a visit are looked
+  up by course and stop index, so a part must keep the index of its first stop.
 - Purple Pen's files `sampleevent8.ppen` and `relay.ppen` are fixtures already; expected parts come from its rules.
 - Work is bounded: a hostile file with an exchange at every control must not multiply sheets without a cap.
 - Glossary rows (Teil/part, Kartenwende/map flip), one ADR in print and one in core, both manuals, both changelogs,
@@ -150,10 +172,19 @@ JSON output gains `course` base name and `part` per sheet as added fields; `vers
 The four rows of the file table; numbers across an exchange at a control and at a point of its own; rows 13.5 and
 15.6 on the right part; header length of the whole course; `show-finish` on and off; a special object on one part; a
 part of a variation; `split = false` gives the bytes of today; a layout, mask and description placement per part; every
-note; a course named `X-2` next to the split course `X`; an exchange at the first and last stop; no control of a later
+note; a course named `X-2` next to the split course `X`, each with
+its own special objects; a flip pair on `auto` whose parts alone would turn different ways; a course-wide window mask
+on a part; a part with `no_mask` under a masked course; a number correction on one side of an exchange; an exchange at the first and last stop; no control of a later
 part on an earlier sheet.
 
 ## Left to the builder
 
 Type names, the cap, the wording of notes, how the editor lists parts, and whether part options live on the course or
 beside it.
+
+## Calls made after the builder check
+
+The check found three claims the code contradicts (one orientation per layout, one surrounding per control, no change
+to drawing). The author settled these points; the user can overrule them when reading: the shared orientation of a
+flip pair, `part` on number rows, the warning for course-wide masks, `no_mask`, whole-row replacement, both courses
+printing when a real `X-2` exists, the added JSON fields, and the course's totals in the title block.
