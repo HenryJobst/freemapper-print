@@ -18,6 +18,7 @@ pub mod masks;
 pub mod note;
 pub mod numbers;
 pub mod project;
+pub mod sheet_key;
 
 use std::path::{Path, PathBuf};
 
@@ -34,6 +35,7 @@ use serde::Serialize;
 
 pub use error::OpError;
 pub use note::{NoteValue, Notice};
+pub use sheet_key::{CourseRef, SheetKey};
 
 /// Unicode format characters (category Cf): bidi controls, zero-width characters, joiners, tags.
 ///

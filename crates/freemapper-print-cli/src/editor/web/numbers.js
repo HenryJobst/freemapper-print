@@ -2,6 +2,7 @@
 // question where a correction applies (the whole layout or this sheet). A number is moved by dragging it on the sheet
 // (app.js) or through the form. The server turns a drop point into direction and gap and refuses what the rules refuse.
 import { t } from "../suite/texts.js";
+import { keyFields } from "./keys.js";
 import { make, row, select, numberInput, read, fail, clear } from "./forms.js";
 
 // Asks where a correction applies: resolves to `layout_wide`, `sheet` or null.
@@ -29,13 +30,13 @@ export function renderConflicts(host, conflicts) {
       buttons.append(accept);
     }
     const own = make("button", { type: "button", text: t("editor-number-own") });
-    own.addEventListener("click", () => host.showProps(numberForm(host, conflict.course, conflict.control)));
+    own.addEventListener("click", () => host.showProps(numberForm(host, host.course(), conflict.control)));
     buttons.append(own);
     list.append(make("li", {}, [make("span", { text: conflict.message }), buttons]));
   }
 }
 
-// The form for a direction and a gap of your own: the keyboard route of a drag.
+// The form for a direction and a gap of your own on the sheet with the key text `course`: the keyboard route of a drag.
 export function numberForm(host, course, control) {
   const scope = row(
     t("editor-scope-label"),
@@ -58,7 +59,7 @@ export function numberForm(host, course, control) {
     const [d, g] = [read(direction.input), read(gap.input)];
     if (d === null || !Number.isFinite(d)) return fail(direction, t("editor-form-number-error"));
     if (g === null || !Number.isFinite(g)) return fail(gap, t("editor-form-number-error"));
-    host.write("numbers_accept", { course, control, scope: scope.input.value, direction: d, gap: g });
+    host.write("numbers_accept", { ...keyFields(course), control, scope: scope.input.value, direction: d, gap: g });
   });
   return form;
 }

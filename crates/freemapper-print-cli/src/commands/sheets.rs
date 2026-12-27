@@ -434,6 +434,7 @@ pub(crate) fn export(texts: &Texts, args: &ExportArgs) -> anyhow::Result<u8> {
             project: args.project.clone(),
             layouts: args.layout.clone(),
             courses: args.course.clone(),
+            sheets: Vec::new(),
             variants: args.variant.clone(),
             single_file: args.single_file,
             out_dir: args.out_dir.clone(),

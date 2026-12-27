@@ -20,7 +20,7 @@ use freemapper_print::sheet::{
 };
 use serde::Serialize;
 
-use crate::ops::{Notice, OpError, Sheet, load_project, read_courses, read_map, sheet_names};
+use crate::ops::{Notice, OpError, Sheet, SheetKey, load_project, read_courses, read_map};
 
 /// How near (mm on paper) a click must be to the centre of a control number to pick it, unless it is on the number.
 const NUMBER_REACH_MM: f64 = 2.5;
@@ -33,12 +33,15 @@ pub struct Drawn {
     pub report: SheetReport,
     /// The notes in the order the CLI prints them.
     pub sheet: Sheet,
+    /// The key of a course sheet; `None` on a layout sheet.
+    pub key: Option<SheetKey>,
     /// The kind of each drawn element, by id (the default footer is `footer`).
     kinds: Vec<(String, &'static str)>,
     /// On a course sheet, the id of its description box: the layout's first `control_descriptions` element, else
     /// the id a placement row draws the box under. `None` on a layout sheet.
     pub description_id: Option<String>,
-    /// On a course sheet, the course's `[[description_placements]]` row, if the file has one.
+    /// On a course sheet, the `[[description_placements]]` row that applies, if the file has one: that of the course,
+    /// or of the part, which without one has the row of its course.
     pub description_row: Option<DescriptionPlacement>,
     /// On a course sheet, the layout the course is assigned to (its row's anchor belongs to that page).
     pub course_layout: Option<String>,
@@ -93,11 +96,15 @@ pub(super) fn kind_name(kind: ElementKind) -> &'static str {
 
 /// Draws one sheet of the project at `project` (a file or its folder).
 ///
-/// - `course` names a course of the course file; its sheet is drawn on `layout`, or on the layout it is assigned
-///   to. An unknown course is [`OpError::UnknownCourse`].
-/// - Without `course`: the layout `layout` without a course; without either, the first course on its layout, and
+/// - `sheet` is the key of a course sheet, drawn on `layout`, or on the layout it is assigned to. A key without a
+///   sheet is [`OpError::NoSheet`].
+/// - Without `sheet`: the layout `layout` without a course; without either, the first course on its layout, and
 ///   in a project without a course file the first layout.
-pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Result<Drawn, OpError> {
+pub fn draw(
+    project: &Path,
+    sheet: Option<&SheetKey>,
+    layout: Option<&str>,
+) -> Result<Drawn, OpError> {
     let loaded = load_project(project)?;
     let map = read_map(&loaded.map_path())?;
     let courses = read_courses(&loaded, &map)?;
@@ -112,18 +119,18 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                 known: layouts.iter().map(|l| l.id.clone()).collect(),
             })
     };
-    let course = match (course, layout) {
-        (Some(name), _) => {
-            let known = |c| sheet_names(c, name);
-            let found = courses.as_ref().and_then(|c| c.course(name));
-            Some(found.ok_or_else(|| OpError::UnknownCourse {
-                name: name.to_owned(),
-                known: courses.as_ref().map(known).unwrap_or_default(),
-            })?)
-        }
+    let first = || SheetKey::all(courses.as_ref()?).into_iter().next();
+    let sheet_key = match (sheet, layout) {
+        (Some(key), _) => Some(key.clone()),
         (None, Some(_)) => None,
-        // Not by its name, which may stand for another course.
-        (None, None) => courses.as_ref().and_then(|c| c.event.courses.first()),
+        (None, None) => first(),
+    };
+    let course = match &sheet_key {
+        Some(key) => {
+            let courses = courses.as_ref().ok_or_else(|| key.missing())?;
+            Some(key.find(courses)?)
+        }
+        None => None,
     };
     let (page, report, shown_layout, shown_course, key) = match courses.as_ref().zip(course) {
         Some((courses, found)) => {
@@ -161,15 +168,9 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
             (page, report, chosen, None, None)
         }
     };
-    Ok(finish(
-        &loaded,
-        &map,
-        page,
-        report,
-        shown_layout,
-        shown_course,
-        key,
-    ))
+    let mut drawn = finish(&loaded, &map, page, report, shown_layout, shown_course, key);
+    drawn.key = sheet_key;
+    Ok(drawn)
 }
 
 fn finish(
@@ -208,6 +209,7 @@ fn finish(
         page,
         report,
         sheet,
+        key: None,
         kinds,
         description_id,
         description_row: key
@@ -377,6 +379,16 @@ mod tests {
     use super::*;
     use crate::ops::testing::viktoriapark;
 
+    /// The key of the course `course`, or of its part `part`.
+    fn sheet(course: &str, part: Option<u32>) -> SheetKey {
+        SheetKey {
+            course: course.to_owned(),
+            code: None,
+            part,
+            twin: 0,
+        }
+    }
+
     fn luebeck() -> std::path::PathBuf {
         std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -436,7 +448,7 @@ mod tests {
 
     #[test]
     fn a_course_sheet_has_numbers_and_the_assigned_layout() {
-        let drawn = draw(&viktoriapark(), Some("Training"), None).unwrap();
+        let drawn = draw(&viktoriapark(), Some(&sheet("Training", None)), None).unwrap();
         assert_eq!(drawn.sheet.course.as_deref(), Some("Training"));
         // A number that no sheet element covers is picked as a number, by its control code.
         let free = drawn
@@ -473,8 +485,8 @@ mod tests {
     #[test]
     fn unknown_names_are_usage_errors() {
         assert!(matches!(
-            draw(&viktoriapark(), Some("Nope"), None),
-            Err(OpError::UnknownCourse { .. })
+            draw(&viktoriapark(), Some(&sheet("Nope", None)), None),
+            Err(OpError::NoSheet { .. })
         ));
         assert!(matches!(
             draw(&viktoriapark(), None, Some("nope")),
@@ -489,8 +501,8 @@ mod tests {
         assert_eq!(drawn.sheet.layout, "a4-4000");
         // A course on a project without a course file is unknown.
         assert!(matches!(
-            draw(&luebeck(), Some("Training"), None),
-            Err(OpError::UnknownCourse { .. })
+            draw(&luebeck(), Some(&sheet("Training", None)), None),
+            Err(OpError::NoSheet { .. })
         ));
     }
 
@@ -530,7 +542,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../tests/fixtures/examples/luebeck-training-window"
         ));
-        let drawn = draw(&project, Some("Fenster"), None).unwrap();
+        let drawn = draw(&project, Some(&sheet("Fenster", None)), None).unwrap();
         assert_eq!(drawn.report.mask_ids, ["window-Fenster"]);
         let frame = drawn.page.clip;
         // Somewhere in the frame the window leaves the map hidden: that point picks the mask (or, over a
@@ -555,18 +567,19 @@ mod tests {
     #[test]
     fn a_part_is_not_shown_for_a_real_course_of_its_name() {
         use crate::ops::testing::parts_copy;
-        for (from, to) in [("Gabel", "Wechsel-1"), ("Dreifach", "Wende-2")] {
-            let dir = parts_copy(from, to);
-            assert!(matches!(
-                draw(dir.path(), Some(to), None),
-                Err(OpError::UnknownCourse { .. })
-            ));
-            // The first sheet is a part; it shows without its name being looked up.
-            let first = draw(dir.path(), None, None).unwrap();
-            assert_eq!(first.sheet.course.as_deref(), Some("Wechsel-1"));
-        }
-        let dir = parts_copy("Gabel", "Wechsel-1");
-        assert!(draw(dir.path(), Some("Wechsel-2"), None).is_ok());
+        // `Dreifach` prints in parts, so with the name of a part it has no sheet of its own either.
+        let dir = parts_copy("Dreifach", "Wende-2");
+        assert!(matches!(
+            draw(dir.path(), Some(&sheet("Wende-2", None)), None),
+            Err(OpError::NoSheet { .. })
+        ));
+        let part = draw(dir.path(), Some(&sheet("Wende", Some(2))), None).unwrap();
+        assert_eq!(part.sheet.course.as_deref(), Some("Wende-2"));
+        assert_eq!(part.sheet.base_course.as_deref(), Some("Wende"));
+        // Without a key the first sheet shows, here a part.
+        let first = draw(dir.path(), None, None).unwrap();
+        assert_eq!(first.sheet.course.as_deref(), Some("Wechsel-1"));
+        assert_eq!(first.key, Some(sheet("Wechsel", Some(1))));
     }
 
     #[test]
@@ -590,8 +603,14 @@ mod tests {
             if name.starts_with("Wende-") {
                 sides += 1;
                 assert_eq!(sheet.print.page_mm, (210.0, 297.0), "{name}");
+                let key = SheetKey {
+                    course: "Wende".to_owned(),
+                    code: None,
+                    part: sheet.part,
+                    twin: 0,
+                };
                 for layout in [None, Some(sheet.layout.as_str())] {
-                    let shown = draw(dir.path(), Some(name), layout).unwrap();
+                    let shown = draw(dir.path(), Some(&key), layout).unwrap();
                     assert_eq!(shown.page.page_mm, sheet.print.page_mm, "{name}");
                 }
             }

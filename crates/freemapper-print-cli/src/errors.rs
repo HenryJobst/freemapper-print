@@ -107,6 +107,9 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("name" => printable(&name), "known" => quoted_list(texts, &known))),
         ))
         .into(),
+        E::NoSheet { name } => {
+            UsageError(texts.get("edit-no-sheet", Some(&args!("name" => printable(&name))))).into()
+        }
         E::Selection(err) => UsageError(selection_error(texts, &err)).into(),
         E::NeedsVariation {
             course,

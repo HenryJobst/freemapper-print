@@ -1363,7 +1363,7 @@ impl PrintServer {
             let result = ops::masks::window(
                 &ops::masks::WindowArgs {
                     project: path.to_path_buf(),
-                    course,
+                    course: course.into(),
                     controls,
                     radius_mm: radius,
                     radius_for,
@@ -1420,7 +1420,7 @@ impl PrintServer {
                     width_mm: width,
                     id,
                     assign,
-                    course,
+                    course: course.map(Into::into),
                 },
                 &|r| crate::commands::masks::corridor_comment(texts, r),
             )
@@ -1465,7 +1465,7 @@ impl PrintServer {
             };
             let result = ops::numbers::accept(&ops::numbers::AcceptArgs {
                 project: path.to_path_buf(),
-                course,
+                course: course.into(),
                 control,
                 scope: match scope {
                     ScopeIn::Sheet => ops::numbers::AcceptScope::Sheet,
@@ -1786,7 +1786,7 @@ impl PrintServer {
                 };
                 ops::descriptions::set(&ops::descriptions::DescriptionArgs {
                     project: path.to_path_buf(),
-                    course,
+                    course: course.into(),
                     at,
                     fallback: fallback.map(|f| match f {
                         FallbackIn::Warn => project::DescriptionFallback::Warn,
@@ -1866,7 +1866,7 @@ impl PrintServer {
         self.write(&context, lang.as_deref(), &project, move |texts, path| {
             let result = ops::edit::assign_mask(&ops::edit::AssignArgs {
                 project: path.to_path_buf(),
-                course,
+                course: course.into(),
                 mask,
                 layout,
             })
@@ -1981,6 +1981,7 @@ impl PrintServer {
                     project: path,
                     layouts,
                     courses,
+                    sheets: Vec::new(),
                     single_file,
                     out_dir: Some(out_dir),
                     views,
@@ -4183,6 +4184,7 @@ mod tests {
                 project: dir.path().to_path_buf(),
                 layouts: Vec::new(),
                 courses: Vec::new(),
+                sheets: Vec::new(),
                 single_file: false,
                 out_dir: Some(out.path().to_path_buf()),
                 views: Vec::new(),

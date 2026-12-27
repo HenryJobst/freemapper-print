@@ -15,7 +15,7 @@ use freemapper_print::scale::MapKind;
 use freemapper_print::variations::CourseVariations;
 use serde::Serialize;
 
-use super::{OpError, load_project, part_fields, read_courses, read_map};
+use super::{OpError, SheetKey, load_project, part_fields, read_courses, read_map};
 
 /// Which project to describe.
 #[derive(Debug, Clone)]
@@ -73,6 +73,9 @@ pub struct LayoutInfo {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CourseInfo {
     pub name: String,
+    /// The key of its sheet, for the editor; the description of a project for others does not have it.
+    #[serde(skip)]
+    pub key: SheetKey,
     /// The course a part was cut from, as the project file names it (`Gabel` for part 2 of `Gabel A`); `None` for a
     /// whole course.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -107,7 +110,12 @@ pub struct MaskInfo {
     pub polygons: usize,
 }
 
-fn course_info(project: &Project, courses: &LoadedCourses, c: &Course<MapCoord>) -> CourseInfo {
+fn course_info(
+    project: &Project,
+    courses: &LoadedCourses,
+    c: &Course<MapCoord>,
+    sheet: SheetKey,
+) -> CourseInfo {
     let key = courses.row_key(c);
     let (base_course, part) = part_fields(key);
     let masks = mask_for(project, courses, c);
@@ -117,6 +125,7 @@ fn course_info(project: &Project, courses: &LoadedCourses, c: &Course<MapCoord>)
     });
     CourseInfo {
         name: c.name.clone(),
+        key: sheet,
         base_course,
         part,
         controls: control_count(c, &courses.event),
@@ -161,7 +170,8 @@ pub fn info(args: &InfoArgs) -> Result<ProjectInfo, OpError> {
             .event
             .courses
             .iter()
-            .map(|c| course_info(project, courses, c))
+            .zip(SheetKey::all(courses))
+            .map(|(c, key)| course_info(project, courses, c, key))
             .collect();
     }
     Ok(ProjectInfo {
@@ -224,6 +234,12 @@ mod tests {
             info.courses,
             [CourseInfo {
                 name: "Training".into(),
+                key: SheetKey {
+                    course: "Training".into(),
+                    code: None,
+                    part: None,
+                    twin: 0,
+                },
                 base_course: None,
                 part: None,
                 controls: 11,

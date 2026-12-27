@@ -17,7 +17,7 @@ use serde::Serialize;
 
 pub use freemapper_print::project::Change;
 
-use super::{OpError, load_project, read_courses_for, read_map, settings_course};
+use super::{CourseRef, OpError, load_project, read_courses_for, read_map};
 
 /// What `set_layout` takes: the layout id and the keys to set. A key left out (`None`) keeps the value the layout
 /// has, or the default for a new layout.
@@ -84,7 +84,7 @@ pub struct ElementResult {
 pub struct AssignArgs {
     /// The project file or its folder.
     pub project: PathBuf,
-    pub course: String,
+    pub course: CourseRef,
     /// The mask id (a `[[masks]]` entry or a white-out `whiteout-<n>` of the course file); `None` prints the
     /// course without a mask.
     pub mask: Option<String>,
@@ -208,11 +208,11 @@ pub fn set_element(args: &ElementArgs) -> Result<ElementResult, OpError> {
 pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
+    let Some(courses) = args.course.read(&loaded, &map)? else {
         return Err(OpError::AssignNeedsCourseFile);
     };
     // A variation has no assignment of its own: the one of its course with forks or loops applies to it.
-    let key = settings_course(&courses, &args.course)?;
+    let key = args.course.rows(&courses)?;
     if let Some(mask) = &args.mask {
         let mut known: Vec<String> = loaded.project.masks.iter().map(|m| m.id.clone()).collect();
         known.extend(courses.white_outs.iter().map(|w| w.mask.id.clone()));

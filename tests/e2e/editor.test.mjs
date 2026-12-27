@@ -5,6 +5,7 @@
 //   E2E_URL         the address the editor printed (http://127.0.0.1:<port>/<random part>/)
 //   E2E_PROJECT     the project file the editor writes
 //   E2E_FIXTURE     the folder of the example, whose project file every test starts from
+//   E2E_BIN         the freemapper-print program, which the tests about parts start on a project of their own
 //   E2E_EDITOR_PID  the editor's process, which the last test ends with Done
 //   E2E_EDITOR_LOG  what the editor printed
 //   CHROME          Chrome or Chromium (playwright-core brings no browser)
@@ -12,22 +13,26 @@
 // the last one, which clicks Done, ends it.
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test, { after, beforeEach } from "node:test";
 import { chromium } from "playwright-core";
 
 const env = (name) => process.env[name] ?? "";
-const URL_ = env("E2E_URL");
-const PROJECT = env("E2E_PROJECT");
+// The editor under test: the shared one, or that of `withParts` while it runs.
+let URL_ = env("E2E_URL");
+let PROJECT = env("E2E_PROJECT");
 const FIXTURE = env("E2E_FIXTURE");
 const CHROME = env("CHROME");
+const BIN = env("E2E_BIN");
 const PID = Number(env("E2E_EDITOR_PID"));
 const LOG = env("E2E_EDITOR_LOG");
-const missing = ["E2E_URL", "E2E_PROJECT", "E2E_FIXTURE", "CHROME"].filter((name) => !env(name));
+const missing = ["E2E_URL", "E2E_PROJECT", "E2E_FIXTURE", "E2E_BIN", "CHROME"].filter((name) => !env(name));
 const skip = missing.length ? `run scripts/e2e.sh (missing ${missing.join(", ")})` : false;
 
-const ORIGINAL = skip ? "" : fs.readFileSync(path.join(FIXTURE, "freemapper-print.toml"), "utf8");
+let ORIGINAL = skip ? "" : fs.readFileSync(path.join(FIXTURE, "freemapper-print.toml"), "utf8");
 const TIMEOUT = 60000;
 let browser;
 
@@ -74,15 +79,18 @@ async function step(page, text, action) {
   await said(page, text);
 }
 
+/** What the course select shows: the name of the sheet, empty for none. */
+const shownCourse = (page) => page.locator("#course-select").evaluate((s) => (s.value ? s.selectedOptions[0].textContent : ""));
+
 /** Shows `course` (empty: none) on `layout` through the two selects above the sheet. */
 async function show(page, course, layout) {
-  if ((await page.locator("#course-select").inputValue()) !== course) {
-    await step(page, "The sheet is drawn.", () => page.selectOption("#course-select", course));
+  if ((await shownCourse(page)) !== course) {
+    await step(page, "The sheet is drawn.", () => page.selectOption("#course-select", course ? { label: course } : ""));
   }
   if (layout && (await page.locator("#layout-select").inputValue()) !== layout) {
     await step(page, "The sheet is drawn.", () => page.selectOption("#layout-select", layout));
   }
-  assert.equal(await page.locator("#course-select").inputValue(), course);
+  assert.equal(await shownCourse(page), course);
   if (layout) assert.equal(await page.locator("#layout-select").inputValue(), layout);
 }
 
@@ -127,11 +135,12 @@ async function drag(page, from, by) {
 }
 
 /** Selects the description box of the course on screen with a click on it; returns its rectangle. */
-async function selectDescription(page, course) {
-  const description = (await preview({ course, layout: await page.locator("#layout-select").inputValue() })).description;
+async function selectDescription(page, course, part) {
+  const key = part ? { course, part } : { course };
+  const description = (await preview({ ...key, layout: await page.locator("#layout-select").inputValue() })).description;
   assert.ok(description?.rect_mm, `course ${course} has a description box`);
   await click(page, centre(description.rect_mm));
-  await page.locator("#props h3").filter({ hasText: `Control description of course ${course}` }).waitFor({ timeout: TIMEOUT });
+  await page.locator("#props h3").filter({ hasText: `Control description of ${part ? `part ${part} of ` : ""}course ${course}` }).waitFor({ timeout: TIMEOUT });
   const shown = await outline(page);
   assertClose(shown, description.rect_mm, "the outline is the box");
   return shown;
@@ -168,7 +177,7 @@ function placements(text) {
         return found ? Number(found[1]) : undefined;
       };
       const offset = body.match(/offset_mm\s*=\s*\[\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\]/);
-      const row = { course: string("course"), fallback: string("fallback"), cell_mm: number("cell_mm") };
+      const row = { course: string("course"), part: number("part"), fallback: string("fallback"), cell_mm: number("cell_mm") };
       row.at = string("at") ?? (offset ? { to: body.match(/\bto\s*=\s*"([^"]*)"/)[1], corner: body.match(/\bcorner\s*=\s*"([^"]*)"/)[1], offset_mm: offset.slice(1, 3).map(Number) } : undefined);
       return row;
     });
@@ -217,7 +226,7 @@ async function withEditor(body, refused = null) {
 
 test("a course sheet: the description box is selected with a click", { skip, timeout: 120000 }, () =>
   withEditor(async (page) => {
-    assert.equal(await page.locator("#course-select").inputValue(), "A", "the editor opens on the first course");
+    assert.equal(await shownCourse(page), "A", "the editor opens on the first course");
     await show(page, "B", "a4-4000");
     assert.equal(await page.locator("#status-page").textContent(), "297 × 210 mm");
     await selectDescription(page, "B");
@@ -387,7 +396,7 @@ test("the form: place automatically, fallback, cell size, fixed and back to auto
     await props.getByText("The layout's element places this box.").waitFor();
 
     await step(page, "Changed.", () => props.getByRole("button", { name: "Place automatically" }).click());
-    assert.deepEqual(placements(projectText()), [{ course: "B", at: "auto", fallback: undefined, cell_mm: undefined }]);
+    assert.deepEqual(placements(projectText()), [{ course: "B", part: undefined, at: "auto", fallback: undefined, cell_mm: undefined }]);
     await props.locator("dd", { hasText: /^Automatic/ }).waitFor();
     assert.equal(await props.getByRole("button", { name: "Place automatically" }).count(), 0);
     assert.equal(await props.getByLabel("If no spot is free").isEnabled(), true);
@@ -396,7 +405,7 @@ test("the form: place automatically, fallback, cell size, fixed and back to auto
     await props.getByLabel("If no spot is free").selectOption("back");
     await props.getByLabel("Starting cell size (mm)").fill("5.5");
     await step(page, "Changed.", () => props.getByRole("button", { name: "Apply" }).click());
-    assert.deepEqual(placements(projectText()), [{ course: "B", at: "auto", fallback: "back", cell_mm: 5.5 }]);
+    assert.deepEqual(placements(projectText()), [{ course: "B", part: undefined, at: "auto", fallback: "back", cell_mm: 5.5 }]);
     assert.equal(await props.getByLabel("If no spot is free").inputValue(), "back");
     assert.equal(await props.getByLabel("Starting cell size (mm)").inputValue(), "5.5");
 
@@ -409,7 +418,7 @@ test("the form: place automatically, fallback, cell size, fixed and back to auto
     assert.equal(fixed.cell_mm, 5.5);
     await props.locator("dd", { hasText: /^Fixed$/ }).waitFor();
     await step(page, "Changed.", () => props.getByRole("button", { name: "Back to automatic" }).click());
-    assert.deepEqual(placements(projectText()), [{ course: "B", at: "auto", fallback: "back", cell_mm: 5.5 }]);
+    assert.deepEqual(placements(projectText()), [{ course: "B", part: undefined, at: "auto", fallback: "back", cell_mm: 5.5 }]);
 
     // A value out of range is refused by the server and the file stays.
     const before = projectBytes();
@@ -469,6 +478,129 @@ test("an element row carries its kind, which picks its pictogram", { skip, timeo
     assert.ok(kinds.every(Boolean), `every element row has a kind: ${kinds}`);
     const glyph = await page.$eval('#pane-tree [data-key^="element:title"]', (r) => getComputedStyle(r).getPropertyValue("--glyph"));
     assert.match(glyph, /kind-title-block\.svg/, "a title block row uses its own pictogram");
+  }));
+
+/** The project of the tests about parts: exchanges, a map flip, and a course `Wechsel-2` beside part 2 of `Wechsel`. */
+const PARTS = `format = 1
+[event]
+title = "Staffel"
+[sources]
+map = "luebeck.omap"
+courses = "courses.ppen"
+[map]
+kind = "sprint"
+[[layouts]]
+id = "a4"
+[[layouts.elements]]
+id = "descriptions"
+kind = "control_descriptions"
+anchor = { to = "map_frame", corner = "top_right", offset_mm = [2.0, 2.0] }
+[[masks]]
+id = "m"
+polygons = [[[[0.0, 0.0], [5.0, 0.0], [5.0, 5.0]]]]
+[[assignments]]
+course = "Wechsel"
+layout = "a4"
+mask = "m"
+`;
+const PARTS_COURSES = new URL("../../crates/freemapper-print/tests/fixtures/courses/luebeck-parts.ppen", import.meta.url);
+
+/** `withEditor` against an editor of its own on the project `PARTS`. */
+async function withParts(body) {
+  const shared = [URL_, PROJECT, ORIGINAL];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "freemapper-print-e2e-parts."));
+  fs.copyFileSync(path.join(FIXTURE, "luebeck.omap"), path.join(dir, "luebeck.omap"));
+  fs.copyFileSync(PARTS_COURSES, path.join(dir, "courses.ppen"));
+  fs.writeFileSync(path.join(dir, "freemapper-print.toml"), PARTS);
+  const program = spawn(BIN, ["--lang", "en", "edit", dir, "--no-browser", "--port", "0"], {
+    env: { ...process.env, FREEMAPPER_PRINT_UPDATE: "off" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const ended = new Promise((resolve) => program.once("exit", resolve));
+  try {
+    URL_ = await new Promise((resolve, reject) => {
+      let seen = "";
+      const read = (chunk) => {
+        seen += chunk;
+        const found = seen.match(/http:\/\/127\.0\.0\.1:\d+\/[A-Za-z0-9_-]+\//);
+        if (found) resolve(found[0]);
+      };
+      program.stdout.on("data", read);
+      program.stderr.on("data", read);
+      program.once("error", reject);
+      program.once("exit", () => reject(new Error(`the editor ended before it printed an address:\n${seen}`)));
+    });
+    PROJECT = path.join(dir, "freemapper-print.toml");
+    ORIGINAL = PARTS;
+    await withEditor(body);
+  } finally {
+    [URL_, PROJECT, ORIGINAL] = shared;
+    if (program.exitCode === null) program.kill();
+    await ended;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a part: its box moves alone, and undo restores the file", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    const labels = await page.locator("#course-select option").allTextContents();
+    assert.ok(labels.indexOf("Wende-1") > 0 && labels[labels.indexOf("Wende-1") + 1] === "Wende-2", `the parts in order: ${labels}`);
+    await show(page, "Wende-2", "a4");
+    const front = (await preview({ course: "Wende", part: 1 })).svg;
+    const before = await selectDescription(page, "Wende", 2);
+    await step(page, "Changed.", () => drag(page, centre(before), [-20, 10]));
+    const after = await outline(page);
+    assert.ok(after[0] < before[0] && after[1] > before[1], "the box went with the mouse");
+    const rows = placements(projectText());
+    assert.deepEqual(rows.map((row) => [row.course, row.part]), [["Wende", 2]]);
+    assert.equal(withoutPlacements(projectText()), PARTS.trimEnd());
+    assert.equal((await preview({ course: "Wende", part: 1 })).svg, front, "part 1 stays as it was");
+    await page.locator("#sheet").focus();
+    await step(page, "Undone.", () => page.keyboard.press("Control+z"));
+    assert.equal(projectText(), PARTS);
+    assertClose(await outline(page), before, "the box is back");
+  }));
+
+test("a part named like a course: the page shows, edits and exports that part", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    const part = "Wechsel-2 (part 2 of Wechsel)";
+    const real = (await preview({ course: "Wechsel-2" })).svg;
+    await show(page, "Wechsel-2", "a4");
+    await show(page, part, "a4");
+    const before = await selectDescription(page, "Wechsel", 2);
+    await page.locator("#sheet").focus();
+    await step(page, "Changed.", () => page.keyboard.press("Shift+ArrowDown"));
+    assert.equal(await shownCourse(page), part, "the page stays on the part");
+    assertClose(await outline(page), [before[0], before[1] + 5, before[2], before[3] + 5], "the box moved");
+    assert.deepEqual(placements(projectText()).map((row) => [row.course, row.part]), [["Wechsel", 2]]);
+    assert.equal((await preview({ course: "Wechsel-2" })).svg, real, "the course of that name stays as it was");
+
+    // The mask: inherited from the course, then none, then the part's own.
+    const tree = page.locator("#pane-tree");
+    const props = page.locator("#props");
+    const row = tree.locator('[role=treeitem][data-key="assignment:Wechsel@2"]');
+    await row.filter({ hasText: "Wechsel, part 2 to a4, from the course's row" }).waitFor();
+    await tree.locator('[role=treeitem][data-key="mask:m"]').click();
+    const hint = props.locator("#mask-part");
+    await hint.getByText("This changes part 2 of course Wechsel only. The part has no mask setting of its own and prints with mask m from the course's row.").waitFor();
+    await step(page, "Changed.", () => props.getByRole("button", { name: "Print the part without a mask" }).click());
+    assert.match(projectText(), /course = "Wechsel"\npart = 2\nlayout = "a4"\nno_mask = true/);
+    await hint.getByText("The row of the part says that it prints without a mask.").waitFor();
+    await row.filter({ hasText: "Wechsel, part 2 to a4 without a mask" }).waitFor();
+    await step(page, "Changed.", () => props.getByRole("button", { name: "Assign to the part" }).click());
+    assert.doesNotMatch(projectText(), /no_mask/);
+    await hint.getByText("The row of the part has mask m.").waitFor();
+
+    // The export asks for the part by its key.
+    const out = path.join(path.dirname(PROJECT), "pdfs");
+    fs.mkdirSync(out);
+    await page.click("#tool-export");
+    assert.equal(await page.locator("#export-what").textContent(), `This sheet: ${part}`);
+    await page.fill("#export-dir", out);
+    const asked = page.waitForRequest((request) => request.url().endsWith("/api/export"));
+    await step(page, "Export finished.", () => page.click("#export-go"));
+    assert.deepEqual((await asked).postDataJSON().sheets, [{ course: "Wechsel", part: 2 }]);
+    assert.equal(fs.readdirSync(out).length, 1);
   }));
 
 test("Done ends the editor", { skip, timeout: 120000 }, () =>

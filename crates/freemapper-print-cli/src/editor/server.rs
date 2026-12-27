@@ -595,6 +595,7 @@ mod tests {
             "revision".into(),
             freemapper_print::web::revision(&bytes).into(),
         );
+        object["courses"][0]["key"] = serde_json::json!({ "course": "Training" });
         object.insert("lang".into(), "en".into());
         object.insert("can_undo".into(), false.into());
         object.insert("can_redo".into(), false.into());
@@ -611,7 +612,8 @@ mod tests {
         let (code, answer) = get(&run, "/api/preview?course=Training&rev=1");
         assert_eq!(code, 200);
         let got = body_json(&answer);
-        let drawn = super::super::preview::draw(&viktoriapark(), Some("Training"), None).unwrap();
+        let drawn =
+            super::super::preview::draw(&viktoriapark(), Some(&whole("Training")), None).unwrap();
         assert_eq!(got["svg"], drawn.svg().unwrap());
         // The only style attribute the renderer writes is the blend of the overprint, on an element without a
         // class of its own: the page turns exactly that text into a class (`sheet.js`), because its CSP blocks
@@ -857,7 +859,7 @@ mod tests {
         use super::super::preview::draw;
         // A number: Training of the Viktoriapark example.
         let run = start(true);
-        let drawn = draw(&viktoriapark(), Some("Training"), None).unwrap();
+        let drawn = draw(&viktoriapark(), Some(&whole("Training")), None).unwrap();
         let (code, centre) = drawn
             .report
             .numbers
@@ -883,7 +885,7 @@ mod tests {
             "/../../tests/fixtures/examples/luebeck-training-window"
         ));
         let run = start_on(project.clone(), true, None);
-        let drawn = draw(&project, Some("Fenster"), None).unwrap();
+        let drawn = draw(&project, Some(&whole("Fenster")), None).unwrap();
         let frame = drawn.page.clip;
         let mut wanted = std::collections::BTreeMap::new();
         for i in 0..80 {
@@ -1537,7 +1539,7 @@ mod tests {
         use super::super::preview::draw;
         let dir = crate::ops::testing::viktoriapark_copy();
         // The page point of the control "34" turns into the map point the window around it is centred on.
-        let drawn = draw(dir.path(), Some("Training"), None).unwrap();
+        let drawn = draw(dir.path(), Some(&whole("Training")), None).unwrap();
         let at = drawn
             .report
             .numbers
@@ -1633,6 +1635,16 @@ mod tests {
                 .contains(first["control"].as_str().unwrap())
         );
         finish(run);
+    }
+
+    /// The key of the sheet of a course that prints whole.
+    fn whole(course: &str) -> crate::ops::SheetKey {
+        crate::ops::SheetKey {
+            course: course.to_owned(),
+            code: None,
+            part: None,
+            twin: 0,
+        }
     }
 
     /// The preview's description of the sheet of `course`.
@@ -2017,7 +2029,7 @@ mod tests {
 
     /// The anchor of control 34 on the sheet of Training in the Viktoriapark example.
     fn anchor_of_34(dir: &std::path::Path) -> freemapper_print::numbers::NumberAnchor {
-        let drawn = super::super::preview::draw(dir, Some("Training"), None).unwrap();
+        let drawn = super::super::preview::draw(dir, Some(&whole("Training")), None).unwrap();
         let at = drawn
             .report
             .numbers
@@ -2180,6 +2192,454 @@ mod tests {
             r#"{"course":"Training","control":"34","scope":"sheet","direction":10}"#,
         );
         assert_eq!(bad.0, 400);
+        finish(run);
+    }
+
+    // ---- parts of a course and the key of a sheet ----
+
+    /// The rows after layout `a4` of a parts project: its description element, then `rows`.
+    fn with_box(rows: &str) -> String {
+        format!(
+            "[[layouts.elements]]\nid = \"descriptions\"\nkind = \"control_descriptions\"\n\
+             anchor = {{ to = \"map_frame\", corner = \"top_right\", offset_mm = [2.0, 2.0] }}\n{rows}"
+        )
+    }
+
+    /// A project with `luebeck-parts.ppen`, a description element and `rows`.
+    fn parts_project(rows: &str) -> tempfile::TempDir {
+        crate::ops::testing::variations_copy("luebeck-parts.ppen", false, &with_box(rows))
+    }
+
+    /// Two courses with forks, `Gabel` and one named like its variation A, which both print variation A.
+    fn forks_with_one_name() -> tempfile::TempDir {
+        use crate::ops::testing::{variations_copy, variations_row};
+        let rows = [
+            variations_row("Gabel", &["A"]),
+            variations_row("Gabel A", &["CAB"]),
+        ];
+        let dir = variations_copy("luebeck-variations.ppen", false, &with_box(&rows.concat()));
+        rename_course(dir.path(), "Schleife", "Gabel A");
+        dir
+    }
+
+    fn rename_course(dir: &std::path::Path, from: &str, to: &str) {
+        let file = dir.join("courses.ppen");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let name = |n: &str| format!("<name>{n}</name>");
+        assert!(text.contains(&name(from)));
+        std::fs::write(&file, text.replace(&name(from), &name(to))).unwrap();
+    }
+
+    fn project_of(dir: &std::path::Path) -> freemapper_print::project::Project {
+        freemapper_print::project::load(&dir.join("freemapper-print.toml"))
+            .unwrap()
+            .project
+    }
+
+    /// The courses `api/project` lists, by name and key.
+    fn listed(run: &Running) -> Vec<(String, serde_json::Value)> {
+        let (code, answer) = get(run, "/api/project");
+        assert_eq!(code, 200, "{answer}");
+        let body = body_json(&answer);
+        let courses = body["courses"].as_array().unwrap().iter();
+        courses
+            .map(|c| (c["name"].as_str().unwrap().to_owned(), c["key"].clone()))
+            .collect()
+    }
+
+    fn preview_of(run: &Running, query: &str) -> serde_json::Value {
+        let (code, answer) = get(run, &format!("/api/preview?{query}"));
+        assert_eq!(code, 200, "{query}: {answer}");
+        body_json(&answer)
+    }
+
+    #[test]
+    fn the_parts_are_listed_like_courses_each_with_a_key_of_its_own() {
+        use serde_json::json;
+        let rows = crate::ops::testing::variations_row("Gabel", &["A"]);
+        let dir = parts_project(&rows);
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let listed = listed(&run);
+        let names: Vec<_> = listed.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names[..4], ["Wechsel-1", "Wechsel-2", "Wende-1", "Wende-2"]);
+        assert_eq!(listed[3].1, json!({ "course": "Wende", "part": 2 }));
+        // Part 2 of `Wechsel` and the course `Wechsel-2` share a name, not a key.
+        assert_eq!(listed[1].1, json!({ "course": "Wechsel", "part": 2 }));
+        let last = listed.last().unwrap();
+        assert_eq!(last.0, "Wechsel-2");
+        assert_eq!(last.1, json!({ "course": "Wechsel-2" }));
+        let fork = listed.iter().find(|(name, _)| name == "Gabel A-2").unwrap();
+        assert_eq!(fork.1, json!({ "course": "Gabel", "code": "A", "part": 2 }));
+        finish(run);
+    }
+
+    #[test]
+    fn the_preview_shows_the_sheet_of_its_key_whatever_else_has_the_name() {
+        use serde_json::json;
+        let dir = parts_project("");
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let part = preview_of(&run, "course=Wechsel&part=2");
+        let real = preview_of(&run, "course=Wechsel-2");
+        assert_eq!(
+            (&part["course"], &real["course"]),
+            (&json!("Wechsel-2"), &json!("Wechsel-2"))
+        );
+        assert_eq!(part["sheet"], json!({ "course": "Wechsel", "part": 2 }));
+        assert_eq!(real["sheet"], json!({ "course": "Wechsel-2" }));
+        assert_ne!(part["svg"], real["svg"]);
+        // A click is resolved on the same sheet: a number of the part is no number of the course.
+        let hit = |key: &str, at: &serde_json::Value| {
+            let body = format!(r#"{{{key},"x_mm":{},"y_mm":{}}}"#, at[0], at[1]);
+            let (code, answer) = post_json(&run, "/api/hit", &body);
+            assert_eq!(code, 200, "{answer}");
+            body_json(&answer)
+        };
+        let numbers = part["numbers"].as_array().unwrap();
+        assert!(numbers.iter().any(|n| {
+            let part = hit(r#""course":"Wechsel","part":2"#, &n["centre_mm"]);
+            part == json!({ "kind": "number", "id": n["control"] })
+                && part != hit(r#""course":"Wechsel-2""#, &n["centre_mm"])
+        }));
+        finish(run);
+
+        let dir = forks_with_one_name();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let shown = preview_of(&run, "course=Gabel&code=A");
+        assert_eq!(shown["course"], "Gabel A");
+        assert_eq!(shown["sheet"], json!({ "course": "Gabel", "code": "A" }));
+        let other = preview_of(&run, "course=Gabel+A&code=CAB");
+        assert_eq!(other["course"], "Gabel A CAB");
+        finish(run);
+    }
+
+    #[test]
+    fn a_key_without_a_sheet_is_refused_and_writes_nothing() {
+        let dir = parts_project("");
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let file = dir.path().join("freemapper-print.toml");
+        let before = std::fs::read(&file).unwrap();
+        // A course in parts has no sheet of its own; the others name nothing at all.
+        for query in [
+            "course=Wende",
+            "course=Wende-2",
+            "course=Wende&part=3",
+            "course=Wende&part=0",
+            "course=Wende&part=2&code=A",
+            "course=Wende&part=2&twin=1",
+            "course=Gabel&code=Z",
+        ] {
+            let (code, answer) = get(&run, &format!("/api/preview?{query}"));
+            assert_eq!(code, 422, "{query}: {answer}");
+        }
+        for query in [
+            "part=2",
+            "code=A",
+            "course=Wende&part=x",
+            "course=Wende&part=-1",
+        ] {
+            let (code, answer) = get(&run, &format!("/api/preview?{query}"));
+            assert_eq!(code, 400, "{query}: {answer}");
+        }
+        let out = tempfile::tempdir().unwrap();
+        for sheet in [r#"{"course":"Wende"}"#, r#"{"course":"Wende","part":9}"#] {
+            let body = export_body(out.path(), &format!(r#","sheets":[{sheet}]"#));
+            let (code, answer) = post_json(&run, "/api/export", &body);
+            assert_eq!(code, 422, "{answer}");
+        }
+        for rest in [
+            r#","sheets":[{"part":1}]"#,
+            r#","sheets":["Wende-1"]"#,
+            r#","sheets":[{"course":"Wende","part":1,"name":"x"}]"#,
+            r#","courses":["Wende-1"]"#,
+        ] {
+            let (code, answer) = post_json(&run, "/api/export", &export_body(out.path(), rest));
+            assert_eq!(code, 400, "{rest}: {answer}");
+        }
+        assert!(pdfs(out.path()).is_empty());
+        for (name, rest) in [
+            ("assign_mask", ""),
+            ("set_description_placement", r#","at":"auto""#),
+            ("set_description_placement", r#","dx_mm":1,"dy_mm":1"#),
+            ("mask_window", r#","assign":true"#),
+            ("mask_corridor", r#","points":"0,0;5,5","assign":true"#),
+            (
+                "numbers_accept",
+                r#","control":"31","scope":"sheet","direction":0,"gap":1"#,
+            ),
+        ] {
+            let said = refused_with(
+                &run,
+                name,
+                &format!(r#"{{"course":"Wende","part":3{rest}}}"#),
+            );
+            assert!(said.contains("Wende-3"), "{name}: {said}");
+            let revision = revision_of(&run);
+            for key in [
+                r#""part":1"#,
+                r#""course":"Wende","part":"1""#,
+                r#""course":7"#,
+            ] {
+                let body = format!("{{{key}{rest}}}");
+                let path = format!("/api/op/{name}");
+                let (code, answer) = write(&run, &path, Some(&revision), &body);
+                assert_eq!(code, 400, "{name} {body}: {answer}");
+            }
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        // The course file changes under the page: `Wende` has another name, `Wechsel-2` prints no more.
+        preview_of(&run, "course=Wende&part=2");
+        rename_course(dir.path(), "Wende", "Andere");
+        let said = refused_with(&run, "assign_mask", r#"{"course":"Wende","part":2}"#);
+        assert!(said.contains("Wende-2"), "{said}");
+        assert_eq!(get(&run, "/api/preview?course=Wende&part=2").0, 422);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        finish(run);
+    }
+
+    #[test]
+    fn two_courses_of_one_name_have_keys_that_differ() {
+        use serde_json::json;
+        let dir = parts_project("");
+        rename_course(dir.path(), "Dreifach", "Wende");
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let listed = listed(&run);
+        for (at, (_, key)) in listed.iter().enumerate() {
+            assert!(!listed[..at].iter().any(|(_, k)| k == key), "{key}");
+        }
+        assert_eq!(
+            listed[4].1,
+            json!({ "course": "Wende", "part": 1, "twin": 1 })
+        );
+        let first = preview_of(&run, "course=Wende&part=1");
+        let second = preview_of(&run, "course=Wende&part=1&twin=1");
+        assert_ne!(first["svg"], second["svg"]);
+        finish(run);
+    }
+
+    #[test]
+    fn moving_the_description_of_a_part_writes_its_row_alone_and_undo_restores_the_file() {
+        use freemapper_print::project::{DescriptionAt, DescriptionFallback};
+        let course_row =
+            "[[description_placements]]\ncourse = \"Wende\"\nat = \"auto\"\nfallback = \"omit\"\n";
+        for rows_before in ["", course_row] {
+            let dir = parts_project(rows_before);
+            let file = dir.path().join("freemapper-print.toml");
+            let original = std::fs::read(&file).unwrap();
+            let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+            let front = preview_of(&run, "course=Wende&part=1");
+            let back = preview_of(&run, "course=Wende&part=2");
+            let inherited = !rows_before.is_empty();
+            assert_eq!(back["description"]["row_of_course"], inherited, "{back}");
+            op(
+                &run,
+                "set_description_placement",
+                r#"{"course":"Wende","part":2,"dx_mm":-3.0,"dy_mm":2.5}"#,
+            );
+            let moved = std::fs::read(&file).unwrap();
+            let written = rows(dir.path());
+            assert_eq!(written.len(), usize::from(inherited) + 1);
+            let own = written.last().unwrap();
+            assert_eq!((own.course.as_str(), own.part), ("Wende", Some(2)));
+            assert!(matches!(own.at, DescriptionAt::Fixed(_)));
+            if inherited {
+                // The row of the course stays, and the new one starts from it.
+                assert_eq!(
+                    (written[0].part, written[0].at),
+                    (None, DescriptionAt::Auto)
+                );
+                assert_eq!(own.fallback, DescriptionFallback::Omit);
+            }
+            let now = preview_of(&run, "course=Wende&part=2");
+            assert_eq!(now["description"]["row_of_course"], false);
+            assert_shifted(
+                &rect_of(&back["description"]),
+                &rect_of(&now["description"]),
+                -3.0,
+                2.5,
+            );
+            assert_eq!(preview_of(&run, "course=Wende&part=1")["svg"], front["svg"]);
+            assert_eq!(undo_or_redo(&run, "undo", &revision_of(&run)).0, 200);
+            assert_eq!(std::fs::read(&file).unwrap(), original);
+            assert_eq!(undo_or_redo(&run, "redo", &revision_of(&run)).0, 200);
+            assert_eq!(std::fs::read(&file).unwrap(), moved);
+            finish(run);
+        }
+    }
+
+    #[test]
+    fn a_part_named_like_a_course_is_edited_through_its_key() {
+        let dir = parts_project("");
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let real = preview_of(&run, "course=Wechsel-2");
+        let part = preview_of(&run, "course=Wechsel&part=2");
+        let control = part["numbers"][0]["control"].as_str().unwrap().to_owned();
+        let centre = &part["numbers"][0]["centre_mm"];
+        op(
+            &run,
+            "set_description_placement",
+            r#"{"course":"Wechsel","part":2,"dx_mm":-1.0,"dy_mm":1.0}"#,
+        );
+        op(
+            &run,
+            "numbers_accept",
+            &format!(
+                r#"{{"course":"Wechsel","part":2,"control":"{control}","scope":"sheet","to_page_mm":{centre}}}"#
+            ),
+        );
+        op(
+            &run,
+            "mask_window",
+            r#"{"course":"Wechsel","part":2,"id":"w","radius":8,"assign":true}"#,
+        );
+        let project = project_of(dir.path());
+        let placed = &project.description_placements;
+        assert_eq!(
+            (placed[0].course.as_str(), placed[0].part),
+            ("Wechsel", Some(2))
+        );
+        let number = &project.numbers[0];
+        assert_eq!(
+            (number.course.as_deref(), number.part),
+            (Some("Wechsel"), Some(2))
+        );
+        let row = &project.assignments[0];
+        assert_eq!(
+            (row.course.as_str(), row.part, row.mask.as_deref()),
+            ("Wechsel", Some(2), Some("w"))
+        );
+        assert_eq!(
+            (
+                placed.len(),
+                project.numbers.len(),
+                project.assignments.len()
+            ),
+            (1, 1, 1)
+        );
+        assert_eq!(preview_of(&run, "course=Wechsel-2")["svg"], real["svg"]);
+        assert_ne!(
+            preview_of(&run, "course=Wechsel&part=2")["svg"],
+            part["svg"]
+        );
+        finish(run);
+    }
+
+    #[test]
+    fn the_mask_of_a_part_is_written_to_its_own_row() {
+        let mask = "[[masks]]\nid = \"m\"\npolygons = [[[[0.0, 0.0], [5.0, 0.0], [5.0, 5.0]]]]\n";
+        let row = "[[assignments]]\ncourse = \"Wende\"\nlayout = \"a4\"\nmask = \"m\"\n";
+        let dir = parts_project(&format!("{mask}{row}"));
+        let file = dir.path().join("freemapper-print.toml");
+        let original = std::fs::read(&file).unwrap();
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let part = |number: u32| {
+            let project = project_of(dir.path());
+            let key = freemapper_print::project::RowKey {
+                course: "Wende",
+                part: Some(number),
+            };
+            let own = project
+                .own_assignment(key)
+                .map(|a| (a.mask.clone(), a.no_mask));
+            (own, project.mask_id(key).map(str::to_owned))
+        };
+        let m = Some("m".to_owned());
+        assert_eq!(part(2), (None, m.clone()));
+        op(&run, "assign_mask", r#"{"course":"Wende","part":2}"#);
+        assert_eq!(part(2), (Some((None, true)), None));
+        assert_eq!(part(1), (None, m.clone()));
+        op(
+            &run,
+            "assign_mask",
+            r#"{"course":"Wende","part":2,"mask":"m"}"#,
+        );
+        assert_eq!(part(2), (Some((m.clone(), false)), m.clone()));
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("no_mask"));
+        // A corridor for part 1, whose mask is the one of the course until now.
+        op(
+            &run,
+            "mask_corridor",
+            r#"{"course":"Wende","part":1,"id":"c","points":"0,0;20,20","assign":true}"#,
+        );
+        let c = Some("c".to_owned());
+        assert_eq!(part(1), (Some((c.clone(), false)), c));
+        let project = project_of(dir.path());
+        assert_eq!(
+            (
+                project.assignments[0].part,
+                project.assignments[0].mask.clone()
+            ),
+            (None, m)
+        );
+        for _ in 0..3 {
+            assert_eq!(undo_or_redo(&run, "undo", &revision_of(&run)).0, 200);
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+        finish(run);
+    }
+
+    #[test]
+    fn an_export_of_a_sheet_writes_the_sheet_of_its_key() {
+        use crate::ops::export::{ExportArgs, export};
+        let exported = |dir: &std::path::Path, sheet: &str| {
+            let out = tempfile::tempdir().unwrap();
+            let run = start_on(dir.to_path_buf(), true, Some("en"));
+            let body = export_body(out.path(), &format!(r#","sheets":[{sheet}]"#));
+            let (code, answer) = post_json(&run, "/api/export", &body);
+            assert_eq!(code, 200, "{answer}");
+            finish(run);
+            let names = pdfs(out.path());
+            assert_eq!(names.len(), 1, "{names:?}");
+            (
+                names[0].clone(),
+                std::fs::read(out.path().join(&names[0])).unwrap(),
+            )
+        };
+        // Variation A of `Gabel` beside a course with forks named `Gabel A`.
+        let dir = forks_with_one_name();
+        let out = tempfile::tempdir().unwrap();
+        let args = ExportArgs {
+            project: dir.path().to_path_buf(),
+            courses: vec!["Gabel".into()],
+            variants: vec!["A".into()],
+            out_dir: Some(out.path().to_path_buf()),
+            ..Default::default()
+        };
+        export(&args, &mut |_| std::ops::ControlFlow::Continue(())).unwrap();
+        let want = std::fs::read(out.path().join("Gabel A.pdf")).unwrap();
+        let (name, pdf) = exported(dir.path(), r#"{"course":"Gabel","code":"A"}"#);
+        assert_eq!(name, "Gabel A.pdf");
+        assert!(pdf == want, "another sheet was exported");
+        // Part 2 of `Wechsel` beside the course `Wechsel-2`.
+        let dir = parts_project("");
+        let part = exported(dir.path(), r#"{"course":"Wechsel","part":2}"#);
+        let real = exported(dir.path(), r#"{"course":"Wechsel-2"}"#);
+        assert_ne!(part.0, real.0);
+        assert!(part.1 != real.1);
+        // One side of a map flip alone.
+        let side = exported(dir.path(), r#"{"course":"Wende","part":2}"#);
+        assert_eq!(side.0, "Wende-2.pdf");
+        assert_eq!(crate::ops::testing::page_count(&side.1), 1);
+    }
+
+    #[test]
+    fn both_sides_of_a_map_flip_show_the_page_that_export_prints() {
+        // On its own, part 1 (west of the map) would turn to landscape.
+        let rows = "[[layouts]]\nid = \"west\"\nmap_frame = { centre_map_mm = [-200.0, 0.0] }\n\
+                    [[layouts]]\nid = \"north\"\nmap_frame = { centre_map_mm = [0.0, 200.0] }\n\
+                    [[assignments]]\ncourse = \"Wende\"\npart = 1\nlayout = \"west\"\n\
+                    [[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"north\"\n";
+        let dir = parts_project(rows);
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let portrait = serde_json::json!([210.0, 297.0]);
+        for query in [
+            "part=1",
+            "part=2",
+            "part=1&layout=west",
+            "part=2&layout=north",
+        ] {
+            let shown = preview_of(&run, &format!("course=Wende&{query}"));
+            assert_eq!(shown["page_mm"], portrait, "{query}");
+        }
         finish(run);
     }
 

@@ -5,17 +5,20 @@
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
+use freemapper_print::course::Course;
+use freemapper_print::courses::LoadedCourses;
 use freemapper_print::export::{
     ExportedCourse, SelectError, export_courses, export_courses_single_file, export_layouts,
     name_written_files, select_for_run, select_layouts, single_file_path,
 };
+use freemapper_print::omap::MapCoord;
 use freemapper_print::output;
 use freemapper_print::project::LoadedProject;
 use freemapper_print::sheet::course_event_notes;
 use serde::Serialize;
 
 use super::check::file_notices;
-use super::{Notice, OpError, Sheet, load_project, read_courses_with, read_map};
+use super::{Notice, OpError, Sheet, SheetKey, load_project, read_courses_with, read_map};
 
 /// What to export.
 #[derive(Debug, Clone, Default)]
@@ -28,6 +31,8 @@ pub struct ExportArgs {
     /// Course names; empty for every course. Needs a course file. A course with forks or loops selects its chosen
     /// variations, `<course> <code>` one variation.
     pub courses: Vec<String>,
+    /// Exactly these sheets, by their keys, in the order of the event; not together with `layouts` or `courses`.
+    pub sheets: Vec<SheetKey>,
     /// Variation codes of the one course in `courses`; they replace the project's choice for this export.
     pub variants: Vec<String>,
     /// All courses as the pages of one PDF. Needs a course file.
@@ -133,10 +138,11 @@ pub fn export(
     } else {
         None
     };
-    if read.is_none() && (!args.courses.is_empty() || args.single_file) {
+    if read.is_none() && (!args.courses.is_empty() || !args.sheets.is_empty() || args.single_file) {
         return Err(OpError::ExportNeedsCourseFile);
     }
     let selected = match &read {
+        Some((courses, _)) if !args.sheets.is_empty() => Some(sheets_of(courses, &args.sheets)?),
         Some((courses, selection)) => {
             Some(select_for_run(courses, selection).map_err(|err| match err {
                 SelectError::Unknown(unknown) => OpError::UnknownCourse {
@@ -277,6 +283,22 @@ pub fn export(
         pages,
         files,
     })
+}
+
+/// The courses of the event with `keys`, each once, in the order of the event.
+fn sheets_of<'a>(
+    courses: &'a LoadedCourses,
+    keys: &[SheetKey],
+) -> Result<Vec<&'a Course<MapCoord>>, OpError> {
+    let all = SheetKey::all(courses);
+    if let Some(gone) = keys.iter().find(|key| !all.contains(key)) {
+        return Err(gone.missing());
+    }
+    let sheets = courses.event.courses.iter().zip(&all);
+    Ok(sheets
+        .filter(|(_, key)| keys.contains(key))
+        .map(|(course, _)| course)
+        .collect())
 }
 
 /// The output folder: `given`, which must exist, else `out` next to the project file, created if missing. A

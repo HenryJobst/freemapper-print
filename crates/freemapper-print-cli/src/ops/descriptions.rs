@@ -23,8 +23,8 @@ pub use freemapper_print::project::Change;
 
 use super::edit::edit_error;
 use super::{
-    Notice, OpError, load_project, part_fields, read_courses, read_courses_for, read_map,
-    settings_course, sheet_course, unknown_course,
+    CourseRef, Notice, OpError, load_project, part_fields, read_courses, read_courses_for,
+    read_map, sheet_course, unknown_course,
 };
 
 /// Where a description goes, as `set` takes it.
@@ -83,7 +83,7 @@ pub fn parse_at(text: &str) -> Option<AtSpec> {
 pub struct DescriptionArgs {
     /// The project file or its folder.
     pub project: PathBuf,
-    pub course: String,
+    pub course: CourseRef,
     pub at: Option<AtSpec>,
     pub fallback: Option<DescriptionFallback>,
     pub cell_mm: Option<f64>,
@@ -254,11 +254,11 @@ fn write_row(
 pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
+    let Some(courses) = args.course.read(&loaded, &map)? else {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
     // A variation has no row of its own: the row of its course with forks or loops places its box.
-    let key = settings_course(&courses, &args.course)?;
+    let key = args.course.rows(&courses)?;
     check_cell(args.cell_mm)?;
     if args
         .columns

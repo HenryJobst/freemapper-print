@@ -13,16 +13,14 @@ use freemapper_print::project::{self, LayoutSpec, LoadedProject, RowKey};
 use serde::Serialize;
 use serde::ser::SerializeStruct;
 
-use super::{
-    OpError, OwnedRowKey, load_project, read_courses_for, read_map, settings_course, sheet_course,
-};
+use super::{CourseRef, OpError, OwnedRowKey, load_project, read_map};
 
 /// What `masks window` takes.
 #[derive(Debug, Clone, Default)]
 pub struct WindowArgs {
     /// The project file or its folder.
     pub project: PathBuf,
-    pub course: String,
+    pub course: CourseRef,
     /// The controls that get a window, as a list or range (`31,32` or `2-5`); `None` for all.
     pub controls: Option<String>,
     /// The radius of each window (print mm); `None` for the default.
@@ -55,7 +53,7 @@ pub struct CorridorArgs {
     /// Assign the mask to `course`.
     pub assign: bool,
     /// The course whose layout gives the print scale (and that `assign` assigns the mask to).
-    pub course: Option<String>,
+    pub course: Option<CourseRef>,
 }
 
 /// The course or part and the layout a new mask was assigned to.
@@ -158,10 +156,10 @@ pub fn window(
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
     // A variation the project does not choose gets its sheet for this run.
-    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
+    let Some(courses) = args.course.read(&loaded, &map)? else {
         return Err(OpError::MasksNeedCourseFile);
     };
-    let course = sheet_course(&courses, &args.course)?;
+    let course = args.course.sheet(&courses)?;
     let build_error = |error| OpError::Build {
         error,
         course: course.name.clone(),
@@ -279,12 +277,12 @@ pub fn corridor(
     let scale_of = |l: &LayoutSpec| l.print_scale.unwrap_or(map_scale);
     // The width is print mm, so it needs the print scale: the course's layout, or the one all layouts share.
     let (key, layout) = match &args.course {
-        Some(name) => {
-            let Some(courses) = read_courses_for(&loaded, &map, name)? else {
+        Some(course) => {
+            let Some(courses) = course.read(&loaded, &map)? else {
                 return Err(OpError::MasksNeedCourseFile);
             };
             // The width follows the layout of the row that `--assign` writes.
-            let key = settings_course(&courses, name)?;
+            let key = course.rows(&courses)?;
             let layout = layout_for(&loaded.project, key.key()).0;
             (Some(key), layout)
         }

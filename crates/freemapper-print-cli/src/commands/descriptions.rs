@@ -18,7 +18,7 @@ pub(crate) fn numbers_accept(texts: &Texts, args: &AcceptArgs) -> anyhow::Result
     use ops::numbers::AcceptScope;
     let result = ops::numbers::accept(&ops::numbers::AcceptArgs {
         project: args.project.clone(),
-        course: args.course.clone(),
+        course: args.course.as_str().into(),
         control: args.control.clone(),
         // clap takes exactly one of `--sheet` and `--layout-wide`.
         scope: if args.sheet {
@@ -98,7 +98,7 @@ pub(crate) fn descriptions_set(texts: &Texts, args: &DescriptionsSetArgs) -> any
     };
     let result = ops::descriptions::set(&ops::descriptions::DescriptionArgs {
         project: args.project.clone(),
-        course: args.course.clone(),
+        course: args.course.as_str().into(),
         at,
         fallback: args.fallback.map(Into::into),
         cell_mm: args.cell_mm,

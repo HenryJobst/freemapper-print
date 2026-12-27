@@ -4,6 +4,7 @@
 // The server does the work (`mask_window`, `mask_corridor`, `assign_mask`); nothing here decides a rule.
 import { t } from "../suite/texts.js";
 import * as sheet from "./sheet.js";
+import { keyFields, keyText, maskSetting, sheetLabel } from "./keys.js";
 import { make, row, select, numberInput, read, fail, clear } from "./forms.js";
 
 // The state of the mode on screen. `points` is the corridor line drawn so far, in page mm (y down).
@@ -18,14 +19,40 @@ export const dirty = () =>
   (tool.mode === "window" && codesOf(tool.form.controls.input).length > 0);
 
 function courseOptions(host, withNone) {
-  const options = host.info().courses.map((c) => [c.name, c.name]);
+  const options = host.info().courses.map((c) => [keyText(c.key), sheetLabel(host.info(), c)]);
   return withNone ? [["", t("editor-mask-no-course")], ...options] : options;
 }
 
-// A course that prints with a mask already keeps it: the program never replaces one, so assigning is off then.
+// Below the course select: for a part, what the form writes and which mask it prints with now. `labels` are the texts of
+// the form that name the course, each { node, course, part } with the two text ids. Returns the hint and `set`, which
+// writes it again.
+function partHint(host, course, labels) {
+  const hint = make("p", { class: "hint", id: "mask-part", role: "status", "aria-live": "polite" });
+  const set = () => {
+    const key = keyFields(course.input.value);
+    hint.hidden = !key.part;
+    for (const { node, course: ofCourse, part } of labels) node.textContent = t(key.part ? part : ofCourse);
+    if (!key.part) return;
+    const { mask, own } = maskSetting(host.info(), key);
+    const applies = t(key.code ? "editor-part-applies-variations" : "editor-part-applies", { part: String(key.part), course: key.course });
+    const now = own
+      ? t(mask ? "editor-part-mask-own" : "editor-part-mask-off", { mask: mask ?? "" })
+      : t(mask ? "editor-part-mask-inherited" : "editor-part-mask-none", { mask: mask ?? "" });
+    hint.textContent = `${applies} ${now}`;
+  };
+  course.input.addEventListener("change", set);
+  set();
+  return { hint, set };
+}
+
+const assignLabel = (assign) => [
+  { node: assign.row.querySelector("label"), course: "editor-mask-assign", part: "editor-mask-assign-part" },
+];
+
+// A course or part whose row has a mask setting keeps it: the program never replaces one, so assigning is off then.
 function assignDefault(host, course, box) {
   const set = () => {
-    const taken = host.info().assignments.some((a) => a.course === course.input.value && a.mask);
+    const taken = course.input.value && maskSetting(host.info(), keyFields(course.input.value)).own;
     box.input.checked = !taken && Boolean(course.input.value);
   };
   course.input.addEventListener("change", set);
@@ -88,12 +115,14 @@ function windowForm(host) {
   const id = row(t("editor-mask-id"), make("input", { type: "text", autocomplete: "off" }));
   const assign = row(t("editor-mask-assign"), make("input", { type: "checkbox", checked: true }));
   assignDefault(host, course, assign);
+  const { hint: part } = partHint(host, course, assignLabel(assign));
   controls.input.addEventListener("input", redraw);
   const fields = [radius, gap];
   const form = make("form", { class: "props-form", novalidate: true }, [
     make("h3", { text: t("editor-mask-window-heading") }),
     hint(),
     course.row,
+    part,
     controls.row,
     controlsHint,
     radius.row,
@@ -111,7 +140,7 @@ function windowForm(host) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     clear(fields);
-    const body = { course: course.input.value, assign: assign.input.checked };
+    const body = { ...keyFields(course.input.value), assign: assign.input.checked };
     if (controls.input.value.trim()) body.controls = controls.input.value.trim();
     const mm = read(radius.input);
     if (mm !== null && !Number.isFinite(mm)) return fail(radius, t("editor-form-number-error"));
@@ -143,11 +172,13 @@ function corridorForm(host) {
   const id = row(t("editor-mask-id"), make("input", { type: "text", autocomplete: "off" }));
   const assign = row(t("editor-mask-assign"), make("input", { type: "checkbox", checked: true }));
   assignDefault(host, course, assign);
+  const { hint: part } = partHint(host, course, assignLabel(assign));
   const form = make("form", { class: "props-form", novalidate: true }, [
     make("h3", { text: t("editor-mask-corridor-heading") }),
     hint(),
     status,
     course.row,
+    part,
     typed.row,
     typedHint,
     width.row,
@@ -166,8 +197,7 @@ function corridorForm(host) {
   const submit = async () => {
     clear([typed, width]);
     const text = typed.input.value.trim();
-    const body = { course: course.input.value || null };
-    if (!body.course) delete body.course;
+    const body = keyFields(course.input.value);
     if (text) body.points = text;
     else if (tool.points.length >= 2) {
       body.page_points_mm = tool.points;
@@ -256,19 +286,25 @@ export function cancel() {
 // The panel of a mask in the tree: the course that prints with it, or none.
 export function assignForm(host, mask) {
   const course = row(t("editor-field-course"), select(courseOptions(host, false), host.course()));
+  if (!host.info().courses.length) return null;
+  const assign = make("button", { type: "submit" });
+  const unassign = make("button", { type: "button", id: "mask-unassign" });
+  const part = partHint(host, course, [
+    { node: assign, course: "editor-mask-assign-button", part: "editor-mask-assign-button-part" },
+    { node: unassign, course: "editor-mask-unassign", part: "editor-mask-unassign-part" },
+  ]);
+  // The form stays open after a change, so it says what holds now.
+  const write = (body) => host.write("assign_mask", { ...keyFields(course.input.value), ...body }).then(part.set);
   const form = make("form", { class: "props-form", novalidate: true }, [
     make("h3", { text: t("editor-mask-assign-heading", { id: mask.id }) }),
     course.row,
-    buttons(
-      make("button", { type: "submit", text: t("editor-mask-assign-button") }),
-      make("button", { type: "button", id: "mask-unassign", text: t("editor-mask-unassign") }),
-    ),
+    part.hint,
+    buttons(assign, unassign),
   ]);
-  if (!host.info().courses.length) return null;
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    host.write("assign_mask", { course: course.input.value, mask: mask.id });
+    write({ mask: mask.id });
   });
-  form.querySelector("#mask-unassign").addEventListener("click", () => host.write("assign_mask", { course: course.input.value }));
+  unassign.addEventListener("click", () => write({}));
   return form;
 }

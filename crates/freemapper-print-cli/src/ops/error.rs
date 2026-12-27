@@ -51,6 +51,8 @@ pub enum OpError {
     UnknownLayout { id: String, known: Vec<String> },
     /// A course name the course file does not have (usage).
     UnknownCourse { name: String, known: Vec<String> },
+    /// The key of a sheet that the project does not print (any more); `name` is the name it would have.
+    NoSheet { name: String },
     /// The courses and variants of the command line do not go together, or name a code the course lacks (usage).
     Selection(freemapper_print::variations::SelectionError),
     /// The selection names a course with forks or loops of which no variation is chosen (usage). `first_codes`

@@ -6,7 +6,8 @@ import { loadTexts, t, tn } from "../suite/texts.js";
 import { buildTree } from "../suite/tree.js";
 import { say, showBanner, clearBanner } from "../suite/status.js";
 import * as sheet from "./sheet.js";
-import { descriptionForm, elementForm, layoutForm } from "./forms.js";
+import { descriptionForm, elementForm, layoutForm, otherLayoutHint } from "./forms.js";
+import { assignmentOf, courseOf, keyFields, keyText, maskSetting, sheetLabel } from "./keys.js";
 import * as masks from "./masks.js";
 import * as numbers from "./numbers.js";
 import * as exporter from "./exporter.js";
@@ -23,6 +24,7 @@ function randomId() {
 
 const state = {
   info: null,
+  // The key of the course sheet chosen, as a text (keys.js); empty for a layout without a course.
   course: "",
   layout: "",
   revision: null,
@@ -32,7 +34,7 @@ const state = {
   // with a random id, so the numbers of another tab or of an earlier load never outdate this page's requests.
   request: 0,
   pageId: randomId(),
-  // The course and layout of the sheet on screen, which a click is resolved against.
+  // The course (its key text) and layout of the sheet on screen, which a click is resolved against.
   shown: { course: "", layout: "" },
   sources: null,
   texts: false,
@@ -73,7 +75,7 @@ const host = {
   numbers: () => state.numbers,
   write: (name, body) => write(name, body),
   pick: async (at) => {
-    const answer = await post("api/hit", { course: state.shown.course, layout: state.shown.layout, x_mm: at.x, y_mm: at.y });
+    const answer = await post("api/hit", { ...keyFields(state.shown.course), layout: state.shown.layout, x_mm: at.x, y_mm: at.y });
     return answer.ok ? answer.data : null;
   },
   say: (id) => say(id),
@@ -177,15 +179,38 @@ function treeGroups() {
     groups.push({
       id: "assignments",
       label: t("editor-tree-assignments"),
-      items: info.assignments.map((a) => ({
-        key: `assignment:${a.course}`,
-        label: a.mask
-          ? t("editor-assignment-item-mask", { course: a.course, layout: a.layout, mask: a.mask })
-          : t("editor-assignment-item", { course: a.course, layout: a.layout }),
-      })),
+      items: [...info.assignments, ...inheritingParts()].map((a) => ({ key: assignmentKey(a), label: assignmentLabel(a) })),
     });
   }
   return groups;
+}
+
+// The parts whose course has an assignment row and which have none themselves, each once: { course, part, layout }. The
+// row of the course applies to them.
+function inheritingParts() {
+  const info = state.info;
+  const found = new Map();
+  for (const { key, layout } of info.courses) {
+    if (!key.part || assignmentOf(info, key.course, key.part) || !assignmentOf(info, key.course)) continue;
+    const row = { course: key.course, part: key.part, layout, inherits: true };
+    found.set(assignmentKey(row), row);
+  }
+  return [...found.values()];
+}
+
+const assignmentKey = (a) => `assignment:${encodeURIComponent(a.course)}${a.part ? `@${a.part}` : ""}`;
+
+function assignmentLabel(a) {
+  const course = a.part ? t("editor-assignment-part", { course: a.course, part: String(a.part) }) : a.course;
+  if (a.inherits) return t("editor-assignment-item-inherited", { course, layout: a.layout });
+  if (a.mask) return t("editor-assignment-item-mask", { course, layout: a.layout, mask: a.mask });
+  return t(a.no_mask ? "editor-assignment-item-no-mask" : "editor-assignment-item", { course, layout: a.layout });
+}
+
+// The assignment of a tree key, and the course sheet it is for: none for a course that prints in parts or variations.
+function assignmentAt(key) {
+  const row = [...state.info.assignments, ...inheritingParts()].find((a) => assignmentKey(a) === key);
+  return { row, course: courseOf(state.info, keyText(row)) };
 }
 
 // A list of label/value rows in the properties pane.
@@ -204,9 +229,13 @@ function showProps(rows) {
 function propsFor(key) {
   const info = state.info;
   const [type, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  if (type !== "element") {
+    // The pane shows something else now; a change made there must not bring the form of the element back.
+    state.selected = null;
+    refreshOutline();
+  }
   if (type === "layout") {
     const spec = state.spec.layouts.find((l) => l.id === id);
-    state.selected = null;
     if (spec) {
       $("props").replaceChildren(layoutForm(spec, (body) => write("set_layout", body)), framesSection());
     }
@@ -223,13 +252,14 @@ function propsFor(key) {
     if (at < 0) selectElement(decodeURIComponent(id), null);
     else selectElement(decodeURIComponent(id.slice(0, at)), decodeURIComponent(id.slice(at + 1)));
   } else if (type === "assignment") {
-    const a = info.assignments.find((x) => x.course === id);
-    const course = info.courses.find((c) => c.name === id);
-    const rows = [
-      [t("editor-field-course"), a.course],
-      [t("editor-field-layout"), a.layout],
-    ];
-    if (a.mask) rows.push([t("editor-field-masks"), a.mask]);
+    const { row: a, course } = assignmentAt(key);
+    const inherited = (value) => t("editor-value-from-course", { value });
+    const { mask, own } = maskSetting(info, a);
+    const rows = [[t("editor-field-course"), a.course]];
+    if (a.part) rows.push([t("editor-field-part"), a.part]);
+    rows.push([t("editor-field-layout"), a.inherits ? inherited(a.layout) : a.layout]);
+    if (a.no_mask) rows.push([t("editor-field-masks"), t("editor-value-no-mask")]);
+    else if (mask) rows.push([t("editor-field-masks"), own ? mask : inherited(mask)]);
     if (course) rows.push([t("editor-field-controls"), course.controls]);
     showProps(rows);
   } else if (type === "source") {
@@ -246,8 +276,8 @@ function fillSelects() {
   courseSelect.replaceChildren(none);
   for (const course of info.courses) {
     const option = document.createElement("option");
-    option.value = course.name;
-    option.textContent = course.name;
+    option.value = keyText(course.key);
+    option.textContent = sheetLabel(info, course);
     courseSelect.append(option);
   }
   const noCourses = info.courses.length === 0;
@@ -286,7 +316,7 @@ function renderNotes(notes) {
 async function showSheet() {
   const request = ++state.request;
   say("editor-sheet-loading");
-  const query = new URLSearchParams({ course: state.course, layout: state.layout, rev: String(request), page: state.pageId });
+  const query = new URLSearchParams({ ...keyFields(state.course), layout: state.layout, rev: String(request), page: state.pageId });
   let answer;
   try {
     answer = await get(`api/preview?${query}`);
@@ -304,7 +334,7 @@ async function showSheet() {
   clearBanner();
   const data = answer.data;
   state.svg = sheet.show($("sheet"), data.svg);
-  state.shown = { course: data.course ?? "", layout: data.layout ?? "" };
+  state.shown = { course: keyText(data.sheet), layout: data.layout ?? "" };
   state.elements = data.elements;
   state.description = data.description ?? null;
   state.pageMm = data.page_mm;
@@ -360,7 +390,8 @@ function selectElement(id, layout) {
   const heading = t("editor-pick-element", { id });
   const hadFocus = $("props").contains(document.activeElement);
   if (description) {
-    $("props").replaceChildren(descriptionForm(state.description, (body) => write("set_description_placement", body)));
+    const key = keyFields(state.shown.course);
+    $("props").replaceChildren(descriptionForm(state.description, (body) => write("set_description_placement", { ...key, ...body })));
   } else {
     $("props").replaceChildren(elementForm(spec, layout, heading, (body) => write("set_element", body)));
   }
@@ -373,7 +404,7 @@ function selectElement(id, layout) {
 
 async function pick(at) {
   if (!state.svg) return;
-  const answer = await post("api/hit", { course: state.shown.course, layout: state.shown.layout, x_mm: at.x, y_mm: at.y });
+  const answer = await post("api/hit", { ...keyFields(state.shown.course), layout: state.shown.layout, x_mm: at.x, y_mm: at.y });
   if (!answer.ok) return;
   const { kind, id } = answer.data;
   if (!kind) {
@@ -430,14 +461,15 @@ function numberAt(at) {
 
 // Asks where the correction applies, then sends the drop point; the server works out direction and gap.
 async function dropNumber(number, at) {
+  const { course, layout } = state.shown;
   const scope = await numbers.askScope(number.control);
   if (!scope) {
     masks.redraw();
     return;
   }
   await write("numbers_accept", {
-    course: state.shown.course,
-    layout: state.shown.layout,
+    ...keyFields(course),
+    layout,
     control: number.control,
     scope,
     to_page_mm: [at.x, at.y],
@@ -447,8 +479,9 @@ async function dropNumber(number, at) {
 
 // The proposal of the check for one conflict, after the person said where it applies.
 async function acceptProposal(conflict) {
+  const key = keyFields(state.shown.course);
   const scope = await numbers.askScope(conflict.control);
-  if (scope) await write("numbers_accept", { course: conflict.course, control: conflict.control, scope });
+  if (scope) await write("numbers_accept", { ...key, control: conflict.control, scope });
 }
 
 const snap = (value) => Math.round(value / SNAP_MM) * SNAP_MM;
@@ -556,7 +589,7 @@ async function moveElement(id, dx, dy) {
   const description = isCourseDescription(id);
   if (description && !state.description.own_layout) {
     // The row's anchor belongs to the page of the course's own layout.
-    say(t("editor-description-hint-other-layout", { layout: state.description.layout }), true);
+    say(otherLayoutHint(state.description), true);
     return;
   }
   if (!description && ownerOf(id) === null && !(await confirmShared(id))) {
@@ -576,7 +609,7 @@ async function moveElement(id, dx, dy) {
     while (moves.waiting.length) {
       const next = moves.waiting.shift();
       const shift = { layout: next.layout, dx_mm: next.dx, dy_mm: next.dy };
-      if (next.description) await write("set_description_placement", { course: next.course, ...shift });
+      if (next.description) await write("set_description_placement", { ...keyFields(next.course), ...shift });
       else await write("move_element", { id: next.id, ...shift });
     }
   } finally {
@@ -620,9 +653,8 @@ async function onSelect(key) {
   state.treeApi?.setCurrent(key);
   if (key.startsWith("layout:")) choose("", key.slice("layout:".length));
   else if (key.startsWith("assignment:")) {
-    const course = key.slice("assignment:".length);
-    const known = state.info.courses.find((c) => c.name === course);
-    if (known) choose(course, known.layout);
+    const { course } = assignmentAt(key);
+    if (course) choose(keyText(course.key), course.layout);
   }
 }
 
@@ -676,7 +708,7 @@ async function start() {
   $("menu-export-single").addEventListener("click", () => exportDialog("single"));
   $("course-select").addEventListener("change", (e) => {
     const course = e.target.value;
-    const known = state.info.courses.find((c) => c.name === course);
+    const known = courseOf(state.info, course);
     choose(course, known ? known.layout : state.layout);
   });
   $("layout-select").addEventListener("change", (e) => choose($("course-select").value, e.target.value));
@@ -733,7 +765,7 @@ async function begin() {
 async function openEditor() {
   if (!(await loadProject())) return;
   const first = state.info.courses[0];
-  state.course = first ? first.name : "";
+  state.course = first ? keyText(first.key) : "";
   state.layout = first ? first.layout : (state.info.layouts[0]?.id ?? "");
   fillSelects();
   say("editor-status-ready");
@@ -813,7 +845,7 @@ function setHistory(canUndo, canRedo) {
 async function refresh() {
   if (!(await loadProject())) return;
   const info = state.info;
-  if (state.course && !info.courses.some((c) => c.name === state.course)) state.course = "";
+  if (state.course && !courseOf(info, state.course)) state.course = "";
   if (!info.layouts.some((l) => l.id === state.layout)) state.layout = info.layouts[0]?.id ?? "";
   fillSelects();
   await showSheet();
@@ -1073,8 +1105,9 @@ function exportDialog(kind) {
   const course = state.shown.course || state.course;
   const layout = state.shown.layout || state.layout;
   if (kind === "sheet") {
-    const body = course ? { courses: [course] } : { layouts: [layout] };
-    exporter.open(t("editor-export-what-sheet", { name: course || layout }), body);
+    const body = course ? { sheets: [keyFields(course)] } : { layouts: [layout] };
+    const known = courseOf(state.info, course);
+    exporter.open(t("editor-export-what-sheet", { name: known ? sheetLabel(state.info, known) : layout }), body);
   } else if (kind === "single") {
     exporter.open(t("editor-export-what-single"), { single_file: true });
   } else {

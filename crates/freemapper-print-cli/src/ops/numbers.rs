@@ -11,7 +11,7 @@ use freemapper_print::project::{self, LoadedProject};
 use freemapper_print::sheet::{LogoCache, SheetNote};
 use serde::Serialize;
 
-use super::{OpError, load_project, read_courses_for, read_map, sheet_course};
+use super::{CourseRef, OpError, load_project, read_map};
 
 /// Where a correction applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub enum AcceptScope {
 pub struct AcceptArgs {
     /// The project file or its folder.
     pub project: PathBuf,
-    pub course: String,
+    pub course: CourseRef,
     /// The control code.
     pub control: String,
     pub scope: AcceptScope,
@@ -71,10 +71,10 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
     // A variation the project does not choose gets its sheet for this run.
-    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
+    let Some(courses) = args.course.read(&loaded, &map)? else {
         return Err(OpError::NumbersNeedCourseFile);
     };
-    let course = sheet_course(&courses, &args.course)?;
+    let course = args.course.sheet(&courses)?;
     let mut known: Vec<String> = Vec::new();
     for stop in &course.stops {
         if !known.contains(&stop.control) {

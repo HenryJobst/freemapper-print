@@ -164,6 +164,14 @@ export function setup(lost) {
   });
 }
 
+// The name of a checked sheet; a part that shares it with another course also says what it is a part of.
+function sheetName(sheets, sheet) {
+  const shared = sheets.some((other) => other !== sheet && other.course === sheet.course);
+  return shared && sheet.part
+    ? t("editor-sheet-part", { name: sheet.course, part: String(sheet.part), course: sheet.base_course })
+    : sheet.course ?? sheet.layout;
+}
+
 // What `GET api/check` found, as one list for the notices pane.
 export async function check(notices) {
   say("editor-check-running");
@@ -184,7 +192,8 @@ export async function check(notices) {
   };
   add(t("editor-check-map-file"), data.map_file ?? []);
   add(t("editor-check-file"), data.course_file ?? []);
-  for (const sheet of [...data.courses, ...data.layouts]) add(sheet.course ?? sheet.layout, sheet.notes);
+  for (const sheet of data.courses) add(sheetName(data.courses, sheet), sheet.notes);
+  for (const sheet of data.layouts) add(sheet.layout, sheet.notes);
   notices.replaceChildren(summary, list);
   say(data.needs_attention ? "editor-check-attention" : "editor-check-clear");
   return null;

@@ -25,13 +25,13 @@ use super::edits::{self, EditError};
 use super::preview::{self, Drawn, PreviewError};
 use super::start_api::Current;
 use super::state::{History, Refusal};
-use crate::ops::{self, OpError};
+use crate::ops::{self, OpError, SheetKey};
 use crate::text::{Lang, TEXTS, Texts};
 
-/// A sheet drawn for the project file's revision and its sources' signature, a course and a layout.
+/// A sheet drawn for the project file's revision and its sources' signature, the key of a course sheet and a layout.
 struct Cached {
     stamp: Stamp,
-    course: Option<String>,
+    sheet: Option<SheetKey>,
     layout: Option<String>,
     drawn: Arc<Drawn>,
 }
@@ -205,7 +205,7 @@ impl Api {
         if current != claimed {
             return Done::Stale(current);
         }
-        let sheets = |course: Option<&str>, layout: Option<&str>| self.drawn_now(course, layout);
+        let sheets = |sheet: Option<&SheetKey>, layout: Option<&str>| self.drawn_now(sheet, layout);
         let result = match run(&self.project, args, lang, &sheets) {
             Ok(result) => result,
             Err(EditError::Form) => return Done::Form,
@@ -337,29 +337,29 @@ impl Api {
     fn cached(
         &self,
         stamp: &Stamp,
-        course: &Option<String>,
+        sheet: &Option<SheetKey>,
         layout: &Option<String>,
     ) -> Option<Arc<Drawn>> {
         let last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         last.as_ref()
-            .filter(|hit| hit.stamp == *stamp && hit.course == *course && hit.layout == *layout)
+            .filter(|hit| hit.stamp == *stamp && hit.sheet == *sheet && hit.layout == *layout)
             .map(|hit| Arc::clone(&hit.drawn))
     }
 
-    /// The sheet for `course` and `layout`, drawn again only when the project file, its sources or the choice
+    /// The sheet for `sheet` and `layout`, drawn again only when the project file, its sources or the choice
     /// changed. One sheet is drawn at a time. `ask` names the page and its request number: a request that a
     /// newer one of the same page has outdated, when it comes to the front of the queue or when its sheet is
     /// done, gives `None`; a sheet drawn for an outdated request is answered but not kept, so the cache never falls
     /// back to an older choice.
     fn drawn(
         &self,
-        course: Option<&str>,
+        sheet: Option<&SheetKey>,
         layout: Option<&str>,
         ask: Option<(&str, u64)>,
     ) -> Result<Option<Arc<Drawn>>, OpError> {
         let stamp = self.stamp()?;
-        let (course, layout) = (course.map(str::to_owned), layout.map(str::to_owned));
-        if let Some(hit) = self.cached(&stamp, &course, &layout) {
+        let (sheet, layout) = (sheet.cloned(), layout.map(str::to_owned));
+        if let Some(hit) = self.cached(&stamp, &sheet, &layout) {
             return Ok(Some(hit));
         }
         #[cfg(test)]
@@ -381,7 +381,7 @@ impl Api {
         if self.superseded(ask) {
             return Ok(None);
         }
-        if let Some(hit) = self.cached(&stamp, &course, &layout) {
+        if let Some(hit) = self.cached(&stamp, &sheet, &layout) {
             return Ok(Some(hit));
         }
         #[cfg(test)]
@@ -394,13 +394,13 @@ impl Api {
         }
         let drawn = Arc::new(preview::draw(
             &self.project,
-            course.as_deref(),
+            sheet.as_ref(),
             layout.as_deref(),
         )?);
         if !self.superseded(ask) {
             *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(Cached {
                 stamp,
-                course,
+                sheet,
                 layout,
                 drawn: Arc::clone(&drawn),
             });
@@ -409,9 +409,13 @@ impl Api {
     }
 
     /// The sheet for a request without a number (a click, an edit): never outdated.
-    fn drawn_now(&self, course: Option<&str>, layout: Option<&str>) -> Result<Arc<Drawn>, OpError> {
+    fn drawn_now(
+        &self,
+        sheet: Option<&SheetKey>,
+        layout: Option<&str>,
+    ) -> Result<Arc<Drawn>, OpError> {
         Ok(self
-            .drawn(course, layout, None)?
+            .drawn(sheet, layout, None)?
             .expect("a request without a number is never superseded"))
     }
 }
@@ -494,7 +498,8 @@ pub(super) async fn get_revision(Current(api): Current, headers: HeaderMap) -> R
     }
 }
 
-/// `GET api/project`: `{ lang, revision, ...ProjectInfo }`, without the file's path.
+/// `GET api/project`: `{ lang, revision, ...ProjectInfo }`, without the file's path; each course has the `key` of its
+/// sheet.
 pub(super) async fn get_project(Current(api): Current, headers: HeaderMap) -> Response {
     let lang = api.lang(&headers);
     let project = api.project.clone();
@@ -504,6 +509,11 @@ pub(super) async fn get_project(Current(api): Current, headers: HeaderMap) -> Re
             project: api.project.clone(),
         })?;
         let mut value = serde_json::to_value(&info).expect("a project description serialises");
+        // The page asks for a sheet by its key; two sheets may have one name.
+        for (at, course) in info.courses.iter().enumerate() {
+            value["courses"][at]["key"] =
+                serde_json::to_value(&course.key).expect("a sheet key serialises");
+        }
         let object = value
             .as_object_mut()
             .expect("a project description is an object");
@@ -643,13 +653,34 @@ fn bad_request(what: &str) -> Response {
     (StatusCode::BAD_REQUEST, what.to_owned()).into_response()
 }
 
+/// The key of a course sheet in a query, `course=&code=&part=&twin=`; `None` without any of them. An empty value is
+/// left out. A key that cannot be one is the name of the parameters, for a 400.
+fn sheet_choice(params: &HashMap<String, String>) -> Result<Option<SheetKey>, &'static str> {
+    let number = |name| match choice(params, name).map(|text| text.parse::<u32>()) {
+        Some(Err(_)) => Err("sheet"),
+        Some(Ok(number)) => Ok(Some(number)),
+        None => Ok(None),
+    };
+    let (code, part, twin) = (choice(params, "code"), number("part")?, number("twin")?);
+    match choice(params, "course") {
+        Some(course) => Ok(Some(SheetKey {
+            course,
+            code,
+            part,
+            twin: twin.unwrap_or(0),
+        })),
+        None if code.is_none() && part.is_none() && twin.is_none() => Ok(None),
+        None => Err("sheet"),
+    }
+}
+
 /// An empty value is no choice.
 fn choice(params: &HashMap<String, String>, name: &str) -> Option<String> {
     params.get(name).filter(|v| !v.is_empty()).cloned()
 }
 
-/// On a course sheet, its control description for the page's form: the id of the box, the course's placement row
-/// (`null` without one), the box on the page, its cell size, whether no free spot was found (`fallback`), the
+/// On a course sheet, its control description for the page's form: the id of the box, the placement row that applies
+/// (`null` without one), whether a part takes it from its course (`row_of_course`), the box on the page, its cell size, whether no free spot was found (`fallback`), the
 /// course's own layout and whether the sheet is drawn on it (only there can the box be moved), the project's
 /// `min_cell_mm` and the notes about the box. `null` on a layout sheet.
 fn description_body(drawn: &Drawn, texts: &Texts) -> serde_json::Value {
@@ -657,6 +688,8 @@ fn description_body(drawn: &Drawn, texts: &Texts) -> serde_json::Value {
         return serde_json::Value::Null;
     };
     let result = drawn.report.description.as_ref();
+    let row = drawn.description_row.as_ref();
+    let inherited = drawn.sheet.part.is_some() && row.is_some_and(|row| row.part.is_none());
     let notes: Vec<_> = drawn
         .sheet
         .notes
@@ -669,8 +702,10 @@ fn description_body(drawn: &Drawn, texts: &Texts) -> serde_json::Value {
         .collect();
     serde_json::json!({
         "id": id,
+        "sheet": drawn.key,
         "course": course,
         "row": drawn.description_row,
+        "row_of_course": inherited,
         "rect_mm": drawn.description_box().map(|r| [r.min.0, r.min.1, r.max.0, r.max.1]),
         "cell_mm": result.map(|d| d.cell_mm),
         "fallback": result.is_some_and(|d| d.fallback),
@@ -723,6 +758,7 @@ fn preview_body(drawn: &Drawn, lang: &Lang) -> Result<serde_json::Value, Preview
         "svg": svg,
         "page_mm": [drawn.page.page_mm.0, drawn.page.page_mm.1],
         "course": drawn.sheet.course,
+        "sheet": drawn.key,
         "layout": drawn.sheet.layout,
         "print_scale": drawn.sheet.print.print_scale,
         "map_scale": drawn.sheet.map_scale,
@@ -731,7 +767,8 @@ fn preview_body(drawn: &Drawn, lang: &Lang) -> Result<serde_json::Value, Preview
     }))
 }
 
-/// `GET api/preview?course=&layout=&page=&rev=`: `{ svg, page_mm, notes, elements, ... }`.
+/// `GET api/preview?course=&code=&part=&twin=&layout=&page=&rev=`: `{ sheet, svg, page_mm, notes, elements, ... }`. The
+/// first four are the key of a course sheet ([`SheetKey`]), as `api/project` lists it.
 ///
 /// `page` is a random id the page makes when it opens, `rev` a number it counts up with each request. A request
 /// whose `rev` is lower than one its page has sent already, when it arrives, when its turn to draw comes or when
@@ -764,14 +801,18 @@ pub(super) async fn get_preview(
     {
         return superseded();
     }
-    let (course, layout) = (choice(&params, "course"), choice(&params, "layout"));
+    let layout = choice(&params, "layout");
+    let sheet = match sheet_choice(&params) {
+        Ok(sheet) => sheet,
+        Err(what) => return bad_request(what),
+    };
     let project = api.project.clone();
     let worker = Arc::clone(&api);
     let body_lang = lang.clone();
     let ask_page = page.clone();
     let answer = tokio::task::spawn_blocking(move || {
         let ask = rev.map(|rev| (ask_page.as_str(), rev));
-        let Some(drawn) = worker.drawn(course.as_deref(), layout.as_deref(), ask)? else {
+        let Some(drawn) = worker.drawn(sheet.as_ref(), layout.as_deref(), ask)? else {
             return Ok(None);
         };
         preview_body(&drawn, &body_lang)
@@ -795,18 +836,16 @@ pub(super) async fn get_preview(
     }
 }
 
-/// The body of `POST api/hit`.
+/// The body of `POST api/hit`, without the key of the sheet.
 #[derive(Deserialize)]
 struct HitRequest {
-    #[serde(default)]
-    course: Option<String>,
     #[serde(default)]
     layout: Option<String>,
     x_mm: f64,
     y_mm: f64,
 }
 
-/// `POST api/hit { course, layout, x_mm, y_mm }`: `{ kind, id }` of what lies at the point of the page (mm, y
+/// `POST api/hit { course, code, part, twin, layout, x_mm, y_mm }`, the first four the key of a course sheet: `{ kind, id }` of what lies at the point of the page (mm, y
 /// down), or `{ kind: null, id: null }` where nothing does.
 pub(super) async fn post_hit(
     Current(api): Current,
@@ -814,14 +853,19 @@ pub(super) async fn post_hit(
     body: axum::body::Bytes,
 ) -> Response {
     let lang = api.lang(&headers);
-    let Ok(request) = serde_json::from_slice::<HitRequest>(&body) else {
+    let Ok(mut body) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return bad_request("json");
     };
-    let course = request.course.filter(|v| !v.is_empty());
+    let Ok(sheet) = edits::take_sheet(&mut body) else {
+        return bad_request("sheet");
+    };
+    let Ok(request) = serde_json::from_value::<HitRequest>(body) else {
+        return bad_request("json");
+    };
     let layout = request.layout.filter(|v| !v.is_empty());
     let project = api.project.clone();
     let answer = tokio::task::spawn_blocking(move || {
-        let drawn = api.drawn_now(course.as_deref(), layout.as_deref())?;
+        let drawn = api.drawn_now(sheet.as_ref(), layout.as_deref())?;
         Ok::<_, OpError>(drawn.pick(request.x_mm, request.y_mm))
     })
     .await;
@@ -936,10 +980,12 @@ pub(super) async fn post_redo(
 
 /// The body of `POST api/export`.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ExportRequest {
     out_dir: String,
+    /// The course sheets to export, by their keys; empty for all.
     #[serde(default)]
-    courses: Vec<String>,
+    sheets: Vec<SheetKey>,
     #[serde(default)]
     layouts: Vec<String>,
     #[serde(default)]
@@ -1054,7 +1100,7 @@ fn export_answer(
     value
 }
 
-/// `POST api/export { out_dir, courses?, layouts?, single_file? }`: writes the PDFs as `export_project` does and
+/// `POST api/export { out_dir, sheets?, layouts?, single_file? }`: writes the PDFs as `export_project` does and
 /// answers `{ out_dir, files, notes, reminder, stopped, ... }`. `out_dir` is the one path the person types; it must
 /// be absolute, exist and not lead out of the project through a link. 422 for a refusal (nothing written for it).
 /// Stopped by `POST api/export/cancel`, it answers 200 with `stopped: true` and a sentence that counts the PDFs
@@ -1069,7 +1115,7 @@ pub(super) async fn post_export(
     let Ok(request) = serde_json::from_slice::<ExportRequest>(&body) else {
         return bad_request("form");
     };
-    if !request.layouts.is_empty() && (!request.courses.is_empty() || request.single_file) {
+    if !request.layouts.is_empty() && (!request.sheets.is_empty() || request.single_file) {
         return refused(&texts.plain("mcp-error-export-layouts"));
     }
     // The one path the person types: it must be a full path (the server does not know where the browser is).
@@ -1109,7 +1155,8 @@ pub(super) async fn post_export(
             &ops::export::ExportArgs {
                 project: worker_project.clone(),
                 layouts: request.layouts,
-                courses: request.courses,
+                courses: Vec::new(),
+                sheets: request.sheets,
                 single_file: request.single_file,
                 out_dir: Some(out_dir),
                 views: Vec::new(),
