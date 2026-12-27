@@ -526,4 +526,18 @@ mod name_tests {
         assert_eq!(settings_course(&courses, "Wende-1").unwrap(), "Wende");
         assert_eq!(sheet_course(&courses, "Wende-1").unwrap().stops.len(), 3);
     }
+
+    #[test]
+    fn commands_find_the_part_of_a_course_named_like_one_with_forks() {
+        let dir = testing::parts_copy("Wechsel", "Gabel lang");
+        for name in ["Gabel lang-1", "Gabel lang-2"] {
+            let courses = read(&dir, name);
+            assert_eq!(sheet_course(&courses, name).unwrap().name, name);
+            assert_eq!(settings_course(&courses, name).unwrap(), "Gabel lang");
+        }
+        let err = sheet_course(&read(&dir, "Gabel lang-9"), "Gabel lang-9").unwrap_err();
+        assert!(matches!(err, OpError::UnknownCourse { .. }), "{err:?}");
+        let courses = read(&dir, "Gabel A-2");
+        assert_eq!(settings_course(&courses, "Gabel A-2").unwrap(), "Gabel");
+    }
 }

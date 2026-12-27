@@ -1226,6 +1226,53 @@ fn a_part_of_an_unchosen_variation_can_be_selected() {
     let file = read_course_file(&p.project).unwrap().unwrap();
     let selection = resolve_selection(&file, &["Gabel A-2".into()], &[]).unwrap();
     assert!(selection.request.add.is_empty(), "{selection:?}");
+    // A course whose name begins like one with forks has parts of its own, and the message about one it lacks names
+    // them.
+    let real = renamed("Wechsel", "Gabel lang");
+    for rows in ["", GABEL] {
+        for n in [1, 2] {
+            let name = format!("Gabel lang-{n}");
+            let part = format!("{name} of Gabel lang");
+            assert_eq!(select(&real, rows, &name), ok(&[&part]));
+        }
+        let err = select(&real, rows, "Gabel lang-9").unwrap_err();
+        assert!(
+            err.contains("Gabel lang-9") && err.contains("Gabel lang-2"),
+            "{err}"
+        );
+        assert_eq!(
+            select(&real, rows, "Gabel A-2"),
+            ok(&["Gabel A-2 of Gabel A"])
+        );
+        let err = select(&real, rows, "Gabel X-2").unwrap_err();
+        assert!(err.contains("no variant X-2"), "{err}");
+    }
+    // A course with forks has no parts itself: the name is one of the variation, also beside a course `Gabel A`.
+    let forks = swap(
+        &fixture_with(
+            "<course id=\"99\" kind=\"normal\" order=\"99\"><name>Gabel lang</name>FORK</course>",
+        ),
+        "FORK",
+        &fork_of_gabel(),
+    );
+    let err = select(&forks, "", "Gabel lang-2").unwrap_err();
+    assert!(
+        err.contains("Gabel lang-2") && !err.contains("no variant"),
+        "{err}"
+    );
+    let forks = forks.replace("<name>Gabel lang<", "<name>Gabel A<");
+    assert_eq!(
+        select(&forks, "", "Gabel A-2"),
+        ok(&["Gabel A-2 of Gabel A"])
+    );
+}
+
+/// What the course `Gabel` holds after its name, so that another course runs the same forks.
+fn fork_of_gabel() -> String {
+    let all = fixture();
+    let from = all.find("<name>Gabel</name>").unwrap() + "<name>Gabel</name>".len();
+    let len = all[from..].find("</course>").unwrap();
+    all[from..from + len].to_string()
 }
 
 #[test]
