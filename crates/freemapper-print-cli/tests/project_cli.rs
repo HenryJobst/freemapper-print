@@ -3307,6 +3307,58 @@ fn export_variant_writes_one_pdf_per_code() {
     );
 }
 
+/// Changes the course file of the project in `dir`: `from`, which it holds once, becomes `to`.
+fn change_courses(dir: &Path, from: &str, to: &str) {
+    let file = dir.join("courses.ppen");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(text.matches(from).count(), 1, "{from}");
+    std::fs::write(&file, text.replace(from, to)).unwrap();
+}
+
+const VARIANT_A: [&str; 4] = ["--course", "Gabel", "--variant", "A"];
+
+#[test]
+fn export_variant_means_the_course_given_whatever_else_has_the_name() {
+    let plain = variation_project("luebeck-variations.ppen", false, "");
+    let o = export_variations("en", plain.path(), &VARIANT_A);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let expected = std::fs::read(plain.path().join("out/Gabel A.pdf")).unwrap();
+    // Another course with forks is called `Gabel A`, without a choice and with one.
+    for rows in [String::new(), variation_row("Gabel A", &["CAB"])] {
+        let dir = variation_project("luebeck-variations.ppen", false, &rows);
+        change_courses(dir.path(), "<name>Schleife<", "<name>Gabel A<");
+        let o = export_variations("en", dir.path(), &VARIANT_A);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        assert!(!stderr(&o).contains("ignores this row"), "{}", stderr(&o));
+        let out = dir.path().join("out");
+        assert_eq!(files_in(&out), ["Gabel A.pdf"]);
+        assert!(std::fs::read(out.join("Gabel A.pdf")).unwrap() == expected);
+    }
+    // A plain course has the name of the course with forks.
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    change_courses(dir.path(), "<name>Kurz<", "<name>Gabel<");
+    let o = export_variations("en", dir.path(), &VARIANT_A);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(files_in(&dir.path().join("out")), ["Gabel A.pdf"]);
+    // A plain course has the name of the variation: that is an error, and nothing is written.
+    let dir = variation_project("luebeck-variations.ppen", false, "");
+    change_courses(dir.path(), "<name>Kurz<", "<name>Gabel A<");
+    let o = export_variations("en", dir.path(), &VARIANT_A);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert!(files_in(&dir.path().join("out")).is_empty());
+}
+
+#[test]
+fn export_variant_writes_all_parts_of_the_variation() {
+    let dir = variation_project("luebeck-parts.ppen", false, "");
+    let o = export_variations("en", dir.path(), &VARIANT_A);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        files_in(&dir.path().join("out")),
+        ["Gabel A-1.pdf", "Gabel A-2.pdf"]
+    );
+}
+
 #[test]
 fn export_course_shorthand_writes_that_variation() {
     let dir = variation_project("luebeck-variations.ppen", false, "");

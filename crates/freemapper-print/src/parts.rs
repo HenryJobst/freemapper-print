@@ -336,8 +336,8 @@ pub enum Named<'a> {
 
 impl LoadedCourses {
     /// What `name` stands for. Several things may share a name; the first of these wins: a course that prints whole, a
-    /// course that prints in parts, a course with forks or loops, a printed variation, a part. Every lookup by name
-    /// goes through here.
+    /// course that prints in parts, a course with forks or loops, a printed variation, a part. Every lookup of a name
+    /// that someone typed goes through here.
     pub fn named(&self, name: &str) -> Option<Named<'_>> {
         let courses = &self.event.courses;
         let whole = courses
@@ -386,6 +386,17 @@ impl LoadedCourses {
             }
             None => Vec::new(),
         }
+    }
+
+    /// The sheets of the printed variation `code` of the course with forks or loops `course`: one, or all its parts.
+    /// Empty when it does not print. Another course may have the name `<course> <code>`, so a caller that knows the
+    /// course and the code comes here and not to [`Self::named`].
+    pub fn variation_sheets(&self, course: &str, code: &str) -> Vec<&Course<MapCoord>> {
+        let mut of_course = self.variations.iter().filter(|v| v.course == course);
+        if !of_course.any(|v| v.chosen.iter().any(|c| c == code)) {
+            return Vec::new();
+        }
+        self.printed_as(&variation_name(course, code))
     }
 
     /// The course `name` of the event, or its parts.

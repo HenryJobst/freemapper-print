@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use freemapper_print::export::{
     ExportedCourse, SelectError, export_courses, export_courses_single_file, export_layouts,
-    select_courses, select_layouts,
+    select_for_run, select_layouts,
 };
 use freemapper_print::output;
 use freemapper_print::project::LoadedProject;
@@ -129,33 +129,32 @@ pub fn export(
     } else {
         None
     };
-    let (courses, names) = match read {
-        Some((courses, names)) => (Some(courses), names),
-        None => (None, Vec::new()),
-    };
-    if courses.is_none() && (!args.courses.is_empty() || args.single_file) {
+    if read.is_none() && (!args.courses.is_empty() || args.single_file) {
         return Err(OpError::ExportNeedsCourseFile);
     }
-    let selected = match &courses {
-        Some(courses) => Some(select_courses(courses, &names).map_err(|err| match err {
-            SelectError::Unknown(unknown) => OpError::UnknownCourse {
-                name: unknown.name,
-                known: unknown.known,
-            },
-            SelectError::NothingChosen {
-                course,
-                count,
-                first_codes,
-            } => OpError::NothingChosen {
-                course,
-                count,
-                first_codes,
-            },
-        })?),
+    let selected = match &read {
+        Some((courses, selection)) => {
+            Some(select_for_run(courses, selection).map_err(|err| match err {
+                SelectError::Unknown(unknown) => OpError::UnknownCourse {
+                    name: unknown.name,
+                    known: unknown.known,
+                },
+                SelectError::NothingChosen {
+                    course,
+                    count,
+                    first_codes,
+                } => OpError::NothingChosen {
+                    course,
+                    count,
+                    first_codes,
+                },
+            })?)
+        }
         None => None,
     };
+    let courses = read.as_ref().map(|(courses, _)| courses);
     // A choice of the project file that cannot print as asked stops the export before anything is written.
-    if let Some(courses) = &courses {
+    if let Some(courses) = courses {
         let errors: Vec<_> = courses
             .variation_notes
             .iter()
@@ -169,7 +168,7 @@ pub fn export(
     let out_dir = out_dir(args.out_dir.as_deref(), &loaded, view_dir.as_deref())?;
     let map_scale = map.georef.scale_denominator;
     let kind = loaded.project.map.kind;
-    let mode = match (&courses, args.single_file) {
+    let mode = match (courses, args.single_file) {
         (None, _) => ExportMode::Layouts,
         (Some(_), false) => ExportMode::Courses,
         (Some(_), true) => ExportMode::SingleFile,
@@ -179,7 +178,7 @@ pub fn export(
     let map_file = Notice::map_file(&map, &loaded.map_path(), kind);
     let mut stopped =
         !map_file.is_empty() && progress(ExportProgress::MapFileNotes(&map_file)).is_break();
-    match (&courses, selected) {
+    match (courses, selected) {
         (Some(courses), Some(selected)) => {
             let notes = course_file_notes(courses);
             if !stopped {

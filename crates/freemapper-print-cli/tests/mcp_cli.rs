@@ -1413,6 +1413,30 @@ fn export_project_variants_writes_what_the_cli_writes() {
 }
 
 #[test]
+fn export_project_variants_mean_the_course_given() {
+    // Another course with forks is called `Gabel A`, without a choice and with one.
+    let row = "[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\nvariations = [\"CAB\"]\n";
+    let mut server = Server::start(&[]);
+    for rows in ["", row] {
+        let dir = variation_project(rows);
+        let file = dir.path().join("courses.ppen");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text.matches("<name>Schleife<").count(), 1);
+        std::fs::write(&file, text.replace("<name>Schleife<", "<name>Gabel A<")).unwrap();
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let (error, texts) = server.call_all(
+            "export_project",
+            json!({
+                "project": dir.path(), "out_dir": out, "courses": ["Gabel"], "variants": ["A"]
+            }),
+        );
+        assert!(!error, "{texts:?}");
+        assert_eq!(names_in(&out), ["Gabel A.pdf"]);
+    }
+}
+
+#[test]
 fn export_project_variants_refused_like_the_cli() {
     let dir = variation_project("");
     let out = dir.path().join("out");

@@ -23,6 +23,7 @@ use crate::sheet::{
     LogoCache, SheetError, SheetReport, course_file_stem, render_course_sheet,
     render_description_back, render_sheet, variation_file_stem,
 };
+use crate::variations::Selection;
 
 /// A layout id asked for that the project does not have.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -296,6 +297,24 @@ pub fn select_courses<'a>(
         }
     }
     Ok(selected)
+}
+
+/// The courses a run selects ([`crate::variations::resolve_selection`]). Variants are those variations of their
+/// course, in the order given, whatever else has their names; one that does not print adds nothing, and an error in
+/// [`LoadedCourses::variation_notes`] says why. Without variants the names go to [`select_courses`].
+pub fn select_for_run<'a>(
+    courses: &'a LoadedCourses,
+    selection: &Selection,
+) -> Result<Vec<&'a Course<MapCoord>>, SelectError> {
+    let variants = &selection.request.replace;
+    if variants.is_empty() {
+        return select_courses(courses, &selection.names);
+    }
+    let of_course = |(course, codes): &(String, Vec<String>)| -> Vec<_> {
+        let sheets = codes.iter().map(|c| courses.variation_sheets(course, c));
+        sheets.flatten().collect()
+    };
+    Ok(variants.iter().flat_map(of_course).collect())
 }
 
 /// The names a selection may use: the courses of the event in order, then each variation course not among them.

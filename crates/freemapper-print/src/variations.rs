@@ -149,7 +149,8 @@ pub struct VariantRequest {
 /// The courses a run selects, and what it asks of the variations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Selection {
-    /// The course names to select, as given, or the variation names that `--variant` makes.
+    /// The course names to select, as given, or the variation names that `--variant` makes. Another course may have the
+    /// name of such a variation, so [`crate::export::select_for_run`] selects by `request.replace` instead.
     pub names: Vec<String>,
     pub request: VariantRequest,
 }
@@ -225,10 +226,10 @@ fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
 /// codes replace the choice of the project file and the team table for that course, and `names` are the
 /// variation names in the order given (each once). A plain course is [`SelectionError::VariantOnPlainCourse`], a
 /// course with forks or loops the reader refused [`SelectionError::VariantOnRefusedCourse`], and a name the file
-/// does not have stays as given, without variants, for the selection to report as unknown. Without `variants`, every name stays as given: a plain
-/// course's name selects it (also when it looks like `<course> <code>`), a variation course's name selects its
-/// chosen variations, and `<course> <code>` of a variation course adds `code` to its choice after checking it.
-/// Any other name is left for the selection to report as unknown.
+/// does not have stays as given, without variants, for the selection to report as unknown. Without `variants`, every
+/// name stays as given: a plain course's name selects it (also when it looks like `<course> <code>`), a variation
+/// course's name selects its chosen variations, and `<course> <code>` of a variation course adds `code` to its choice
+/// after checking it. Any other name is left for the selection to report as unknown.
 pub fn resolve_selection(
     file: &CourseFile,
     courses: &[String],

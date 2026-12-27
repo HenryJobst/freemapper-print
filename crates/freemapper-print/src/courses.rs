@@ -675,9 +675,13 @@ fn read_capped(path: &Path, file: &str) -> Result<Vec<u8>, CourseLoadError> {
 
 /// The course names of the rows of `project` (assignments, course-scoped number corrections, description
 /// placements) that name a variation `<course> <code>` of a variation course of `file`, each with that course.
-/// A plain course of that name is a course of its own, and its rows are its own.
+/// A course of that name, plain, with forks or loops or refused by the reader, is a course of its own, and its rows are
+/// its own.
 fn variation_rows(project: &Project, file: &CourseFile) -> HashMap<String, String> {
-    let plain: HashSet<&str> = file.raw.courses.iter().map(|c| c.name.as_str()).collect();
+    let plain = file.raw.courses.iter().map(|c| &c.name);
+    let forked = file.variations.courses.iter().map(|c| &c.name);
+    let refused = file.variations.refused.iter().map(|r| &r.name);
+    let own: HashSet<&String> = plain.chain(forked).chain(refused).collect();
     let names = project
         .assignments
         .iter()
@@ -686,7 +690,7 @@ fn variation_rows(project: &Project, file: &CourseFile) -> HashMap<String, Strin
         .chain(project.description_placements.iter().map(|d| &d.course));
     let mut rows = HashMap::new();
     for name in names {
-        if plain.contains(name.as_str()) || rows.contains_key(name) {
+        if own.contains(name) || rows.contains_key(name) {
             continue;
         }
         if let Some((vc, code)) = split_variation_name(&file.variations.courses, name)

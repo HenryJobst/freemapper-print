@@ -29,7 +29,7 @@ use freemapper_print::print::{Orientation, Paper, PrintReport};
 use freemapper_print::project::{LayoutSpec, LoadedProject};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::SheetReport;
-use freemapper_print::variations::resolve_selection;
+use freemapper_print::variations::{Selection, resolve_selection};
 use serde::Serialize;
 
 pub use error::OpError;
@@ -98,22 +98,22 @@ pub fn read_courses(
 }
 
 /// The course file of the project, read and fitted to `map` with what a run asks of the variations, and the
-/// names to select; `None` when the project names no course file. `courses` and `variants` are the selection
-/// of the run ([`resolve_selection`]): `variants` replace the project's choice for the one course of `courses`,
-/// and `<course> <code>` in `courses` adds that variation.
+/// selection for [`freemapper_print::export::select_for_run`]; `None` when the project names no course file.
+/// `courses` and `variants` are what the run asks for ([`resolve_selection`]): `variants` replace the project's
+/// choice for the one course of `courses`, and `<course> <code>` in `courses` adds that variation.
 pub fn read_courses_with(
     loaded: &LoadedProject,
     map: &MapDocument,
     courses: &[String],
     variants: &[String],
-) -> Result<Option<(LoadedCourses, Vec<String>)>, OpError> {
+) -> Result<Option<(LoadedCourses, Selection)>, OpError> {
     let courses_error = |err| OpError::Courses(anyhow::Error::new(err));
     let Some(file) = read_course_file(loaded).map_err(courses_error)? else {
         return Ok(None);
     };
     let selection = resolve_selection(&file, courses, variants).map_err(OpError::Selection)?;
     let fitted = fit_course_file(loaded, map, file, &selection.request).map_err(courses_error)?;
-    Ok(Some((fitted, selection.names)))
+    Ok(Some((fitted, selection)))
 }
 
 /// The course file of the project, read and fitted to `map` so that the course `name` gets a sheet: a variation
