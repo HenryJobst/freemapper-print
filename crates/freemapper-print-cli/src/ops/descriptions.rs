@@ -800,5 +800,12 @@ mod tests {
         assert_eq!(listed("Wende-2"), ["Wende-2"]);
         assert_eq!(listed("Gabel"), ["Gabel A-1", "Gabel A-2"]);
         assert_eq!(listed("Wechsel-2"), ["Wechsel-2"]);
+        // The message about an unknown name lists the courses, which are names this command takes as well.
+        let err = list(dir.path(), Some("Weg".into())).unwrap_err();
+        let OpError::UnknownCourse { known, .. } = &err else {
+            panic!("{err:?}");
+        };
+        let has = |name: &str| known.iter().any(|k| k == name);
+        assert!(has("Wende") && has("Gabel"), "{known:?}");
     }
 }

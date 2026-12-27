@@ -565,6 +565,47 @@ mod tests {
     }
 
     #[test]
+    fn a_mask_goes_to_a_part_unless_its_row_has_one_or_wants_none() {
+        use crate::ops::testing::variations_copy;
+        let assign = |row: &str, gap_mm: f64| {
+            let rows = format!(
+                "[[masks]]\nid = \"m\"\npolygons = [[[[0, 0], [9, 0], [9, 9]]]]\n\
+                 [[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"a4\"\n{row}"
+            );
+            let dir = variations_copy("luebeck-parts.ppen", false, &rows);
+            let args = WindowArgs {
+                project: dir.path().to_path_buf(),
+                course: "Wende-2".into(),
+                gap_mm: Some(gap_mm),
+                assign: true,
+                ..WindowArgs::default()
+            };
+            window(&args, &|_| String::new()).map(|r| r.assigned.unwrap())
+        };
+        // No gap of 100 mm fits between the windows.
+        for gap_mm in [3.0, 100.0] {
+            let err = assign("mask = \"m\"\n", gap_mm).unwrap_err();
+            assert!(
+                matches!(&err, OpError::CourseHasMask { course, part: Some(2), mask } if course == "Wende" && mask == "m"),
+                "{err:?}"
+            );
+            let err = assign("no_mask = true\n", gap_mm).unwrap_err();
+            assert!(
+                matches!(&err, OpError::PartWithoutMask { course, part: 2 } if course == "Wende"),
+                "{err:?}"
+            );
+        }
+        // A row that says nothing about masks takes the new one.
+        let err = assign("", 100.0).unwrap_err();
+        assert!(matches!(err, OpError::Build { .. }), "{err:?}");
+        let assigned = assign("", 3.0).unwrap();
+        assert_eq!(
+            (assigned.course.as_str(), assigned.part),
+            ("Wende", Some(2))
+        );
+    }
+
+    #[test]
     fn corridor_on_viktoriapark_takes_the_scale_of_its_one_layout() {
         let dir = viktoriapark_copy();
         let result = corridor(

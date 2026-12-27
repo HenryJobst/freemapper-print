@@ -4391,8 +4391,14 @@ fn export_names_the_file_of_a_flip_pair_once() {
         lines[0].ends_with("Wende.pdf: front \"Wende-1\", back \"Wende-2\"."),
         "{text}"
     );
-    assert!(text.contains("Page 1, course \"Wende-1\" on layout a4: "));
-    assert!(text.contains("Page 2, course \"Wende-2\" on layout a4: "));
+    // The line about the file stands in front of its first page.
+    let places = [
+        "Wende.pdf: front",
+        "Page 1, course \"Wende-1\" on layout a4: ",
+        "Page 2, course \"Wende-2\" on layout a4: ",
+    ]
+    .map(|part| text.find(part).unwrap_or_else(|| panic!("{part}: {text}")));
+    assert!(places.is_sorted(), "{text}");
     let text = out("de", "Wende");
     assert!(
         text.contains("Wende.pdf geschrieben: Vorderseite „Wende-1“, Rückseite „Wende-2“."),

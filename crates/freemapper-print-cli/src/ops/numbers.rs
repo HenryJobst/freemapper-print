@@ -314,4 +314,33 @@ mod tests {
         assert_eq!(json["scope"]["kind"], "course");
         assert_eq!(json["scope"]["name"], "Training");
     }
+
+    #[test]
+    fn a_layout_takes_one_correction_of_a_control() {
+        let dir = viktoriapark_copy();
+        let file = dir.path().join(project::FILE_NAME);
+        let mut text = std::fs::read_to_string(&file).unwrap();
+        // Rows for another layout and for the course are none for the layout of the sheet.
+        text.push_str(
+            "\n[[layouts]]\nid = \"other\"\n[[numbers]]\ncontrol = \"34\"\nlayout = \"other\"\ndirection = 1.0\n\
+             [[numbers]]\ncontrol = \"34\"\ncourse = \"Training\"\ndirection = 2.0\n",
+        );
+        std::fs::write(&file, text).unwrap();
+        let ask = || {
+            accept(&AcceptArgs {
+                scope: AcceptScope::Layout,
+                position: Some((45.0, 1.0)),
+                ..args(dir.path(), "34")
+            })
+        };
+        let layout = Scope::Layout {
+            name: "a4-4000".into(),
+        };
+        assert_eq!(ask().unwrap().scope, layout);
+        let again = ask().unwrap_err();
+        assert!(
+            matches!(&again, OpError::NumbersExists { control, scope } if control == "34" && *scope == layout),
+            "{again:?}"
+        );
+    }
 }

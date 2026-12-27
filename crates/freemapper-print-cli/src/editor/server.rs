@@ -673,6 +673,23 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_that_did_not_change_is_drawn_once() {
+        let dir = luebeck_copy();
+        let run = start_on(dir.path().to_path_buf(), true, None);
+        let project = dir.path().join("freemapper-print.toml");
+        let first = get(&run, "/api/preview?layout=a4-4000");
+        assert_eq!(first.0, 200);
+        let drawn = draws_of(&project);
+        assert_eq!(drawn, 1);
+        assert_eq!(get(&run, "/api/preview?layout=a4-4000").0, 200);
+        assert_eq!(draws_of(&project), drawn);
+        // Another layout is another sheet.
+        assert_eq!(get(&run, "/api/preview?layout=a3-3000").0, 200);
+        assert_eq!(draws_of(&project), drawn + 1);
+        finish(run);
+    }
+
+    #[test]
     fn a_newer_request_supersedes_an_older_one_of_the_same_page() {
         let dir = luebeck_copy();
         let run = start_on(dir.path().to_path_buf(), true, None);
@@ -947,6 +964,11 @@ mod tests {
         );
         assert_eq!(code, 200);
         assert!(body_json(&answer)["kind"].is_null());
+        // An empty layout is none, and a layout the project lacks is refused.
+        for (layout, status) in [("", 200), ("no-such-layout", 422)] {
+            let body = format!(r#"{{"layout":"{layout}","x_mm":-9,"y_mm":-9}}"#);
+            assert_eq!(post_json(&run, "/api/hit", &body).0, status, "{layout}");
+        }
         assert_eq!(post_json(&run, "/api/hit", "not json").0, 400);
         let no_origin = request_with(
             &run.host,
@@ -2915,6 +2937,11 @@ mod tests {
         assert_eq!(body_json(&answer)["out_dir"], typed.as_str());
         assert_eq!(body_json(&answer)["files"][0]["pages"], 1);
         assert_eq!(pdfs(single.path()).len(), 1);
+        let layout = tempfile::tempdir().unwrap();
+        let form = export_body(layout.path(), r#","layouts":["a4-4000"]"#);
+        let (code, answer) = post_json(&run, "/api/export", &form);
+        assert_eq!(code, 200, "{answer}");
+        assert_eq!(pdfs(layout.path()), ["a4-4000.pdf"]);
         finish(run);
     }
 
@@ -2943,12 +2970,15 @@ mod tests {
         }
         // Layouts do not go with courses; a form that does not fit is 400; a GET is no export.
         let here = tempfile::tempdir().unwrap();
-        let (code, _) = post_json(
-            &run,
-            "/api/export",
-            &export_body(here.path(), r#","layouts":["a4-4000"],"single_file":true"#),
-        );
-        assert_eq!(code, 422);
+        for more in [
+            r#""single_file":true"#,
+            r#""sheets":[{"course":"Training"}]"#,
+        ] {
+            let form = format!(r#","layouts":["a4-4000"],{more}"#);
+            let (code, answer) = post_json(&run, "/api/export", &export_body(here.path(), &form));
+            assert_eq!(code, 422);
+            assert!(answer.contains("without courses"), "{answer}");
+        }
         assert_eq!(post_json(&run, "/api/export", "[]").0, 400);
         assert!(pdfs(here.path()).is_empty());
         // A write needs Origin like every other POST.

@@ -619,6 +619,42 @@ mod tests {
     }
 
     #[test]
+    fn courses_sheets_and_the_single_file_each_need_a_course_file() {
+        let dir = variations_copy("luebeck-parts.ppen", false, "");
+        let file = dir.path().join(freemapper_print::project::FILE_NAME);
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, text.replace("courses = \"courses.ppen\"\n", "")).unwrap();
+        let sheet = SheetKey {
+            course: "Wende".into(),
+            code: None,
+            part: None,
+            twin: 0,
+        };
+        for asked in [
+            ExportArgs {
+                courses: vec!["Wende".into()],
+                ..ExportArgs::default()
+            },
+            ExportArgs {
+                sheets: vec![sheet],
+                ..ExportArgs::default()
+            },
+            ExportArgs {
+                single_file: true,
+                ..ExportArgs::default()
+            },
+        ] {
+            let args = ExportArgs {
+                project: dir.path().to_path_buf(),
+                ..asked
+            };
+            let err = export(&args, &mut |_| ControlFlow::Continue(())).unwrap_err();
+            assert!(matches!(err, OpError::ExportNeedsCourseFile), "{err:?}");
+            assert!(!dir.path().join("out").exists());
+        }
+    }
+
+    #[test]
     fn a_course_without_chosen_variations_is_nothing_chosen() {
         let dir = variations_copy("luebeck-variations.ppen", false, "");
         let err = export_err(dir.path(), &["Schleife"], &[]);
