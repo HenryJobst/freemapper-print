@@ -39,6 +39,14 @@ export function labelOf(sheets, sheet) {
 
 export const sheetLabel = (info, course) => labelOf(info.courses, course);
 
+// Whether another course of the same name prints a sheet that the project rows of `sheet` count for too. The rows of a
+// whole course count for the parts of the other one. The variations of a course share its rows and are one course, but a
+// plain course of the same name is another. The same rule as `shared` in `LoadedCourses::sheet_rows`.
+const sharesRows = (info, sheet) => {
+  const { course, code, part } = sheet.key;
+  return info.courses.some((s) => s !== sheet && s.key.course === course && (!part || s.key.part === part) && !(code && s.key.code));
+};
+
 // Which sheets a change to the project rows of `sheet` (a course of `api/project`) reaches besides the one on screen: a
 // sentence, or none for a course that prints whole on one sheet.
 export function appliesText(info, sheet) {
@@ -46,7 +54,7 @@ export function appliesText(info, sheet) {
   const said = [];
   if (code) said.push(t(part ? "editor-part-applies-variations" : "editor-applies-variations", { part: String(part ?? ""), course }));
   else if (part) said.push(t("editor-part-applies", { part: String(part), course }));
-  if (namesakes(info.courses, sheet).length > 1) said.push(t("editor-applies-namesakes"));
+  if (sharesRows(info, sheet)) said.push(t("editor-applies-namesakes"));
   return said.join(" ");
 }
 
@@ -54,8 +62,8 @@ export function appliesText(info, sheet) {
 export function scopeLabels(info, sheet) {
   const { course, code, part } = sheet.key;
   let own = t("editor-scope-sheet");
-  if (code) own = t(part ? "editor-scope-sheet-part-variations" : "editor-scope-sheet-variations", { part: String(part ?? ""), course });
-  else if (namesakes(info.courses, sheet).length > 1) own = t("editor-scope-sheet-namesakes");
+  if (sharesRows(info, sheet)) own = t(part ? "editor-scope-sheet-part-namesakes" : "editor-scope-sheet-namesakes", { part: String(part ?? ""), course });
+  else if (code) own = t(part ? "editor-scope-sheet-part-variations" : "editor-scope-sheet-variations", { part: String(part ?? ""), course });
   return { layout: t("editor-scope-layout", { layout: sheet.layout }), sheet: own };
 }
 

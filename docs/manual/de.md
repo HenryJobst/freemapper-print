@@ -2597,7 +2597,9 @@ Richtung (Grad, 0 ist Osten, gegen den Uhrzeigersinn) und dem Abstand zum Kreis 
 „Lage setzen“ schreibt sie. Eine Nummer lässt sich auch auf dem Bahnblatt ziehen. In beiden Fällen fragt die Seite
 „Wofür gilt die Lage?“: „Alle Blätter des Layouts a4“ oder „Nur dieses Blatt“, wie `--layout-wide` und `--sheet`.
 Auf dem Blatt einer gedruckten Variante heißt die zweite Antwort „Jede gedruckte Variante von Gabel“, weil alle
-Varianten die Zeilen ihrer Bahn teilen. Auf Teil 2 einer Variante heißt sie „Teil 2 jeder gedruckten Variante von Gabel“. Mit M lässt sich jede Postennummer wählen, nicht nur die im Konflikt.
+Varianten die Zeilen ihrer Bahn teilen. Auf Teil 2 einer Variante heißt sie „Teil 2 jeder gedruckten Variante von Gabel“. Haben mehrere
+Bahnen in der Bahndatei denselben Namen, heißt sie „Alle Bahnen mit dem Namen Gabel“ oder
+„Teil 2 aller Bahnen mit dem Namen Gabel“. Mit M lässt sich jede Postennummer wählen, nicht nur die im Konflikt.
 
 **Prüfen.** Menü „Datei“, „Alle Blätter prüfen“. Der Editor zeichnet jedes Blatt und listet die Hinweise von
 `check`, dazu „Alle Blätter sind in Ordnung.“ oder „Einige Blätter brauchen einen Blick.“.

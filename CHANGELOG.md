@@ -29,7 +29,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 - Editor: Ein Korridor, auf dem Blatt einer Bahn gezeichnet und einer anderen zugewiesen, lag an der falschen Stelle (#35, ADR 0099).
 - Editor: Ein Formular, das offen blieb, während Sie ein anderes Blatt wählten, schrieb auf das vorige Blatt (#35, ADR 0099).
 - Haben zwei Bahnen denselben Namen, meldet `check` eine Zeile `[[numbers]]` für einen Posten, den nur die zweite Bahn anläuft, nicht mehr als wirkungslos (#35).
-- Haben mehrere Bahnen denselben Namen, sagt der Hinweis zu einer Postennummer, dass eine Korrektur für das Blatt bei allen gilt (#35).
+- Haben mehrere Bahnen denselben Namen, sagt der Hinweis zu einer Postennummer, dass eine Korrektur für das Blatt bei allen gilt. Das sagen auch der Editor und die Fehlermeldung von `numbers accept --layout-wide` (#35).
 
 ## [0.22.1] - 2026-12-26
 

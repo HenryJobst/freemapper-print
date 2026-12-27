@@ -832,6 +832,30 @@ test("on a variation that prints whole, the page says the same of every variatio
     assert.deepEqual(answers, ["All sheets of layout a4", "Every printed variation of Gabel"]);
   }, { rows: `${FORKS}split = false\n` }));
 
+test("a plain course with the name of a course with forks shares its row, and both sheets say so", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    const props = page.locator("#props");
+    for (const sheet of ["Gabel", "Gabel A"]) {
+      await show(page, sheet, "a4");
+      await page.locator("#sheet").focus();
+      await page.keyboard.press("m");
+      await props.getByText(`on the sheet ${sheet}.`).waitFor();
+      await props.getByText("The course file has several courses with this name, and the change applies to all of them.").waitFor();
+      const answers = await props.getByLabel("Applies to").locator("option").allTextContents();
+      assert.deepEqual(answers, ["All sheets of layout a4", "Every course named Gabel"]);
+    }
+  }, { rows: `${FORKS}split = false\n`, courses: (text) => text.replace("<name>Wechsel-2</name>", "<name>Gabel</name>") }));
+
+test("two courses of one name in parts share the row of a part", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    await show(page, "Gabel A-2", "a4");
+    await page.locator("#sheet").focus();
+    await page.keyboard.press("m");
+    await page.locator("#props").getByText("on the sheet Gabel A-2.").waitFor();
+    const answers = await page.locator("#props").getByLabel("Applies to").locator("option").allTextContents();
+    assert.deepEqual(answers, ["All sheets of layout a4", "Part 2 of every course named Gabel"]);
+  }, { rows: FORKS, courses: (text) => text.replace("<name>Wechsel</name>", "<name>Gabel</name>") }));
+
 test("a sheet on a layout without elements is drawn while a description is selected", { skip, timeout: 120000 }, () =>
   withParts(async (page) => {
     await show(page, "Gabel A-2", "a4");
