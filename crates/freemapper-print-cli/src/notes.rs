@@ -209,6 +209,10 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-description-on-back-page",
             Some(&args!("course" => printable(course))),
         ),
+        SheetNote::PartBackTaken { course } => texts.get(
+            "note-part-back-taken",
+            Some(&args!("course" => printable(course))),
+        ),
         SheetNote::DescriptionCoversElement { course, id } => texts.get(
             "note-description-covers-element",
             Some(&args!("course" => printable(course), "id" => printable(id))),
@@ -409,11 +413,32 @@ pub(crate) fn part_note_line(texts: &Texts, note: &PartNote) -> String {
                 "max_all" => MAX_PRINTED_PARTS,
             )),
         ),
-        // The library gives none of these yet, so they have no text.
-        PartNote::Parts { .. }
-        | PartNote::FlipPageDiffers { .. }
-        | PartNote::FlipThirdSide { .. }
-        | PartNote::StaleRow { .. } => format!("{note:?}"),
+        PartNote::Parts {
+            course,
+            parts,
+            files,
+        } => texts.get(
+            "note-course-parts",
+            Some(&args!(
+                "course" => printable(course),
+                "count" => *parts,
+                "files" => printable(&files.join(", ")),
+            )),
+        ),
+        PartNote::FlipPageDiffers {
+            course,
+            front,
+            back,
+        } => texts.get(
+            "note-part-flip-page-differs",
+            Some(&args!("course" => printable(course), "first" => *front, "second" => *back)),
+        ),
+        PartNote::FlipThirdSide { course, part } => texts.get(
+            "note-part-flip-third-side",
+            Some(&args!("course" => printable(course), "n" => *part)),
+        ),
+        // The library does not give it yet, so it has no text.
+        PartNote::StaleRow { .. } => format!("{note:?}"),
     }
 }
 

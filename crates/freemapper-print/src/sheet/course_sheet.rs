@@ -231,9 +231,9 @@ fn box_spec(id: &str) -> ElementSpec {
     }
 }
 
-/// The sheet of `course` (one of `courses`) on `layout`: the map as [`super::render_sheet`] draws it, centred on
-/// [`course_centre`] when the layout has no `centre_map_mm`, with the course overprint and the course
-/// placeholders. Numbers sit where their level puts them ([`resolve`]); those the course file gives no position
+/// The sheet of `course` (one of `courses`) on `layout`, which comes from [`super::sheet_layout`]: the map as
+/// [`super::render_sheet`] draws it, centred on [`course_centre`] when the layout has no `centre_map_mm`, with the
+/// course overprint and the course placeholders. Numbers sit where their level puts them ([`resolve`]); those the course file gives no position
 /// for are placed automatically, and every number is checked ([`place_on_sheet`]).
 ///
 /// Notes beyond the layout sheet's: [`SheetNote::CourseOutsideFrame`], [`SheetNote::DefaultLayout`] when
@@ -264,9 +264,7 @@ pub fn render_course_sheet(
         total_controls(course, event),
         lang,
     );
-    let centre = course_centre(course, event, |w, h| {
-        fits_frame(layout, map.georef.scale_denominator, w, h)
-    });
+    let centre = sheet_centre(map, event, course, layout);
     let source = DescriptionSource::new(project, layout, courses, course, &values);
     let (mut page, mut report, mut rects, on_top) = render_body(
         project,
@@ -414,6 +412,7 @@ pub fn render_course_sheet(
                 layout,
                 id: box_id,
                 on_top,
+                back_taken: courses.flip_pair(course).is_some(),
             };
             sheet.place(
                 &obstacles,
@@ -728,6 +727,8 @@ struct AutoSheet<'a> {
     id: &'a str,
     /// The index of the first sheet item that stays on top (default footer, credit lines).
     on_top: usize,
+    /// The back of the paper holds another part, so `fallback = "back"` acts as `warn`.
+    back_taken: bool,
 }
 
 impl AutoSheet<'_> {
@@ -740,8 +741,9 @@ impl AutoSheet<'_> {
     /// it covers, [`SheetNote::DescriptionCoversNumber`] for the control numbers it covers (and
     /// [`SheetNote::ElementCoversCourse`] from the course check later); `omit` leaves it out with
     /// [`SheetNote::DescriptionOmitted`]; `back` sets [`SheetReport::back_page`] with
-    /// [`SheetNote::DescriptionOnBackPage`]. The box items go into the sheet layer at `self.on_top`, under the default
-    /// footer and the credit lines, its box into `rects` and [`SheetReport::elements`].
+    /// [`SheetNote::DescriptionOnBackPage`], or acts as `warn` with [`SheetNote::PartBackTaken`] when the back holds
+    /// another part. The box items go into the sheet layer at `self.on_top`, under the default footer and the credit
+    /// lines, its box into `rects` and [`SheetReport::elements`].
     fn place(
         &self,
         obstacles: &Obstacles,
@@ -752,6 +754,12 @@ impl AutoSheet<'_> {
         rects: &mut Vec<(String, PaperBox)>,
     ) {
         let course = &self.source.course.name;
+        let back_taken = self.back_taken && fallback == DescriptionFallback::Back;
+        let fallback = if back_taken {
+            DescriptionFallback::Warn
+        } else {
+            fallback
+        };
         let min = self.project.project.print.min_cell_mm();
         let ladder = size_ladder(start_mm, min);
         // The notes of the drawing (unknown symbols) count only when the box goes on this sheet; a back page
@@ -818,6 +826,11 @@ impl AutoSheet<'_> {
                     .flatten()
                     .map(|rect| (start_mm, rect, true))
             });
+        if back_taken && found.is_none_or(|(_, _, warned)| warned) {
+            report.notes.push(SheetNote::PartBackTaken {
+                course: course.clone(),
+            });
+        }
         let Some((cell, rect, warned)) = found else {
             report.notes.push(match fallback {
                 DescriptionFallback::Warn => SheetNote::NoDescriptionBox {
@@ -1136,6 +1149,18 @@ pub fn course_centre(
     Some(b.centre())
 }
 
+/// The map point the sheet of `course` on `layout` centres on, unless the layout sets one ([`course_centre`]).
+pub(super) fn sheet_centre(
+    map: &MapDocument,
+    event: &FittedEvent,
+    course: &Course<MapCoord>,
+    layout: &LayoutSpec,
+) -> Option<MapCoord> {
+    course_centre(course, event, |w, h| {
+        fits_frame(layout, map.georef.scale_denominator, w, h)
+    })
+}
+
 /// Whether a box of `w` × `h` map mm fits in the map frame of `layout` at its print scale: in its orientation,
 /// or in either for `auto`.
 fn fits_frame(layout: &LayoutSpec, map_scale: u32, w: f64, h: f64) -> bool {
@@ -1251,6 +1276,12 @@ fn reserved_on_windows(stem: &str) -> bool {
 /// 4. ` (2)`, ` (3)` … added until no stem in `taken` matches it ignoring case.
 pub fn course_file_stem(name: &str, taken: &mut HashSet<String>) -> String {
     file_stem(name, "", taken)
+}
+
+/// The file stem `<course><suffix>` for some parts of `course`, as [`course_file_stem`] makes it, except that a name over
+/// the length limit loses the end of the course name and keeps `suffix`, which is short (`-1`, `-2+3`).
+pub(crate) fn part_file_stem(course: &str, suffix: &str, taken: &mut HashSet<String>) -> String {
+    file_stem(&format!("{course}{suffix}"), suffix, taken)
 }
 
 /// The file stem of the course variation `<course> <code>`, as [`course_file_stem`] makes it, except that a name

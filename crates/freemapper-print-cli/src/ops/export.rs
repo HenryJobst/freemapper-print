@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 
 use freemapper_print::export::{
     ExportedCourse, SelectError, export_courses, export_courses_single_file, export_layouts,
-    select_for_run, select_layouts,
+    name_written_files, select_for_run, select_layouts, single_file_path,
 };
 use freemapper_print::output;
 use freemapper_print::project::LoadedProject;
+use freemapper_print::sheet::course_event_notes;
 use serde::Serialize;
 
-use super::check::course_file_notes;
+use super::check::file_notices;
 use super::{Notice, OpError, Sheet, load_project, read_courses_with, read_map};
 
 /// What to export.
@@ -44,7 +45,7 @@ pub struct ExportArgs {
 pub enum ExportMode {
     /// One PDF per layout, without courses.
     Layouts,
-    /// One PDF per course.
+    /// One PDF per course; two parts of a course that a map flip joins share one.
     Courses,
     /// The courses as the pages of one PDF.
     SingleFile,
@@ -180,7 +181,12 @@ pub fn export(
         !map_file.is_empty() && progress(ExportProgress::MapFileNotes(&map_file)).is_break();
     match (courses, selected) {
         (Some(courses), Some(selected)) => {
-            let notes = course_file_notes(courses);
+            let mut notes = course_event_notes(courses);
+            let single_file = args
+                .single_file
+                .then(|| single_file_path(&loaded, courses, &out_dir));
+            name_written_files(&mut notes, courses, &selected, single_file.as_deref());
+            let notes = file_notices(notes);
             if !stopped {
                 stopped = progress(ExportProgress::CourseFileNotes(&notes)).is_break();
             }
@@ -240,7 +246,10 @@ pub fn export(
         let written = if mode == ExportMode::SingleFile {
             Vec::new()
         } else {
-            pages.iter().map(|p| p.path.clone()).collect()
+            // The two sides of a map flip have one file.
+            let mut written: Vec<PathBuf> = pages.iter().map(|p| p.path.clone()).collect();
+            written.dedup();
+            written
         };
         return Err(OpError::ExportStopped { written });
     }
@@ -323,6 +332,49 @@ mod tests {
     use crate::ops::testing::{variations_copy, variations_row, viktoriapark_copy};
     use freemapper_print::scale::MapKind;
     use freemapper_print::variations::{SelectionError, VariationNote};
+
+    #[test]
+    fn the_note_about_parts_names_the_files_written() {
+        use crate::ops::NoteValue;
+        use freemapper_print::parts::PartNote;
+        use freemapper_print::sheet::SheetNote;
+        let run = |courses: &[&str], single_file: bool| {
+            let dir = variations_copy("luebeck-parts.ppen", false, "");
+            let args = ExportArgs {
+                project: dir.path().to_path_buf(),
+                courses: courses.iter().map(|c| c.to_string()).collect(),
+                single_file,
+                ..ExportArgs::default()
+            };
+            let result = export(&args, &mut |_| ControlFlow::Continue(())).unwrap();
+            let notes = result.course_file.unwrap();
+            let files =
+                notes.iter().find_map(|n| match &n.value {
+                    NoteValue::Sheet(SheetNote::Part(PartNote::Parts {
+                        course, files, ..
+                    })) if course == "Wende" => Some(files.clone()),
+                    _ => None,
+                });
+            let written: Vec<_> = result
+                .files
+                .iter()
+                .map(|f| f.path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect();
+            (files.unwrap(), written)
+        };
+        for (courses, single_file) in [
+            (&["Wende"][..], false),
+            (&["Wende-2"], false),
+            (&["Wende"], true),
+        ] {
+            let (named, written) = run(courses, single_file);
+            assert_eq!(named, written, "{courses:?}");
+        }
+        assert_eq!(run(&["Wende"], false).0, ["Wende.pdf"]);
+        assert_eq!(run(&["Wende-2"], false).0, ["Wende-2.pdf"]);
+        // A course that this run leaves out keeps the file of an export of everything.
+        assert_eq!(run(&["Dreifach"], false).0, ["Wende.pdf"]);
+    }
 
     #[test]
     fn viktoriapark_exports_its_course_and_reports_each_page() {

@@ -343,6 +343,7 @@ note-description-below-standard = Note: the description box of course "{ $course
 note-description-below-minimum = Note: the description box of course "{ $course }" has cells of { $cell_mm } mm, under the minimum of { $min_mm } mm set in the project. No larger size fitted the sheet.
 note-description-omitted = Info: no spot on the sheet of course "{ $course }" fits the description box, so the sheet leaves it out.
 note-description-on-back-page = Info: no spot on the sheet of course "{ $course }" fits the description box, so it prints on a back page.
+note-part-back-taken = Note: no spot on the sheet of "{ $course }" fits the description box, and its fallback is back. The other side of the paper holds another part of the course, so the fallback warn applies here.
 note-description-covers-element = Note: on the sheet of course "{ $course }", the description box covers the element { $id }. Move the description or the element.
 note-description-covers-number = Note: no spot on the sheet of course "{ $course }" was free, so the description box covers the { $count ->
         [one] number of control { $controls }
@@ -490,6 +491,9 @@ note-variation-name-taken = Error: variation "{ $name }" of course "{ $course }"
 note-variation-control-not-visited = Info: variation "{ $course }" does not visit control { $control }, so the number correction of its course for that control has no effect on it.
 
 # Parts of a course
+note-course-parts = Info: course "{ $course }" has map exchanges or map flips and prints in { $count } parts. Files: { $files }. For one sheet with the whole course, set split = false in its [[assignments]] row.
+note-part-flip-page-differs = Note: parts { $first } and { $second } of course "{ $course }" are front and back of one sheet, but their layouts have different page sizes or orientations. Give both parts the same page.
+note-part-flip-third-side = Note: a map flip comes before part { $n } of course "{ $course }", but the sheet before it already has both sides in use. Part { $n } therefore begins a new sheet, and runners have to change maps there.
 note-parts-too-many = Note: course "{ $course }" has { $count } parts (map exchanges and map flips both count). One run prints at most { $max } parts of a course and { $max_all } parts in all, so this course prints whole, on one sheet.
 
 # Appearance settings of the course file (ADR 0096)

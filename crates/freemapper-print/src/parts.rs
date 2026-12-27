@@ -6,6 +6,7 @@
 //! `<course>-<n>`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 
 use crate::course::model::{MAX_TOTAL_POINTS, MAX_TOTAL_TEXT_BYTES};
 use crate::course::{
@@ -399,6 +400,40 @@ impl LoadedCourses {
         self.printed_as(&variation_name(course, code))
     }
 
+    /// The sheets of the event by the paper they print on, in event order: each range holds one sheet, or the front and
+    /// the back of a map flip. The parts of a course stand together and in order ([`split_courses`]).
+    pub(crate) fn papers(&self) -> Vec<Range<usize>> {
+        let courses = &self.event.courses;
+        let mut papers = Vec::with_capacity(courses.len());
+        let mut at = 0;
+        while let Some(course) = courses.get(at) {
+            let parts = course.part.as_ref().map_or(1, |p| p.count.max(1) as usize);
+            let end = at.saturating_add(parts).min(courses.len());
+            papers.extend(papers_of(&courses[at..end], at));
+            at = end;
+        }
+        papers
+    }
+
+    /// The front and the back of the sheet of paper that a map flip joins `course`, one of the courses of the event,
+    /// with. `None` when it has a sheet of its own.
+    pub fn flip_pair(
+        &self,
+        course: &Course<MapCoord>,
+    ) -> Option<(&Course<MapCoord>, &Course<MapCoord>)> {
+        let part = course.part.as_ref()?;
+        let courses = &self.event.courses;
+        let at = courses.iter().position(|c| std::ptr::eq(c, course))?;
+        let start = at.checked_sub(part.number.checked_sub(1)? as usize)?;
+        let end = start.checked_add(part.count as usize)?;
+        let papers = papers_of(courses.get(start..end)?, start);
+        let paper = papers.into_iter().find(|p| p.contains(&at))?;
+        match &courses[paper] {
+            [front, back] => Some((front, back)),
+            _ => None,
+        }
+    }
+
     /// The course `name` of the event, or its parts.
     fn printed_as(&self, name: &str) -> Vec<&Course<MapCoord>> {
         let uncut = |c: &Course<MapCoord>| match &c.part {
@@ -423,6 +458,32 @@ impl LoadedCourses {
             .sum();
         sheet_budget(sheets.saturating_sub(added))
     }
+}
+
+/// Which parts share a sheet of paper, from the cuts in order (true: map flip). Pairs form from the front.
+pub fn part_groups(flips: &[bool]) -> Vec<Vec<u32>> {
+    let mut groups = vec![vec![1]];
+    for (part, &flip) in (2..).zip(flips) {
+        match groups.last_mut() {
+            Some(paper) if flip && paper.len() == 1 => paper.push(part),
+            _ => groups.push(vec![part]),
+        }
+    }
+    groups
+}
+
+/// The groups of `parts`, all parts of one course in running order, as ranges of positions counted from `start`.
+fn papers_of(parts: &[Course<MapCoord>], start: usize) -> Vec<Range<usize>> {
+    let ends_with_flip = |c: &Course<MapCoord>| c.part.as_ref().is_some_and(|p| p.ends_with_flip);
+    let cuts = parts.split_last().map_or(&[][..], |(_, before)| before);
+    let flips: Vec<bool> = cuts.iter().map(ends_with_flip).collect();
+    let mut next = start;
+    let papers = part_groups(&flips).into_iter().map(|group| {
+        let paper = next..next + group.len();
+        next = paper.end;
+        paper
+    });
+    papers.collect()
 }
 
 /// The number of controls the sheet of `course` names: for a part those of its whole course.

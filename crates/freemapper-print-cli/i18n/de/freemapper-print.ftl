@@ -342,6 +342,7 @@ note-description-below-standard = Hinweis: Die Postenbeschreibung der Bahn „{ 
 note-description-below-minimum = Hinweis: Die Postenbeschreibung der Bahn „{ $course }“ hat Zellen von { $cell_mm } mm, kleiner als das Minimum von { $min_mm } mm im Projekt. Eine größere Beschreibung passte nicht aufs Blatt.
 note-description-omitted = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, das Blatt lässt sie deshalb weg.
 note-description-on-back-page = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.
+note-part-back-taken = Hinweis: Auf dem Blatt „{ $course }“ findet die Postenbeschreibung keinen Platz, und ihre Ausweichregel ist back. Auf der anderen Seite des Papiers steht ein anderer Teil der Bahn, deshalb gilt hier die Ausweichregel warn.
 note-description-covers-element = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt die Postenbeschreibung das Element { $id } ab. Verschieben Sie die Beschreibung oder das Element.
 note-description-covers-number = Hinweis: Auf dem Blatt der Bahn „{ $course }“ war kein Platz frei, deshalb deckt die Postenbeschreibung { $count ->
         [one] die Nummer des Postens { $controls }
@@ -489,6 +490,9 @@ note-variation-name-taken = Fehler: Die Variante „{ $name }“ der Bahn „{ $
 note-variation-control-not-visited = Zur Information: Die Variante „{ $course }“ läuft Posten { $control } nicht an, deshalb wirkt die Nummernkorrektur ihrer Bahn für diesen Posten bei ihr nicht.
 
 # Teile einer Bahn
+note-course-parts = Zur Information: Die Bahn „{ $course }“ hat Kartenwechsel oder Kartenwenden und wird in { $count } Teilen gedruckt. Dateien: { $files }. Für ein einziges Blatt mit der ganzen Bahn setzen Sie split = false in ihrer Zeile unter [[assignments]].
+note-part-flip-page-differs = Hinweis: Die Teile { $first } und { $second } der Bahn „{ $course }“ sind Vorder- und Rückseite eines Blatts, ihre Layouts haben aber verschiedene Seitengrößen oder Ausrichtungen. Geben Sie beiden Teilen die gleiche Seite.
+note-part-flip-third-side = Hinweis: Vor Teil { $n } der Bahn „{ $course }“ steht eine Kartenwende, aber das Blatt davor ist schon auf beiden Seiten bedruckt. Mit Teil { $n } beginnt deshalb ein neues Blatt, und die Läufer müssen dort die Karte wechseln.
 note-parts-too-many = Hinweis: Die Bahn „{ $course }“ hat { $count } Teile (Kartenwechsel und Kartenwenden zählen beide). In einem Lauf werden höchstens { $max } Teile einer Bahn und { $max_all } Teile insgesamt gedruckt, deshalb kommt diese Bahn ungeteilt auf ein Blatt.
 
 # Darstellungseinstellungen der Bahndatei (ADR 0096)

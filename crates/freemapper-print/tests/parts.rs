@@ -14,17 +14,20 @@ use freemapper_print::describe::{
     BoxShape, BoxSource, Cell, DescriptionHeader, Row, description_box,
 };
 use freemapper_print::export::{
-    SelectError, course_pdf_paths, course_sheet_pdf, select_courses, select_for_run,
+    SelectError, course_pdf_paths, course_sheet_pdf, course_sheet_report, export_courses,
+    export_courses_single_file, select_courses, select_for_run,
 };
 use freemapper_print::numbers::{Conflict, Level, resolve};
 use freemapper_print::omap::read::read_map_file;
 use freemapper_print::omap::{MapCoord, MapDocument};
-use freemapper_print::parts::{MAX_PARTS_PER_COURSE, Named, PartNote, SplitCourse};
+use freemapper_print::parts::{MAX_PARTS_PER_COURSE, Named, PartNote, SplitCourse, part_groups};
+use freemapper_print::print::Orientation;
 use freemapper_print::project::{self, FILE_NAME, LoadedProject, SheetLang};
 use freemapper_print::render::bounds::shape_bounds;
 use freemapper_print::render::page::{RenderedPage, Shape, SheetItem};
 use freemapper_print::sheet::{
     LogoCache, SheetNote, SheetReport, course_event_notes, map_to_page_mm, render_course_sheet,
+    sheet_layout,
 };
 use freemapper_print::variations::resolve_selection;
 
@@ -266,12 +269,11 @@ fn the_parts_take_the_place_of_their_course() {
             parts: vec!["Gabel B-1".into(), "Gabel B-2".into()],
         }
     );
-    assert!(p.courses.part_notes.is_empty());
     // The whole course of a name wins over the part.
     assert!(p.courses.course("Wechsel-2").unwrap().part.is_none());
     assert!(p.courses.course("Wechsel-1").unwrap().part.is_some());
     assert!(p.courses.course("Wechsel").is_none());
-    // Each part has a file of its own; a part whose name a whole course has gets the number.
+    // A part whose name a whole course has gets the number.
     let files = course_pdf_paths(&p.courses, &PathBuf::from("out"));
     let files: Vec<_> = files.iter().map(|f| f.file_name().unwrap()).collect();
     assert_eq!(files[1], "Wechsel-2 (2).pdf");
@@ -748,7 +750,8 @@ fn many_parts(parts: usize) -> String {
 #[test]
 fn too_many_parts_print_whole_with_a_warning() {
     let p = printed(&many_parts(MAX_PARTS_PER_COURSE), "");
-    assert!(p.courses.part_notes.is_empty());
+    let too_many = |n: &PartNote| matches!(n, PartNote::TooMany { .. });
+    assert!(!p.courses.part_notes.iter().any(too_many));
     let last = p.part("Viele", 50);
     assert_eq!(last.stops.len(), 2);
     let p = printed(&many_parts(MAX_PARTS_PER_COURSE + 1), "");
@@ -757,7 +760,7 @@ fn too_many_parts_print_whole_with_a_warning() {
         course: "Viele".into(),
         parts: 51,
     };
-    assert_eq!(p.courses.part_notes, std::slice::from_ref(&note));
+    assert_eq!(p.part_notes("Viele"), std::slice::from_ref(&note));
     let note = SheetNote::Part(note);
     assert!(!note.is_info() && !note.is_error());
     assert!(course_event_notes(&p.courses).contains(&note));
@@ -905,6 +908,279 @@ fn rows_of_a_missing_course_are_stale_once() {
     );
 }
 
+// ---- files, front and back ----
+
+#[test]
+fn parts_pair_up_from_the_front() {
+    let groups = |flips: &[bool]| part_groups(flips);
+    let (f, t) = (false, true);
+    assert_eq!(groups(&[]), [vec![1]]);
+    assert_eq!(groups(&[f]), [vec![1], vec![2]]);
+    assert_eq!(groups(&[t]), [vec![1, 2]]);
+    assert_eq!(groups(&[f, t]), [vec![1], vec![2, 3]]);
+    assert_eq!(groups(&[t, t]), [vec![1, 2], vec![3]]);
+    assert_eq!(groups(&[t, t, t]), [vec![1, 2], vec![3, 4]]);
+}
+
+/// The widths and heights (mm, rounded) of the pages of a PDF.
+fn page_sizes(pdf: &[u8]) -> Vec<(i64, i64)> {
+    let text = String::from_utf8_lossy(pdf);
+    let boxes = text.match_indices("/MediaBox [").map(|(i, m)| {
+        let rest = &text[i + m.len()..];
+        let numbers = rest[..rest.find(']').unwrap()].split(' ');
+        let mm: Vec<i64> = numbers
+            .map(|n| (n.parse::<f64>().unwrap() * 25.4 / 72.0).round() as i64)
+            .collect();
+        (mm[2], mm[3])
+    });
+    boxes.collect()
+}
+
+/// The callbacks of an export: course, file name and page.
+type Written = Vec<(String, String, usize)>;
+
+fn written(rows: &[(&str, &str, usize)]) -> Written {
+    let owned =
+        |(course, file, page): &(&str, &str, usize)| (course.to_string(), file.to_string(), *page);
+    rows.iter().map(owned).collect()
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+impl Printed {
+    /// Exports the courses `names` into `out`.
+    fn export(&self, names: &[&str], out: &Path) -> Written {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        let selected = select_courses(&self.courses, &names).unwrap();
+        let mut done = Vec::new();
+        export_courses(
+            &self.project,
+            &self.map,
+            &self.courses,
+            &selected,
+            out,
+            |c| {
+                done.push((c.course.name.clone(), file_name(&c.path), c.page));
+            },
+        )
+        .unwrap();
+        done
+    }
+
+    fn part_notes(&self, course: &str) -> Vec<PartNote> {
+        let notes = self.courses.part_notes.iter();
+        notes.filter(|n| n.course() == course).cloned().collect()
+    }
+
+    /// The page size `check` gives for `course`.
+    fn checked_page(&self, course: &Course<MapCoord>) -> (f64, f64) {
+        let (_, report) = course_sheet_report(
+            &self.project,
+            &self.map,
+            &self.courses,
+            course,
+            &LogoCache::new(),
+        )
+        .unwrap();
+        report.print.page_mm
+    }
+}
+
+fn files_in(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).unwrap();
+    let mut names: Vec<_> = entries.map(|e| file_name(&e.unwrap().path())).collect();
+    names.sort();
+    names
+}
+
+fn pages_of(dir: &Path, file: &str) -> usize {
+    page_sizes(&std::fs::read(dir.join(file)).unwrap()).len()
+}
+
+#[test]
+fn files_follow_the_paper() {
+    let p = printed(&fixture(), "");
+    let out = tempfile::tempdir().unwrap();
+    let parts = |course: &str, parts, files: &[&str]| PartNote::Parts {
+        course: course.into(),
+        parts,
+        files: files.iter().map(|f| f.to_string()).collect(),
+    };
+    assert_eq!(
+        p.export(&["Wechsel"], out.path()),
+        written(&[
+            ("Wechsel-1", "Wechsel-1.pdf", 1),
+            ("Wechsel-2", "Wechsel-2 (2).pdf", 1)
+        ])
+    );
+    assert_eq!(
+        p.part_notes("Wechsel"),
+        [parts("Wechsel", 2, &["Wechsel-1.pdf", "Wechsel-2 (2).pdf"])]
+    );
+    assert_eq!(
+        p.export(&["Wende"], out.path()),
+        written(&[("Wende-1", "Wende.pdf", 1), ("Wende-2", "Wende.pdf", 2)])
+    );
+    assert_eq!(p.part_notes("Wende"), [parts("Wende", 2, &["Wende.pdf"])]);
+    assert_eq!(
+        p.export(&["Dreifach"], out.path()),
+        written(&[
+            ("Dreifach-1", "Dreifach-1.pdf", 1),
+            ("Dreifach-2", "Dreifach-2+3.pdf", 1),
+            ("Dreifach-3", "Dreifach-2+3.pdf", 2)
+        ])
+    );
+    assert_eq!(
+        p.part_notes("Dreifach"),
+        [parts(
+            "Dreifach",
+            3,
+            &["Dreifach-1.pdf", "Dreifach-2+3.pdf"]
+        )]
+    );
+    assert_eq!(
+        p.export(&["Doppelwende"], out.path()),
+        written(&[
+            ("Doppelwende-1", "Doppelwende-1+2.pdf", 1),
+            ("Doppelwende-2", "Doppelwende-1+2.pdf", 2),
+            ("Doppelwende-3", "Doppelwende-3.pdf", 1)
+        ])
+    );
+    let third = PartNote::FlipThirdSide {
+        course: "Doppelwende".into(),
+        part: 3,
+    };
+    assert_eq!(
+        p.part_notes("Doppelwende"),
+        [
+            parts(
+                "Doppelwende",
+                3,
+                &["Doppelwende-1+2.pdf", "Doppelwende-3.pdf"]
+            ),
+            third
+        ]
+    );
+    let pages = [
+        ("Doppelwende-1+2.pdf", 2),
+        ("Doppelwende-3.pdf", 1),
+        ("Dreifach-1.pdf", 1),
+        ("Dreifach-2+3.pdf", 2),
+        ("Wechsel-1.pdf", 1),
+        ("Wechsel-2 (2).pdf", 1),
+        ("Wende.pdf", 2),
+    ];
+    assert_eq!(files_in(out.path()), pages.map(|(f, _)| f));
+    for (file, count) in pages {
+        assert_eq!(pages_of(out.path(), file), count, "{file}");
+    }
+}
+
+#[test]
+fn the_parts_of_a_variation_get_files_like_a_course() {
+    let gabel = |body: &str| -> Vec<String> {
+        let p = printed(body, GABEL);
+        let files = course_pdf_paths(&p.courses, Path::new("out"));
+        files[10..14].iter().map(|f| file_name(f)).collect()
+    };
+    assert_eq!(
+        gabel(&fixture()),
+        ["A-1", "A-2", "B-1", "B-2"].map(|n| format!("Gabel {n}.pdf"))
+    );
+    // With a flip in the place of the exchange each variation is one sheet of paper.
+    let flip = swap(
+        &fixture(),
+        "control=\"10\" map-exchange=\"true\"",
+        "control=\"10\" map-exchange=\"true\" map-flip=\"true\"",
+    );
+    assert_eq!(
+        gabel(&flip),
+        ["A", "A", "B", "B"].map(|n| format!("Gabel {n}.pdf"))
+    );
+}
+
+#[test]
+fn a_long_course_name_keeps_the_parts_in_its_file_names() {
+    let long = "W".repeat(200);
+    let p = printed(&renamed("Dreifach", &long), "");
+    let files = course_pdf_paths(&p.courses, Path::new("out"));
+    let names: Vec<_> = files[4..7].iter().map(|f| file_name(f)).collect();
+    assert!(names[0].ends_with("WW-1.pdf"), "{names:?}");
+    assert!(names[1].ends_with("WW-2+3.pdf"), "{names:?}");
+}
+
+#[test]
+fn one_side_alone_leaves_the_file_of_the_pair() {
+    let p = printed(&fixture(), "");
+    let out = tempfile::tempdir().unwrap();
+    p.export(&["Wende"], out.path());
+    let pair = std::fs::read(out.path().join("Wende.pdf")).unwrap();
+    assert_eq!(
+        p.export(&["Wende-2"], out.path()),
+        written(&[("Wende-2", "Wende-2.pdf", 1)])
+    );
+    assert_eq!(pages_of(out.path(), "Wende-2.pdf"), 1);
+    assert!(std::fs::read(out.path().join("Wende.pdf")).unwrap() == pair);
+    // Both sides by name, in whatever order and with a course between them, are the pair again.
+    assert_eq!(
+        p.export(&["Wende-2", "Dreifach-1", "Wende-1"], out.path()),
+        written(&[
+            ("Wende-1", "Wende.pdf", 1),
+            ("Wende-2", "Wende.pdf", 2),
+            ("Dreifach-1", "Dreifach-1.pdf", 1)
+        ])
+    );
+    assert!(std::fs::read(out.path().join("Wende.pdf")).unwrap() == pair);
+}
+
+#[test]
+fn a_real_x_2_and_the_part_get_two_files() {
+    // The real course Wende-2 stands before Wende and after it; the sides of Wende get the number either way.
+    for from in ["Wechsel", "Wechsel-2"] {
+        let rows = "[[assignments]]\ncourse = \"Wende-2\"\nlayout = \"a4\"\nsplit = false\n";
+        let p = printed(&renamed(from, "Wende-2"), rows);
+        let out = tempfile::tempdir().unwrap();
+        assert_eq!(
+            p.export(&["Wende-2"], out.path()),
+            written(&[("Wende-2", "Wende-2.pdf", 1)])
+        );
+        let real = std::fs::read(out.path().join("Wende-2.pdf")).unwrap();
+        let mut done = Vec::new();
+        export_courses(
+            &p.project,
+            &p.map,
+            &p.courses,
+            &[p.part("Wende", 2)],
+            out.path(),
+            |c| done.push(file_name(&c.path)),
+        )
+        .unwrap();
+        assert_eq!(done, ["Wende-2 (2).pdf"]);
+        assert!(std::fs::read(out.path().join("Wende-2.pdf")).unwrap() == real);
+    }
+    // A real course named like the file of a pair keeps its file too.
+    let p = printed(&renamed("Wechsel-2", "Dreifach-2+3"), "");
+    let files = course_pdf_paths(&p.courses, Path::new("out"));
+    assert_eq!(file_name(&files[5]), "Dreifach-2+3 (2).pdf");
+    assert_eq!(file_name(files.last().unwrap()), "Dreifach-2+3.pdf");
+}
+
+#[test]
+fn course_x_selects_all_parts_and_x_2_the_real_course() {
+    let p = printed(&fixture(), "");
+    let out = tempfile::tempdir().unwrap();
+    assert_eq!(
+        p.export(&["Wechsel", "Wechsel-2"], out.path()),
+        written(&[
+            ("Wechsel-1", "Wechsel-1.pdf", 1),
+            ("Wechsel-2", "Wechsel-2 (2).pdf", 1),
+            ("Wechsel-2", "Wechsel-2.pdf", 1)
+        ])
+    );
+}
+
 #[test]
 fn a_part_of_an_unchosen_variation_can_be_selected() {
     let select = |body: &str, rows: &str, name: &str| -> Result<Vec<String>, String> {
@@ -950,6 +1226,240 @@ fn a_part_of_an_unchosen_variation_can_be_selected() {
     let file = read_course_file(&p.project).unwrap().unwrap();
     let selection = resolve_selection(&file, &["Gabel A-2".into()], &[]).unwrap();
     assert!(selection.request.add.is_empty(), "{selection:?}");
+}
+
+#[test]
+fn a_pair_on_auto_shares_one_orientation() {
+    // West of the map a landscape page shows more, north of it a portrait page. The side that loses more decides.
+    let (west, north, far_north) = ([-200.0, 0.0], [0.0, 100.0], [0.0, 200.0]);
+    for (one, two, together) in [
+        (west, north, Orientation::Landscape),
+        (north, west, Orientation::Landscape),
+        (west, far_north, Orientation::Portrait),
+        (far_north, west, Orientation::Portrait),
+    ] {
+        pair_turns(&printed(&fixture(), &centred(one, two)), together);
+    }
+}
+
+/// The sides of `Wende` turn different ways on their own, and `together` wherever they are drawn as a pair.
+fn pair_turns(p: &Printed, together: Orientation) {
+    let (one, two) = (p.part("Wende", 1), p.part("Wende", 2));
+    let landscape = |(w, h): (f64, f64)| w > h;
+    // Drawn on the layouts of their rows as they stand.
+    let alone = [one, two].map(|c| landscape(p.sheet(c).0.page_mm));
+    assert_ne!(alone[0], alone[1]);
+    for side in [one, two] {
+        let layout = sheet_layout(&p.project, &p.map, &p.courses, side).unwrap();
+        assert_eq!(layout.orientation, together);
+    }
+    let pages = [one, two].map(|c| p.checked_page(c));
+    assert_eq!(pages[0], pages[1]);
+    assert_eq!(landscape(pages[0]), together == Orientation::Landscape);
+    // The pair, each side alone and the single file have the pages of `check`.
+    let size = (pages[0].0 as i64, pages[0].1 as i64);
+    let out = tempfile::tempdir().unwrap();
+    for (names, file, count) in [
+        (["Wende"], "Wende.pdf", 2),
+        (["Wende-1"], "Wende-1.pdf", 1),
+        (["Wende-2"], "Wende-2.pdf", 1),
+    ] {
+        p.export(&names, out.path());
+        let pdf = std::fs::read(out.path().join(file)).unwrap();
+        assert_eq!(page_sizes(&pdf), vec![size; count], "{file}");
+    }
+    let path = export_courses_single_file(
+        &p.project,
+        &p.map,
+        &p.courses,
+        &[one, two],
+        out.path(),
+        |_| {},
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(page_sizes(&std::fs::read(path).unwrap()), [size, size]);
+    assert_eq!(p.part_notes("Wende").len(), 1);
+}
+
+#[test]
+fn a_fixed_side_turns_the_other() {
+    let row = |part: u32, layout: &str| {
+        format!("[[assignments]]\ncourse = \"Wende\"\npart = {part}\nlayout = \"{layout}\"\n")
+    };
+    let layouts = "[[layouts]]\nid = \"p\"\norientation = \"portrait\"\n\
+                   [[layouts]]\nid = \"l\"\norientation = \"landscape\"\n\
+                   [[layouts]]\nid = \"a3\"\npaper = \"A3\"\n";
+    let pages = |one: &str, two: &str| {
+        let p = printed(
+            &fixture(),
+            &format!("{layouts}{}{}", row(1, one), row(2, two)),
+        );
+        let pages = [1, 2].map(|n| p.checked_page(p.part("Wende", n)));
+        let differ = PartNote::FlipPageDiffers {
+            course: "Wende".into(),
+            front: 1,
+            back: 2,
+        };
+        // Different pages still share the file.
+        let files = course_pdf_paths(&p.courses, Path::new("out"));
+        assert_eq!(files[2], files[3]);
+        (pages, p.part_notes("Wende").contains(&differ))
+    };
+    let (portrait, landscape) = ((210.0, 297.0), (297.0, 210.0));
+    assert_eq!(pages("p", "a4"), ([portrait; 2], false));
+    assert_eq!(pages("a4", "p"), ([portrait; 2], false));
+    assert_eq!(pages("l", "a4"), ([landscape; 2], false));
+    assert_eq!(pages("a4", "l"), ([landscape; 2], false));
+    assert_eq!(pages("p", "l"), ([portrait, landscape], true));
+    assert_eq!(pages("p", "a3"), ([portrait, (297.0, 420.0)], true));
+    let ([a4, a3], differ) = pages("a4", "a3");
+    assert!(differ);
+    assert_eq!(a4.0 > a4.1, a3.0 > a3.1);
+}
+
+/// Rows for `Wende` with the map around `one` and `two` (map mm, y up) in the middle of its sides, on `auto`.
+fn centred(one: [f64; 2], two: [f64; 2]) -> String {
+    let side = |part: u32, id: &str, centre: [f64; 2]| {
+        format!(
+            "[[layouts]]\nid = \"{id}\"\nmap_frame = {{ centre_map_mm = {centre:?} }}\n\
+             [[assignments]]\ncourse = \"Wende\"\npart = {part}\nlayout = \"{id}\"\n"
+        )
+    };
+    side(1, "one", one) + &side(2, "two", two)
+}
+
+/// A tiny page where the description box finds no spot, and a row for `course` that sends it to the back.
+fn crowded(course: &str) -> String {
+    format!(
+        "page_mm = [60.0, 70.0]\norientation = \"landscape\"\nmap_frame = {{ margin_mm = 8.0 }}\n\
+         [[description_placements]]\ncourse = \"{course}\"\nat = \"auto\"\nfallback = \"back\"\n"
+    )
+}
+
+#[test]
+fn the_back_of_a_pair_is_taken() {
+    let p = printed(&fixture(), &crowded("Wende"));
+    for number in [1, 2] {
+        let (page, report) = p.sheet(p.part("Wende", number));
+        let name = format!("Wende-{number}");
+        let taken = SheetNote::PartBackTaken { course: name };
+        assert!(!taken.is_info());
+        assert!(report.notes.contains(&taken), "{:?}", report.notes);
+        assert!(!report.back_page);
+        // The box prints as with `warn`.
+        assert!(report.description.unwrap().fallback);
+        assert!(!sheet_texts(&page).is_empty());
+    }
+    let out = tempfile::tempdir().unwrap();
+    p.export(&["Wende", "Wende-1"], out.path());
+    p.export(&["Wende-1"], out.path());
+    assert_eq!(pages_of(out.path(), "Wende.pdf"), 2);
+    assert_eq!(pages_of(out.path(), "Wende-1.pdf"), 1);
+    // With room for the box nothing is said.
+    let rows =
+        "[[description_placements]]\ncourse = \"Wende\"\nat = \"auto\"\nfallback = \"back\"\n";
+    let p = printed(&fixture(), rows);
+    let (_, report) = p.sheet(p.part("Wende", 1));
+    let taken = |n: &SheetNote| matches!(n, SheetNote::PartBackTaken { .. });
+    assert!(!report.notes.iter().any(taken), "{:?}", report.notes);
+}
+
+#[test]
+fn a_part_with_a_file_of_its_own_keeps_its_back_page() {
+    let p = printed(&fixture(), &crowded("Dreifach"));
+    let (_, report) = p.sheet(p.part("Dreifach", 1));
+    assert!(report.back_page);
+    let out = tempfile::tempdir().unwrap();
+    p.export(&["Dreifach"], out.path());
+    assert_eq!(pages_of(out.path(), "Dreifach-1.pdf"), 2);
+    assert_eq!(pages_of(out.path(), "Dreifach-2+3.pdf"), 2);
+}
+
+#[test]
+fn the_single_file_has_the_parts_on_consecutive_pages() {
+    let p = printed(&fixture(), "");
+    let out = tempfile::tempdir().unwrap();
+    let names = ["Wende-2", "Wechsel", "Wende-1"].map(String::from);
+    let selected = select_courses(&p.courses, &names).unwrap();
+    let mut pages = Vec::new();
+    let path =
+        export_courses_single_file(&p.project, &p.map, &p.courses, &selected, out.path(), |c| {
+            pages.push((c.course.name.clone(), c.page))
+        })
+        .unwrap()
+        .unwrap();
+    let page = |name: &str, page: usize| (name.to_string(), page);
+    assert_eq!(
+        pages,
+        [
+            page("Wende-1", 1),
+            page("Wende-2", 2),
+            page("Wechsel-1", 3),
+            page("Wechsel-2", 4)
+        ]
+    );
+    assert_eq!(page_sizes(&std::fs::read(&path).unwrap()).len(), 4);
+    assert_eq!(files_in(out.path()), [file_name(&path)]);
+}
+
+#[test]
+fn stopping_after_a_side_leaves_the_whole_file() {
+    let p = printed(&fixture(), "");
+    let out = tempfile::tempdir().unwrap();
+    let names = ["Wende", "Wechsel"].map(String::from);
+    let selected = select_courses(&p.courses, &names).unwrap();
+    let mut seen = 0;
+    export_courses(
+        &p.project,
+        &p.map,
+        &p.courses,
+        &selected,
+        out.path(),
+        |_| {
+            seen += 1;
+            std::ops::ControlFlow::Break(())
+        },
+    )
+    .unwrap();
+    assert_eq!(seen, 1);
+    assert_eq!(files_in(out.path()), ["Wende.pdf"]);
+    assert_eq!(pages_of(out.path(), "Wende.pdf"), 2);
+}
+
+#[test]
+fn a_side_that_fails_writes_no_file() {
+    let mut p = printed(&fixture(), "");
+    // The second side has a layout whose page cannot be built.
+    let mut broken = p.project.project.layouts[0].clone();
+    broken.id = "broken".into();
+    broken.page_mm = Some([-1.0, -1.0]);
+    p.project.project.layouts.push(broken);
+    let mut row = printed(
+        &fixture(),
+        "[[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"a4\"\n",
+    )
+    .project
+    .project
+    .assignments
+    .remove(0);
+    row.layout = "broken".into();
+    p.project.project.assignments.push(row);
+    p.project.project.layouts[0].orientation = Orientation::Portrait;
+    let out = tempfile::tempdir().unwrap();
+    let selected = select_courses(&p.courses, &["Wende".to_string()]).unwrap();
+    let mut seen = 0;
+    let run = export_courses(
+        &p.project,
+        &p.map,
+        &p.courses,
+        &selected,
+        out.path(),
+        |_| seen += 1,
+    );
+    assert!(run.unwrap_err().to_string().contains("Wende-2"));
+    assert_eq!(seen, 0);
+    assert!(files_in(out.path()).is_empty());
 }
 
 #[test]

@@ -317,6 +317,7 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::DescriptionBelowMinimum { course, .. } => ("description_below_minimum", Some(course)),
         N::DescriptionOmitted { course } => ("description_omitted", Some(course)),
         N::DescriptionOnBackPage { course } => ("description_on_back_page", Some(course)),
+        N::PartBackTaken { course } => ("part_back_taken", Some(course)),
         N::DescriptionCoversElement { course, .. } => ("description_covers_element", Some(course)),
         N::DescriptionCoversNumber { course, .. } => ("description_covers_number", Some(course)),
         N::UnknownDescriptionSymbol { course, .. } => ("unknown_description_symbol", Some(course)),
@@ -707,6 +708,11 @@ mod tests {
                 SheetNote::DescriptionOnBackPage { course: c() },
                 "description_on_back_page",
                 Severity::Info,
+            ),
+            (
+                SheetNote::PartBackTaken { course: c() },
+                "part_back_taken",
+                Severity::Warning,
             ),
             (
                 SheetNote::DescriptionCoversElement {

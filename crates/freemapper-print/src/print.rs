@@ -66,6 +66,9 @@ pub struct PrintReport {
     /// included, the base area of a sprint map not) reaches beyond the clip rectangle in x and in
     /// y, both sides together; `None` when everything fits.
     pub overflow_mm: Option<(f64, f64)>,
+    /// What the map would overflow in portrait and in landscape, whatever orientation the page has: the area (mm²)
+    /// beyond the clip rectangle, and the overflow in x and y added up (mm). `None` for a map that paints nothing.
+    pub orientation_overflow: Option<[(f64, f64); 2]>,
     /// Objects not drawn because their symbol is unknown or hidden (`is_hidden` in the file).
     /// Sheet objects left out by [`PrintOptions::show_sheet_objects`] do not count.
     pub skipped_objects: usize,
@@ -175,6 +178,7 @@ fn render_page_within(
         symbol_factor: built.symbol_factor,
         non_standard_scale: !is_standard(options.kind, print_scale),
         overflow_mm: built.overflow_mm,
+        orientation_overflow: built.orientation_overflow,
         skipped_objects: built.skipped_objects,
         unknown_type_objects: built.unknown_type_objects,
         truncated_objects: built.truncated_objects,

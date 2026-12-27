@@ -4068,6 +4068,7 @@ mod tests {
                 symbol_factor: 1.0,
                 non_standard_scale: false,
                 overflow_mm: None,
+                orientation_overflow: None,
                 skipped_objects: 0,
                 unknown_type_objects: 0,
                 truncated_objects: 0,

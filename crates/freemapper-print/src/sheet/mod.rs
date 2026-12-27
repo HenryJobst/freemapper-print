@@ -19,6 +19,7 @@ mod north_lines;
 pub mod placeholders;
 mod reasons;
 mod scale_bar;
+mod sides;
 mod text;
 
 use std::borrow::Cow;
@@ -49,6 +50,8 @@ pub use layout::anchor_point;
 pub use logo::{LogoBudget, LogoCache, MAX_PAGE_LOGO_PIXELS, MAX_PAGE_SVG_UNITS};
 pub use mask_check::{AREA_GRID_MM, MAX_MASK_CHECK_STEPS, MAX_MASK_SAMPLES, SAMPLE_STEP_MM};
 pub use reasons::{LogoSimplification, LogoSkipReason, MissingItem};
+pub(crate) use sides::SheetLayouts;
+pub use sides::{sheet_layout, sheet_layout_on};
 pub use text::FOOTER_ID;
 
 /// What a sheet shows and what the user should know about it.
@@ -205,6 +208,9 @@ pub enum SheetNote {
     DescriptionOmitted { course: String },
     /// No spot fitted the description box of the course, so it prints on a back page. Informs only.
     DescriptionOnBackPage { course: String },
+    /// No spot fitted the description box of the part `course`, and its placement says to print it on the back. That
+    /// side of the paper holds another part of the course, so the box stays on the front as with `warn`.
+    PartBackTaken { course: String },
     /// The description box of the course covers the element `id`: a fixed box, or one the `warn` fallback put down.
     DescriptionCoversElement { course: String, id: String },
     /// The `warn` fallback put the description box of the course over the numbers of `controls`.
@@ -455,6 +461,56 @@ pub fn render_sheet(
 /// Where the drawn elements of a sheet lie on the page, by id.
 type ElementBoxes = Vec<(String, PaperBox)>;
 
+/// The map as a layout shows it: without its hidden parts and without what its view leaves out.
+struct ShownMap<'a> {
+    map: Cow<'a, MapDocument>,
+    view: View,
+    /// The colour table, read from the symbol set only when a view needs it; the sheets of a plain export pay nothing.
+    colours: Option<SymbolColours>,
+}
+
+impl<'a> ShownMap<'a> {
+    fn new(map: &'a MapDocument, layout: &LayoutSpec, notes: &mut Vec<SheetNote>) -> Self {
+        let map = without_hidden_parts(map, layout, notes);
+        // `load` refuses a bad entry, so a layout built in code is the only way to a view that does not parse.
+        let view = layout.parsed_view().unwrap_or_default();
+        let colours = (!view.is_empty()).then(|| SymbolColours::of(&map.symbol_set));
+        let map = match &colours {
+            Some(colours) => without_view(map, &view, colours),
+            None => map,
+        };
+        ShownMap { map, view, colours }
+    }
+
+    fn keeps_north_lines(&self) -> bool {
+        let colours = self.colours.as_ref();
+        colours.is_none_or(|colours| colours.keeps(&self.view, NORTH_LINE_CODE))
+    }
+}
+
+/// How the map goes on a sheet of `layout`. `centre` is the map point in the middle of the frame when the layout sets
+/// none.
+fn print_options(
+    project: &LoadedProject,
+    layout: &LayoutSpec,
+    centre: Option<MapCoord>,
+) -> PrintOptions {
+    PrintOptions {
+        print_scale: layout.print_scale,
+        kind: project.project.map.kind,
+        paper: layout.paper,
+        page_mm: layout.page_mm.map(|[w, h]| (w, h)),
+        orientation: layout.orientation,
+        centre: layout
+            .map_frame
+            .centre_map_mm
+            .map(oom_display_to_map)
+            .or(centre),
+        show_sheet_objects: false,
+        frame_margin_mm: Some(layout.map_frame.margin_mm),
+    }
+}
+
 /// The sheet of [`render_sheet`], also for a course sheet: `course` fills the course placeholders, `descriptions`
 /// feeds the description box, and `centre` (map coordinates) goes to the centre of the map frame when the layout
 /// sets no `centre_map_mm`. Also returns where each drawn element lies on the page, by id, the default footer
@@ -474,41 +530,18 @@ fn render_body(
         notes.push(SheetNote::LargerThanA3);
     }
     let original = map;
-    let map = without_hidden_parts(map, layout, &mut notes);
-    // `load` refuses a bad entry, so a layout built in code is the only way to a view that does not parse.
-    let view = layout.parsed_view().unwrap_or_default();
-    // The colour table is read from the symbol set only when a view needs it; the sheets of a plain export pay nothing.
-    let colours = (!view.is_empty()).then(|| SymbolColours::of(&map.symbol_set));
-    let map = match &colours {
-        Some(colours) => without_view(map, &view, colours),
-        None => map,
-    };
-
-    let mut options = PrintOptions {
-        print_scale: layout.print_scale,
-        kind: project.project.map.kind,
-        paper: layout.paper,
-        page_mm: layout.page_mm.map(|[w, h]| (w, h)),
-        orientation: layout.orientation,
-        centre: layout
-            .map_frame
-            .centre_map_mm
-            .map(oom_display_to_map)
-            .or(centre),
-        show_sheet_objects: false,
-        frame_margin_mm: Some(layout.map_frame.margin_mm),
-    };
-    let (mut page, mut print) = render_page(&map, &options)?;
+    let shown = ShownMap::new(map, layout, &mut notes);
+    let map = &shown.map;
+    let mut options = print_options(project, layout, centre);
+    let (mut page, mut print) = render_page(map, &options)?;
     // A view that leaves the north lines out leaves the generated ones out as well (ADR 0071).
     if layout.north_lines == NorthLines::Auto
         && !north_lines::has_north_lines(original)
-        && colours
-            .as_ref()
-            .is_none_or(|colours| colours.keeps(&view, NORTH_LINE_CODE))
+        && shown.keeps_north_lines()
     {
         let spacing_m = project.rules.north_line_spacing_m(project.project.map.kind);
         add_north_lines(
-            &map,
+            map,
             spacing_m,
             &mut options,
             &mut page,
@@ -537,7 +570,7 @@ fn render_body(
     let logo_budget = LogoBudget::default();
     let ctx = SheetContext {
         project,
-        map: &map,
+        map,
         layout,
         print: &print,
         page: page_box,

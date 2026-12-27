@@ -5,10 +5,10 @@
 use std::path::PathBuf;
 
 use freemapper_print::courses::{LoadedCourses, layout_for};
-use freemapper_print::export::{course_sheet_report, sheet_report};
+use freemapper_print::export::{course_sheet_reports, sheet_report};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::project::{LayoutSpec, LoadedProject};
-use freemapper_print::sheet::{LogoCache, course_event_notes};
+use freemapper_print::sheet::{LogoCache, SheetNote, course_event_notes};
 use freemapper_print::variations::CourseVariations;
 use serde::Serialize;
 
@@ -99,12 +99,7 @@ pub fn check(args: &CheckArgs) -> Result<CheckResult, OpError> {
     if let Some(courses) = &courses {
         result.course_file = Some(course_file_notes(courses));
         result.variations = courses.variations.clone();
-        result.courses = courses
-            .event
-            .courses
-            .iter()
-            .map(|course| check_course(&loaded, &map, courses, course, &logos))
-            .collect();
+        result.courses = check_courses(&loaded, &map, courses, &logos);
     }
     result.layouts = loaded
         .project
@@ -117,10 +112,12 @@ pub fn check(args: &CheckArgs) -> Result<CheckResult, OpError> {
 
 /// The notes of the course file as a whole.
 pub fn course_file_notes(courses: &LoadedCourses) -> Vec<Notice> {
-    course_event_notes(courses)
-        .into_iter()
-        .map(|n| Notice::sheet(None, n))
-        .collect()
+    file_notices(course_event_notes(courses))
+}
+
+/// `notes` of the course file as a whole.
+pub(super) fn file_notices(notes: Vec<SheetNote>) -> Vec<Notice> {
+    notes.into_iter().map(|n| Notice::sheet(None, n)).collect()
 }
 
 /// The sheet of `layout` without a course. The PDF is made in memory only: the font check needs it.
@@ -146,31 +143,33 @@ pub fn check_layout(
     }
 }
 
-/// The sheet of `course` on its layout.
-fn check_course(
+/// The sheet of each course on its layout.
+fn check_courses(
     loaded: &LoadedProject,
     map: &MapDocument,
     courses: &LoadedCourses,
-    course: &freemapper_print::course::model::Course<freemapper_print::omap::MapCoord>,
     logos: &LogoCache,
-) -> SheetCheck {
-    match course_sheet_report(loaded, map, courses, course, logos) {
-        Ok((layout, report)) => SheetCheck::Drawn(Sheet::new(
-            Some(&course.name),
-            layout,
-            report,
-            loaded.project.map.kind,
-            map.georef.scale_denominator,
-        )),
-        Err(error) => SheetCheck::Failed {
-            course: Some(course.name.clone()),
-            layout: layout_for(&loaded.project, courses.row_key(course))
-                .0
-                .id
-                .clone(),
-            error: Notice::failed(Some(&course.name), error),
-        },
-    }
+) -> Vec<SheetCheck> {
+    let all: Vec<_> = courses.event.courses.iter().collect();
+    course_sheet_reports(loaded, map, courses, &all, logos)
+        .map(|(course, sheet)| match sheet {
+            Ok((layout, report)) => SheetCheck::Drawn(Sheet::new(
+                Some(&course.name),
+                layout,
+                report,
+                loaded.project.map.kind,
+                map.georef.scale_denominator,
+            )),
+            Err(error) => SheetCheck::Failed {
+                course: Some(course.name.clone()),
+                layout: layout_for(&loaded.project, courses.row_key(course))
+                    .0
+                    .id
+                    .clone(),
+                error: Notice::failed(Some(&course.name), error),
+            },
+        })
+        .collect()
 }
 
 #[cfg(test)]

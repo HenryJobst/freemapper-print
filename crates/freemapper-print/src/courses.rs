@@ -61,7 +61,7 @@ pub struct LoadedCourses {
     pub variation_notes: Vec<VariationNote>,
     /// The courses that print in parts; the parts stand in `event` in their place.
     pub split: Vec<SplitCourse>,
-    /// What cutting the courses into parts found.
+    /// What cutting the courses into parts found, and which files the parts go to.
     pub part_notes: Vec<PartNote>,
     /// The look of the special objects of `event` and their images.
     pub looks: SpecialLook,
@@ -474,7 +474,7 @@ pub fn fit_course_file(
             notes.push(note);
         }
     }
-    Ok(LoadedCourses {
+    let mut loaded = LoadedCourses {
         notes,
         event,
         fit_notes: fitted.notes,
@@ -489,7 +489,10 @@ pub fn fit_course_file(
         appearance,
         appearance_notes,
         descriptions,
-    })
+    };
+    let of_parts = crate::export::part_notes(&project.project, &loaded);
+    loaded.part_notes.extend(of_parts);
+    Ok(loaded)
 }
 
 /// Reads the course file `[sources] courses` names, fits it to `map` with the variations the project file and

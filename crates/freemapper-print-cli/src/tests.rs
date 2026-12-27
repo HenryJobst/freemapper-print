@@ -170,6 +170,7 @@ fn report() -> PrintReport {
         symbol_factor: 1.0,
         non_standard_scale: false,
         overflow_mm: None,
+        orientation_overflow: None,
         skipped_objects: 0,
         unknown_type_objects: 0,
         truncated_objects: 0,
@@ -1018,6 +1019,52 @@ fn the_note_about_too_many_parts_names_course_count_and_limits() {
     }
 }
 
+#[test]
+fn the_notes_about_the_paper_of_parts_have_their_texts() {
+    use freemapper_print::parts::PartNote;
+    let c = || "Wende".to_string();
+    let part = SheetNote::Part;
+    let notes = [
+        part(PartNote::Parts {
+            course: c(),
+            parts: 3,
+            files: vec!["Wende-1.pdf".into(), "Wende-2+3.pdf".into()],
+        }),
+        part(PartNote::FlipPageDiffers {
+            course: c(),
+            front: 2,
+            back: 3,
+        }),
+        part(PartNote::FlipThirdSide {
+            course: c(),
+            part: 3,
+        }),
+        SheetNote::PartBackTaken { course: c() },
+    ];
+    let wanted: [&[&str]; 4] = [
+        &["3", "Wende-1.pdf, Wende-2+3.pdf", "split = false"],
+        &["2", "3"],
+        &["3"],
+        &["back"],
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let (info, note_word) = match lang.code().as_str() {
+            "de" => ("Zur Information: ", "Hinweis: "),
+            _ => ("Info: ", "Note: "),
+        };
+        for (note, parts) in notes.iter().zip(wanted) {
+            let line = sheet_note_line(&texts, note);
+            let prefix = if note.is_info() { info } else { note_word };
+            assert!(line.starts_with(prefix), "{line}");
+            assert!(!line.contains("note-") && !line.contains('{'), "{line}");
+            for w in parts.iter().chain(&["Wende"]) {
+                assert!(line.contains(w), "{w} missing in {line}");
+            }
+        }
+    }
+}
+
 /// Every logo reason, with details that name themselves.
 fn all_logo_reasons() -> Vec<LogoSkipReason> {
     use LogoSkipReason::*;
@@ -1347,6 +1394,7 @@ fn layout_overflow_points_at_centre_and_crop() {
         symbol_factor: 1.0,
         non_standard_scale: false,
         overflow_mm: Some((0.0, 14.0)),
+        orientation_overflow: None,
         skipped_objects: 0,
         unknown_type_objects: 0,
         truncated_objects: 0,

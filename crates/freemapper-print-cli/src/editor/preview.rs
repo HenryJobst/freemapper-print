@@ -16,6 +16,7 @@ use freemapper_print::render::page::{MapClip, PaperBox, RenderedPage};
 use freemapper_print::render::svg::{SvgError, SvgView, write_svg};
 use freemapper_print::sheet::{
     FOOTER_ID, LogoCache, SheetReport, layout_elements, render_course_sheet, render_sheet,
+    sheet_layout_on,
 };
 use serde::Serialize;
 
@@ -133,7 +134,11 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                 Some(id) => find_layout(id)?,
                 None => layout_for(&loaded.project, key).0,
             };
-            let (page, report) = render_course_sheet(&loaded, &map, courses, found, chosen, &logos)
+            // The other side of a map flip may turn the page.
+            let (page, report) = sheet_layout_on(&loaded, &map, courses, found, chosen)
+                .and_then(|turned| {
+                    render_course_sheet(&loaded, &map, courses, found, &turned, &logos)
+                })
                 .map_err(|error| {
                     OpError::Export(ExportError::CourseSheet {
                         course: name.to_owned(),
@@ -562,5 +567,37 @@ mod tests {
         }
         let dir = parts_copy("Gabel", "Wechsel-1");
         assert!(draw(dir.path(), Some("Wechsel-2"), None).is_ok());
+    }
+
+    #[test]
+    fn a_side_of_a_pair_shows_the_page_that_check_reports() {
+        use crate::ops::check::{CheckArgs, SheetCheck, check};
+        use crate::ops::testing::variations_copy;
+        // On its own, part 1 (west of the map) would turn to landscape.
+        let rows = "[[layouts]]\nid = \"west\"\nmap_frame = { centre_map_mm = [-200.0, 0.0] }\n\
+                    [[layouts]]\nid = \"north\"\nmap_frame = { centre_map_mm = [0.0, 200.0] }\n\
+                    [[assignments]]\ncourse = \"Wende\"\npart = 1\nlayout = \"west\"\n\
+                    [[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"north\"\n";
+        let dir = variations_copy("luebeck-parts.ppen", false, rows);
+        let project = dir.path().to_path_buf();
+        let checked = check(&CheckArgs { project }).unwrap();
+        let mut sides = 0;
+        for sheet in &checked.courses {
+            let SheetCheck::Drawn(sheet) = sheet else {
+                panic!("every sheet is drawn");
+            };
+            let name = sheet.course.as_deref().unwrap();
+            if name.starts_with("Wende-") {
+                sides += 1;
+                assert_eq!(sheet.print.page_mm, (210.0, 297.0), "{name}");
+                for layout in [None, Some(sheet.layout.as_str())] {
+                    let shown = draw(dir.path(), Some(name), layout).unwrap();
+                    assert_eq!(shown.page.page_mm, sheet.print.page_mm, "{name}");
+                }
+            }
+        }
+        assert_eq!(sides, 2);
+        let layout = draw(dir.path(), None, Some("west")).unwrap();
+        assert_eq!(layout.page.page_mm, (297.0, 210.0));
     }
 }

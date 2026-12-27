@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_print::courses::layout_for;
-use freemapper_print::export::course_sheet_report;
+use freemapper_print::export::{course_sheet_report, course_sheet_reports};
 use freemapper_print::project::ElementKind;
 use freemapper_print::project::{
     self, Anchor, AnchorTarget, Corner, DescriptionAt, DescriptionFallback, DescriptionPlacement,
@@ -197,6 +197,7 @@ pub(crate) fn is_description_note(note: &SheetNote, box_id: &str) -> bool {
                 | SheetNote::DescriptionBelowMinimum { .. }
                 | SheetNote::DescriptionOmitted { .. }
                 | SheetNote::DescriptionOnBackPage { .. }
+                | SheetNote::PartBackTaken { .. }
                 | SheetNote::DescriptionCoversElement { .. }
                 | SheetNote::DescriptionCoversNumber { .. }
                 | SheetNote::UnknownDescriptionSymbol { .. }
@@ -374,9 +375,8 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
     };
     let logos = LogoCache::new();
     let mut lines = Vec::new();
-    for c in wanted {
-        let (_, report) =
-            course_sheet_report(&loaded, &map, &courses, c, &logos).map_err(OpError::Export)?;
+    for (c, sheet) in course_sheet_reports(&loaded, &map, &courses, &wanted, &logos) {
+        let (_, report) = sheet.map_err(OpError::Export)?;
         let key = courses.row_key(c);
         let row = loaded.project.description_placement(key);
         let id = box_id(&loaded, layout_for(&loaded.project, key).0);
