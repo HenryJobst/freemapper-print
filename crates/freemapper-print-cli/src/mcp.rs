@@ -1912,8 +1912,8 @@ impl PrintServer {
 
     #[tool(
         description = "Write the PDFs of a project into out_dir, as the export command does. Without a \
-                       course file it writes one PDF per layout, with one a PDF per course, named after the \
-                       course. single_file puts the courses on the pages of one PDF instead. layouts prints \
+                       course file it writes one PDF per layout, with one a PDF per course or part, named after \
+                       it. single_file puts them on the pages of one PDF instead. layouts prints \
                        the named layouts without courses and does not go with courses, single_file or \
                        variants. The tool replaces a PDF of the same name in out_dir. courses also takes one \
                        variation of a course with forks or loops by its name, such as \"Gabel A\", or one \
