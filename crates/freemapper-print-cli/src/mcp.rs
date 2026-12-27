@@ -2420,6 +2420,14 @@ mod tests {
             "check_update" | "install_update" => json!([]),
             _ => json!(["project"]),
         };
+        let export = tools.iter().find(|t| t["name"] == "export_project");
+        let about = export.unwrap()["description"].as_str().unwrap();
+        for says in [
+            "with one a PDF per course or part, named after it",
+            "Parts that a map flip joins share one PDF",
+        ] {
+            assert!(about.contains(says), "{about}");
+        }
         // The defaults the schema names are the ones the library applies.
         let field = |tool: &str, name: &str| {
             let tool = tools.iter().find(|t| t["name"] == tool).unwrap();
