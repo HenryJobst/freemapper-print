@@ -19,6 +19,7 @@ mod north_lines;
 pub mod placeholders;
 mod reasons;
 mod scale_bar;
+mod sides;
 mod text;
 
 use std::borrow::Cow;
@@ -29,6 +30,7 @@ use crate::course::{CourseNote, FitNote};
 use crate::courses::{MaskNote, Stale};
 use crate::omap::view::NORTH_LINE_CODE;
 use crate::omap::{MapCoord, MapDocument, OmapError, SymbolColours, View};
+use crate::parts::PartNote;
 use crate::print::Orientation;
 use crate::print::{BASE_PART, PrintError, PrintOptions, PrintReport, render_page};
 use crate::project::{
@@ -39,8 +41,9 @@ use crate::render::symbols::{Cap, Join};
 use crate::variations::VariationNote;
 
 pub use course_sheet::{
-    DESCRIPTION_ID, MAX_APPLIED_MASKS, course_centre, course_event_notes, course_file_stem,
-    course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet, variation_file_stem,
+    DESCRIPTION_ID, FileStems, MAX_APPLIED_MASKS, course_centre, course_event_notes,
+    course_file_stem, course_length_m, map_to_page_mm, page_to_map_mm, render_course_sheet,
+    variation_file_stem,
 };
 pub use course_texts::PlaceholderProblem;
 pub use description_back::render_description_back;
@@ -48,6 +51,8 @@ pub use layout::anchor_point;
 pub use logo::{LogoBudget, LogoCache, MAX_PAGE_LOGO_PIXELS, MAX_PAGE_SVG_UNITS};
 pub use mask_check::{AREA_GRID_MM, MAX_MASK_CHECK_STEPS, MAX_MASK_SAMPLES, SAMPLE_STEP_MM};
 pub use reasons::{LogoSimplification, LogoSkipReason, MissingItem};
+pub(crate) use sides::SheetLayouts;
+pub use sides::{sheet_layout, sheet_layout_on};
 pub use text::FOOTER_ID;
 
 /// What a sheet shows and what the user should know about it.
@@ -204,12 +209,17 @@ pub enum SheetNote {
     DescriptionOmitted { course: String },
     /// No spot fitted the description box of the course, so it prints on a back page. Informs only.
     DescriptionOnBackPage { course: String },
+    /// No spot fitted the description box of the part `course`, and its placement says to print it on the back. That
+    /// side of the paper holds another part of the course, so the box stays on the front as with `warn`.
+    PartBackTaken { course: String },
     /// The description box of the course covers the element `id`: a fixed box, or one the `warn` fallback put down.
     DescriptionCoversElement { course: String, id: String },
-    /// The `warn` fallback put the description box of the course over the numbers of `controls`.
+    /// The `warn` fallback put the description box of the course over the numbers of `controls`. `back_taken`: the
+    /// other side of the paper holds another part, so the box cannot go there.
     DescriptionCoversNumber {
         course: String,
         controls: Vec<String>,
+        back_taken: bool,
     },
     /// The course's descriptions use the symbol `id`, which the description standard of the course file does not
     /// know. Its cell in the description box stays empty.
@@ -266,6 +276,14 @@ pub enum SheetNote {
     },
     /// The mask `mask` hides the whole map frame of the sheet of a course with legs: the sheet shows no map.
     MaskLeavesNoWindow { course: String, mask: String },
+    /// The masks of the sheet of the part `course`, at least one of them a `[[masks]]` entry that hides some of the
+    /// map, leave the map open at these controls (each code once, in course order), which only other parts of the
+    /// course visit.
+    PartMaskUncovers {
+        course: String,
+        controls: Vec<crate::courses::StopName>,
+        remedy: PartMaskRemedy,
+    },
     /// The check of the overprint against the masks reached its budget ([`MAX_MASK_SAMPLES`],
     /// [`MAX_MASK_CHECK_STEPS`]): the rest of the overprint was not checked.
     MaskCheckLimited { course: String },
@@ -306,10 +324,21 @@ pub enum SheetNote {
     /// A remark about the choice of course variations: some are errors that stop the export
     /// ([`SheetNote::is_error`]).
     Variation(VariationNote),
+    /// A remark about the parts of the courses.
+    Part(PartNote),
     /// What the appearance settings of the course file do to the sheets.
     Appearance(AppearanceNote),
     /// The description texts of the course file could not be read, for this reason: the descriptions print symbols.
     DescriptionTextsNotRead(String),
+}
+
+/// What takes a [`SheetNote::PartMaskUncovers`] away depends on the project rows of the part and on its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartMaskRemedy {
+    /// The project rows of the part. When its name means another course, no command can build a mask for it.
+    pub rows: crate::courses::SheetRows,
+    /// The mask is that of the part's own row, so its windows are too large; otherwise the part needs such a row.
+    pub own_mask: bool,
 }
 
 /// A kind of course overprint object that [`SheetNote::OverprintInMaskedArea`] counts, in the order the notes
@@ -366,6 +395,7 @@ impl SheetNote {
             SheetNote::Mask(note) => !note.is_warning(),
             SheetNote::MaskCoversNothing { .. } | SheetNote::WhiteOutsCoverNothing { .. } => true,
             SheetNote::Variation(note) => note.is_info(),
+            SheetNote::Part(note) => note.is_info(),
             SheetNote::Appearance(note) => !note.is_warning(),
             _ => false,
         }
@@ -451,6 +481,56 @@ pub fn render_sheet(
 /// Where the drawn elements of a sheet lie on the page, by id.
 type ElementBoxes = Vec<(String, PaperBox)>;
 
+/// The map as a layout shows it: without its hidden parts and without what its view leaves out.
+struct ShownMap<'a> {
+    map: Cow<'a, MapDocument>,
+    view: View,
+    /// The colour table, read from the symbol set only when a view needs it; the sheets of a plain export pay nothing.
+    colours: Option<SymbolColours>,
+}
+
+impl<'a> ShownMap<'a> {
+    fn new(map: &'a MapDocument, layout: &LayoutSpec, notes: &mut Vec<SheetNote>) -> Self {
+        let map = without_hidden_parts(map, layout, notes);
+        // `load` refuses a bad entry, so a layout built in code is the only way to a view that does not parse.
+        let view = layout.parsed_view().unwrap_or_default();
+        let colours = (!view.is_empty()).then(|| SymbolColours::of(&map.symbol_set));
+        let map = match &colours {
+            Some(colours) => without_view(map, &view, colours),
+            None => map,
+        };
+        ShownMap { map, view, colours }
+    }
+
+    fn keeps_north_lines(&self) -> bool {
+        let colours = self.colours.as_ref();
+        colours.is_none_or(|colours| colours.keeps(&self.view, NORTH_LINE_CODE))
+    }
+}
+
+/// How the map goes on a sheet of `layout`. `centre` is the map point in the middle of the frame when the layout sets
+/// none.
+fn print_options(
+    project: &LoadedProject,
+    layout: &LayoutSpec,
+    centre: Option<MapCoord>,
+) -> PrintOptions {
+    PrintOptions {
+        print_scale: layout.print_scale,
+        kind: project.project.map.kind,
+        paper: layout.paper,
+        page_mm: layout.page_mm.map(|[w, h]| (w, h)),
+        orientation: layout.orientation,
+        centre: layout
+            .map_frame
+            .centre_map_mm
+            .map(oom_display_to_map)
+            .or(centre),
+        show_sheet_objects: false,
+        frame_margin_mm: Some(layout.map_frame.margin_mm),
+    }
+}
+
 /// The sheet of [`render_sheet`], also for a course sheet: `course` fills the course placeholders, `descriptions`
 /// feeds the description box, and `centre` (map coordinates) goes to the centre of the map frame when the layout
 /// sets no `centre_map_mm`. Also returns where each drawn element lies on the page, by id, the default footer
@@ -470,41 +550,18 @@ fn render_body(
         notes.push(SheetNote::LargerThanA3);
     }
     let original = map;
-    let map = without_hidden_parts(map, layout, &mut notes);
-    // `load` refuses a bad entry, so a layout built in code is the only way to a view that does not parse.
-    let view = layout.parsed_view().unwrap_or_default();
-    // The colour table is read from the symbol set only when a view needs it; the sheets of a plain export pay nothing.
-    let colours = (!view.is_empty()).then(|| SymbolColours::of(&map.symbol_set));
-    let map = match &colours {
-        Some(colours) => without_view(map, &view, colours),
-        None => map,
-    };
-
-    let mut options = PrintOptions {
-        print_scale: layout.print_scale,
-        kind: project.project.map.kind,
-        paper: layout.paper,
-        page_mm: layout.page_mm.map(|[w, h]| (w, h)),
-        orientation: layout.orientation,
-        centre: layout
-            .map_frame
-            .centre_map_mm
-            .map(oom_display_to_map)
-            .or(centre),
-        show_sheet_objects: false,
-        frame_margin_mm: Some(layout.map_frame.margin_mm),
-    };
-    let (mut page, mut print) = render_page(&map, &options)?;
+    let shown = ShownMap::new(map, layout, &mut notes);
+    let map = &shown.map;
+    let mut options = print_options(project, layout, centre);
+    let (mut page, mut print) = render_page(map, &options)?;
     // A view that leaves the north lines out leaves the generated ones out as well (ADR 0071).
     if layout.north_lines == NorthLines::Auto
         && !north_lines::has_north_lines(original)
-        && colours
-            .as_ref()
-            .is_none_or(|colours| colours.keeps(&view, NORTH_LINE_CODE))
+        && shown.keeps_north_lines()
     {
         let spacing_m = project.rules.north_line_spacing_m(project.project.map.kind);
         add_north_lines(
-            &map,
+            map,
             spacing_m,
             &mut options,
             &mut page,
@@ -533,7 +590,7 @@ fn render_body(
     let logo_budget = LogoBudget::default();
     let ctx = SheetContext {
         project,
-        map: &map,
+        map,
         layout,
         print: &print,
         page: page_box,

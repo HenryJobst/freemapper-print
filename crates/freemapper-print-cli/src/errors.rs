@@ -15,8 +15,8 @@ use freemapper_print::{mask_build, output, project};
 use crate::notes::variation_note_line;
 use crate::text::Texts;
 use crate::words::{
-    code_list, join_and, printable, quoted_list, scope_text, shape_text, short_decimal,
-    stops_phrase, stops_with_codes, variation_count,
+    code_list, course_option, join_and, printable, quoted_list, scope_text, shape_text,
+    short_decimal, stops_phrase, stops_with_codes, variation_count,
 };
 use crate::{import_text, ops};
 
@@ -62,6 +62,16 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             "error-load-project",
             Some(&args!("path" => path.display().to_string())),
         )),
+        // As above: which row a key about parts belongs on is a rule of this program.
+        E::PartRow {
+            path,
+            file,
+            field,
+            problem,
+        } => anyhow!(part_row_error(texts, file, field, &problem)).context(texts.get(
+            "error-load-project",
+            Some(&args!("path" => path.display().to_string())),
+        )),
         E::ReadMap { path, source } => localized_read_error(texts, source).context(texts.get(
             "error-read-map",
             Some(&args!("path" => path.display().to_string())),
@@ -97,17 +107,23 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("name" => printable(&name), "known" => quoted_list(texts, &known))),
         ))
         .into(),
+        E::NoSheet { name } => {
+            UsageError(texts.get("edit-no-sheet", Some(&args!("name" => printable(&name))))).into()
+        }
         E::Selection(err) => UsageError(selection_error(texts, &err)).into(),
         E::NeedsVariation {
             course,
             first_codes,
-        } => UsageError(texts.get(
-            "error-needs-variation",
-            Some(&args!(
-                "course" => printable(&course),
-                "code" => printable(first_codes.first().map_or("A", String::as_str)),
-                "codes" => code_list(&first_codes),
-            )),
+            taken,
+        } => UsageError(needs_variation_error(texts, &course, &first_codes, &taken)).into(),
+        E::NeedsPart {
+            course,
+            parts,
+            taken,
+        } => UsageError(needs_part_error(texts, &course, &parts, &taken)).into(),
+        E::VariationsOfPart { name, course } => UsageError(texts.get(
+            "error-variations-of-part",
+            Some(&args!("name" => printable(&name), "course" => printable(&course))),
         ))
         .into(),
         E::SetVariations(err) => UsageError(set_variations_error(texts, &err)).into(),
@@ -117,9 +133,12 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             first_codes,
         } => {
             let (count, saturated) = variation_count(count);
+            let option = course_option(texts, &course);
             UsageError(texts.get(
                 "error-nothing-chosen",
                 Some(&args!(
+                    "option" => option.text,
+                    "hint" => option.hint,
                     "course" => printable(&course),
                     "count" => count,
                     "saturated" => saturated,
@@ -162,7 +181,7 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("count" => written.len())),
         )),
         E::MasksNeedCourseFile => UsageError(texts.plain("error-masks-no-course-file")).into(),
-        E::Build { error, course } => build_error(texts, error, &course),
+        E::Build { error, course } => build_error(texts, *error, &course),
         E::RadiusFor { text } => UsageError(texts.get(
             "error-masks-radius-for",
             Some(&args!("text" => printable(&text))),
@@ -178,18 +197,36 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             UsageError(texts.get("error-masks-id-taken", Some(&args!("id" => printable(&id)))))
                 .into()
         }
-        E::CourseHasMask { course, mask } => UsageError(texts.get(
+        E::CourseHasMask { course, part, mask } => UsageError(texts.get(
             "error-masks-course-has-mask",
-            Some(&args!("course" => printable(&course), "mask" => printable(&mask))),
+            Some(&args!(
+                "course" => printable(&course),
+                "part" => part.unwrap_or(0),
+                "mask" => printable(&mask),
+            )),
         ))
         .into(),
-        E::AssignmentInline { course, mask, new } => UsageError(texts.get(
+        E::PartWithoutMask { course, part } => UsageError(texts.get(
+            "error-masks-part-no-mask",
+            Some(&args!("course" => printable(&course), "part" => part)),
+        ))
+        .into(),
+        E::AssignmentInline {
+            course,
+            part,
+            mask,
+            new,
+        } => UsageError(texts.get(
             if new {
                 "error-masks-assignments-inline"
             } else {
                 "error-masks-assignment-inline"
             },
-            Some(&args!("course" => printable(&course), "id" => printable(&mask))),
+            Some(&args!(
+                "course" => printable(&course),
+                "part" => part.unwrap_or(0),
+                "id" => printable(&mask),
+            )),
         ))
         .into(),
         E::Serve { source } => source.context(texts.plain("error-serve")),
@@ -244,22 +281,15 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("control" => printable(&control), "course" => printable(&course))),
         ))
         .into(),
-        E::NumbersLayoutConflict {
-            control,
-            layout,
-            courses,
-            course,
-            direction,
-            gap_mm,
-        } => UsageError(texts.get(
+        E::NumbersLayoutConflict(conflict) => UsageError(texts.get(
             "error-numbers-layout-conflict",
             Some(&args!(
-                "control" => printable(&control),
-                "layout" => printable(&layout),
-                "courses" => quoted_list(texts, &courses),
-                "course" => printable(&course),
-                "direction" => short_decimal(texts, direction, 1),
-                "gap" => short_decimal(texts, gap_mm, 2),
+                "control" => printable(&conflict.control),
+                "layout" => printable(&conflict.layout),
+                "courses" => quoted_list(texts, &conflict.courses),
+                "course" => printable(&conflict.course),
+                "direction" => short_decimal(texts, conflict.direction, 1),
+                "gap" => short_decimal(texts, conflict.gap_mm, 2),
             )),
         ))
         .into(),
@@ -280,7 +310,11 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
         ))
         .into(),
         // A usage error like `numbers accept` without a proposal: the course has nothing to accept (ADR 0081).
-        E::DescriptionNotAccepted { course, reason } => {
+        E::DescriptionNotAccepted {
+            course,
+            part,
+            reason,
+        } => {
             use ops::descriptions::Refusal;
             UsageError(texts.get(
                 match reason {
@@ -288,7 +322,7 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
                     Refusal::Fixed => "error-descriptions-fixed",
                     Refusal::NoSpot => "error-descriptions-no-spot",
                 },
-                Some(&args!("course" => printable(&course))),
+                Some(&args!("course" => printable(&course), "part" => part.unwrap_or(0))),
             ))
             .into()
         }
@@ -354,32 +388,40 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
         .into(),
         E::NotEditable { path, target } => {
             use project::EditTarget as T;
-            let (id, name) = match &target {
-                T::Layout(id) => ("error-not-editable-layout", id.as_str()),
-                T::LayoutElements(id) => ("error-not-editable-elements", id.as_str()),
-                T::SharedElements => ("error-not-editable-shared", ""),
-                T::SourcesCourses => ("error-not-editable-sources", ""),
-                T::Assignment(course) => ("error-not-editable-assignment", course.as_str()),
-                T::DescriptionPlacement(course) => {
-                    ("error-not-editable-description-placement", course.as_str())
+            let (id, name, part) = match &target {
+                T::Layout(id) => ("error-not-editable-layout", id.as_str(), None),
+                T::LayoutElements(id) => ("error-not-editable-elements", id.as_str(), None),
+                T::SharedElements => ("error-not-editable-shared", "", None),
+                T::SourcesCourses => ("error-not-editable-sources", "", None),
+                T::Assignment { course, part } => {
+                    ("error-not-editable-assignment", course.as_str(), *part)
                 }
+                T::DescriptionPlacement { course, part } => (
+                    "error-not-editable-description-placement",
+                    course.as_str(),
+                    *part,
+                ),
             };
             anyhow!(texts.get(
                 id,
-                Some(&args!("path" => path.display().to_string(), "name" => printable(name))),
+                Some(&args!(
+                    "path" => path.display().to_string(),
+                    "name" => printable(name),
+                    "part" => part.unwrap_or(0),
+                )),
             ))
         }
-        E::EditProject { path, source } => anyhow::Error::new(source).context(texts.get(
+        E::EditProject { path, source } => anyhow::Error::new(*source).context(texts.get(
             "error-edit-project",
             Some(&args!("path" => path.display().to_string())),
         )),
         E::AppendCorrection { path, source } => {
             // A file that no longer loads has been put back as it was.
-            let lead_in = match source {
+            let lead_in = match *source {
                 project::ProjectError::Write { .. } => "error-write-file",
                 _ => "error-load-changed-project",
             };
-            anyhow::Error::new(source)
+            anyhow::Error::new(*source)
                 .context(texts.get(lead_in, Some(&args!("path" => path.display().to_string()))))
         }
     }
@@ -618,11 +660,94 @@ pub(crate) fn selection_error(
                 "valid" => code_list(valid),
             )),
         ),
+        S::PartAsVariant { code, name, .. } => {
+            let option = course_option(texts, name);
+            texts.get(
+                "error-variant-part",
+                Some(&args!(
+                    "code" => printable(code),
+                    "name" => printable(name),
+                    "option" => option.text,
+                    "hint" => option.hint,
+                )),
+            )
+        }
+        S::VariantOnSheet { name, course } => {
+            let sheet = course_option(texts, name);
+            let mut message = texts.get(
+                "error-variant-sheet",
+                Some(&args!(
+                    "name" => printable(name),
+                    "option" => sheet.text,
+                    "hint" => sheet.hint,
+                )),
+            );
+            if let Some(course) = course {
+                let option = course_option(texts, course);
+                let args = args!(
+                    "course" => printable(course),
+                    "option" => option.text,
+                    "hint" => option.hint,
+                );
+                message.push(' ');
+                message.push_str(&texts.get("error-variant-sheet-course", Some(&args)));
+            }
+            message
+        }
         S::TooManyVariants { course, given, max } => texts.get(
             "error-variant-too-many",
             Some(&args!("course" => printable(course), "count" => *given, "max" => *max)),
         ),
     }
+}
+
+/// `names` in quotes, as "A", "B" and "C".
+fn quoted_and(texts: &Texts, names: &[String]) -> String {
+    let quoted = names
+        .iter()
+        .map(|n| quoted_list(texts, std::slice::from_ref(n)));
+    join_and(texts, quoted.collect())
+}
+
+/// The request to name one variation of a course, and which of the names mean something else.
+fn needs_variation_error(
+    texts: &Texts,
+    course: &str,
+    first_codes: &[String],
+    taken: &[String],
+) -> String {
+    let name = |code: &String| freemapper_print::course::variation_name(course, code);
+    let example = first_codes.iter().map(name).find(|n| !taken.contains(n));
+    let mut message = texts.get(
+        "error-needs-variation",
+        Some(&args!(
+            "course" => printable(course),
+            "given" => if example.is_some() { "yes" } else { "no" },
+            "name" => printable(&example.unwrap_or_default()),
+            "codes" => code_list(first_codes),
+        )),
+    );
+    if !taken.is_empty() {
+        let args = args!("names" => quoted_and(texts, taken), "count" => taken.len());
+        message.push(' ');
+        message.push_str(&texts.get("error-needs-variation-taken", Some(&args)));
+    }
+    message
+}
+
+/// The request to name one part of a course, and which of the names mean something else.
+fn needs_part_error(texts: &Texts, course: &str, parts: &[String], taken: &[String]) -> String {
+    let names = |names: &[String]| quoted_and(texts, names);
+    let mut message = texts.get(
+        "error-needs-part",
+        Some(&args!("course" => printable(course), "parts" => names(parts))),
+    );
+    if !taken.is_empty() {
+        let args = args!("names" => names(taken), "count" => taken.len());
+        message.push(' ');
+        message.push_str(&texts.get("error-needs-part-taken", Some(&args)));
+    }
+    message
 }
 
 /// The message for codes that `set_variations` cannot write: the selection's messages, except where those name
@@ -636,6 +761,10 @@ pub(crate) fn set_variations_error(
         S::VariantOnPlainCourse { course } => texts.get(
             "error-variations-plain-course",
             Some(&args!("course" => printable(course))),
+        ),
+        S::PartAsVariant { code, whole, .. } => texts.get(
+            "error-variations-part",
+            Some(&args!("code" => printable(code), "whole" => printable(whole))),
         ),
         S::TooManyVariants { course, given, max } => texts.get(
             "error-variations-too-many",
@@ -655,4 +784,35 @@ pub(crate) fn chain(err: &dyn std::error::Error) -> anyhow::Error {
         source = cause.source();
     }
     anyhow::Error::msg(text)
+}
+
+/// The sentence for a key about the parts of a course that the project file has wrong.
+fn part_row_error(
+    texts: &Texts,
+    file: String,
+    field: String,
+    problem: &project::PartRowProblem,
+) -> String {
+    use project::PartRowProblem as P;
+    let mut args = args!("path" => file, "field" => field);
+    let id = match problem {
+        P::Zero => "error-part-row-zero",
+        P::Twice { course, part } => {
+            args.set("course", printable(course));
+            args.set("part", *part);
+            "error-part-row-twice"
+        }
+        P::CorrectionTwice(twice) => {
+            args.set("control", printable(&twice.control));
+            args.set("course", printable(&twice.course));
+            args.set("part", twice.part);
+            "error-part-row-correction-twice"
+        }
+        P::SplitOnPart => "error-part-row-split",
+        P::VariationsOnPart => "error-part-row-variations",
+        P::NoMaskOnCourse => "error-part-row-no-mask-course",
+        P::NoMaskWithMask => "error-part-row-no-mask-mask",
+        P::PartWithLayout => "error-part-row-layout",
+    };
+    texts.get(id, Some(&args))
 }

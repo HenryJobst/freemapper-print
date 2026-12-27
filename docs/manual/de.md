@@ -131,10 +131,10 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 
 | Werkzeug | Entspricht | Pflichtangaben | Weitere Angaben | Ergebnis |
 |---|---|---|---|---|
-| `project_info` | | `project` | | Titel, Kartenart und -maßstab, Karte und Bahndatei, Layouts mit ihren Elementen, Bahnen mit Layout und Abdeckungen, die Abdeckungen und die Zuordnungen; `variation_courses` nennt die Bahnen mit Gabelungen oder Schleifen (Kapitel 8) |
-| `check_project` | `check` | `project` | | die Hinweise jedes Blatts mit `kind`, `severity` (`info`, `warning`, `error`), `course` und `message`; `needs_attention` ist wahr, wenn `check` mit Exit-Code 1 enden würde. Eine Bahn mit einer Zeile `[[description_placements]]` bekommt dazu `description`: den Kasten als `rect_mm` (`x`, `y`, `width`, `height` in mm von der linken oberen Ecke der Seite), `cell_mm`, `auto` und `fallback` (wahr, wenn `warn` den Kasten gesetzt hat). `variations` nennt die Bahnen mit Gabelungen oder Schleifen mit `course`, `count`, `count_saturated`, `first_codes` und `chosen` |
-| `list_courses` | | `project` | | die Bahnen, die gedruckt werden, mit Postenzahl, Layout und Abdeckungen, gedruckte Varianten eingeschlossen; `variation_courses` nennt jede Bahn mit Gabelungen oder Schleifen mit `course`, `count` (Zahl der Varianten), `count_saturated`, `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden) |
-| `list_descriptions` | `descriptions` | `project` | `course` | je Bahn ihre `row` aus `[[description_placements]]` (`null`, wenn das Element des Layouts den Kasten setzt), `placed` (der Kasten, wie ihn `check_project` unter `description` meldet, oder `null`) und die Hinweise zum Kasten; `messages` enthält die Zeilen, die `descriptions` ausgibt |
+| `project_info` | | `project` | | Titel, Kartenart und -maßstab, Karte und Bahndatei, Layouts mit ihren Elementen, Bahnen mit Layout und Abdeckungen, die Abdeckungen und die Zuordnungen; `variation_courses` nennt die Bahnen mit Gabelungen oder Schleifen (Kapitel 8). Eine Bahn, die in Teilen gedruckt wird, steht mit ihren Teilen da, jeder mit `base_course` und `part` |
+| `check_project` | `check` | `project` | | die Hinweise jedes Blatts mit `kind`, `severity` (`info`, `warning`, `error`), `course` und `message`; `needs_attention` ist wahr, wenn `check` mit Exit-Code 1 enden würde. Eine Bahn mit einer Zeile `[[description_placements]]` bekommt dazu `description`: den Kasten als `rect_mm` (`x`, `y`, `width`, `height` in mm von der linken oberen Ecke der Seite), `cell_mm`, `auto` und `fallback` (wahr, wenn `warn` den Kasten gesetzt hat). `variations` nennt die Bahnen mit Gabelungen oder Schleifen mit `course`, `count`, `count_saturated`, `first_codes` und `chosen`. Das Blatt eines Teils hat `base_course` und `part` |
+| `list_courses` | | `project` | | die Bahnen, die gedruckt werden, mit Postenzahl, Layout und Abdeckungen, gedruckte Varianten eingeschlossen; `variation_courses` nennt jede Bahn mit Gabelungen oder Schleifen mit `course`, `count` (Zahl der Varianten), `count_saturated`, `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden). Eine Bahn, die in Teilen gedruckt wird, steht mit ihren Teilen da, jeder mit `base_course`, `part` und als `controls` der Zahl der Posten auf seinem eigenen Blatt. Der Posten, an dem die Karte gewechselt wird, zählt auf beiden Blättern |
+| `list_descriptions` | `descriptions` | `project` | `course` | je Bahn oder Teil die `row` aus `[[description_placements]]` (`null`, wenn das Element des Layouts den Kasten setzt), `placed` (der Kasten, wie ihn `check_project` unter `description` meldet, oder `null`) und die Hinweise zum Kasten; `messages` enthält die Zeilen, die `descriptions` ausgibt |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | die geschriebenen Layouts, woher die Kartenart stammt, und die Meldungen von `init` |
 | `update_project` | `init --update` | `project` | `courses`, `dry_run` | die hinzugefügten Layouts und Zuordnungen (mit `dry_run`: die, die hinzukämen), die schon vorhandenen Bahnen, die veralteten Einträge und die Meldungen von `init --update` |
 | `masks_window` | `masks window` | `project`, `course` | `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | die ID der Abdeckung, die Fenster und die Meldungen |
@@ -146,7 +146,7 @@ Jedes Werkzeug nimmt dazu `lang` (`"de"` oder `"en"`), um für diesen einen Aufr
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | die Zuordnung und `change` |
 | `set_variations` | | `project`, `course` | `codes`, `layout` | schreibt `variations` in die Zuordnung einer Bahn mit Gabelungen oder Schleifen (Kapitel 8); die Zuordnung und `change` |
 | `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `columns`, `accept`, `dry_run` | die Zeile, wie sie jetzt in der Datei steht (mit `dry_run`: stehen würde), `change` und die Meldung |
-| `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | die geschriebenen PDFs mit Größe, die Hinweise der Blätter und die Erinnerung, in Originalgröße zu drucken |
+| `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | die geschriebenen PDFs mit Größe, die Hinweise der Blätter und die Erinnerung, in Originalgröße zu drucken. Die beiden Teile auf einem Blatt Papier sind zwei Einträge mit demselben `path` und `page` 1 oder 2 |
 | `check_update` | `update --check` | | | ob es eine neuere Version gibt, mit den Versionsnummern und den Versionshinweisen |
 | `install_update` | `update --yes` | | `confirm` | Installiert nur mit `confirm` auf `true`; ohne gibt das Werkzeug einen Fehler zurück. Installiert das neueste Release und sagt, dass der laufende Server die alte Version behält, bis er neu gestartet wird |
 
@@ -160,8 +160,14 @@ bekommt für sie die Vorgaben. `null` bei `print_scale` druckt wieder im Kartenm
 zentriert es den Ausschnitt wieder. Die Elemente eines Layouts ändert nur `set_element`. Es ersetzt das Element
 mit derselben ID ganz; ohne `layout` gilt es für alle Layouts (`[[shared]]`). Ein Logo nennt `file` mit
 absolutem Pfad, die Projektdatei speichert ihn relativ zu sich. `assign_mask` setzt die Abdeckung einer Bahn,
-auch wenn sie schon eine hat; ohne `mask` druckt die Bahn ohne Abdeckung. `masks_window` und `masks_corridor`
+auch wenn sie schon eine hat; ohne `mask` druckt die Bahn ohne Abdeckung. Bei einem Teil schreibt es ohne `mask`
+`no_mask = true`, damit der Teil nicht die Abdeckung seiner Bahn nimmt. `masks_window` und `masks_corridor`
 mit `assign` ersetzen dagegen keine Abdeckung.
+
+Jedes `course` nimmt auch den Namen eines Teils, etwa `Wende-2` oder `Gabel A-2`. Die Ausnahme ist `set_variations`,
+weil Varianten für die ganze Bahn gewählt werden. `masks_window`, `numbers_accept` und `set_description_placement` mit
+`accept` brauchen bei einer Bahn, die in Teilen gedruckt wird, einen ihrer Teile (Kapitel 8, „Kartenwechsel und
+Kartenwenden“).
 
 `set_description_placement` schreibt die Zeile einer Bahn unter `[[description_placements]]` (Kapitel 8). `at` ist
 `"auto"`, ein Anker `{ "to": "page", "corner": "top_right", "offset_mm": [5, 5] }` oder der Text, den `--at` nimmt,
@@ -255,14 +261,16 @@ Die Sitzung lief mit einem Stand nach Version 0.8.0, der den Abstand zwischen Fe
 
 Zu jeder Veranstaltung gehört ein Ordner mit einer Projektdatei, `freemapper-print.toml`. Darin stehen die
 Veranstaltung, die Karte, die Layouts und die Blattelemente. Ohne Bahndatei druckt das Programm die Karte mit
-Titel, Logos und Kontrollstrecke. Mit einer Bahndatei druckt es ein Blatt je Bahn, mit Bahnaufdruck (Kapitel 8).
+Titel, Logos und Kontrollstrecke. Mit einer Bahndatei druckt es ein Blatt je Bahn, mit Bahnaufdruck, und
+mehrere für eine Bahn mit Kartenwechseln (Kapitel 8).
 
 Der Ablauf hat drei Befehle:
 
 1. `init` legt die Projektdatei an.
 2. Sie bearbeiten die Datei mit einem Texteditor und rufen `check` auf, bis die Blätter so aussehen, wie sie
    sollen.
-3. `export` schreibt je Layout ein PDF, bei einem Projekt mit Bahndatei je Bahn eines.
+3. `export` schreibt je Layout ein PDF, bei einem Projekt mit Bahndatei je Bahn eines. Eine Bahn mit
+   Kartenwechseln bekommt mehrere (Kapitel 8).
 
 Das Beispiel [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.md)
 zeigt den ganzen Weg mit allen Befehlen und Ausgaben.
@@ -399,7 +407,10 @@ print_scale = 4000
 | | `min_cell_mm` | die kleinste Zelle der Postenbeschreibung, die die automatische Platzierung nehmen darf, 4 bis 7 mm. Vorgabe: 4. Siehe „Die Beschreibung je Bahn platzieren“ in Kapitel 8. |
 | `[[shared]]` | | ein gemeinsames Blattelement; der Abschnitt darf mehrfach vorkommen |
 | `[[layouts]]` | | ein Layout; mindestens eines, beliebig viele |
-| `[[description_placements]]` | | wohin die Postenbeschreibung einer Bahn kommt; höchstens eine je Bahn (Kapitel 8) |
+| `[[assignments]]` | | Layout und Abdeckung einer Bahn oder eines ihrer Teile; höchstens eine je Bahn und Teil (Kapitel 8) |
+| `[[numbers]]` | | eine Korrektur einer Postennummer, für ein Layout, eine Bahn oder einen Teil einer Bahn (Kapitel 8) |
+| `[[masks]]` | | eine Abdeckung (Kapitel 11) |
+| `[[description_placements]]` | | wohin die Postenbeschreibung einer Bahn oder eines ihrer Teile kommt; höchstens eine je Bahn und Teil (Kapitel 8) |
 
 ### Prüfen: `check`
 
@@ -476,12 +487,12 @@ Felder, die er nicht kennt, übergehen. Feldnamen, `kind` und `severity` bleiben
 | `needs_attention` | `true`, wenn ein Hinweis nicht „Zur Information“ ist oder ein Blatt sich nicht zeichnen ließ. Der Exit-Code ist dann 1. |
 | `course_file` | Die Hinweise zur Bahndatei als Ganzes, eine Liste von Hinweisen; `null` ohne Bahndatei. |
 | `map_file` | Die Importhinweise zur Kartendatei, eine Liste von Hinweisen. Nur bei einer OCAD-Datei mit solchen Hinweisen, sonst fehlt das Feld, das Dokument eines `.omap`-Projekts ändert sich also nicht. Ein Hinweis mit Schweregrad `warning` setzt `needs_attention`. |
-| `courses` | Ein Blatt je Bahn. |
+| `courses` | Ein Blatt je Bahn, bei einer Bahn mit Kartenwechseln eines je Teil. |
 | `layouts` | Jedes Layout einmal als Blatt ohne Bahn, wie `export --layout` es schreibt. Bei einer Bahndatei werden die Bahnen zusätzlich auf ihren Layouts gezeichnet, in `courses`. |
 | `variations` | Die Bahnen mit Gabelungen oder Schleifen, jede mit `course`, `count` (Zahl der Varianten), `count_saturated`, `first_codes` (höchstens zehn) und `chosen` (die Codes, die gedruckt werden, in der gewählten Reihenfolge). Ohne solche Bahnen eine leere Liste. `count_saturated` ist `true`, wenn es mehr Varianten gibt, als eine 64-Bit-Zahl fasst; `count` ist dann 18446744073709551615, und ein Leser in JavaScript kann diese Zahl nicht genau halten. `variation_courses` von `project_info` und `list_courses` hat dieselben Felder. |
 
 Ein Blatt hat `outcome` (`drawn`, oder `failed`, wenn es sich nicht zeichnen ließ), `course` (`null` bei einem
-Layout), `layout`, `paper` und `print` (beide fehlen bei `failed`; `paper` fehlt auch, wenn das Layout ein eigenes `page_mm` setzt, weil ein nominelles Papier die falsche Größe nennen würde), `needs_attention`, `description` (nur bei einer
+Layout), `base_course` und `part` (nur bei einem Teil einer Bahn, siehe unten), `layout`, `paper` und `print` (beide fehlen bei `failed`; `paper` fehlt auch, wenn das Layout ein eigenes `page_mm` setzt, weil ein nominelles Papier die falsche Größe nennen würde), `needs_attention`, `description` (nur bei einer
 Bahn mit einer Zeile `[[description_placements]]`) und `notes`. `print` hat `page_mm` (eine Liste `[Breite, Höhe]` in mm, die wirkliche Größe der Seite in der gedruckten Ausrichtung),
 `print_scale`, `geometry_factor` und `symbol_factor`. `description` hat `rect_mm` (`x`, `y`, `width`, `height` in mm
 von links oben auf der Seite), `cell_mm`, `auto` und `fallback`. Ein Hinweis hat `kind` (ein stabiler Name wie
@@ -502,9 +513,21 @@ von links oben auf der Seite), `cell_mm`, `auto` und `fallback`. Ein Hinweis hat
 außerdem `layout`, `paper` und `print` und, außer bei einem Layout ohne Bahn, `course`. Die Einzeldatei von
 `--single-file` hat stattdessen `pages`: Ihre Seiten können mehrere Layouts benutzen, deshalb nennt sie keines.
 
+Ein Teil einer Bahn (Kapitel 8, „Kartenwechsel und Kartenwenden“) hat in `course` den Namen, unter dem er gedruckt wird,
+etwa `Wende-2`. Zwei weitere Felder sagen, wozu er gehört, bei einem Blatt in `courses` und bei einer Datei in `files`:
+
+| Feld | Bedeutung |
+|---|---|
+| `base_course` | Die Bahn, deren Zeilen in der Projektdatei gelten: `Wende` bei `Wende-2`, `Gabel` bei `Gabel A-2`. |
+| `part` | Die Nummer des Teils, ab 1. |
+| `page` | Nur bei einer Datei: 1 für die Vorderseite und 2 für die Rückseite, wenn zwei Teile in einem PDF stehen. Beide Einträge haben dann denselben `path` und dasselbe `bytes`; zählen Sie Größen also je `path` zusammen. |
+
+Eine ungeteilte Bahn hat keines der drei. Ein Hinweis zum Blatt eines Teils trägt in `course` den gedruckten Namen des
+Teils. Ein Hinweis in `course_file` zu den Teilen einer Bahn trägt den Namen der ganzen Bahn.
+
 Hinweise eines Blatts ohne Bahn tragen `course: null`, in einem Projekt ohne Bahndatei also alle. Die Texte von `message` und `reminder` benutzen die Wörter der Kommandozeile mit ihren Schaltern (etwa `--out-dir`), nicht die der MCP-Werkzeuge.
 
-Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise einer OCAD-Datei (bei `check` in `map_file`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (Kapitel 10, „Hinweise zu OCAD-Dateien“). Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Hinweise zu den Darstellungseinstellungen der Bahndatei: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Hinweise zu den Texten der Postenbeschreibung: `description_texts_unread` (Warnung), `description_text_language` (Information). Hinweise zu Platzhaltern in Texten aus Purple Pen: `course_text_placeholder_unknown` (Warnung), `course_text_value_unknown` und `course_text_relay` (Information). Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
+Der `kind` eines Hinweises ist einer dieser Namen. Hinweise des Drucks: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Hinweise des Blatts: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, dazu `sheet_failed` für ein Blatt, das sich nicht zeichnen ließ. Hinweise einer OCAD-Datei (bei `check` in `map_file`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_forest_symbols`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (Kapitel 10, „Hinweise zu OCAD-Dateien“). Hinweise zur Bahndatei: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Hinweise zu den Darstellungseinstellungen der Bahndatei: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Hinweise zu den Texten der Postenbeschreibung: `description_texts_unread` (Warnung), `description_text_language` (Information). Hinweise zu Platzhaltern in Texten aus Purple Pen: `course_text_placeholder_unknown` (Warnung), `course_text_value_unknown` und `course_text_relay` (Information). Hinweise zu Bahnen mit Gabelungen oder Schleifen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (Kapitel 8, „Gabelungen und Schleifen“). Hinweise zu den Teilen einer Bahn: `course_parts` (Information), `parts_too_many`, `part_flip_page_differs`, `part_flip_third_side`, `part_back_taken`, `part_mask_uncovers` (Kapitel 8, „Kartenwechsel und Kartenwenden“). Hinweise zum Sitz der Bahn: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Hinweise zu Resten in der Projektdatei: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`, `stale_part_row`. Hinweise zu Masken: `mask_unused`, `white_out_by_number`. Eine neue Version kann Namen hinzufügen; ein Programm behandelt einen unbekannten Namen als Hinweis mit unbekannter Bedeutung und zeigt die `message`.
 
 Drei Namen bedeuten, dass eine Bahn nicht gedruckt wird: `course_variations` (eine Bahn mit Gabelungen oder Schleifen, von der keine Variante gewählt ist), `course_variations_unreadable` (Gabelungen oder Schleifen, die das Programm nicht lesen kann) und `course_alternative_controls` (alternative Posten an einer Station). Sie kommen als Hinweise mit dem Schweregrad `warning` und dem Namen der Bahn in `course`. Bei einer Bahndatei stehen sie bei `check` in `course_file`, bei `export` in `notes`; die Bahn hat kein Blatt in `courses` und keine Datei in `files`. Eine gewählte Variante wird als eigene Bahn `<Bahn> <Code>` gedruckt, mit einem Blatt in `courses` und einer Datei in `files`. `course_forked` informiert nur: Die Varianten einer Gabelung in IOF-XML drucken je ein eigenes Blatt.
 
@@ -833,7 +856,7 @@ Element kann sie verdecken.
 
 Ein Bahnblatt ist ein Layout, auf dem die Bahn in Violett über der Karte liegt. Die Projektdatei verweist auf die
 Datei Ihres Bahnlegungsprogramms, den Rest erledigen `check` und `export`: ein Blatt je Bahn, mit Postennummern
-und, bei Purple-Pen-Dateien, der Postenbeschreibung. Das Beispiel
+und, bei Purple-Pen-Dateien, der Postenbeschreibung. Eine Bahn mit Kartenwechseln bekommt für jeden Teil ein Blatt. Das Beispiel
 [examples/rummelsburg-competition-courses](../../examples/rummelsburg-competition-courses/README.md) geht alles mit
 jedem Befehl und seiner Ausgabe durch. [examples/gleisdreieck-training](../../examples/gleisdreieck-training/README.md)
 ist ein kleineres, ein Vereinstraining mit zwei Bahnen.
@@ -861,6 +884,8 @@ Noch nicht alles in einer Datei wird gedruckt:
   Sie wählen; ohne Wahl fehlt sie, und `check` sagt, wie Sie wählen (siehe „Gabelungen und Schleifen“ unten).
 - Eine Bahn mit alternativen Posten an einer Stelle fehlt. `check` sagt, welche.
 - Ein Element, das das Programm nicht kennt, wird übersprungen, mit einem Hinweis.
+- Die Druckbereiche, die in Purple Pen für eine Bahn oder einen ihrer Teile eingestellt sind, liest das Programm nicht.
+  Das Blatt zentriert sich auf die Bahn oder den Teil; `map_frame.centre_map_mm` des Layouts verschiebt es.
 
 Sonderobjekte aus Purple Pen sehen auf dem Blatt aus wie dort: Linien, Rechtecke, Ellipsen und Texte haben die Farbe,
 die Breite und die Linienart aus der Datei, Texte dazu fett, kursiv und ihre Größe. Als Schrift nimmt das Programm
@@ -873,13 +898,13 @@ In Textobjekten aus Purple Pen setzt das Programm für jedes Blatt deren Platzha
 | Platzhalter | wird zu |
 |---|---|
 | `$(EventTitle)` | Titel der Veranstaltung aus der Bahndatei |
-| `$(CourseName)` | Bahnname, bei einer Variante ohne ihren Code |
+| `$(CourseName)` | Bahnname, bei einer Variante ohne ihren Code und bei einem Teil ohne seine Nummer |
 | `$(Variation)` | Code der Variante, sonst leer |
-| `$(CourseLength)` | Länge in km wie in der Postenbeschreibung, ohne Einheit |
+| `$(CourseLength)` | Länge in km wie in der Postenbeschreibung, ohne Einheit; bei einem Teil die der ganzen Bahn |
 | `$(CourseClimb)` | Anstieg in Metern, auf 5 m gerundet, ohne Einheit |
 | `$(ClassList)` | zweiter Titel der Bahn |
 | `$(PrintScale)` | Maßstab, in dem das Blatt gedruckt wird, etwa `1:4000` |
-| `$(CoursePart)` | leer, weil ein Blatt immer die ganze Bahn zeigt |
+| `$(CoursePart)` | Nummer des Teils, ab 1; leer auf einem Blatt, das die ganze Bahn zeigt |
 | `$(FileName)`, `$(MapFileName)` | Dateinamen der Bahndatei und der gedruckten Karte |
 | `$(RelayTeam)`, `$(RelayLeg)` | `--` und `-`, weil es ein Blatt je Variante gibt und nicht je Mannschaft |
 
@@ -944,6 +969,9 @@ Die Projektdatei hält nur, was die Bahndatei nicht weiß. Zwei Arten von Eintr�
   Eine Bahn ohne Zuordnung nimmt das erste Layout, und `check` sagt das als Information.
 - `[[numbers]]` korrigiert die Lage einer Postennummer, entweder für ein Layout oder für eine Bahn (siehe
   „Lage der Nummern“ unten). Es nennt den Posten mit seinem Code.
+
+Bei beiden gilt ein Eintrag mit `part = 2` neben `course` nur für Teil 2 einer Bahn mit Kartenwechseln (siehe
+„Kartenwechsel und Kartenwenden“ unten).
 
 Ändert sich die Bahndatei, kann ein solcher Eintrag etwas nennen, das es nicht mehr gibt, etwa eine umbenannte
 Bahn oder einen gelöschten Posten. Das Programm wirft ihn nicht weg. Es meldet jeden mit einem Hinweis und lässt
@@ -1010,10 +1038,11 @@ eine schlechte Datei nie ein Blatt erzeugt. Der Exit-Code ist 1.
 
 *Das Blatt der Bahn „A“ (2,4 km, acht Posten) in 1:4000 mit Bahnaufdruck, Nummern, Titelblock und Beschreibungskasten. Die Bahn ist mit freemapper-courseplan 0.14.1 gemacht. Karte: Remo Madella, MOO Challenge Berlin 2025.*
 
-Mit einer Bahndatei schreibt `export` ein PDF je Bahn statt je Layout (siehe „Export“ unten). Ein Bahnblatt ist
+Mit einer Bahndatei schreibt `export` ein PDF je Bahn statt je Layout, bei einer Bahn mit Kartenwechseln mehrere (siehe
+„Export“ unten). Ein Bahnblatt ist
 das Layout, dem die Bahn zugeordnet ist, mit diesen Änderungen:
 
-- Der Kartenausschnitt zentriert sich auf die Bahn, sofern das Layout kein `map_frame.centre_map_mm` setzt. Das
+- Der Kartenausschnitt zentriert sich auf die Bahn oder auf den Teil, den das Blatt zeigt, sofern das Layout kein `map_frame.centre_map_mm` setzt. Das
   Programm zentriert auf Posten und Knickpunkte und weitet den Ausschnitt für ein Sonderobjekt nur, wenn das
   Objekt noch hineinpasst. Bahnblätter schneiden meist einen Teil aus einer größeren Karte, setzen Sie also
   `map_frame.crop = true`, wie es `init --courses` tut. Eine Karte, die größer ist als der Ausschnitt, ist auf
@@ -1039,7 +1068,8 @@ das Layout, dem die Bahn zugeordnet ist, mit diesen Änderungen:
   Kilometern, ohne Einheit), `{climb_m}` (der Anstieg in Metern, ohne Einheit) und `{controls}` (die Zahl der
   Posten). Ein Platzhalter bleibt leer, mit einer Zeile „Zur Information“, wenn die Datei für die Bahn keinen Wert
   hat oder das Blatt keine Bahn hat. Zum Beispiel nennt `"{event} · Bahn {course}"` die Bahn im Titelblock.
-  `init --courses` schreibt `{event} · {course}`.
+  `init --courses` schreibt `{event} · {course}`. Auf dem Blatt eines Teils ist `{course}` der Name mit der Nummer des
+  Teils (`Wende-2`), die drei anderen haben die Werte der ganzen Bahn.
 - Nennt die Zuordnung der Bahn eine Abdeckung, oder hat die Bahn Abdeckflächen aus Purple Pen, fehlt die Karte in
   der abgedeckten Fläche. Der Bahnaufdruck und die Blattelemente bleiben (Kapitel 11).
 
@@ -1065,7 +1095,7 @@ anchor = { to = "map_frame", corner = "top_right", offset_mm = [2.0, 2.0] }
 Der Kasten ist so aufgebaut, wie Purple Pen ihn aufbaut. Er zeigt den Titel der Veranstaltung, die Bahn mit Länge
 und Anstieg, den Start, je Posten eine Zeile mit Nummer, Code und den Symbolen der Spalten C bis H, Zeilen für
 Pflichtstrecken und Kartenwechsel mit ihrer Länge und das Ziel. Der zweite Titel einer Bahn aus Purple Pen
-bekommt eine eigene Zeile, ein Kartenwechsel („map flip“) die Zeile 15.6. Eine Kartenausgabe („map issue“) steht mit der Länge der Pflichtstrecke zum Start vor dem Start (13.6), auf der Karte ist sie ein Querstrich über dieser Strecke. Ist eine Strecke nur am Anfang abgeflaggt, nennt ihre Zeile (13.1) die Länge dieses Teils. Ist die letzte Strecke nur am Ende abgeflaggt, steht beim Ziel das Symbol 14.2. Eine Bahn mit Wertung (Score-Lauf) führt ihre Posten
+bekommt eine eigene Zeile, eine Kartenwende („map flip“) die Zeile 15.6. Eine Kartenausgabe („map issue“) steht mit der Länge der Pflichtstrecke zum Start vor dem Start (13.6), auf der Karte ist sie ein Querstrich über dieser Strecke. Ist eine Strecke nur am Anfang abgeflaggt, nennt ihre Zeile (13.1) die Länge dieses Teils. Ist die letzte Strecke nur am Ende abgeflaggt, steht beim Ziel das Symbol 14.2. Eine Bahn mit Wertung (Score-Lauf) führt ihre Posten
 wie Purple Pen auf: nach Punkten, die niedrigsten zuerst, und bei gleichen oder fehlenden Punkten nach Code. Die Punkte eines Postens stehen in der Spalte, die die Option `score-column` der Bahn nennt (A, wenn sie nichts sagt; B ersetzt den Code, H den Zusatztext, `none` zeigt keine Punkte). Ein Posten ohne Punkte lässt sie leer. Auf der Karte kann der Layout-Schlüssel `score_points` die Punkte hinter den Code schreiben.
 
 ![Tabelle mit Titel, Bahn A mit 2,4 km, Start, acht Zeilen mit Nummer, Code und Symbol und der Zielzeile](img/description-box.webp)
@@ -1131,6 +1161,7 @@ at = { to = "map_frame", corner = "top_right", offset_mm = [5.0, 5.0] }
 | Schlüssel | Bedeutung |
 |---|---|
 | `course` | die Bahn, so benannt wie in der Bahndatei. Eine Zeile je Bahn; eine zweite ist ein Fehler. |
+| `part` | optional: Die Zeile gilt nur für diesen Teil einer Bahn mit Kartenwechseln, ab 1. Eine Zeile je Teil. |
 | `at` | `"auto"` (Vorgabe) oder ein Anker wie bei den Elementen (Kapitel 7): `to` (`page` oder `map_frame`), `corner` und `offset_mm`. |
 | `fallback` | die Ausweichregel: was `auto` tut, wenn kein Platz frei ist, `warn` (Vorgabe), `omit` oder `back`. Eine feste Lage beachtet sie nicht. |
 | `cell_mm` | die Zellgröße, mit der die Suche beginnt, 4 bis 10 mm. Ohne sie gilt `cell_mm` des Elements, sonst die 6 mm des Regelprofils. |
@@ -1180,7 +1211,8 @@ Schlüssel nennt.
   Layouts) und der Namensnennung. Ist der Rand für die Namensnennung darunter zu schmal, steht sie innerhalb des
   Rands, und der Kasten bleibt über ihr, wenn nötig mit kleineren Zellen. Mit `export --single-file` folgt die Rückseite auf das Blatt der Bahn. `check`
   sagt das als Information. Drucken Sie das PDF beidseitig, wenn die Beschreibung auf die Rückseite der Karte
-  gehört.
+  gehört. Steht auf der Rückseite schon ein anderer Teil der Bahn (nach einer Kartenwende), wirkt `back` wie `warn`, und
+  `check` sagt es.
 
 **Eine feste Lage** (`at` mit Anker) ist Ihre Entscheidung. Der Kasten behält seine Größe und weicht nie aus. Reicht
 er über den Blattrand, lässt das Blatt ihn weg wie beim Element. Verdeckt er die Bahn oder ein anderes Element,
@@ -1208,7 +1240,7 @@ Diese Zeilen gibt eine Kopie des Beispiels `rummelsburg-competition-courses` nac
 (die Befehle ändern die Projektdatei, probieren Sie sie also an einer Kopie). Beide Kästen haben die 6 mm des
 Regelprofils und sind 48,3 mm breit.
 
-`--course` beschränkt das auf eine Bahn. Die Lage ist die linke obere Ecke des Kastens, in mm von der linken oberen
+`--course` beschränkt das auf eine Bahn, mit allen ihren Teilen, oder auf einen Teil. Die Lage ist die linke obere Ecke des Kastens, in mm von der linken oberen
 Ecke der Seite, auf 0,001 mm. Einen Kasten, den `warn` gesetzt hat, nennt seine Zeile so. Ein Projektordner namens
 `list`, `set` oder `accept` braucht `./` davor (`descriptions ./set`), sonst hält der Befehl ihn für den
 Unterbefehl.
@@ -1239,7 +1271,7 @@ das Projekt nicht laden oder schreiben lässt.
 ### Lage der Nummern
 
 Wo eine Postennummer steht, zählt auf einer vollen Sprintkarte, und mehrere Beteiligte wollen mitreden. Das
-Programm kennt vier Ebenen, die genauere gewinnt:
+Programm kennt fünf Ebenen, die genauere gewinnt:
 
 1. Die automatische Platzierung. Sie gilt nur für einen nummerierten Posten, für den die Bahndatei keine Lage
    angibt.
@@ -1247,7 +1279,9 @@ Programm kennt vier Ebenen, die genauere gewinnt:
    Programm den Versatz im Druckmaßstab der Bahn um, mit der Einstellung von Purple Pen, ob Bahnobjekte mit dem
    Maßstab wachsen („Scale sizes of items“). Bei IOF-XML nimmt es `MapTextPosition`.
 3. Eine Korrektur für das Layout: eine Tabelle `[[numbers]]` mit `layout`.
-4. Eine Korrektur für das Blatt einer Bahn: eine Tabelle `[[numbers]]` mit `course`.
+4. Eine Korrektur für eine Bahn: eine Tabelle `[[numbers]]` mit `course`. Bei einer Bahn mit Kartenwechseln gilt sie auf
+   dem Blatt jedes Teils, der den Posten zeigt.
+5. Eine Korrektur für einen Teil einer Bahn: eine Tabelle `[[numbers]]` mit `course` und `part`.
 
 Eine Korrektur nennt den Posten, eine Richtung in Grad (0 ist Osten, gegen den Uhrzeigersinn) und, wenn nötig, einen
 Abstand:
@@ -1302,7 +1336,8 @@ So übernehmen Sie einen Vorschlag:
 freemapper-print numbers accept stadtsprint --course A --control 49 --sheet
 ```
 
-`--sheet` macht die Korrektur für das Blatt dieser Bahn (Ebene 4). `--layout-wide` macht sie für jede Bahn, die auf
+`--sheet` macht die Korrektur für diese Bahn (Ebene 4), oder für einen Teil, wenn `--course` einen nennt (Ebene 5).
+Andere Varianten der Bahn und andere Bahnen gleichen Namens teilen sie. `--layout-wide` macht sie für jede Bahn, die auf
 dem Layout der Bahn gedruckt wird (Ebene 3). Eines von beiden ist nötig. Ohne `--direction` und `--gap` nimmt der
 Befehl den Vorschlag von `check`. Mit beiden schreibt er Ihre Werte. Hat `check` keinen Vorschlag, weil die Nummer
 keinen Konflikt hat, hält der Befehl an und verlangt die beiden Werte.
@@ -1310,7 +1345,7 @@ keinen Konflikt hat, hält der Befehl an und verlangt die beiden Werte.
 Der Vorschlag stammt vom Blatt der Bahn, die Sie nennen. Mit `--layout-wide` und ohne eigene Werte zeichnet der
 Befehl jede andere Bahn dieses Layouts, die die Nummer druckt, mit der neuen Korrektur, und schreibt nur, wenn
 keine davon dort einen Konflikt bekommt. Sonst nennt er diese Bahnen und hält mit Exit-Code 2 an. Nehmen Sie dann
-`--sheet` für die eine Bahn, oder geben Sie `--direction` und `--gap` für alle an.
+`--sheet`, um statt des ganzen Layouts die genannte Bahn zu korrigieren, oder geben Sie `--direction` und `--gap` für alle an.
 
 `numbers accept` hängt eine Tabelle `[[numbers]]` als Text ans Ende der Projektdatei. Alles davor bleibt, wie es
 ist, auch die Kommentare. Die neuen Zeilen enden wie die der Datei (CRLF oder LF), eine Projektdatei, die ein Link ist,
@@ -1328,16 +1363,19 @@ freemapper-print export stadtsprint --single-file
 freemapper-print export stadtsprint --layout a4-4000
 ```
 
-Mit einer Bahndatei schreibt `export` ein PDF je Bahn in den Ordner `out`, benannt nach der Bahn: `A.pdf`.
+Mit einer Bahndatei schreibt `export` ein PDF je Bahn oder Teil in den Ordner `out`, benannt nach der Bahn oder dem
+Teil: `A.pdf`. Eine Bahn mit Kartenwechseln ergibt mehrere PDFs, und die beiden Seiten einer Kartenwende stehen in einem
+(siehe „Kartenwechsel und Kartenwenden“ unten).
 Zeichen, die ein Dateiname nicht enthalten kann, werden zu `-`. Namen, die sich nur in der Groß- und Kleinschreibung
 unterscheiden, bekommen „ (2)“.
 
 - `--course <NAME>` exportiert nur die genannte Bahn. Die Option lässt sich wiederholen. Ein Name, den die Datei
   nicht hat, ist ein Fehler, der die vorhandenen Bahnen nennt, mit Exit-Code 2. Bei einer Bahn mit Gabelungen oder
   Schleifen exportiert sie die gewählten Varianten, und `--course "<NAME> <CODE>"` exportiert eine Variante.
+  Bei einer Bahn, die in Teilen gedruckt wird, exportiert sie alle Teile, und `--course "<NAME>-<N>"` exportiert Teil N.
 - `--variant <CODE>` exportiert nur diese Varianten der einen Bahn, die `--course` nennt (siehe „Gabelungen und
   Schleifen“ unten).
-- `--single-file` schreibt alle Bahnen in ein PDF, eine Seite je Bahn, jede auf dem Papier ihres Layouts. Die Datei
+- `--single-file` schreibt alle Bahnen in ein PDF, eine Seite je Bahn oder Teil, jede auf dem Papier ihres Layouts. Die Datei
   heißt nach dem Titel der Veranstaltung mit „ - alle Bahnen“ („ - all courses“ auf englischen Blättern). Mit
   `--layout` lässt sie sich nicht verbinden. Eine Bahn, deren Beschreibung auf eine Rückseite kommt, hat dort zwei
   Seiten, wie in ihrem eigenen PDF.
@@ -1449,8 +1487,8 @@ Wenn eine Wahl nicht passt:
   die keine Variante ergeben (ein Name ohne Code oder eine Bahn, die die Datei nicht hat), sind ebenfalls eine
   Warnung, mit ihrer Zahl und den ersten zehn Namen. Bahnfamilien in der Staffelzuordnung, die die Bahndatei nicht
   hat, ergeben eine Zeile zur Information, die die ersten zehn nennt.
-- `--variant` mit einem Code, den die Bahn nicht hat, bei einer Bahn ohne Gabelungen oder Schleifen oder ohne
-  genau ein `--course` endet mit Exit-Code 2.
+- `--variant` mit einem Code, den die Bahn nicht hat, bei einer Bahn ohne Gabelungen oder Schleifen, mit einer
+  Variante wie „Gabel A“ in `--course` oder ohne genau ein `--course` endet mit Exit-Code 2.
 
 Eine Bahn druckt höchstens 500 Varianten je Lauf, alle Bahnen zusammen höchstens 2000. Mehr als 2000 sind ein
 Fehler: Davon wird nichts gedruckt, und `export` hält an. Die Beispieldateien von Purple Pen selbst sind der Test der
@@ -1476,6 +1514,137 @@ Die Hinweise zu Bahnen mit Gabelungen oder Schleifen, mit ihrem `kind` für `--j
 | `variation_control_not_visited` | info | Eine Nummernkorrektur der Bahn nennt einen Posten, den diese Variante nicht anläuft. |
 | `stale_variation_row` | warning | Eine Zeile der Projektdatei (`[[assignments]]`, `[[numbers]]`, `[[description_placements]]`) nennt eine Variante; sie wirkt nicht. Schreiben Sie sie für die Bahn. |
 | `stale_variations` | warning | Die Zuordnung einer Bahn ohne Gabelungen oder Schleifen nennt `variations`; sie wirken nicht. |
+
+### Kartenwechsel und Kartenwenden: Teile einer Bahn
+
+In Purple Pen kann eine Bahn Kartenwechsel enthalten (der Läufer nimmt eine neue Karte) und Kartenwenden (der Läufer
+dreht die Karte um). Das Programm teilt eine solche Bahn dort und druckt je Teil ein Blatt. Jedes Blatt zeigt nur seine
+eigenen Posten und Strecken, seinen eigenen Kartenausschnitt und seine eigene Postenbeschreibung, damit niemand einen
+späteren Teil vorab sieht. Einstellen müssen Sie dafür nichts. Das gilt für `.ppen`-Dateien; IOF-XML kennt keine
+Kartenwechsel, und Score-Bahnen werden nicht geteilt.
+
+Ein Teil heißt nach seiner Bahn und seiner Nummer, `Wechsel-1` und `Wechsel-2`. Ein Teil einer Variante heißt
+`Gabel A-2`. Die Teile zählen ab 1. `init` schreibt eine Zeile `[[assignments]]` für die ganze Bahn.
+
+**Was ein Blatt zeigt.** Die Postennummern laufen weiter: Endet Teil 1 an Posten 5, beginnt Teil 2 an Posten 5, und sein
+nächster Posten hat die Nummer 6. Der Posten, an dem die Karte gewechselt wird, steht auf beiden Blättern. Ein
+Kartenwechsel kann auch ein eigener Punkt abseits der Posten sein. Das Blatt, das dort endet, zeigt diesen Punkt nicht,
+nur die markierte Strecke dorthin; das nächste Blatt beginnt dort mit dem Startdreieck. Der Kartenausschnitt zentriert
+sich auf den Teil. Soll nach Purple Pen auf einem Teil das Ziel zu sehen sein, zeigt das Blatt es und lässt Platz dafür.
+Sonderobjekte, die Purple Pen auf einen Teil beschränkt, stehen nur auf diesem Teil. Der Kopf der Postenbeschreibung,
+`{length_km}`, `{climb_m}` und `{controls}` haben die Werte der ganzen Bahn.
+
+**Welche Dateien entstehen.** Die beiden Seiten einer Kartenwende gehören auf ein Blatt Papier und stehen deshalb in
+einem PDF mit zwei Seiten. Bei einem Kartenwechsel bekommt der Läufer ein weiteres Blatt, und das bekommt ein eigenes
+PDF:
+
+| Bahn | Dateien |
+|---|---|
+| „Wechsel“ mit einem Kartenwechsel | `Wechsel-1.pdf`, `Wechsel-2.pdf` |
+| „Wende“ mit einer Kartenwende | `Wende.pdf`: Seite 1 ist Teil 1 (Vorderseite), Seite 2 ist Teil 2 (Rückseite) |
+| „Dreifach“: erst Wechsel, dann Wende | `Dreifach-1.pdf` und `Dreifach-2+3.pdf` mit zwei Seiten |
+| „Doppelwende“: zwei Wenden nacheinander | `Doppelwende-1+2.pdf` mit zwei Seiten und `Doppelwende-3.pdf`; `check` warnt, weil ein Blatt Papier nur zwei Seiten hat |
+| Variante „Gabel A“ mit einem Kartenwechsel | `Gabel A-1.pdf`, `Gabel A-2.pdf` |
+
+`check` und `export` nennen die Dateien jeder geteilten Bahn zur Information. Ein Export mit `--course` nennt nur die
+Bahnen und Dateien, die er schreibt. Hat die Bahndatei eine andere Bahn, die wie ein Teil heißt, behält diese Bahn den
+Dateinamen, und der Teil bekommt „ (2)“.
+
+**Beidseitig drucken.** Drucken Sie die PDFs mit zwei Seiten beidseitig in Originalgröße (Kapitel 9) und die übrigen
+einseitig. Über welche Kante das Blatt gewendet wird, stellen Sie im Druckdialog ein; probieren Sie es mit einem Blatt.
+Beide Seiten brauchen dieselbe Seitengröße und Ausrichtung. Bei `orientation = "auto"` nimmt das Programm für beide
+dieselbe Ausrichtung; geben Sie den beiden Teilen Layouts, die sich darin unterscheiden, warnt `check`.
+
+Mit `--single-file` stehen die Teile als Seiten hintereinander. Drucken Sie diese Datei nur dann beidseitig, wenn jedes
+Blatt Papier darin ein Paar aus Vorder- und Rückseite ist; exportieren Sie sonst einzelne PDFs. Nach einer ungeraden Zahl
+von Seiten kommt die Vorderseite eines Paars auf die Rückseite eines anderen Blatts. Auch eine gerade Zahl kann
+schiefgehen: Steht „Wechsel“ vor „Wende“, kommt Teil 2 von „Wechsel“ auf die Rückseite seines Teils 1.
+
+Nach dem Umstieg von Version 0.22.1 oder älter liegt im Ordner vielleicht noch die `Wechsel.pdf` eines früheren Exports.
+Sie zeigt die ganze Bahn, und das Programm entfernt sie nicht. Löschen Sie sie, damit niemand sie druckt.
+
+**Zeilen für einen Teil.** Ohne weitere Zeilen gelten für jeden Teil die Zeilen seiner Bahn. Soll ein Teil anders
+gedruckt werden, kommt `part` dazu:
+
+```toml
+[[assignments]]
+course = "Wechsel"
+layout = "a4-4000"
+mask = "waldrand"
+
+[[assignments]]
+course = "Wechsel"
+part = 2
+layout = "a3-4000"
+no_mask = true
+
+[[numbers]]
+course = "Wechsel"
+part = 2
+control = "33"
+direction = 90.0
+
+[[description_placements]]
+course = "Wechsel"
+part = 2
+at = "auto"
+```
+
+- `course` ist die ganze Bahn, nie `"Wechsel-2"`. Bei einer Bahn mit Gabelungen oder Schleifen gilt eine Zeile mit `part`
+  für diesen Teil jeder Variante.
+- Eine Zeile mit `part` ersetzt für diesen Teil die Zeile der Bahn. Die Schlüssel werden nicht gemischt; wiederholen Sie
+  also, was bleiben soll. Nur die Abdeckung wird übernommen: Ohne `mask` behält der Teil die Abdeckung der Bahn, und
+  `no_mask = true` nimmt sie weg. Abdeckflächen (White-out) der Bahndatei gelten dann weiter.
+- Bei einer Nummernkorrektur geht der Teil vor der Bahn und die Bahn vor dem Layout.
+- `variations` und `split` gehören in die Zeile der Bahn. In einer Zeile mit `part` sind sie ein Fehler, ebenso `no_mask`
+  ohne `part` und `no_mask = true` zusammen mit `mask`.
+- Soll ein Teil anders zentriert sein, geben Sie ihm ein Layout mit `map_frame.centre_map_mm`. Die Druckbereiche aus
+  Purple Pen liest das Programm nicht.
+
+**Ein Blatt wie bisher.** `split = false` in der Zeile der Bahn druckt die ganze Bahn auf ein Blatt:
+
+```toml
+[[assignments]]
+course = "Wechsel"
+layout = "a4-4000"
+split = false
+```
+
+**Einen Teil in einem Befehl nennen.** `--course` nimmt die Bahn oder einen Teil:
+
+```sh
+freemapper-print export stadtsprint --course Wechsel      # alle Teile
+freemapper-print export stadtsprint --course Wechsel-2    # nur Teil 2
+freemapper-print export staffel --course "Gabel A-2"      # Teil 2 der Variante A
+```
+
+Eine Seite eines Wendepaars, allein exportiert, bekommt eine eigene Datei (`Wende-2.pdf`) und lässt `Wende.pdf`, wie sie
+ist. `--variant` nimmt nur ganze Varianten und exportiert alle ihre Teile. In `--course` steht dazu die Bahn mit
+Gabelungen oder Schleifen; ein Teil oder eine Variante dort (`--course Wende-1 --variant B`) endet mit Exit-Code 2.
+
+`masks window`, `numbers accept` und `descriptions accept` arbeiten auf einem Blatt und brauchen einen Teil. Mit der
+ganzen Bahn enden sie mit Exit-Code 2 und nennen ihre Teile. `descriptions set` und `masks corridor` nehmen beides. Ein
+Befehl, dem Sie einen Teil nennen, schreibt eine Zeile mit `part` und lässt die Zeile der Bahn, wie sie ist.
+
+Hat die Bahndatei eine echte Bahn „Wechsel-2“, meint dieser Name immer die echte Bahn. Teil 2 von „Wechsel“ wird
+weiterhin mit `--course Wechsel` gedruckt. Seine Zeilen schreiben Sie von Hand, oder Sie nehmen den Editor (Kapitel 12),
+der beide auseinanderhält. Braucht eine Nummer auf diesem Teil einen besseren Platz, nennt der Hinweis die Zeile
+`[[numbers]]`, die Sie schreiben.
+
+**Grenzen.** Ein Lauf druckt höchstens 50 Teile einer Bahn und 2000 Teile insgesamt. Eine Bahn darüber hinaus kommt
+ungeteilt auf ein Blatt, mit einer Warnung. Ein Kartenwechsel gleich an der ersten Station teilt nichts.
+
+Die Hinweise zu Teilen, mit ihrem `kind` für `--json` und MCP:
+
+| `kind` | Schweregrad | Bedeutung |
+|---|---|---|
+| `course_parts` | info | Die Bahn wird in Teilen gedruckt; der Hinweis nennt die Dateien. |
+| `parts_too_many` | warning | Die Bahn hat mehr als 50 Teile, oder der Lauf mehr als 2000; sie wird deshalb ungeteilt gedruckt. |
+| `part_flip_page_differs` | warning | Vorder- und Rückseite haben verschiedene Seitengrößen oder Ausrichtungen. |
+| `part_flip_third_side` | warning | Eine Kartenwende folgt auf ein Blatt, das schon beidseitig bedruckt ist; deshalb beginnt ein neues Blatt. |
+| `part_back_taken` | warning | Die Beschreibung findet keinen Platz und soll auf eine Rückseite, dort steht aber ein anderer Teil. Es gilt `warn`. |
+| `part_mask_uncovers` | warning | Die Abdeckung des Teils zeigt die Karte an einem Posten, dem Start oder dem Ziel, die nur andere Teile anlaufen. |
+| `stale_part_row` | warning | Eine Zeile nennt einen Teil, den die Bahn nicht hat, oder eine Bahn, die ungeteilt gedruckt wird; sie wirkt nicht. |
 
 ### Mit einer Bahndatei beginnen: `init --courses`
 
@@ -1797,6 +1966,11 @@ nicht für den Exit-Code.
 | „Hinweis: Die Projektdatei hat eine Zeile … für …, eine Variante der Bahn …. …“ | Einträge gehören zur Bahn, nicht zu einer Variante. Übertragen Sie die Schlüssel in die Zeile der Bahn und löschen Sie die Zeile der Variante. |
 | „Hinweis: Die Zeile [[assignments]] der Bahn … hat variations = […], die Bahn hat aber keine Gabelungen oder Schleifen. …“ | Löschen Sie den Schlüssel `variations` dieser Bahn. |
 | „Zur Information: Die Variante … läuft Posten … nicht an, deshalb wirkt die Nummernkorrektur ihrer Bahn für diesen Posten bei ihr nicht.“ | Nur zur Information. Die Korrektur gilt für die Varianten, die den Posten anlaufen. |
+| „Zur Information: Die Bahn … hat Kartenwechsel oder Kartenwenden und wird in … Teilen gedruckt. Dateien: …“ | Nur zur Information. Für ein einziges Blatt mit der ganzen Bahn setzen Sie `split = false` in ihrer Zeile `[[assignments]]` (Kapitel 8, „Kartenwechsel und Kartenwenden“). |
+| „Die Teile … und … der Bahn … sind Vorder- und Rückseite eines Blatts Papier, ihre Layouts haben aber verschiedene Seitengrößen oder Ausrichtungen. …“ | Geben Sie beiden Teilen Layouts mit gleicher Seitengröße und Ausrichtung. Das PDF wird trotzdem geschrieben. |
+| „Vor Teil … der Bahn … steht eine Kartenwende, aber das Blatt Papier davor ist schon auf beiden Seiten bedruckt. …“ | Die Läufer bekommen dort ein neues Blatt. Ist das gewollt, machen Sie in Purple Pen einen Kartenwechsel daraus. |
+| „Die Bahn … hat … Teile (Kartenwechsel und Kartenwenden zählen beide). …“ | Die Bahn wird ungeteilt auf ein Blatt gedruckt. Prüfen Sie die Kartenwechsel in Purple Pen. Haben alle Bahnen zusammen zu viele Teile, verteilen Sie sie auf mehrere Bahndateien. |
+| „Die Projektdatei hat eine Zeile … für Teil … der Bahn …, …“ | Die Bahn hat weniger Teile, oder sie wird ungeteilt gedruckt. Berichtigen Sie `part`, oder löschen Sie die Zeile. |
 | „Die Bahn … bietet an einer Stelle alternative Posten an … die Bahn fehlt deshalb.“ | Diese Version kann das nicht drucken. Teilen Sie die Bahn im Bahnlegungsprogramm auf. |
 | „Zur Information: Die Bahnen … sind die Varianten der Gabelung …. Jede wird als eigenes Blatt gedruckt.“ | Nur zur Information. |
 | „Zur Information: Die Bahndatei hat mehr Hinweise ergeben, als hier stehen.“ | Die Datei ist ungewöhnlich oder beschädigt. Die gezeigten Hinweise sind die ersten. |
@@ -1823,7 +1997,9 @@ Hinweise zum Blatt einer Bahn:
 | „Zur Information: Auf dem Blatt der Bahn … findet die Postenbeschreibung keinen Platz, das Blatt lässt sie deshalb weg.“ | Nur zur Information: Die Zeile sagt `fallback = "omit"`. |
 | „Zur Information: Auf dem Blatt der Bahn … findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.“ | Nur zur Information: Die Zeile sagt `fallback = "back"`, und das PDF der Bahn hat eine zweite Seite. |
 | „Auf dem Blatt der Bahn … deckt die Postenbeschreibung das Element … ab. Verschieben Sie die Beschreibung oder das Element.“ | Eine feste Lage setzt den Kasten über ein Logo, einen Text, den Titelblock, die Kontrollstrecke oder die Fußzeile, oder `warn` musste ihn dorthin setzen. Auf einer Rückseite ist das Element die Namensnennung: Die Seite ist selbst für die kleinste Größe zu niedrig. Versetzen Sie eines von beiden, oder setzen Sie `at = "auto"`. |
-| „Auf dem Blatt der Bahn … war kein Platz frei, deshalb deckt die Postenbeschreibung die Nummer des Postens … ab. …“ | `warn` musste den Kasten über Postennummern setzen. Verschieben Sie die Beschreibung mit einem festen `at`, oder setzen Sie `fallback = "back"`, dann kommt sie auf eine Rückseite. |
+| „Auf dem Blatt der Bahn … war kein Platz frei, deshalb deckt die Postenbeschreibung die Nummer des Postens … ab. …“ | `warn` musste den Kasten über Postennummern setzen. Verschieben Sie die Beschreibung mit einem festen `at`, oder setzen Sie `fallback = "back"`, dann kommt sie auf eine Rückseite (nicht möglich, wenn dort ein anderer Teil steht). |
+| „Auf dem Blatt des Teils … findet die Postenbeschreibung keinen Platz, und ihre Ausweichregel ist back. Die andere Seite des Papiers ist aber mit einem anderen Teil der Bahn bedruckt …“ | Nach einer Kartenwende gibt es keine freie Rückseite, deshalb wurde der Kasten wie bei `warn` gedruckt. Schaffen Sie Platz, nehmen Sie kleinere Zellen, oder geben Sie dem Teil ein festes `at`. |
+| „Auf dem Blatt des Teils … lässt die Abdeckung die Karte an … sichtbar, die nur andere Teile der Bahn anlaufen: …“ | Läufer könnten sehen, wohin die anderen Teile führen. Meist wird der Teil mit der Abdeckung der ganzen Bahn gedruckt. Legen Sie mit `masks window --course "Wende-1" --assign` eine für den Teil an. Hat der Teil schon eine eigene Abdeckung, verkleinern Sie die Fenster. Heißt eine weitere Bahn genauso, gilt die Abdeckung des Teils auch dort. Nehmen Sie es in Kauf, können Sie den Hinweis stehen lassen. |
 | „Kein Posten der Bahn … hat in der Bahndatei eine Beschreibung … Tragen Sie die Beschreibungen in Purple Pen ein.“ | Tragen Sie die Beschreibungen in Purple Pen ein. |
 | „Das Element … deckt den Posten … der Bahn ab. Versetzen Sie das Element über seinen Anker …“ | Ein Titelblock, Logo, Text, eine Fußzeile oder der Kasten liegt auf einem Posten, dem Start oder dem Ziel. Versetzen Sie das Element. |
 | „Die Postenbeschreibung der Bahn … nutzt das Symbol …, das der Beschreibungsstandard der Bahndatei nicht kennt. Sein Kästchen bleibt leer.“ | Die Symbol-ID gibt es im Standard der Datei (2004, 2018 oder 2024) nicht. Wählen Sie in Purple Pen ein anderes Symbol. |
@@ -1843,7 +2019,7 @@ Hinweise zum Blatt einer Bahn:
 | „Auf dem Blatt der Bahn … hat die Prüfung gegen die Abdeckung ihre Grenze erreicht …“ | `check` prüft je Blatt höchstens 200 000 Punkte und 50 Millionen Rechenschritte. Eine Bahn mit sehr langen Pflichtstrecken oder Tausenden Abdeckflächen kommt darüber; was danach kommt, bleibt ungeprüft. Sehen Sie sich das Blatt an. |
 | „Zur Information: Der Text … nutzt …, die Bahndatei hat für die Bahn … aber keinen Wert. Der Platzhalter bleibt leer.“ | Die Datei hat für die Bahn keine Länge oder keinen Anstieg. Tragen Sie sie im Bahnlegungsprogramm ein oder lassen Sie den Platzhalter aus dem Text weg. |
 | „Zur Information: Der Text … nutzt …, der nur auf Bahnblättern gefüllt wird. Auf diesem Blatt bleibt er leer.“ | Ein gemeinsamer Text mit `{course}` oder ähnlichem steht auf einem Blatt ohne Bahn. Blenden Sie den Text auf diesem Layout mit `hide_shared` aus. |
-| „Auf dem Blatt der Bahn … überdeckt die Nummer von Posten … Sie wird trotzdem dort gedruckt. …“ | Die Nummer liegt auf dem Bahnaufdruck, einem Blattelement, dem Rand des Kartenausschnitts oder einem Punkt- oder Liniensymbol der Karte. Der Hinweis schlägt eine freie Richtung und einen Abstand vor. Übernehmen Sie sie mit `numbers accept` (siehe Kapitel 8). |
+| „Auf dem Blatt der Bahn … überdeckt die Nummer von Posten … Sie wird trotzdem dort gedruckt. …“ | Die Nummer liegt auf dem Bahnaufdruck, einem Blattelement, dem Rand des Kartenausschnitts oder einem Punkt- oder Liniensymbol der Karte. Der Hinweis schlägt eine freie Richtung und einen Abstand vor. Übernehmen Sie sie mit `numbers accept` (siehe Kapitel 8). Meint der Name des Blatts in Befehlen eine andere Bahn, nennt der Hinweis stattdessen die Zeile `[[numbers]]`, die Sie schreiben. Haben mehrere Bahnen genau denselben Namen, gilt eine Korrektur für das Blatt bei allen, auch die für einen Teil, und der Hinweis sagt das. |
 | „… Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. …“ | Die Nummer hat einen Konflikt, aber die Suche nach Plätzen war schon beendet. Setzen Sie eine Lage mit `numbers accept --direction … --gap …`. |
 | „Auf dem Blatt der Bahn … hat die Suche nach Plätzen für die Postennummern ihre Grenze erreicht. …“ | Die Bahn hat Hunderte Posten dicht beieinander. Die Nummern, zu denen die Suche nicht mehr kam, bleiben, wo ihre Ebene sie hinsetzt. Sehen Sie sich das Blatt an und korrigieren Sie Nummern von Hand. |
 | „… steht die Nummer von Posten … mm vom Kreis entfernt. Das Regelprofil erlaubt … bis … mm.“ | Der Abstand aus der Datei oder einer Korrektur liegt außerhalb der Spanne des Regelprofils. Die Nummer wird so gedruckt. Ändern Sie ihn unter `[[numbers]]`. |
@@ -1888,7 +2064,17 @@ Fehler von `export`, `numbers accept`, `masks window` und `descriptions` zu Name
 - „ein Variantencode ist leer“: ein leeres `--variant ""` oder ein leerer Code für `set_variations`.
 - „die Bahn … hat Gabelungen oder Schleifen, deshalb eine ihrer Varianten nennen, etwa …“: `numbers accept`,
   `masks window` und `descriptions accept` zeichnen ein Blatt, und eine Bahn mit Gabelungen oder Schleifen hat eines
-  je Variante. Nennen Sie eine Variante, etwa `--course "Gabel A"`.
+  je Variante. Nennen Sie eine Variante, etwa `--course "Gabel A"`. Sagt die Meldung dazu, dass ein Name in Befehlen
+  eine andere Bahn meint, benennen Sie eine der beiden in Purple Pen um; vorher lässt sich die Variante nicht drucken.
+- „die Bahn … wird in Teilen gedruckt, deshalb einen davon nennen: …“: `numbers accept`, `masks window` und
+  `descriptions accept` arbeiten auf einem Blatt. Nennen Sie einen Teil, etwa `--course "Wende-1"`. Sagt die Meldung
+  dazu, dass ein Name in Befehlen eine andere Bahn meint, schreiben Sie die Zeile dieses Teils von Hand in die
+  Projektdatei (Kapitel 8).
+- „--variant nimmt ganze Varianten, und … nennt einen Teil davon. …“: Geben Sie den Code ohne die Nummer an, oder
+  exportieren Sie den einen Teil mit `--course "Gabel A-2"`.
+- „--variant braucht eine Bahn mit Gabelungen oder Schleifen, und … ist nur ein Teil oder eine Variante. …“: Soll dieser
+  Teil oder diese Variante exportiert werden, lassen Sie `--variant` weg. Um Varianten nach ihrem Code zu wählen, nennen
+  Sie in `--course` die Bahn selbst.
 - „… Es wurde nichts exportiert.“: Die Projektdatei wählt eine Variante, die sich nicht drucken lässt (siehe die
   Hinweise zu den Bahnen). Der Exit-Code ist 1.
 - „--course und --single-file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses“:
@@ -1901,7 +2087,8 @@ Fehler von `export`, `numbers accept`, `masks window` und `descriptions` zu Name
   Eintrag.
 - „der Vorschlag für Posten … stammt vom Blatt der Bahn … und ist auf dem Layout … nicht für jede Bahn frei …“:
   `--layout-wide` würde einen Konflikt auf die genannten Bahnen bringen. Nehmen Sie `--sheet`, oder geben Sie
-  `--direction` und `--gap` an.
+  `--direction` und `--gap` an. Eine Korrektur mit `--sheet` teilen andere Varianten der Bahn und andere Bahnen
+  gleichen Namens.
 - „--direction braucht eine endliche Zahl, und --gap muss größer als 0 und höchstens … mm sein“.
 - „das Projekt … lässt sich mit der neuen Korrektur nicht laden, deshalb blieb es unverändert“: Das Programm hat die
   Datei wiederhergestellt. Melden Sie das, denn es sollte nicht vorkommen.
@@ -1977,6 +2164,9 @@ Karte und lässt darin zwei eckige Fenster offen.
 - In `[[assignments]]` nennt `mask` die Abdeckung, mit der die Bahn gedruckt wird. Eine Bahn hat höchstens eine
   Abdeckung, mehrere Bahnen dürfen dieselbe nutzen. Eine Bahn ohne `mask` bekommt die Abdeckflächen (White-out)
   ihrer Bahndatei, siehe unten.
+- Bei einer Bahn, die in Teilen gedruckt wird, gibt eine Zeile mit `part` einem Teil eine eigene Abdeckung. Ein Teil, in
+  dessen Zeile `mask` fehlt, behält die Abdeckung der Bahn; `no_mask = true` in seiner Zeile nimmt sie weg (Kapitel 8,
+  „Kartenwechsel und Kartenwenden“).
 
 Eine Abdeckung, die keine Bahn nutzt, meldet `check` einmal als Information.
 
@@ -1990,7 +2180,7 @@ freemapper-print masks window stadtsprint --course A --radius 15 --assign
 
 | Option | Bedeutung |
 |---|---|
-| `--course <NAME>` | die Bahn, wie in der Bahndatei. Ihre Posten bekommen die Fenster, ihr Layout gibt den Druckmaßstab. Pflicht. |
+| `--course <NAME>` | die Bahn, wie in der Bahndatei. Ihre Posten bekommen die Fenster, ihr Layout gibt den Druckmaßstab. Bei einer Bahn, die in Teilen gedruckt wird, ein Teil, etwa `Wende-1`. Pflicht. |
 | `--controls <LISTE\|BEREICH>` | welche Posten ein Fenster bekommen: Codes mit Kommas dazwischen (`31,32,35`) oder die Postennummern auf dem Blatt als Bereich (`3-6`). Im Bereich zählen Start und Ziel nicht mit. Ohne Angabe jeder Posten. Start und Ziel bekommen ihr Fenster in jedem Fall. |
 | `--radius <MM>` | Radius jedes Fensters, 1 bis 100 mm. Ohne Angabe 15. |
 | `--radius-for <CODE=MM>` | eigener Radius für einen Posten, etwa `35=20`. Der Start hat meist den Code `STA1`, das Ziel `FIN1`. Darf mehrmals stehen, nur für Posten, die ein Fenster bekommen. |
@@ -1998,7 +2188,7 @@ freemapper-print masks window stadtsprint --course A --radius 15 --assign
 | `--no-start` | der Start bekommt kein Fenster |
 | `--no-finish` | das Ziel bekommt kein Fenster |
 | `--id <ID>` | ID der neuen Abdeckung. Ohne Angabe `window-<Bahn>`, mit angehängter Nummer (`-2`, `-3` …), wenn es die schon gibt. |
-| `--assign` | die Bahn wird mit der neuen Abdeckung gedruckt: Ihre Zuordnung bekommt `mask`, oder eine neue Zuordnung kommt hinzu. |
+| `--assign` | die Bahn oder der Teil wird mit der neuen Abdeckung gedruckt: Ihre Zuordnung bekommt `mask`, oder eine neue Zuordnung kommt hinzu. |
 
 Der Radius gilt in Millimetern auf dem Papier, im Druckmaßstab des Layouts, auf dem die Bahn gedruckt wird. Ein
 Fenster sieht deshalb in jedem Maßstab gleich groß aus und zeigt bei größerem Maßstab weniger Gelände: 15 mm sind
@@ -2064,8 +2254,8 @@ freemapper-print masks corridor stadtsprint --points "-92,2.3;-60,4.4;-28,-2.5;-
 |---|---|
 | `--points <X,Y;X,Y;…>` | die Linie als Punkte in Karten-mm mit der y-Achse nach oben, wie die Statusleiste des Kartenprogramms sie zeigt, Dezimalstellen mit Punkt. Mindestens 2 verschiedene Punkte, höchstens 1000. Pflicht. |
 | `--width <MM>` | Breite des Korridors, 1 bis 100 mm. Ohne Angabe 10. |
-| `--course <NAME>` | die Bahn, deren Layout den Druckmaßstab für die Breite gibt |
-| `--assign` | die Bahn aus `--course` wird mit dem Korridor gedruckt. Braucht `--course`. |
+| `--course <NAME>` | die Bahn oder der Teil, deren Layout den Druckmaßstab für die Breite gibt |
+| `--assign` | die Bahn oder der Teil aus `--course` wird mit dem Korridor gedruckt. Braucht `--course`. |
 | `--id <ID>` | ID der neuen Abdeckung. Ohne Angabe `corridor-<n>` mit der ersten freien Nummer. |
 
 Die Punkte suchen Sie in OOM: Zeigen Sie auf eine Stelle der Straße und lesen Sie die beiden Zahlen in der
@@ -2145,6 +2335,10 @@ Kapitel 10; hier, wann sie kommen:
   verbergen, stehen in einer Zeile je Bahn.
 - Die Prüfung hat ihre Grenze erreicht, höchstens 200 000 Punkte und 50 Millionen Rechenschritte je Blatt
   (Hinweis). Sehen Sie sich das Blatt an.
+- Die Abdeckung eines Teils lässt die Karte an einem Posten, dem Start oder dem Ziel sichtbar, die nur andere Teile der
+  Bahn anlaufen (Hinweis). Läufer könnten sehen, wohin die anderen Teile führen. Eine Fensterabdeckung, die nur für den
+  Teil gemacht ist, vermeidet das meistens. Zeigt eines ihrer Fenster trotzdem eine solche Stelle, verkleinern Sie die
+  Fenster (`--radius`, `--radius-for`).
 - Keine Bahn nutzt eine Abdeckung (Information, einmal je Lauf).
 
 ### Grenzen
@@ -2189,6 +2383,8 @@ Diese Meldungen beenden `masks window` und `masks corridor` mit Exit-Code 2, die
 - „die Projektdatei hat schon eine Abdeckung …“: Wählen Sie mit `--id` eine andere ID.
 - „die Bahn … wird schon mit der Abdeckung … gedruckt“: Ändern Sie die Zuordnung von Hand; das Programm ersetzt
   keine Abdeckung.
+- „die Zuordnung von Teil … der Bahn … hat no_mask = true …“: Nehmen Sie `no_mask` aus dieser Zeile und rufen Sie den
+  Befehl noch einmal auf.
 - „die Zuordnung der Bahn … steht nicht als eigene Tabelle [[assignments]] in der Datei …“: Tragen Sie
   `mask = "…"` von Hand ein. „die Zuordnungen stehen nicht als Tabellen [[assignments]] in der Datei …“ kommt für
   eine Bahn ohne Zuordnung, wenn die Datei ihre Zuordnungen als `assignments = [...]` schreibt: Tragen Sie die
@@ -2286,6 +2482,7 @@ noch niemand von Hand auf einem echten Rechner ausprobiert.
   „Elemente des Layouts X“ für das Layout auf dem Bildschirm. Ein Klick wählt den Eintrag aus.
 - **Blattvorschau** (Mitte): das Blatt, genau so gezeichnet, wie `export` es zeichnet, mit Bahnaufdruck, Masken und
   Postennummern. Darüber wählen Sie Bahn und Layout. Eine Bahn erscheint auf dem Layout, das ihr zugeordnet ist.
+  Eine Bahn, die in Teilen gedruckt wird, steht einmal je Teil in der Liste, etwa „Wende-1“ und „Wende-2“.
 - **Eigenschaften** (rechts): das Formular zum Gewählten und die Antwort auf einen Klick ins Blatt: „Element …“,
   „Nummer von Posten …“, „Kartenobjekt Nr. … im Blatt“ oder „Maske …“. Unter dem Blatt stehen die Hinweise zum
   Blatt, jeweils mit der Schwere als Wort (Info, Warnung, Fehler), darunter bei Bedarf die Liste „Postennummern im
@@ -2318,6 +2515,12 @@ geändert, seit diese Seite sie zuletzt gelesen hat. Laden Sie sie neu, bevor Si
 und Wiederholen hören dann auf („Die Projektdatei wurde außerhalb des Editors geändert, darum ist hier mit
 Rückgängig und Wiederholen Schluss. Laden Sie sie neu.“); der Editor schreibt nie einen alten Stand über Ihre
 Änderung von außen.
+
+Auch die Karte, die Bahndatei oder ein Logo können sich ändern, während der Editor offen ist, etwa wenn Sie in Purple Pen
+speichern. Ein Element oder eine Nummer zu verschieben oder eine Maske anzulegen hängt von dem Blatt ab, das Sie sehen.
+Hat sich eine der Dateien geändert, seit dieses Blatt gezeichnet wurde, schreibt der Editor nichts und sagt: „Die Karte,
+die Bahndatei oder eine andere Datei des Projekts hat sich geändert, seit dieses Blatt gezeichnet wurde. Es wurde nichts
+geschrieben. Das Blatt wird jetzt neu gezeichnet. Machen Sie die Änderung danach noch einmal.“
 
 ### Was Sie tun können
 
@@ -2353,6 +2556,19 @@ woanders. Die Knöpfe und Felder des Formulars wirken dort trotzdem: Sie ändern
 auf jedem Layout. Auf einem Layoutblatt ohne Bahn ist der Kasten das Element des Layouts und verschiebt sich wie
 bisher.
 
+**Teile einer Bahn.** Eine Bahn mit Kartenwechseln oder Kartenwenden (Kapitel 8) steht in der Bahnliste einmal je Teil.
+Ein Zusatz in Klammern unterscheidet Blätter mit gleichem Namen: „Wechsel-2 (Teil 2 von Wechsel)“ neben einer Bahn
+„Wechsel-2“ oder „(Nr. 2 dieses Namens)“, wenn die Bahndatei zwei Bahnen eines Namens hat. Im Baum stehen unter
+„Zuordnungen“ die Teile bei ihrer Bahn, etwa „Wende, Teil 2 auf a4, aus der Zeile der Bahn“. Der Zusatz heißt, dass der
+Teil keine eigene Zeile hat.
+
+Was Sie auf dem Blatt eines Teils ändern, gilt für diesen Teil, und das Formular sagt es: „Das ändert nur Teil 2 der Bahn
+Wende.“ Die erste Änderung schreibt eine Zeile für den Teil, und die Zeile der Bahn bleibt, wie sie ist. Bei der
+Postenbeschreibung steht dann im Formular: „Diese Platzierung kommt aus der Zeile der Bahn. Ihre erste Änderung hier legt
+eine Zeile für den Teil an. Die Zeile der Bahn bleibt, wie sie ist.“ Ein Teil nutzt die Maske seiner Bahn, bis Sie ihm
+eine andere geben oder auf „Teil ohne Maske drucken“ klicken; das schreibt `no_mask = true`. `split = false` setzen Sie
+nur in der Projektdatei.
+
 **Fenstermaske.** Menü „Masken“, „Fenstermaske“. Klicken Sie im Blatt die Nummer eines Postens an, um ihn
 aufzunehmen oder zu entfernen, oder tippen Sie Codes (`31,32`) oder Plätze (`2-5`) ins Feld. Leer heißt alle
 Posten. Dazu kommen Radius, eigene Radien (`35=20`), der Abstand zwischen den Fenstern, „Kein Fenster am Start“,
@@ -2372,14 +2588,19 @@ zweites Escape beendet den Modus. Das Zeichnen der Linie ist Mausarbeit, aber je
 Feldern anlegen.
 
 **Eine Maske zuweisen.** Wählen Sie eine Maske im Baum. „Der Bahn zuweisen“ gibt sie einer Bahn, „Bahn ohne Maske
-drucken“ nimmt sie weg.
+drucken“ nimmt sie weg. Auf dem Blatt eines Teils heißen die Knöpfe „Dem Teil zuweisen“ und „Teil ohne Maske
+drucken“.
 
 **Postennummern.** Meldungen zu einer Nummer, die schlecht liegt, stehen unter dem Blatt in „Postennummern im
 Konflikt“. „Vorschlag annehmen“ schreibt den Vorschlag von `check`. „Lage eingeben“ öffnet ein Formular mit der
 Richtung (Grad, 0 ist Osten, gegen den Uhrzeigersinn) und dem Abstand zum Kreis in Millimetern auf dem Papier;
 „Lage setzen“ schreibt sie. Eine Nummer lässt sich auch auf dem Bahnblatt ziehen. In beiden Fällen fragt die Seite
-„Wofür gilt die Lage?“: „Für das Layout“ oder „Nur dieses Blatt“, wie `--layout-wide` und `--sheet`. Mit M lässt
-sich jede Postennummer wählen, nicht nur die im Konflikt.
+„Wofür gilt die Lage?“: „Alle Blätter des Layouts a4“ oder „Nur dieses Blatt“, wie `--layout-wide` und `--sheet`.
+Auf dem Blatt einer gedruckten Variante heißt die zweite Antwort „Jede gedruckte Variante von Gabel“, weil alle
+Varianten die Zeilen ihrer Bahn teilen. Auf Teil 2 einer Variante heißt sie „Teil 2 jeder gedruckten Variante von Gabel“. Gilt die
+Korrektur auch für ein Blatt einer anderen Bahn gleichen Namens, heißt sie „Alle Bahnen mit dem Namen Gabel“ oder
+„Teil 2 aller Bahnen mit dem Namen Gabel“. Wird die andere Bahn „Gabel“ ganz gedruckt, gilt eine Korrektur für Teil 2
+dort nicht; auf Teil 2 einer Variante bleibt es dann bei „Teil 2 jeder gedruckten Variante von Gabel“. Mit M lässt sich jede Postennummer wählen, nicht nur die im Konflikt.
 
 **Prüfen.** Menü „Datei“, „Alle Blätter prüfen“. Der Editor zeichnet jedes Blatt und listet die Hinweise von
 `check`, dazu „Alle Blätter sind in Ordnung.“ oder „Einige Blätter brauchen einen Blick.“.
@@ -2433,6 +2654,8 @@ ihrer eigenen Adresse kommen. Der Editor selbst sendet nichts. Das Programm wend
 | „Die Projektdatei wurde außerhalb des Editors geändert.“ | Klicken Sie „Neu laden“. Ihre eigenen Änderungen stehen schon in der Datei. |
 | „Es gibt nichts zum Rückgängigmachen.“ | Es ist kein Schritt mehr übrig, etwa gleich nach dem Öffnen des Projekts. |
 | „Die Änderung wurde nicht vorgenommen.“ | Die Änderung wurde abgelehnt; die Meldung nennt den Grund, etwa eine Kennung, die es schon gibt. Ändern Sie die Eingabe und versuchen Sie es noch einmal. |
+| „Die Karte, die Bahndatei oder eine andere Datei des Projekts hat sich geändert, seit dieses Blatt gezeichnet wurde. …“ | Es wurde nichts geschrieben. Warten Sie, bis das Blatt neu gezeichnet ist, und wiederholen Sie die Änderung. |
+| „Das Projekt hat kein Blatt „…“ mehr. …“ | Die Bahndatei oder die Projektdatei hat diese Bahn, diese Variante oder diesen Teil nicht mehr. Wählen Sie ein anderes Blatt. |
 | „Das Blatt konnte nicht gezeichnet werden.“ | Karte oder Bahndatei lassen sich nicht lesen oder passen nicht. `check` auf der Kommandozeile nennt die Ursache. |
 | „Eine Fenstermaske braucht eine Bahndatei.“ | Das Projekt hat keine Bahndatei; nehmen Sie einen Korridor oder legen Sie eine mit `init --courses` an. |
 | „Der Ordner … für die PDFs existiert nicht; zuerst anlegen“ | Legen Sie den Ordner an und exportieren Sie noch einmal. |

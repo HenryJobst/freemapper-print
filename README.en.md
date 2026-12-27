@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1182-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-60k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1342-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-70k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-98-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-99-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -19,7 +19,7 @@
 <p align="center"><a href="examples/README.en.md"><img src="docs/manual/img/sheet-elements.webp" alt="An A4 sheet at 1:4000 on the Gleisdreieck map with a title block at the top left, a compass logo at the bottom left, a scale check bar at the bottom right and the credit line below the frame" width="760"></a><br><sub>A sheet on the map "Gleisdreieck" by Remo Madella (MOO Challenge Berlin 2025): A4 landscape at 1:4000 with title block, logo, scale check bar and credit line. Click to open the <a href="examples/README.en.md">examples</a>.</sub></p>
 
 freemapper-print turns a finished orienteering map and the courses from a course-setting program into
-ready-to-print sheets, one sheet per course. It is the counterpart to
+ready-to-print sheets, one sheet per course, or one per part when the map changes on the way. It is the counterpart to
 [freemapper](https://github.com/HenryJobst/freemapper): freemapper produces the starter map, the mapper draws in
 OpenOrienteering Mapper (OOM), and freemapper-print puts the finished map on paper.
 
@@ -47,6 +47,9 @@ What it does already:
   PDF of its own, `<course> <code>`, with the control numbers and control description of its own route. The
   variations to print come from the course's assignment in the project file (over MCP the tool `set_variations`
   writes it), from Purple Pen's relay team table, or from `export --variant`;
+- courses with map exchanges and map flips from Purple Pen print in parts: each part has its own map section, control
+  numbers and control description. After a map exchange the next part is a PDF of its own; a map flip gives one PDF
+  with front and back. `split = false` in the project file keeps the course on one sheet;
 - control numbers where the course file puts them, or placed by the program so that they leave legs, circles and
   the map's point and line symbols free; `check` suggests a better place, `numbers accept` writes it into the
   project;
@@ -54,7 +57,7 @@ What it does already:
   covers no part of the course, no other element and as little map as possible. If it does not fit, the cells get
   smaller, down to `[print] min_cell_mm`; if no spot is free at all, the program prints it anyway with a warning,
   leaves it out or puts it on a back page (`descriptions`);
-- `init --courses` creates a project from a course file, and `init --update` later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course, with `--course`
+- `init --courses` creates a project from a course file, and `init --update` later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course (several for a course with map exchanges), with `--course`
   only chosen courses, with `--single-file` one PDF with all courses;
 - `init` and `frames` turn the paper frames freemapper keeps for a map (A6 to A2) into layouts, one per frame, centred on
   the frame and printed at the map scale;
@@ -95,7 +98,7 @@ The program needs no OCAD and runs on macOS, Linux and Windows.
 
 freemapper-print is one of several programs around the same maps. The code that they share lives in
 [freemapper-core](https://github.com/HenryJobst/freemapper-core), a library of small Rust crates that each program
-takes in a fixed version instead of copying it. freemapper-print pins one tag for all of them, now v0.33.0. It uses
+takes in a fixed version instead of copying it. freemapper-print pins one tag for all of them, now v0.56.0. It uses
 `freemapper-text` (program texts), `freemapper-rules` (rule profiles), `freemapper-fs` (safe file writing),
 `freemapper-omap` (map model and reader) and `freemapper-course` (courses, course files and where control numbers
 go) from it. The renderer (`freemapper-render`) lives there too since core v0.9.0, the page builder since v0.13.0,
@@ -261,10 +264,11 @@ everything before it left unchanged. `--direction` and `--gap` set your own plac
 program searches, and a back page when none is free. `descriptions` shows where the box of each course went, and
 `descriptions accept` keeps the spot it found.
 
-`export` writes one PDF per course into the folder `out`, named after the course. `--course <NAME>` (repeatable)
-exports only those courses, `--single-file` writes all courses into one PDF with a page per course, and `--layout`
+`export` writes one PDF per course or part into the folder `out`, named after it. `--course <NAME>` (repeatable)
+exports only those courses, `--single-file` writes all courses into one PDF with a page per course or part, and `--layout`
 exports a layout without courses. For a course with forks or loops, `--course Gabel --variant A --variant B`
-exports those two variations; `check` lists the codes. The [manual](docs/manual/en.md#8-courses) goes through the
+exports those two variations; `check` lists the codes. A course with map exchanges gives one PDF per part, such as
+`Wechsel-1.pdf` and `Wechsel-2.pdf`, and `--course Wechsel-2` exports one of them. The [manual](docs/manual/en.md#8-courses) goes through the
 project file keys, the fit errors and the notes.
 
 ### Window and corridor orienteering

@@ -13,8 +13,11 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::course::{TeamAssignments, VariationCourse, VariationError};
+use crate::course::{
+    Course, RawPoint, TeamAssignments, VariationCourse, VariationError, part_count,
+};
 use crate::courses::CourseFile;
+use crate::parts::MAX_PARTS_PER_COURSE;
 use crate::project::Assignment;
 
 /// Most variations of one course that print in one run.
@@ -149,7 +152,8 @@ pub struct VariantRequest {
 /// The courses a run selects, and what it asks of the variations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Selection {
-    /// The course names to select, as given, or the variation names that `--variant` makes.
+    /// The course names to select, as given, or the variation names that `--variant` makes. Another course may have the
+    /// name of such a variation, so [`crate::export::select_for_run`] selects by `request.replace` instead.
     pub names: Vec<String>,
     pub request: VariantRequest,
 }
@@ -172,6 +176,23 @@ pub enum SelectionError {
         course: String,
         code: String,
         valid: Vec<String>,
+    },
+    #[error("{code} is a part of a variant of course {course}; as a course it is {name}")]
+    PartAsVariant {
+        course: String,
+        /// The code given, with the number of the part.
+        code: String,
+        /// The code of the variation.
+        whole: String,
+        /// The name that selects the part.
+        name: String,
+    },
+    #[error("{name} is one sheet or variation, and variants need a course with forks or loops")]
+    VariantOnSheet {
+        /// The name given: a part, or a variation or one of its parts.
+        name: String,
+        /// The course with forks or loops, when `name` is a variation of it or part of one.
+        course: Option<String>,
     },
     #[error("{given} variants of course {course} are asked for; at most {max} print in one run")]
     TooManyVariants {
@@ -211,6 +232,13 @@ pub fn split_variation_name<'a>(
         .max_by_key(|(c, _)| c.name.len())
 }
 
+/// `name` without the `-<n>` that part `n` of a course adds to its name; also for the code at the end of a name.
+fn strip_part(name: &str) -> Option<&str> {
+    let (whole, number) = name.rsplit_once('-')?;
+    let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+    digits.then_some(whole)
+}
+
 fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
     SelectionError::UnknownVariant {
         course: course.name.clone(),
@@ -219,16 +247,80 @@ fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
     }
 }
 
+/// `code` without the number of a part, when it is `<code>-<n>` and the variation prints a part `n`.
+fn code_of_part<'a>(file: &CourseFile, course: &VariationCourse, code: &'a str) -> Option<&'a str> {
+    let whole = strip_part(code).filter(|whole| has_code(course, whole))?;
+    let printed = course.expand(whole).ok()?;
+    prints_part(file, &course.name, &printed, &code[whole.len() + 1..]).then_some(whole)
+}
+
+/// Whether `course`, to which the project rows of `settings` apply, prints a part with the number `number`.
+fn prints_part(file: &CourseFile, settings: &str, course: &Course<RawPoint>, number: &str) -> bool {
+    let parts = part_count(course, &file.raw.controls);
+    let cut = (2..=MAX_PARTS_PER_COURSE).contains(&parts) && !file.unsplit.contains(settings);
+    // As the names of the parts write it, so without a zero in front.
+    cut && (1..=parts).any(|n| n.to_string() == number)
+}
+
+/// The refusal of variants for `name`, which is no course of the file: [`SelectionError::VariantOnSheet`] for a
+/// variation or a part, the error of `name` itself when its code is wrong, `None` for any other name.
+fn variant_on_sheet(file: &CourseFile, name: &str) -> Option<SelectionError> {
+    let of_plain = strip_part(name).is_some_and(|uncut| {
+        let number = &name[uncut.len() + 1..];
+        let mut courses = file.raw.courses.iter().filter(|c| c.name == uncut);
+        courses.any(|c| prints_part(file, uncut, c, number))
+    });
+    let course = match resolve_selection(file, &[name.to_string()], &[]) {
+        Err(error) => return Some(error),
+        Ok(_) if of_plain => None,
+        Ok(selection) => {
+            let (course, _) = selection.request.add.into_iter().next()?;
+            let (vc, code) = split_variation_name(&file.variations.courses, name)?;
+            if !has_code(vc, code) && code_of_part(file, vc, code).is_none() {
+                return None;
+            }
+            Some(course)
+        }
+    };
+    Some(SelectionError::VariantOnSheet {
+        name: name.to_string(),
+        course,
+    })
+}
+
+/// The refusal of `code` as a variant when it is `<code>-<n>` and `<course> <code>-<n>` selects that part of the
+/// variation; `None` when that name stands for something else or for nothing.
+fn part_as_variant(
+    file: &CourseFile,
+    course: &VariationCourse,
+    code: &str,
+) -> Option<SelectionError> {
+    let whole = code_of_part(file, course, code)?;
+    let name = crate::course::variation_name(&course.name, code);
+    let selection = resolve_selection(file, std::slice::from_ref(&name), &[]).ok()?;
+    let selects = [(course.name.clone(), vec![whole.to_string()])];
+    (shown_code(code) == code && selection.request.add == selects).then(|| {
+        SelectionError::PartAsVariant {
+            course: course.name.clone(),
+            code: code.to_string(),
+            whole: whole.to_string(),
+            name,
+        }
+    })
+}
+
 /// Reads the course names and variants of a run against the course file.
 ///
-/// With `variants`, `courses` must hold exactly one name, of a variation course, and each code must exist; the
-/// codes replace the choice of the project file and the team table for that course, and `names` are the
-/// variation names in the order given (each once). A plain course is [`SelectionError::VariantOnPlainCourse`], a
-/// course with forks or loops the reader refused [`SelectionError::VariantOnRefusedCourse`], and a name the file
-/// does not have stays as given, without variants, for the selection to report as unknown. Without `variants`, every name stays as given: a plain
-/// course's name selects it (also when it looks like `<course> <code>`), a variation course's name selects its
-/// chosen variations, and `<course> <code>` of a variation course adds `code` to its choice after checking it.
-/// Any other name is left for the selection to report as unknown.
+/// With `variants`, `courses` must hold exactly one name, of a variation course, and each code must exist; the codes
+/// replace the choice of the project file and the team table for that course, and `names` are the variation names in
+/// the order given (each once). A plain course is [`SelectionError::VariantOnPlainCourse`], a course with forks or
+/// loops the reader refused [`SelectionError::VariantOnRefusedCourse`], the name of a part or of a variation
+/// [`SelectionError::VariantOnSheet`], and a name the file does not have stays as given, without variants, for the
+/// selection to report as unknown. Without `variants`, every name stays as given: a plain course's name selects it
+/// (also when it looks like `<course> <code>`), a variation course's name selects its chosen variations, and `<course>
+/// <code>` of a variation course adds `code` to its choice after checking it, and so does `<course> <code>-<n>`, part
+/// `n` of the variation, unless `<course> <code>` is a plain course, whose part it is then. Any other name is left for
+/// the selection to report as unknown.
 pub fn resolve_selection(
     file: &CourseFile,
     courses: &[String],
@@ -253,6 +345,9 @@ pub fn resolve_selection(
                     course: course.clone(),
                 });
             }
+            if let Some(error) = variant_on_sheet(file, course) {
+                return Err(error);
+            }
             // A course the file does not have: the selection reports it as unknown.
             return Ok(Selection {
                 names: courses.to_vec(),
@@ -269,7 +364,8 @@ pub fn resolve_selection(
         let mut codes: Vec<String> = Vec::new();
         for code in variants {
             if !has_code(vc, code) {
-                return Err(unknown_variant(vc, code));
+                let part = part_as_variant(file, vc, code);
+                return Err(part.unwrap_or_else(|| unknown_variant(vc, code)));
             }
             if !codes.contains(code) {
                 codes.push(code.clone());
@@ -295,9 +391,20 @@ pub fn resolve_selection(
         let Some((vc, code)) = split_variation_name(&file.variations.courses, name) else {
             continue;
         };
-        if !has_code(vc, code) {
-            return Err(unknown_variant(vc, code));
-        }
+        // The course that `name` would be a part of.
+        let uncut = strip_part(name);
+        let code = match strip_part(code) {
+            _ if has_code(vc, code) => code,
+            // Part `n` of a plain course, whose name can begin like that of the variation course or be that of a
+            // variation, which then cannot print. The selection reports a part the course lacks.
+            _ if uncut.is_some_and(|uncut| file.raw.courses.iter().any(|c| c.name == uncut)) => {
+                continue;
+            }
+            Some(whole) if has_code(vc, whole) => whole,
+            // A course with forks or loops has parts under the names of its variations only.
+            _ if uncut.is_some_and(|uncut| variation(uncut).is_some()) => continue,
+            _ => return Err(unknown_variant(vc, code)),
+        };
         match request.add.iter_mut().find(|(c, _)| *c == vc.name) {
             Some((_, codes)) => {
                 if !codes.iter().any(|c| c == code) {
@@ -451,7 +558,12 @@ fn choose_capped(
         .collect();
     let teams = file.teams.as_ref().map(|t| team_codes(t, courses, &known));
     let rows_by_course: HashMap<&str, &Assignment> =
-        rows.iter().rev().map(|a| (a.course.as_str(), a)).collect();
+        // `variations` stands on the row of the course, never on the row of a part.
+        rows.iter()
+            .rev()
+            .filter(|a| a.part.is_none())
+            .map(|a| (a.course.as_str(), a))
+            .collect();
     let mut notes = Vec::new();
     let mut choice: Vec<Vec<String>> = courses
         .iter()
@@ -601,6 +713,8 @@ mod tests {
             styles: Default::default(),
             appearance: Default::default(),
             descriptions: Ok(Default::default()),
+            parts: Default::default(),
+            unsplit: Default::default(),
             file: "c.ppen".into(),
             raw,
             variations,
@@ -613,6 +727,9 @@ mod tests {
             course: course.into(),
             layout: "a4".into(),
             mask: None,
+            part: None,
+            no_mask: false,
+            split: true,
             variations: codes.iter().map(|c| c.to_string()).collect(),
         }
     }

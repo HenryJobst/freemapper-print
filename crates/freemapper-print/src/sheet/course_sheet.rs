@@ -5,7 +5,7 @@
 //! on the map (ADR 0034) and the control description box (ADR 0037).
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::course::{Course, CourseKind, FittedEvent, SourceFormat, Special};
 use crate::courses::{LoadedCourses, MaskRef, layout_for, mask_for};
@@ -16,10 +16,12 @@ use crate::describe::{
 use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
-use crate::overprint::{SpecialLooks, applies, control_count, on_map, overprint_with_course_look};
+use crate::overprint::{SpecialLooks, applies, on_map, overprint_with_course_look};
+use crate::parts::{is_hidden_end, shown_finish, total_controls};
 use crate::print::Orientation;
 use crate::project::{
-    Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec, LoadedProject,
+    Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec,
+    LoadedProject, RowKey,
 };
 use crate::render::page::{MapClip, PaperBox, Pt, RenderedPage};
 use crate::scale::geometry_factor;
@@ -29,11 +31,11 @@ use super::description_ink::map_ink;
 use super::description_size::{size_ladder, size_notes};
 use super::description_spot::{SpotQuery, find_spot, find_with_ladder};
 use super::layout::{anchor_point, inside, overlap};
-use super::mask_check::Applied;
+use super::mask_check::{Applied, Siblings};
 use super::placeholders::CourseValues;
 use super::{
-    DescriptionResult, LogoCache, NoBoxReason, PlacedElement, SheetContext, SheetError, SheetNote,
-    SheetReport, layout_elements, render_body,
+    DescriptionResult, LogoCache, NoBoxReason, PartMaskRemedy, PlacedElement, SheetContext,
+    SheetError, SheetNote, SheetReport, layout_elements, render_body,
 };
 
 /// Most masks one course sheet applies, in the order of [`mask_for`]. Each is a clip of the map; a course file
@@ -67,16 +69,16 @@ impl<'a> DescriptionSource<'a> {
         course: &'a Course<MapCoord>,
         values: &CourseValues,
     ) -> Self {
-        let settings = courses.settings_name(&course.name);
+        let key = courses.row_key(course);
         DescriptionSource {
             course,
             event: &courses.event,
             header: description_header(project, course, values),
             descriptions: &courses.descriptions,
-            plan: box_plan(project, layout, course, settings, courses),
+            plan: box_plan(project, layout, course, key, courses),
             row_columns: project
                 .project
-                .description_placement(settings)
+                .description_placement(key)
                 .and_then(|row| row.columns),
         }
     }
@@ -111,19 +113,19 @@ pub enum BoxPlan {
     },
 }
 
-/// The plan for the description box of `course` on `layout`, by the row of `settings`, the course whose project
-/// rows apply ([`LoadedCourses::settings_name`]). A row's size is its `cell_mm`, else that of the layout's first
+/// The plan for the description box of `course` on `layout`, by the row of `key`, the project rows
+/// that apply to it ([`LoadedCourses::row_key`]). A row's size is its `cell_mm`, else that of the layout's first
 /// `control_descriptions` element, else the rule profile's. A course from IOF XML or without any descriptions keeps
 /// [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
 pub(super) fn box_plan(
     project: &LoadedProject,
     layout: &LayoutSpec,
     course: &Course<MapCoord>,
-    settings: &str,
+    key: RowKey<'_>,
     courses: &LoadedCourses,
 ) -> BoxPlan {
     let event = &courses.event;
-    let Some(row) = project.project.description_placement(settings) else {
+    let Some(row) = project.project.description_placement(key) else {
         return BoxPlan::Element;
     };
     if event.source.format == SourceFormat::IofXml
@@ -229,10 +231,10 @@ fn box_spec(id: &str) -> ElementSpec {
     }
 }
 
-/// The sheet of `course` (one of `courses`) on `layout`: the map as [`super::render_sheet`] draws it, centred on
-/// [`course_centre`] when the layout has no `centre_map_mm`, with the course overprint and the course
-/// placeholders. Numbers sit where their level puts them ([`resolve`]); those the course file gives no position
-/// for are placed automatically, and every number is checked ([`place_on_sheet`]).
+/// The sheet of `course` (one of `courses`) on `layout`, which comes from [`super::sheet_layout`]: the map as
+/// [`super::render_sheet`] draws it, centred on [`course_centre`] when the layout has no `centre_map_mm`, with the
+/// course overprint and the course placeholders. Numbers sit where their level puts them ([`resolve`]); those the
+/// course file gives no position for are placed automatically, and every number is checked ([`place_on_sheet`]).
 ///
 /// Notes beyond the layout sheet's: [`SheetNote::CourseOutsideFrame`], [`SheetNote::DefaultLayout`] when
 /// `layout` is the first layout taken for a course without assignment, [`SheetNote::NoDescriptionBox`] (also
@@ -253,18 +255,16 @@ pub fn render_course_sheet(
 ) -> Result<(RenderedPage, SheetReport), SheetError> {
     let event = &courses.event;
     // A printed variation takes the rows of its variation course.
-    let settings = courses.settings_name(&course.name);
+    let key = courses.row_key(course);
     let lang = project.project.event.lang;
     let values = CourseValues::new(
         &course.name,
         course_length_m(course, event, map.georef.scale_denominator),
         course.climb_m,
-        control_count(course, event),
+        total_controls(course, event),
         lang,
     );
-    let centre = course_centre(course, event, |w, h| {
-        fits_frame(layout, map.georef.scale_denominator, w, h)
-    });
+    let centre = sheet_centre(map, event, course, layout);
     let source = DescriptionSource::new(project, layout, courses, course, &values);
     let (mut page, mut report, mut rects, on_top) = render_body(
         project,
@@ -294,15 +294,9 @@ pub fn render_course_sheet(
     // Numbers sit where their level puts them (spec §5.7); a conflict is reported, never moved away.
     let placed = place_on_sheet(
         course,
+        &courses.sheet_rows(course),
         event,
-        resolve(
-            course,
-            event,
-            project,
-            &layout.id,
-            settings,
-            &courses.appearance,
-        ),
+        resolve(course, event, project, &layout.id, key, &courses.appearance),
         &page,
         to_page,
         &rects,
@@ -315,7 +309,7 @@ pub fn render_course_sheet(
                 .code_of(id)
                 .map_or_else(|| format!("#{id}"), str::to_string)
         },
-        crate::numbers::sheet_budget(courses.event.courses.len()),
+        courses.number_budget(course),
     );
     let centres: Vec<(String, Pt)> = placed
         .numbers
@@ -329,7 +323,9 @@ pub fn render_course_sheet(
         &source.header,
         report.print.print_scale,
     );
-    let (with_texts, text_notes) = fill_course_texts(event, &course.name, &text_values);
+    let filter_name = course.filter_name();
+    let (with_texts, text_notes) =
+        fill_course_texts(event, &course.name, &filter_name, &text_values);
     page.overprint = on_map(
         overprint_with_course_look(
             course,
@@ -352,14 +348,14 @@ pub fn render_course_sheet(
     // Each mask of the course clips the map on its own (ADR 0045, ruling R8): page x of a map point in mm, as
     // `to_page` places a course coordinate.
     let map_to_page = move |p: Pt| map_to_page_mm(page_mm, centre_mm, gf, p);
-    let masks = mask_for(&project.project, courses, &course.name);
+    let masks = mask_for(&project.project, courses, course);
     page.map_clips = masks
         .iter()
         .take(MAX_APPLIED_MASKS)
         .map(|m| map_clip(m.mask(), page.clip, map_to_page))
         .collect();
 
-    for font in courses.looks.replaced_fonts(event, &course.name) {
+    for font in courses.looks.replaced_fonts(event, &filter_name) {
         if !report.print.substituted_fonts.contains(&font) {
             report.print.substituted_fonts.push(font);
         }
@@ -417,6 +413,7 @@ pub fn render_course_sheet(
                 layout,
                 id: box_id,
                 on_top,
+                back_taken: courses.flip_pair(course).is_some(),
             };
             sheet.place(
                 &obstacles,
@@ -451,7 +448,7 @@ pub fn render_course_sheet(
     let r = (sizes.circle_diameter_mm / 2.0 + sizes.line_width_mm / 2.0) * cf;
     let frame = page.clip;
     let mut outside: Vec<String> = Vec::new();
-    for stop in &course.stops {
+    for stop in course.stops.iter().chain(shown_finish(course)) {
         let Some(at) = event
             .controls
             .iter()
@@ -503,6 +500,7 @@ pub fn render_course_sheet(
         .collect();
     notes.extend(super::mask_check::mask_notes(
         course,
+        siblings(project, courses, course),
         event,
         &applied,
         frame,
@@ -526,7 +524,7 @@ pub fn render_course_sheet(
     // A box element that could not draw has noted why already; a row draws a box without an element, so a row
     // for a course without descriptions says that instead of the missing element.
     if source.plan == BoxPlan::Element && description_element(project, layout).is_none() {
-        let row = project.project.description_placement(settings).is_some();
+        let row = project.project.description_placement(key).is_some();
         notes.push(SheetNote::NoDescriptionBox {
             course: course.name.clone(),
             reason: if event.source.format == SourceFormat::IofXml {
@@ -538,24 +536,50 @@ pub fn render_course_sheet(
             },
         });
     }
-    // The note is about the assignment row of `settings`, so of the variations of a course with forks or loops only
-    // the first chosen one says it; the others would repeat the same line.
-    let first_of_its_course = courses
-        .variations
-        .iter()
-        .find(|v| v.course == settings)
-        .and_then(|v| v.chosen.first())
-        .is_none_or(|code| crate::course::variation_name(settings, code) == course.name);
-    if let (default, Some(_)) = layout_for(&project.project, settings)
+    if let (default, Some(_)) = layout_for(&project.project, key)
         && default.id == layout.id
-        && first_of_its_course
+        && notes_default_layout(project, courses, course, key)
     {
         notes.push(SheetNote::DefaultLayout {
-            course: settings.to_string(),
+            course: key.course.to_string(),
             layout: layout.id.clone(),
         });
     }
     Ok((page, report))
+}
+
+/// The parts beside `course` for the mask check, `None` when it is no part.
+fn siblings<'a>(
+    project: &LoadedProject,
+    courses: &'a LoadedCourses,
+    course: &Course<MapCoord>,
+) -> Option<Siblings<'a>> {
+    let key = courses.row_key(course);
+    key.part?;
+    let own = project.project.own_assignment(key);
+    Some(Siblings {
+        parts: courses.parts_with(course),
+        remedy: PartMaskRemedy {
+            rows: courses.sheet_rows(course),
+            own_mask: own.is_some_and(|a| a.mask.is_some()),
+        },
+    })
+}
+
+/// Whether the sheet of `course` is the one that notes the default layout for `key.course`. The note is about the rows
+/// of that course, so of its variations and parts only the first that takes the default layout says it; the others
+/// would repeat the same line.
+fn notes_default_layout(
+    project: &LoadedProject,
+    courses: &LoadedCourses,
+    course: &Course<MapCoord>,
+    key: RowKey<'_>,
+) -> bool {
+    let first = courses.event.courses.iter().find(|c| {
+        let other = courses.row_key(c);
+        other.course == key.course && layout_for(&project.project, other).1.is_some()
+    });
+    first.is_none_or(|c| c.filter_name() == course.filter_name())
 }
 
 /// The clip of `mask` in `frame`: its outlines and holes, written in map mm with y up, on the page by `to_page`
@@ -723,6 +747,8 @@ struct AutoSheet<'a> {
     id: &'a str,
     /// The index of the first sheet item that stays on top (default footer, credit lines).
     on_top: usize,
+    /// The back of the paper holds another part, so `fallback = "back"` acts as `warn`.
+    back_taken: bool,
 }
 
 impl AutoSheet<'_> {
@@ -735,8 +761,9 @@ impl AutoSheet<'_> {
     /// it covers, [`SheetNote::DescriptionCoversNumber`] for the control numbers it covers (and
     /// [`SheetNote::ElementCoversCourse`] from the course check later); `omit` leaves it out with
     /// [`SheetNote::DescriptionOmitted`]; `back` sets [`SheetReport::back_page`] with
-    /// [`SheetNote::DescriptionOnBackPage`]. The box items go into the sheet layer at `self.on_top`, under the default
-    /// footer and the credit lines, its box into `rects` and [`SheetReport::elements`].
+    /// [`SheetNote::DescriptionOnBackPage`], or acts as `warn` with [`SheetNote::PartBackTaken`] when the back holds
+    /// another part. The box items go into the sheet layer at `self.on_top`, under the default footer and the credit
+    /// lines, its box into `rects` and [`SheetReport::elements`].
     fn place(
         &self,
         obstacles: &Obstacles,
@@ -747,6 +774,12 @@ impl AutoSheet<'_> {
         rects: &mut Vec<(String, PaperBox)>,
     ) {
         let course = &self.source.course.name;
+        let back_taken = self.back_taken && fallback == DescriptionFallback::Back;
+        let fallback = if back_taken {
+            DescriptionFallback::Warn
+        } else {
+            fallback
+        };
         let min = self.project.project.print.min_cell_mm();
         let ladder = size_ladder(start_mm, min);
         // The notes of the drawing (unknown symbols) count only when the box goes on this sheet; a back page
@@ -813,6 +846,11 @@ impl AutoSheet<'_> {
                     .flatten()
                     .map(|rect| (start_mm, rect, true))
             });
+        if back_taken && found.is_none_or(|(_, _, warned)| warned) {
+            report.notes.push(SheetNote::PartBackTaken {
+                course: course.clone(),
+            });
+        }
         let Some((cell, rect, warned)) = found else {
             report.notes.push(match fallback {
                 DescriptionFallback::Warn => SheetNote::NoDescriptionBox {
@@ -850,6 +888,7 @@ impl AutoSheet<'_> {
                 report.notes.push(SheetNote::DescriptionCoversNumber {
                     course: course.clone(),
                     controls,
+                    back_taken: self.back_taken,
                 });
             }
         }
@@ -868,9 +907,10 @@ impl AutoSheet<'_> {
     }
 }
 
-/// The control circles, start (or map exchange) triangles and finish circles of `course` on the page: the code of
-/// the stop, the centre and the radius out to the outer edge of the line at the size factor `sf`. A triangle
-/// counts as the circle through its corners; crossing points and ends of marked routes are left out.
+/// The control circles, start (or map exchange) triangles and finish circles of `course` on the page, the finish a part
+/// shows included: the code of the stop, the centre and the radius out to the outer edge of the line at the size factor
+/// `sf`. A triangle counts as the circle through its corners; crossing points, ends of marked routes and an exchange
+/// point that ends a part are left out.
 fn course_circles<'a>(
     course: &'a Course<MapCoord>,
     event: &FittedEvent,
@@ -886,8 +926,13 @@ fn course_circles<'a>(
     course
         .stops
         .iter()
-        .filter_map(|stop| {
+        .chain(shown_finish(course))
+        .enumerate()
+        .filter_map(|(i, stop)| {
             let control = event.controls.iter().find(|c| c.code == stop.control)?;
+            if is_hidden_end(course, i, control) {
+                return None;
+            }
             let at = to_page(control.position?);
             let kind = match stop.kind {
                 None | Some(ControlKind::MapExchange) => control.kind,
@@ -969,7 +1014,7 @@ pub fn page_to_map_mm(page_mm: Pt, centre_mm: Pt, factor: f64, (x, y): Pt) -> Pt
 
 /// The notes of the course file as a whole, once per run: what the reader left out or found, what the fit
 /// found, the entries of the project file that no longer match the course file, the masks no course uses, and
-/// what the choice of course variations found.
+/// what the choice of course variations and the cutting into parts found.
 pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
     // The reader looks at the symbols alone; a file with texts for its controls has descriptions too.
     let texts = courses.descriptions.any();
@@ -987,6 +1032,7 @@ pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
         .iter()
         .cloned()
         .map(SheetNote::Variation);
+    let parts = courses.part_notes.iter().cloned().map(SheetNote::Part);
     let appearance = courses
         .appearance_notes
         .iter()
@@ -1002,17 +1048,19 @@ pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
         .chain(stale)
         .chain(masks)
         .chain(variations)
+        .chain(parts)
         .chain(appearance)
         .chain(descriptions)
         .collect()
 }
 
-/// The map positions of the stops of `course` and the bends of its legs.
+/// The map positions of the stops of `course`, of the finish a part shows and of the bends of its legs.
 fn stops_and_bends<'a>(
     course: &'a Course<MapCoord>,
     event: &'a FittedEvent,
 ) -> impl Iterator<Item = MapCoord> + 'a {
-    let stops = course.stops.iter().filter_map(|s| {
+    let drawn = course.stops.iter().chain(shown_finish(course));
+    let stops = drawn.filter_map(|s| {
         event
             .controls
             .iter()
@@ -1023,8 +1071,8 @@ fn stops_and_bends<'a>(
     stops.chain(bends)
 }
 
-/// The points of `special` when it applies to the course named `course`. A white-out does not count: it is no
-/// overprint shape but a mask, which hides the map and never widens the frame (ADR 0045).
+/// The points of `special` when it applies to the course of the [`Course::filter_name`] `course`. A white-out does not
+/// count: it is no overprint shape but a mask, which hides the map and never widens the frame (ADR 0045).
 fn special_points(special: &Special<MapCoord>, course: &str) -> Vec<MapCoord> {
     match special {
         Special::OutOfBounds { rings, courses, .. } | Special::Dangerous { rings, courses, .. }
@@ -1110,8 +1158,9 @@ pub fn course_centre(
     fits: impl Fn(f64, f64) -> bool,
 ) -> Option<MapCoord> {
     let mut b = MapBox::around(stops_and_bends(course, event), None)?;
+    let filter_name = course.filter_name();
     for special in &event.specials {
-        if let Some(wider) = MapBox::around(special_points(special, &course.name), Some(b)) {
+        if let Some(wider) = MapBox::around(special_points(special, &filter_name), Some(b)) {
             let (w, h) = wider.size_mm();
             if fits(w, h) {
                 b = wider;
@@ -1119,6 +1168,18 @@ pub fn course_centre(
         }
     }
     Some(b.centre())
+}
+
+/// The map point the sheet of `course` on `layout` centres on, unless the layout sets one ([`course_centre`]).
+pub(super) fn sheet_centre(
+    map: &MapDocument,
+    event: &FittedEvent,
+    course: &Course<MapCoord>,
+    layout: &LayoutSpec,
+) -> Option<MapCoord> {
+    course_centre(course, event, |w, h| {
+        fits_frame(layout, map.georef.scale_denominator, w, h)
+    })
 }
 
 /// Whether a box of `w` × `h` map mm fits in the map frame of `layout` at its print scale: in its orientation,
@@ -1135,28 +1196,33 @@ fn fits_frame(layout: &LayoutSpec, map_scale: u32, w: f64, h: f64) -> bool {
     }
 }
 
-/// The length of `course` in metres: the file's when it gives one, else the legs through their bends (a marked
-/// route counts like any leg), map mm times `map_scale` ÷ 1000. `None` for a score course or a course with a
-/// stop that has no map position.
+/// The length of `course` in metres: for a part that of its whole course, else the file's when it gives one, else the
+/// legs through their bends (a marked route counts like any leg), map mm times `map_scale` ÷ 1000. `None` for a score
+/// course or a course with a stop that has no map position.
 pub fn course_length_m(
     course: &Course<MapCoord>,
     event: &FittedEvent,
     map_scale: u32,
 ) -> Option<f64> {
-    if let Some(m) = course.length_m {
-        return Some(m);
+    length_by_position(course, map_scale, |code| {
+        let control = event.controls.iter().find(|c| c.code == code);
+        control.and_then(|c| c.position)
+    })
+}
+
+/// [`course_length_m`] with the positions of the controls from `position_of`.
+pub(crate) fn length_by_position(
+    course: &Course<MapCoord>,
+    map_scale: u32,
+    position_of: impl Fn(&str) -> Option<MapCoord>,
+) -> Option<f64> {
+    if course.length_m.is_some() || course.part.is_some() {
+        return course.length_m;
     }
     if course.kind == CourseKind::Score || course.legs.is_empty() {
         return None;
     }
-    let position = |i: usize| {
-        let code = &course.stops.get(i)?.control;
-        event
-            .controls
-            .iter()
-            .find(|c| &c.code == code)
-            .and_then(|c| c.position)
-    };
+    let position = |i: usize| position_of(&course.stops.get(i)?.control);
     let mut mm = 0.0;
     for (i, leg) in course.legs.iter().enumerate() {
         let mut points = vec![position(i)?];
@@ -1229,14 +1295,20 @@ fn reserved_on_windows(stem: &str) -> bool {
 /// 3. dots and spaces trimmed at both ends (and the stem cut to 150 bytes); an empty stem becomes `course`, and a
 ///    device name Windows reserves (the part before the first dot, without trailing spaces) gets a `-`;
 /// 4. ` (2)`, ` (3)` … added until no stem in `taken` matches it ignoring case.
-pub fn course_file_stem(name: &str, taken: &mut HashSet<String>) -> String {
+pub fn course_file_stem(name: &str, taken: &mut FileStems) -> String {
     file_stem(name, "", taken)
+}
+
+/// The file stem `<course><suffix>` for some parts of `course`, as [`course_file_stem`] makes it, except that a name
+/// over the length limit loses the end of the course name and keeps `suffix`, which is short (`-1`, `-2+3`).
+pub(crate) fn part_file_stem(course: &str, suffix: &str, taken: &mut FileStems) -> String {
+    file_stem(&format!("{course}{suffix}"), suffix, taken)
 }
 
 /// The file stem of the course variation `<course> <code>`, as [`course_file_stem`] makes it, except that a name
 /// over the length limit loses the end of the course name and keeps ` <code>`, so that the variations of a long
 /// course name keep apart. A code too long for that (half the limit or more) is cut with the rest.
-pub fn variation_file_stem(course: &str, code: &str, taken: &mut HashSet<String>) -> String {
+pub fn variation_file_stem(course: &str, code: &str, taken: &mut FileStems) -> String {
     let suffix = format!(" {code}");
     let keep = if suffix.len() * 2 < MAX_STEM_BYTES {
         suffix.as_str()
@@ -1247,7 +1319,7 @@ pub fn variation_file_stem(course: &str, code: &str, taken: &mut HashSet<String>
 }
 
 /// [`course_file_stem`] for `name`; when `name` ends with `keep` and is cut, the cut goes before `keep`.
-fn file_stem(name: &str, keep: &str, taken: &mut HashSet<String>) -> String {
+fn file_stem(name: &str, keep: &str, taken: &mut FileStems) -> String {
     let replaced: String = nfc_latin1(name)
         .chars()
         .map(|c| {
@@ -1286,14 +1358,49 @@ fn file_stem(name: &str, keep: &str, taken: &mut HashSet<String>) -> String {
     if reserved_on_windows(base) {
         stem.insert(base.len(), '-');
     }
-    let mut unique = stem.clone();
-    let mut n = 2;
-    while taken.contains(&unique.to_lowercase()) {
-        unique = format!("{stem} ({n})");
-        n += 1;
+    taken.unique(stem)
+}
+
+/// The file stems given out so far, compared without case.
+#[derive(Default)]
+pub struct FileStems {
+    taken: HashSet<String>,
+    /// Per lower-case stem that was asked for again the number it got last. Stems are never given back, so the
+    /// numbers up to it stay taken.
+    last: HashMap<String, usize>,
+    /// How many names were tried, for the test of the cost.
+    #[cfg(test)]
+    tried: usize,
+}
+
+impl FileStems {
+    /// `stem`, or when it is taken the first free one of `<stem> (2)`, `<stem> (3)`, ….
+    fn unique(&mut self, stem: String) -> String {
+        let key = stem.to_lowercase();
+        let mut unique = stem;
+        if !self.is_free(&key) {
+            let stem = unique;
+            let mut n = self.last.get(&key).copied().unwrap_or(2);
+            unique = format!("{stem} ({n})");
+            // The search stores nothing, so a fault in it cannot use up the memory.
+            while !self.is_free(&unique.to_lowercase()) {
+                n += 1;
+                unique = format!("{stem} ({n})");
+            }
+            self.last.insert(key, n);
+        }
+        self.taken.insert(unique.to_lowercase());
+        unique
     }
-    taken.insert(unique.to_lowercase());
-    unique
+
+    /// Whether the lower-case stem `key` has not been given out.
+    fn is_free(&mut self, key: &str) -> bool {
+        #[cfg(test)]
+        {
+            self.tried += 1;
+        }
+        !self.taken.contains(key)
+    }
 }
 
 /// A project in a temporary folder with the Lübeck map and `tests/fixtures/courses/luebeck-sheets.xml`: the
@@ -1363,7 +1470,7 @@ pub(crate) mod tests {
 
     fn sheet(body: &str, name: &str) -> (RenderedPage, SheetReport, LoadedCourses) {
         let (_dir, project, map, courses) = course_project(body);
-        let layout = layout_for(&project.project, name).0;
+        let layout = layout_for(&project.project, RowKey::whole(name)).0;
         let (page, report) = render_course_sheet(
             &project,
             &map,
@@ -1464,7 +1571,7 @@ pub(crate) mod tests {
             (1_200_000, 900_000),
         );
         based.parts.insert(0, part);
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let draw = |m: &MapDocument| {
             render_course_sheet(
                 &project,
@@ -1739,7 +1846,7 @@ pub(crate) mod tests {
 
     #[test]
     fn course_file_names_are_safe_and_unique() {
-        let mut taken = HashSet::new();
+        let mut taken = FileStems::default();
         let mut stem = |n: &str| course_file_stem(n, &mut taken);
         assert_eq!(stem("D/H 12"), "D-H 12");
         assert_eq!(stem("Bahn 1: lang"), "Bahn 1- lang");
@@ -1769,8 +1876,34 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_variation_file_name_cuts_the_course_and_keeps_the_code() {
+    fn names_are_numbered_as_a_search_from_2_does_without_searching_again() {
+        let mut stems = FileStems::default();
         let mut taken = HashSet::new();
+        // Names that look like numbered ones, and names that differ in case only, compete for the same stems.
+        for i in 0..2000 {
+            let name = match i % 5 {
+                0 => format!("X ({})", i / 3),
+                1 => "x".to_string(),
+                2 => "X (2)".to_string(),
+                3 => "ΒΑΣ".to_string(),
+                _ => "X".to_string(),
+            };
+            let mut expected = name.clone();
+            let mut n = 2;
+            while !taken.insert(expected.to_lowercase()) {
+                expected = format!("{name} ({n})");
+                n += 1;
+            }
+            assert_eq!(course_file_stem(&name, &mut stems), expected);
+        }
+        // At least one try per name, and far from one per number.
+        let few = 2000..3 * 2000 + 700;
+        assert!(few.contains(&stems.tried), "{}", stems.tried);
+    }
+
+    #[test]
+    fn a_variation_file_name_cuts_the_course_and_keeps_the_code() {
+        let mut taken = FileStems::default();
         // Short: the same stem as the whole name.
         assert_eq!(variation_file_stem("Gabel", "AB", &mut taken), "Gabel AB");
         assert_eq!(variation_file_stem("Gabel.", "A", &mut taken), "Gabel. A");
@@ -1822,7 +1955,7 @@ pub(crate) mod tests {
     ) -> (RenderedPage, SheetReport) {
         let (_dir, project, map, mut courses) = course_project(body);
         change(&mut courses);
-        let layout = layout_for(&project.project, name).0;
+        let layout = layout_for(&project.project, RowKey::whole(name)).0;
         render_course_sheet(
             &project,
             &map,
@@ -2153,7 +2286,7 @@ pub(crate) mod tests {
             },
         ]);
         let course = course(&courses, "K");
-        let layout = layout_for(&project.project, "K").0;
+        let layout = layout_for(&project.project, RowKey::whole("K")).0;
         let (page, report) =
             render_course_sheet(&project, &map, &courses, course, layout, &LogoCache::new())
                 .unwrap();
@@ -2441,7 +2574,7 @@ pub(crate) mod tests {
             (1_200_000, 900_000),
         );
         based.parts.insert(0, part);
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let (page, report) = render_course_sheet(
             &project,
             &based,
@@ -2527,9 +2660,14 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(list.len(), 2);
         assert!(list.iter().all(|w| w.radius_mm == 8.5), "{list:?}");
-        let project =
-            crate::project::append_mask(&project.path, &mask, Some(("Kurz", "a4")), "").unwrap();
-        let layout = layout_for(&project.project, "Kurz").0;
+        let project = crate::project::append_mask(
+            &project.path,
+            &mask,
+            Some((RowKey::whole("Kurz"), "a4")),
+            "",
+        )
+        .unwrap();
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let (page, report) = render_course_sheet(
             &project,
             &map,
@@ -2603,7 +2741,7 @@ pub(crate) mod tests {
                 courses: crate::course::CourseFilter::All,
             });
         }
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let (page, report) = render_course_sheet(
             &project,
             &map,
@@ -2655,7 +2793,7 @@ pub(crate) mod tests {
                     courses: crate::course::CourseFilter::All,
                 });
             }
-            let layout = layout_for(&project.project, "Kurz").0;
+            let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
             let (page, report) = render_course_sheet(
                 &project,
                 &map,
@@ -2779,6 +2917,22 @@ pub(crate) mod tests {
                 courses: kurz(),
                 id: None,
             },
+            // Lines of one point, which draw nothing.
+            Special::MarkedRoute {
+                path: vec![up(-60.0, -60.0)],
+                courses: kurz(),
+                id: None,
+            },
+            Special::Boundary {
+                path: vec![up(70.0, -60.0)],
+                courses: kurz(),
+                id: None,
+            },
+            Special::Boundary {
+                path: vec![up(75.0, -60.0)],
+                courses: kurz(),
+                id: None,
+            },
             Special::OutOfBounds {
                 rings: vec![square_ring(60.0, -100.0, 80.0, -80.0)],
                 courses: kurz(),
@@ -2797,6 +2951,26 @@ pub(crate) mod tests {
                 id: None,
             },
         ]);
+    }
+
+    /// [`specials_of_every_kind`] and the same objects once more for another course.
+    fn specials_of_two_courses(courses: &mut LoadedCourses) {
+        specials_of_every_kind(courses);
+        let mut others = courses.event.specials.clone();
+        for special in &mut others {
+            match special {
+                Special::MarkedRoute { courses, .. }
+                | Special::ForbiddenRoute { courses, .. }
+                | Special::Boundary { courses, .. }
+                | Special::OutOfBounds { courses, .. }
+                | Special::Dangerous { courses, .. }
+                | Special::Text { courses, .. } => {
+                    *courses = crate::course::CourseFilter::Only(vec!["D/H 12".into()]);
+                }
+                _ => {}
+            }
+        }
+        courses.event.specials.extend(others);
     }
 
     /// The stops of Kurz as `ControlInMaskedArea` names them: the start and the finish by kind.
@@ -2909,6 +3083,9 @@ pub(crate) mod tests {
         ];
         assert_eq!(notes, want.iter().collect::<Vec<_>>());
         assert!(want.iter().all(|n| !n.is_info()));
+        // The objects of another course do not count.
+        let (_, two) = ppen_sheet(&hidden_but(AROUND_31), "Kurz", specials_of_two_courses);
+        assert_eq!(mask_check_notes(&two), want.iter().collect::<Vec<_>>());
         // Masked or not, every object is drawn.
         let (plain, _) = ppen_sheet(A4, "Kurz", specials_of_every_kind);
         assert_eq!(plain.overprint.upper, page.overprint.upper);
@@ -3130,7 +3307,13 @@ pub(crate) mod tests {
             courses: crate::course::CourseFilter::All,
             id: None,
         });
-        let assigned = mask_for(&project.project, &courses, "Kurz");
+        let kurz = courses
+            .event
+            .courses
+            .iter()
+            .find(|c| c.name == "Kurz")
+            .unwrap();
+        let assigned = mask_for(&project.project, &courses, kurz);
         let masks: Vec<Applied<'_>> = assigned
             .iter()
             .map(|m| Applied {
@@ -3154,6 +3337,7 @@ pub(crate) mod tests {
         let started = std::time::Instant::now();
         let notes = super::super::mask_check::mask_notes(
             course(&courses, "Kurz"),
+            None,
             &courses.event,
             &masks,
             frame,
@@ -3195,7 +3379,7 @@ pub(crate) mod tests {
             .iter()
             .find(|c| c.name == "Fenster")
             .unwrap();
-        let (layout, _) = crate::courses::layout_for(&loaded.project, &course.name);
+        let (layout, _) = crate::courses::layout_for(&loaded.project, RowKey::whole(&course.name));
         let (page, report) = render_course_sheet(
             &loaded,
             &map,

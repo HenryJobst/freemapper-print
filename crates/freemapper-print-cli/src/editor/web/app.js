@@ -6,7 +6,8 @@ import { loadTexts, t, tn } from "../suite/texts.js";
 import { buildTree } from "../suite/tree.js";
 import { say, showBanner, clearBanner } from "../suite/status.js";
 import * as sheet from "./sheet.js";
-import { descriptionForm, elementForm, layoutForm } from "./forms.js";
+import { descriptionForm, elementForm, layoutForm, otherLayoutHint } from "./forms.js";
+import { appliesText, assignmentOf, courseOf, keyFields, keyText, maskSetting, sheetLabel } from "./keys.js";
 import * as masks from "./masks.js";
 import * as numbers from "./numbers.js";
 import * as exporter from "./exporter.js";
@@ -23,6 +24,7 @@ function randomId() {
 
 const state = {
   info: null,
+  // The key of the course sheet chosen, as a text (keys.js); empty for a layout without a course.
   course: "",
   layout: "",
   revision: null,
@@ -32,8 +34,9 @@ const state = {
   // with a random id, so the numbers of another tab or of an earlier load never outdate this page's requests.
   request: 0,
   pageId: randomId(),
-  // The course and layout of the sheet on screen, which a click is resolved against.
-  shown: { course: "", layout: "" },
+  // The course (its key text) and layout of the sheet on screen, which a click is resolved against, and what it was
+  // drawn from: the revision of the project file and the signature of the files it names.
+  shown: { course: "", layout: "", revision: null, sources: "" },
   sources: null,
   texts: false,
   closed: false,
@@ -72,15 +75,20 @@ const host = {
   svg: () => state.svg,
   numbers: () => state.numbers,
   write: (name, body) => write(name, body),
-  pick: async (at) => {
-    const answer = await post("api/hit", { course: state.shown.course, layout: state.shown.layout, x_mm: at.x, y_mm: at.y });
-    return answer.ok ? answer.data : null;
-  },
+  sources: () => state.shown.sources,
+  sheetOnScreen: () => ({ ...keyFields(state.shown.course), layout: state.shown.layout, sources: state.shown.sources }),
+  pick: (at) => hit(at),
   say: (id) => say(id),
   showProps: (node) => $("props").replaceChildren(node),
   clearProps: () => showProps([]),
   leave: () => leaveOk(),
-  acceptProposal: (conflict) => acceptProposal(conflict),
+  unselect: () => unselect(),
+  acceptProposal: async (conflict) => {
+    if (await endMaskMode()) await acceptProposal(conflict);
+  },
+  editNumber: async (control) => {
+    if (await endMaskMode()) editNumber(control);
+  },
 };
 
 // The moves: the shifts (mm) not yet sent, in order, and whether a request is on its way.
@@ -177,15 +185,46 @@ function treeGroups() {
     groups.push({
       id: "assignments",
       label: t("editor-tree-assignments"),
-      items: info.assignments.map((a) => ({
-        key: `assignment:${a.course}`,
-        label: a.mask
-          ? t("editor-assignment-item-mask", { course: a.course, layout: a.layout, mask: a.mask })
-          : t("editor-assignment-item", { course: a.course, layout: a.layout }),
-      })),
+      items: [...info.assignments, ...inheritingParts()].map((a) => ({ key: assignmentKey(a), label: assignmentLabel(a) })),
     });
   }
   return groups;
+}
+
+// The parts whose course has an assignment row and which have none themselves, each once: { course, part, layout }. The
+// row of the course applies to them.
+function inheritingParts() {
+  const info = state.info;
+  const found = new Map();
+  for (const { key, layout } of info.courses) {
+    if (!key.part || assignmentOf(info, key.course, key.part) || !assignmentOf(info, key.course)) continue;
+    const row = { course: key.course, part: key.part, layout, inherits: true };
+    found.set(assignmentKey(row), row);
+  }
+  return [...found.values()];
+}
+
+const assignmentKey = (a) => `assignment:${encodeURIComponent(a.course)}${a.part ? `@${a.part}` : ""}`;
+
+function assignmentLabel(a) {
+  const course = a.part ? t("editor-assignment-part", { course: a.course, part: String(a.part) }) : a.course;
+  if (a.inherits) return t("editor-assignment-item-inherited", { course, layout: a.layout });
+  if (a.mask) return t("editor-assignment-item-mask", { course, layout: a.layout, mask: a.mask });
+  return t(a.no_mask && !masksOf(a).length ? "editor-assignment-item-no-mask" : "editor-assignment-item", { course, layout: a.layout });
+}
+
+// The masks the sheets of an assignment print with: without one in the row, the white-out areas of the course file. The
+// row of a course does not count for a part that has a mask setting of its own.
+const masksOf = (a) => {
+  const ofRow = (key) => (a.part ? key.part === a.part : !key.part || !maskSetting(state.info, key).own);
+  const sheets = state.info.courses.filter(({ key }) => key.course === a.course && ofRow(key));
+  return [...new Set(sheets.flatMap((sheet) => sheet.masks))];
+};
+
+// The assignment of a tree key, and the course sheet it is for: none for a course that prints in parts or variations.
+function assignmentAt(key) {
+  const row = [...state.info.assignments, ...inheritingParts()].find((a) => assignmentKey(a) === key);
+  return { row, course: courseOf(state.info, keyText(row)) };
 }
 
 // A list of label/value rows in the properties pane.
@@ -204,9 +243,13 @@ function showProps(rows) {
 function propsFor(key) {
   const info = state.info;
   const [type, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  if (type !== "element") {
+    // The pane shows something else now; a change made there must not bring the form of the element back.
+    state.selected = null;
+    refreshOutline();
+  }
   if (type === "layout") {
     const spec = state.spec.layouts.find((l) => l.id === id);
-    state.selected = null;
     if (spec) {
       $("props").replaceChildren(layoutForm(spec, (body) => write("set_layout", body)), framesSection());
     }
@@ -223,13 +266,15 @@ function propsFor(key) {
     if (at < 0) selectElement(decodeURIComponent(id), null);
     else selectElement(decodeURIComponent(id.slice(0, at)), decodeURIComponent(id.slice(at + 1)));
   } else if (type === "assignment") {
-    const a = info.assignments.find((x) => x.course === id);
-    const course = info.courses.find((c) => c.name === id);
-    const rows = [
-      [t("editor-field-course"), a.course],
-      [t("editor-field-layout"), a.layout],
-    ];
-    if (a.mask) rows.push([t("editor-field-masks"), a.mask]);
+    const { row: a, course } = assignmentAt(key);
+    const inherited = (value) => t("editor-value-from-course", { value });
+    const { mask, own } = maskSetting(info, a);
+    const rows = [[t("editor-field-course"), a.course]];
+    if (a.part) rows.push([t("editor-field-part"), a.part]);
+    rows.push([t("editor-field-layout"), a.inherits ? inherited(a.layout) : a.layout]);
+    if (mask) rows.push([t("editor-field-masks"), own ? mask : inherited(mask)]);
+    else if (masksOf(a).length) rows.push([t("editor-field-masks"), masksOf(a).join(", ")]);
+    else if (a.no_mask) rows.push([t("editor-field-masks"), t("editor-value-no-mask")]);
     if (course) rows.push([t("editor-field-controls"), course.controls]);
     showProps(rows);
   } else if (type === "source") {
@@ -246,8 +291,8 @@ function fillSelects() {
   courseSelect.replaceChildren(none);
   for (const course of info.courses) {
     const option = document.createElement("option");
-    option.value = course.name;
-    option.textContent = course.name;
+    option.value = keyText(course.key);
+    option.textContent = sheetLabel(info, course);
     courseSelect.append(option);
   }
   const noCourses = info.courses.length === 0;
@@ -286,7 +331,7 @@ function renderNotes(notes) {
 async function showSheet() {
   const request = ++state.request;
   say("editor-sheet-loading");
-  const query = new URLSearchParams({ course: state.course, layout: state.layout, rev: String(request), page: state.pageId });
+  const query = new URLSearchParams({ ...keyFields(state.course), layout: state.layout, rev: String(request), page: state.pageId });
   let answer;
   try {
     answer = await get(`api/preview?${query}`);
@@ -303,8 +348,9 @@ async function showSheet() {
   }
   clearBanner();
   const data = answer.data;
+  const [before, boxBefore] = [state.shown, state.description?.id];
   state.svg = sheet.show($("sheet"), data.svg);
-  state.shown = { course: data.course ?? "", layout: data.layout ?? "" };
+  state.shown = { course: keyText(data.sheet), layout: data.layout ?? "", revision: data.revision, sources: data.sources };
   state.elements = data.elements;
   state.description = data.description ?? null;
   state.pageMm = data.page_mm;
@@ -313,6 +359,7 @@ async function showSheet() {
   numbers.renderConflicts(host, state.conflicts);
   if (state.info && state.treeLayout !== (state.shown.layout || state.layout)) renderTree();
   applyZoom();
+  settle(before, boxBefore);
   refreshOutline();
   masks.redraw();
   renderNotes(data.notes);
@@ -321,10 +368,54 @@ async function showSheet() {
   say("editor-sheet-drawn");
 }
 
+const sameSheet = (a, b) => a.course === b.course && a.layout === b.layout && a.sources === b.sources;
+
+// Closes what belongs to the sheet that goes: the question where a number applies, the form of a number and the form of
+// a control description. Each would write to a sheet that is no longer on screen.
+function dropForms() {
+  if ($("scope").open) $("scope").close("cancel");
+  if ($("number-form") || $("description-form")) showProps([]);
+  state.numberSelected = null;
+}
+
+// A new sheet is on screen in place of `before`, whose description box was `boxBefore`: nothing made on the old one
+// may be sent for the new one, and the form of the selected element is that of the new sheet.
+function settle(before, boxBefore) {
+  const changed = !sameSheet(before, state.shown);
+  if (changed) {
+    dropForms();
+    drag = null;
+  }
+  // The same sheet of a changed project may lie elsewhere on the page, and with it the line drawn on it.
+  if (masks.active() && (changed || (masks.drawing() && before.revision !== state.shown.revision))) {
+    const lost = masks.dirty() && !masks.sending();
+    masks.stop();
+    if (lost) showBanner(t("editor-mask-dropped"));
+  }
+  if (!changed) return;
+  masks.refresh({ from: before.course, to: state.shown.course });
+  if (!state.selected) return;
+  const onCourse = before.course && state.selected.id === boxBefore;
+  const id = (onCourse && state.description?.id) || state.selected.id;
+  const owner = ownerOf(id) ?? null;
+  if (!movable(id)) {
+    unselect();
+    showProps([]);
+  } else if (isCourseDescription(id) || state.selected.layout !== owner || !$("props").querySelector("form")) {
+    selectElement(id, owner);
+  }
+}
+
+function unselect() {
+  state.selected = null;
+  state.treeApi?.setCurrent(null);
+  if (state.svg) sheet.outline(state.svg, null);
+}
+
 // The element `id` of the layout `layout` (null: of the shared ones), as the project file has it.
 function elementSpec(id, layout) {
-  const owner = layout ? state.spec.layouts.find((l) => l.id === layout) : null;
-  const list = owner ? owner.elements : state.spec.shared;
+  // The server leaves out a list that is empty.
+  const list = (layout ? state.spec.layouts.find((l) => l.id === layout)?.elements : state.spec.shared) ?? [];
   return list.find((e) => e.id === id) ?? null;
 }
 
@@ -360,7 +451,10 @@ function selectElement(id, layout) {
   const heading = t("editor-pick-element", { id });
   const hadFocus = $("props").contains(document.activeElement);
   if (description) {
-    $("props").replaceChildren(descriptionForm(state.description, (body) => write("set_description_placement", body)));
+    const key = keyFields(state.shown.course);
+    const course = courseOf(state.info, state.shown.course);
+    const applies = course ? appliesText(state.info, course) : "";
+    $("props").replaceChildren(descriptionForm(state.description, applies, (body) => write("set_description_placement", { ...key, ...body })));
   } else {
     $("props").replaceChildren(elementForm(spec, layout, heading, (body) => write("set_element", body)));
   }
@@ -371,11 +465,27 @@ function selectElement(id, layout) {
   return true;
 }
 
+// What lies at the point `at` of the sheet on screen, { kind, id }; null when the server refuses, or answers after
+// another sheet was drawn.
+async function hit(at) {
+  const { shown } = state;
+  const answer = await post("api/hit", { ...keyFields(shown.course), layout: shown.layout, x_mm: at.x, y_mm: at.y });
+  return answer.ok && sameSheet(shown, state.shown) ? answer.data : null;
+}
+
+// The form of a control number of the sheet on screen; the arrow keys then move no element.
+function editNumber(control) {
+  // The project was read again without this course; the sheet that replaces it is on its way.
+  if (!courseOf(state.info, state.shown.course)) return;
+  state.selected = null;
+  $("props").replaceChildren(numbers.numberForm(host, state.shown.course, control));
+}
+
 async function pick(at) {
   if (!state.svg) return;
-  const answer = await post("api/hit", { course: state.shown.course, layout: state.shown.layout, x_mm: at.x, y_mm: at.y });
-  if (!answer.ok) return;
-  const { kind, id } = answer.data;
+  const picked = await hit(at);
+  if (!picked) return;
+  const { kind, id } = picked;
   if (!kind) {
     state.selected = null;
     state.treeApi?.setCurrent(null);
@@ -395,7 +505,7 @@ async function pick(at) {
   state.treeApi?.setCurrent(null);
   sheet.outline(state.svg, null);
   if (kind === "number" && state.shown.course) {
-    $("props").replaceChildren(numbers.numberForm(host, state.shown.course, id));
+    editNumber(id);
     return;
   }
   showProps([[t(PICK_TEXTS[kind], { id }), ""]]);
@@ -430,25 +540,28 @@ function numberAt(at) {
 
 // Asks where the correction applies, then sends the drop point; the server works out direction and gap.
 async function dropNumber(number, at) {
-  const scope = await numbers.askScope(number.control);
+  const { course, layout, sources } = state.shown;
+  const scope = await numbers.askScope(state.info, course, number.control);
   if (!scope) {
     masks.redraw();
     return;
   }
   await write("numbers_accept", {
-    course: state.shown.course,
-    layout: state.shown.layout,
+    ...keyFields(course),
+    layout,
     control: number.control,
     scope,
     to_page_mm: [at.x, at.y],
+    sources,
   });
   masks.redraw();
 }
 
 // The proposal of the check for one conflict, after the person said where it applies.
 async function acceptProposal(conflict) {
-  const scope = await numbers.askScope(conflict.control);
-  if (scope) await write("numbers_accept", { course: conflict.course, control: conflict.control, scope });
+  const { course, sources } = state.shown;
+  const scope = await numbers.askScope(state.info, course, conflict.control);
+  if (scope) await write("numbers_accept", { ...keyFields(course), control: conflict.control, scope, sources });
 }
 
 const snap = (value) => Math.round(value / SNAP_MM) * SNAP_MM;
@@ -551,12 +664,12 @@ function confirmShared(id) {
 // description of a course sheet fixes the course's own placement row at the shifted spot; every other element moves
 // its anchor (a shared one in every layout, after asking).
 async function moveElement(id, dx, dy) {
-  const course = state.shown.course;
+  const { course, sources } = state.shown;
   const layout = state.shown.layout || state.layout;
   const description = isCourseDescription(id);
   if (description && !state.description.own_layout) {
     // The row's anchor belongs to the page of the course's own layout.
-    say(t("editor-description-hint-other-layout", { layout: state.description.layout }), true);
+    say(otherLayoutHint(state.description), true);
     return;
   }
   if (!description && ownerOf(id) === null && !(await confirmShared(id))) {
@@ -564,11 +677,11 @@ async function moveElement(id, dx, dy) {
     return;
   }
   const last = moves.waiting.at(-1);
-  if (last && last.id === id && last.course === course && last.layout === layout) {
+  if (last && last.id === id && last.course === course && last.layout === layout && last.sources === sources) {
     last.dx += dx;
     last.dy += dy;
   } else {
-    moves.waiting.push({ id, description, course, layout, dx, dy });
+    moves.waiting.push({ id, description, course, layout, sources, dx, dy });
   }
   if (moves.sending) return;
   moves.sending = true;
@@ -576,7 +689,7 @@ async function moveElement(id, dx, dy) {
     while (moves.waiting.length) {
       const next = moves.waiting.shift();
       const shift = { layout: next.layout, dx_mm: next.dx, dy_mm: next.dy };
-      if (next.description) await write("set_description_placement", { course: next.course, ...shift });
+      if (next.description) await write("set_description_placement", { ...keyFields(next.course), ...shift, sources: next.sources });
       else await write("move_element", { id: next.id, ...shift });
     }
   } finally {
@@ -597,13 +710,25 @@ function leaveOk() {
   });
 }
 
+// Ends a mask mode, after asking when it holds work; false when the person keeps it.
+async function endMaskMode() {
+  if (!masks.active()) return true;
+  if (!(await leaveOk())) return false;
+  masks.stop();
+  return true;
+}
+
 async function choose(course, layout) {
   if (!(await leaveOk())) {
     $("course-select").value = state.course;
     $("layout-select").value = state.layout;
     return;
   }
-  if (masks.active() && (course !== state.course || layout !== state.layout)) masks.stop();
+  if (course !== state.course || layout !== state.layout) {
+    // Now, before the new sheet is drawn: nothing can be sent for the old one meanwhile.
+    dropForms();
+    if (masks.active()) masks.stop();
+  }
   state.course = course;
   state.layout = layout;
   $("course-select").value = course;
@@ -612,17 +737,13 @@ async function choose(course, layout) {
 }
 
 async function onSelect(key) {
-  if (masks.active()) {
-    if (!(await leaveOk())) return;
-    masks.stop();
-  }
+  if (!(await endMaskMode())) return;
   propsFor(key);
   state.treeApi?.setCurrent(key);
   if (key.startsWith("layout:")) choose("", key.slice("layout:".length));
   else if (key.startsWith("assignment:")) {
-    const course = key.slice("assignment:".length);
-    const known = state.info.courses.find((c) => c.name === course);
-    if (known) choose(course, known.layout);
+    const { course } = assignmentAt(key);
+    if (course) choose(keyText(course.key), course.layout);
   }
 }
 
@@ -676,7 +797,7 @@ async function start() {
   $("menu-export-single").addEventListener("click", () => exportDialog("single"));
   $("course-select").addEventListener("change", (e) => {
     const course = e.target.value;
-    const known = state.info.courses.find((c) => c.name === course);
+    const known = courseOf(state.info, course);
     choose(course, known ? known.layout : state.layout);
   });
   $("layout-select").addEventListener("change", (e) => choose($("course-select").value, e.target.value));
@@ -733,7 +854,7 @@ async function begin() {
 async function openEditor() {
   if (!(await loadProject())) return;
   const first = state.info.courses[0];
-  state.course = first ? first.name : "";
+  state.course = first ? keyText(first.key) : "";
   state.layout = first ? first.layout : (state.info.layouts[0]?.id ?? "");
   fillSelects();
   say("editor-status-ready");
@@ -813,10 +934,12 @@ function setHistory(canUndo, canRedo) {
 async function refresh() {
   if (!(await loadProject())) return;
   const info = state.info;
-  if (state.course && !info.courses.some((c) => c.name === state.course)) state.course = "";
+  if (state.course && !courseOf(info, state.course)) state.course = "";
   if (!info.layouts.some((l) => l.id === state.layout)) state.layout = info.layouts[0]?.id ?? "";
   fillSelects();
   await showSheet();
+  if ($("mask-form") && !info.masks.some((m) => m.id === $("mask-form").dataset.mask)) showProps([]);
+  masks.refresh();
   if (state.selected && !selectElement(state.selected.id, state.selected.layout)) {
     state.selected = null;
     showProps([]);
@@ -907,6 +1030,15 @@ async function afterWrite(answer, saidId) {
     await refresh();
     say(saidId);
     return true;
+  }
+  if (answer.status === 409 && answer.data.sources !== undefined) {
+    // The sheet on screen was drawn from other files: nothing was written, and moves still waiting were
+    // made on that sheet too.
+    moves.waiting = moves.waiting.filter((move) => !move.description);
+    await refresh();
+    showBanner(answer.data.error);
+    say("editor-status-refused");
+    return false;
   }
   if (answer.status === 409) {
     // The file is not the one the page saw: say so, and read it again on the person's word.
@@ -1014,10 +1146,9 @@ function nextNumber(direction) {
   const at = state.numbers.findIndex((n) => n.control === state.numberSelected);
   const next = state.numbers[(at + direction + state.numbers.length) % state.numbers.length];
   state.numberSelected = next.control;
-  state.selected = null;
   const [x, y] = next.centre_mm;
   sheet.outline(state.svg, [x - 2.5, y - 2.5, x + 2.5, y + 2.5]);
-  $("props").replaceChildren(numbers.numberForm(host, state.shown.course, next.control));
+  editNumber(next.control);
   say(t("editor-pick-number", { id: next.control }), true);
 }
 
@@ -1037,6 +1168,9 @@ function onSheetKey(event) {
     } else {
       $("sheet").scrollBy(arrow[0] * 60, arrow[1] * 60);
     }
+  } else if (masks.active() && /^[nm]$/i.test(event.key)) {
+    // The form of the mask mode stays in the pane.
+    event.preventDefault();
   } else if (event.key === "n" || event.key === "N") {
     event.preventDefault();
     nextElement(event.shiftKey ? -1 : 1);
@@ -1073,8 +1207,9 @@ function exportDialog(kind) {
   const course = state.shown.course || state.course;
   const layout = state.shown.layout || state.layout;
   if (kind === "sheet") {
-    const body = course ? { courses: [course] } : { layouts: [layout] };
-    exporter.open(t("editor-export-what-sheet", { name: course || layout }), body);
+    const body = course ? { sheets: [keyFields(course)] } : { layouts: [layout] };
+    const known = courseOf(state.info, course);
+    exporter.open(t("editor-export-what-sheet", { name: known ? sheetLabel(state.info, known) : layout }), body);
   } else if (kind === "single") {
     exporter.open(t("editor-export-what-single"), { single_file: true });
   } else {

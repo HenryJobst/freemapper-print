@@ -15,7 +15,7 @@ use crate::course::Course;
 use crate::courses::LoadedCourses;
 use crate::describe::moved;
 use crate::omap::{MapCoord, MapDocument};
-use crate::overprint::control_count;
+use crate::parts::total_controls;
 use crate::project::{LayoutSpec, LoadedProject};
 use crate::render::page::{Overprint, PaperBox, RenderedPage};
 
@@ -39,7 +39,7 @@ pub fn render_description_back(
         &course.name,
         course_length_m(course, event, map.georef.scale_denominator),
         course.climb_m,
-        control_count(course, event),
+        total_controls(course, event),
         project.project.event.lang,
     );
     let source = DescriptionSource::new(project, layout, courses, course, &values);
@@ -167,7 +167,7 @@ mod tests {
             .iter()
             .find(|c| c.name == "Kurz")
             .unwrap();
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, crate::project::RowKey::whole("Kurz")).0;
         let (front, front_report) =
             render_course_sheet(&project, &map, &courses, course, layout, &LogoCache::new())
                 .unwrap();

@@ -20,7 +20,11 @@ pub(crate) fn mask_written_lines(
         match assigned {
             Some(a) => texts.get(
                 "masks-assigned",
-                Some(&args!("course" => printable(&a.course), "layout" => printable(&a.layout))),
+                Some(&args!(
+                    "course" => printable(&a.course),
+                    "part" => a.part.unwrap_or(0),
+                    "layout" => printable(&a.layout),
+                )),
             ),
             None => texts.get("masks-not-assigned", Some(&args!("id" => printable(id)))),
         },
@@ -33,7 +37,7 @@ pub(crate) fn masks_window(texts: &Texts, args: &WindowArgs) -> anyhow::Result<u
     let result = ops::masks::window(
         &ops::masks::WindowArgs {
             project: args.project.clone(),
-            course: args.course.clone(),
+            course: args.course.as_str().into(),
             controls: args.controls.clone(),
             radius_mm: args.radius,
             radius_for: args.radius_for.clone(),
@@ -151,7 +155,7 @@ pub(crate) fn masks_corridor(texts: &Texts, args: &CorridorArgs) -> anyhow::Resu
             width_mm: args.width,
             id: args.id.clone(),
             assign: args.assign,
-            course: args.course.clone(),
+            course: args.course.as_deref().map(Into::into),
         },
         &|r| corridor_comment(texts, r),
     )

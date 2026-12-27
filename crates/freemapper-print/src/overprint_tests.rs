@@ -66,6 +66,7 @@ fn course(kind: CourseKind, stops: Vec<Stop>) -> Course<MapCoord> {
         hide_from_reports: false,
         first_control_number: 1,
         score_column: crate::course::ScoreColumn::A,
+        part: None,
         kind,
         legs,
         stops,

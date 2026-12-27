@@ -9,15 +9,18 @@ use std::path::Path;
 
 use freemapper_print::courses::layout_for;
 use freemapper_print::export::ExportError;
-use freemapper_print::project::{DescriptionPlacement, ElementKind, LayoutSpec, LoadedProject};
+use freemapper_print::project::{
+    DescriptionPlacement, ElementKind, LayoutSpec, LoadedProject, RowKey,
+};
 use freemapper_print::render::page::{MapClip, PaperBox, RenderedPage};
 use freemapper_print::render::svg::{SvgError, SvgView, write_svg};
 use freemapper_print::sheet::{
     FOOTER_ID, LogoCache, SheetReport, layout_elements, render_course_sheet, render_sheet,
+    sheet_layout_on,
 };
 use serde::Serialize;
 
-use crate::ops::{Notice, OpError, Sheet, load_project, read_courses, read_map};
+use crate::ops::{Notice, OpError, Sheet, SheetKey, load_project, read_courses, read_map};
 
 /// How near (mm on paper) a click must be to the centre of a control number to pick it, unless it is on the number.
 const NUMBER_REACH_MM: f64 = 2.5;
@@ -30,12 +33,15 @@ pub struct Drawn {
     pub report: SheetReport,
     /// The notes in the order the CLI prints them.
     pub sheet: Sheet,
+    /// The key of a course sheet; `None` on a layout sheet.
+    pub key: Option<SheetKey>,
     /// The kind of each drawn element, by id (the default footer is `footer`).
     kinds: Vec<(String, &'static str)>,
     /// On a course sheet, the id of its description box: the layout's first `control_descriptions` element, else
     /// the id a placement row draws the box under. `None` on a layout sheet.
     pub description_id: Option<String>,
-    /// On a course sheet, the course's `[[description_placements]]` row, if the file has one.
+    /// On a course sheet, the `[[description_placements]]` row that applies, if the file has one: that of the course,
+    /// or of the part, which without one has the row of its course.
     pub description_row: Option<DescriptionPlacement>,
     /// On a course sheet, the layout the course is assigned to (its row's anchor belongs to that page).
     pub course_layout: Option<String>,
@@ -69,6 +75,8 @@ pub enum PreviewError {
     Svg(SvgError),
 }
 
+const _: () = assert!(size_of::<PreviewError>() <= crate::ops::error::MAX_ERROR_BYTES);
+
 impl From<OpError> for PreviewError {
     fn from(e: OpError) -> Self {
         PreviewError::Op(e)
@@ -90,11 +98,15 @@ pub(super) fn kind_name(kind: ElementKind) -> &'static str {
 
 /// Draws one sheet of the project at `project` (a file or its folder).
 ///
-/// - `course` names a course of the course file; its sheet is drawn on `layout`, or on the layout it is assigned
-///   to. An unknown course is [`OpError::UnknownCourse`].
-/// - Without `course`: the layout `layout` without a course; without either, the first course on its layout, and
+/// - `sheet` is the key of a course sheet, drawn on `layout`, or on the layout it is assigned to. A key without a
+///   sheet is [`OpError::NoSheet`].
+/// - Without `sheet`: the layout `layout` without a course; without either, the first course on its layout, and
 ///   in a project without a course file the first layout.
-pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Result<Drawn, OpError> {
+pub fn draw(
+    project: &Path,
+    sheet: Option<&SheetKey>,
+    layout: Option<&str>,
+) -> Result<Drawn, OpError> {
     let loaded = load_project(project)?;
     let map = read_map(&loaded.map_path())?;
     let courses = read_courses(&loaded, &map)?;
@@ -109,51 +121,40 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                 known: layouts.iter().map(|l| l.id.clone()).collect(),
             })
     };
-    let first_course = || {
-        courses
-            .as_ref()
-            .and_then(|c| c.event.courses.first())
-            .map(|c| c.name.as_str())
-    };
-    let course = match (course, layout) {
-        (Some(name), _) => Some(name),
+    let first = || SheetKey::all(courses.as_ref()?).into_iter().next();
+    let sheet_key = match (sheet, layout) {
+        (Some(key), _) => Some(key.clone()),
         (None, Some(_)) => None,
-        (None, None) => first_course(),
+        (None, None) => first(),
     };
-    let (page, report, shown_layout, shown_course, settings) = match course {
-        Some(name) => {
-            let courses = courses.as_ref().ok_or_else(|| OpError::UnknownCourse {
-                name: name.to_owned(),
-                known: Vec::new(),
-            })?;
-            let found = courses
-                .event
-                .courses
-                .iter()
-                .find(|c| c.name == name)
-                .ok_or_else(|| OpError::UnknownCourse {
-                    name: name.to_owned(),
-                    known: courses
-                        .event
-                        .courses
-                        .iter()
-                        .map(|c| c.name.clone())
-                        .collect(),
-                })?;
+    let course = match &sheet_key {
+        Some(key) => {
+            let courses = courses.as_ref().ok_or_else(|| key.missing())?;
+            Some(key.find(courses)?)
+        }
+        None => None,
+    };
+    let (page, report, shown_layout, shown_course, key) = match courses.as_ref().zip(course) {
+        Some((courses, found)) => {
+            let name = found.name.as_str();
             // A printed variation takes the rows of its variation course.
-            let settings = courses.settings_name(name);
+            let key = courses.row_key(found);
             let chosen = match layout {
                 Some(id) => find_layout(id)?,
-                None => layout_for(&loaded.project, settings).0,
+                None => layout_for(&loaded.project, key).0,
             };
-            let (page, report) = render_course_sheet(&loaded, &map, courses, found, chosen, &logos)
+            // The other side of a map flip may turn the page.
+            let (page, report) = sheet_layout_on(&loaded, &map, courses, found, chosen)
+                .and_then(|turned| {
+                    render_course_sheet(&loaded, &map, courses, found, &turned, &logos)
+                })
                 .map_err(|error| {
                     OpError::Export(ExportError::CourseSheet {
                         course: name.to_owned(),
                         error,
                     })
                 })?;
-            (page, report, chosen, Some(name), Some(settings))
+            (page, report, chosen, Some(name), Some(key))
         }
         None => {
             let chosen = match layout {
@@ -169,15 +170,9 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
             (page, report, chosen, None, None)
         }
     };
-    Ok(finish(
-        &loaded,
-        &map,
-        page,
-        report,
-        shown_layout,
-        shown_course,
-        settings,
-    ))
+    let mut drawn = finish(&loaded, &map, page, report, shown_layout, shown_course, key);
+    drawn.key = sheet_key;
+    Ok(drawn)
 }
 
 fn finish(
@@ -187,7 +182,7 @@ fn finish(
     report: SheetReport,
     layout: &LayoutSpec,
     course: Option<&str>,
-    settings: Option<&str>,
+    key: Option<RowKey<'_>>,
 ) -> Drawn {
     let mut kinds: Vec<(String, &'static str)> = layout_elements(loaded, layout)
         .map(|e| (e.id.clone(), kind_name(e.kind)))
@@ -201,7 +196,7 @@ fn finish(
     }
     kinds.push((FOOTER_ID.to_owned(), "footer"));
     let mut sheet = Sheet::new(
-        course,
+        course.zip(key),
         layout,
         report.clone(),
         loaded.project.map.kind,
@@ -216,12 +211,13 @@ fn finish(
         page,
         report,
         sheet,
+        key: None,
         kinds,
         description_id,
-        description_row: settings
-            .and_then(|c| loaded.project.description_placement(c))
+        description_row: key
+            .and_then(|k| loaded.project.description_placement(k))
             .cloned(),
-        course_layout: settings.map(|c| layout_for(&loaded.project, c).0.id.clone()),
+        course_layout: key.map(|k| layout_for(&loaded.project, k).0.id.clone()),
         min_cell_mm: loaded.project.print.min_cell_mm(),
     }
 }
@@ -385,6 +381,16 @@ mod tests {
     use super::*;
     use crate::ops::testing::viktoriapark;
 
+    /// The key of the course `course`, or of its part `part`.
+    fn sheet(course: &str, part: Option<u32>) -> SheetKey {
+        SheetKey {
+            course: course.to_owned(),
+            code: None,
+            part,
+            twin: 0,
+        }
+    }
+
     fn luebeck() -> std::path::PathBuf {
         std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -444,7 +450,7 @@ mod tests {
 
     #[test]
     fn a_course_sheet_has_numbers_and_the_assigned_layout() {
-        let drawn = draw(&viktoriapark(), Some("Training"), None).unwrap();
+        let drawn = draw(&viktoriapark(), Some(&sheet("Training", None)), None).unwrap();
         assert_eq!(drawn.sheet.course.as_deref(), Some("Training"));
         // A number that no sheet element covers is picked as a number, by its control code.
         let free = drawn
@@ -481,8 +487,8 @@ mod tests {
     #[test]
     fn unknown_names_are_usage_errors() {
         assert!(matches!(
-            draw(&viktoriapark(), Some("Nope"), None),
-            Err(OpError::UnknownCourse { .. })
+            draw(&viktoriapark(), Some(&sheet("Nope", None)), None),
+            Err(OpError::NoSheet { .. })
         ));
         assert!(matches!(
             draw(&viktoriapark(), None, Some("nope")),
@@ -497,8 +503,8 @@ mod tests {
         assert_eq!(drawn.sheet.layout, "a4-4000");
         // A course on a project without a course file is unknown.
         assert!(matches!(
-            draw(&luebeck(), Some("Training"), None),
-            Err(OpError::UnknownCourse { .. })
+            draw(&luebeck(), Some(&sheet("Training", None)), None),
+            Err(OpError::NoSheet { .. })
         ));
     }
 
@@ -538,7 +544,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../tests/fixtures/examples/luebeck-training-window"
         ));
-        let drawn = draw(&project, Some("Fenster"), None).unwrap();
+        let drawn = draw(&project, Some(&sheet("Fenster", None)), None).unwrap();
         assert_eq!(drawn.report.mask_ids, ["window-Fenster"]);
         let frame = drawn.page.clip;
         // Somewhere in the frame the window leaves the map hidden: that point picks the mask (or, over a
@@ -558,5 +564,61 @@ mod tests {
         }
         assert!(kinds.contains("mask"), "{kinds:?}");
         assert!(kinds.contains("map_object"), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_part_is_not_shown_for_a_real_course_of_its_name() {
+        use crate::ops::testing::parts_copy;
+        // `Dreifach` prints in parts, so with the name of a part it has no sheet of its own either.
+        let dir = parts_copy("Dreifach", "Wende-2");
+        assert!(matches!(
+            draw(dir.path(), Some(&sheet("Wende-2", None)), None),
+            Err(OpError::NoSheet { .. })
+        ));
+        let part = draw(dir.path(), Some(&sheet("Wende", Some(2))), None).unwrap();
+        assert_eq!(part.sheet.course.as_deref(), Some("Wende-2"));
+        assert_eq!(part.sheet.base_course.as_deref(), Some("Wende"));
+        // Without a key the first sheet shows, here a part.
+        let first = draw(dir.path(), None, None).unwrap();
+        assert_eq!(first.sheet.course.as_deref(), Some("Wechsel-1"));
+        assert_eq!(first.key, Some(sheet("Wechsel", Some(1))));
+    }
+
+    #[test]
+    fn a_side_of_a_pair_shows_the_page_that_check_reports() {
+        use crate::ops::check::{CheckArgs, SheetCheck, check};
+        use crate::ops::testing::variations_copy;
+        // On its own, part 1 (west of the map) would turn to landscape.
+        let rows = "[[layouts]]\nid = \"west\"\nmap_frame = { centre_map_mm = [-200.0, 0.0] }\n\
+                    [[layouts]]\nid = \"north\"\nmap_frame = { centre_map_mm = [0.0, 200.0] }\n\
+                    [[assignments]]\ncourse = \"Wende\"\npart = 1\nlayout = \"west\"\n\
+                    [[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"north\"\n";
+        let dir = variations_copy("luebeck-parts.ppen", false, rows);
+        let project = dir.path().to_path_buf();
+        let checked = check(&CheckArgs { project }).unwrap();
+        let mut sides = 0;
+        for sheet in &checked.courses {
+            let SheetCheck::Drawn(sheet) = sheet else {
+                panic!("every sheet is drawn");
+            };
+            let name = sheet.course.as_deref().unwrap();
+            if name.starts_with("Wende-") {
+                sides += 1;
+                assert_eq!(sheet.print.page_mm, (210.0, 297.0), "{name}");
+                let key = SheetKey {
+                    course: "Wende".to_owned(),
+                    code: None,
+                    part: sheet.part,
+                    twin: 0,
+                };
+                for layout in [None, Some(sheet.layout.as_str())] {
+                    let shown = draw(dir.path(), Some(&key), layout).unwrap();
+                    assert_eq!(shown.page.page_mm, sheet.print.page_mm, "{name}");
+                }
+            }
+        }
+        assert_eq!(sides, 2);
+        let layout = draw(dir.path(), None, Some("west")).unwrap();
+        assert_eq!(layout.page.page_mm, (297.0, 210.0));
     }
 }

@@ -30,14 +30,64 @@ pub(crate) fn metres(texts: &Texts, value: f64) -> String {
     }
 }
 
-/// "for course "A"", "for layout a4": the scope of a number correction.
+/// An option with a value from the course file, as a text shows it in a command to copy.
+pub(crate) struct CommandOption {
+    /// `--course "X"`.
+    pub(crate) text: String,
+    /// What to add at the end of the text when a placeholder stands for the value, with a space in front; else empty.
+    pub(crate) hint: String,
+}
+
+/// `flag` with `value` in double quotes. The course file may be anyone's, and no quoting holds in
+/// cmd.exe, PowerShell and POSIX shells alike, so a value with other characters than letters, digits, spaces and
+/// `-_.+` stays out of the command: `placeholder` takes its place.
+fn command_option(texts: &Texts, flag: &str, value: &str, placeholder: &str) -> CommandOption {
+    let safe = |c: char| c.is_alphanumeric() || " -_.+".contains(c);
+    let plain = !value.is_empty() && value.chars().all(safe);
+    let shown = if plain { value } else { placeholder };
+    // A value with a dash in front would count as an option, also the one the user enters for the placeholder.
+    let joint = if value.starts_with('-') { '=' } else { ' ' };
+    let hint = || {
+        let args = args!("placeholder" => placeholder.to_string(), "value" => printable(value));
+        format!(" {}", texts.get("note-command-placeholder", Some(&args)))
+    };
+    CommandOption {
+        text: format!("{flag}{joint}\"{shown}\""),
+        hint: if plain { String::new() } else { hint() },
+    }
+}
+
+/// `--course "X"`.
+pub(crate) fn course_option(texts: &Texts, course: &str) -> CommandOption {
+    command_option(texts, "--course", course, "NAME")
+}
+
+/// `--control 31`; a code of other characters than letters and digits gets quotes as a course does.
+pub(crate) fn control_option(texts: &Texts, control: &str) -> CommandOption {
+    if !control.is_empty() && control.chars().all(char::is_alphanumeric) {
+        return CommandOption {
+            text: format!("--control {control}"),
+            hint: String::new(),
+        };
+    }
+    command_option(texts, "--control", control, "CONTROL")
+}
+
+/// "course "A"", "part 2 of course "A"", "layout a4": the scope of a number correction.
 pub(crate) fn scope_text(texts: &Texts, scope: &ops::numbers::Scope) -> String {
     match scope {
-        ops::numbers::Scope::Course(name) => texts.get(
+        ops::numbers::Scope::Course {
+            name,
+            part: Some(part),
+        } => texts.get(
+            "stale-scope-part",
+            Some(&args!("name" => printable(name), "n" => *part)),
+        ),
+        ops::numbers::Scope::Course { name, part: None } => texts.get(
             "stale-scope-course",
             Some(&args!("name" => printable(name))),
         ),
-        ops::numbers::Scope::Layout(name) => texts.get(
+        ops::numbers::Scope::Layout { name } => texts.get(
             "stale-scope-layout",
             Some(&args!("name" => printable(name))),
         ),

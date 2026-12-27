@@ -46,6 +46,13 @@ pub(crate) struct SheetOut {
     /// `drawn`, or `failed` when the sheet could not be drawn (its note says why).
     outcome: &'static str,
     course: Option<String>,
+    /// The course a part was cut from, as the project file names it (`Gabel` for part 2 of `Gabel A`); `None` for a
+    /// whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    base_course: Option<String>,
+    /// The number of the part, from 1; `None` for a whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<u32>,
     layout: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     paper: Option<Paper>,
@@ -98,6 +105,17 @@ pub(crate) struct FileOut {
     /// The course on the sheet; left out for a layout without a course and for the single file.
     #[serde(skip_serializing_if = "Option::is_none")]
     course: Option<String>,
+    /// The course a part was cut from, as the project file names it (`Gabel` for part 2 of `Gabel A`); `None` for a
+    /// whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    base_course: Option<String>,
+    /// The number of the part, from 1; `None` for a whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<u32>,
+    /// The page of the course in a PDF that has a part on the front and a part on the back; each has its entry in
+    /// `files`. Left out for a file with one sheet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page: Option<usize>,
     /// The layout of the sheet; left out for the single file, whose pages may use several.
     #[serde(skip_serializing_if = "Option::is_none")]
     layout: Option<String>,
@@ -160,6 +178,9 @@ pub(crate) fn export_out(
                 path: absolute(&f.path),
                 bytes: f.bytes,
                 course: None,
+                base_course: None,
+                part: None,
+                page: None,
                 layout: None,
                 paper: None,
                 print: None,
@@ -173,6 +194,9 @@ pub(crate) fn export_out(
                 path: absolute(&p.path),
                 bytes: bytes(&p.path),
                 course: p.sheet.course.clone(),
+                base_course: p.sheet.base_course.clone(),
+                part: p.sheet.part,
+                page: p.sides.is_some().then_some(p.page),
                 layout: Some(p.sheet.layout.clone()),
                 paper: p.sheet.paper,
                 print: Some(p.sheet.print),
@@ -245,6 +269,8 @@ pub(crate) fn sheet_out(
         ops::check::SheetCheck::Drawn(s) => SheetOut {
             outcome: "drawn",
             course: s.course.clone(),
+            base_course: s.base_course.clone(),
+            part: s.part,
             layout: s.layout.clone(),
             paper: s.paper,
             print: Some(s.print),
@@ -254,11 +280,15 @@ pub(crate) fn sheet_out(
         },
         ops::check::SheetCheck::Failed {
             course,
+            base_course,
+            part,
             layout,
             error,
         } => SheetOut {
             outcome: "failed",
             course: course.clone(),
+            base_course: base_course.clone(),
+            part: *part,
             layout: layout.clone(),
             paper: None,
             print: None,

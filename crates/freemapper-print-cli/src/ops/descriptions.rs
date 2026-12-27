@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_print::courses::layout_for;
-use freemapper_print::export::course_sheet_report;
+use freemapper_print::export::{course_sheet_report, course_sheet_reports};
 use freemapper_print::project::ElementKind;
 use freemapper_print::project::{
     self, Anchor, AnchorTarget, Corner, DescriptionAt, DescriptionFallback, DescriptionPlacement,
@@ -23,8 +23,8 @@ pub use freemapper_print::project::Change;
 
 use super::edit::edit_error;
 use super::{
-    Notice, OpError, load_project, read_courses, read_courses_for, read_map, settings_course,
-    sheet_course,
+    CourseRef, Notice, OpError, load_project, part_fields, read_courses, read_courses_for,
+    read_map, sheet_course, unknown_course,
 };
 
 /// Where a description goes, as `set` takes it.
@@ -83,7 +83,7 @@ pub fn parse_at(text: &str) -> Option<AtSpec> {
 pub struct DescriptionArgs {
     /// The project file or its folder.
     pub project: PathBuf,
-    pub course: String,
+    pub course: CourseRef,
     pub at: Option<AtSpec>,
     pub fallback: Option<DescriptionFallback>,
     pub cell_mm: Option<f64>,
@@ -156,6 +156,13 @@ impl From<&DescriptionResult> for DescriptionPlaced {
 #[derive(Debug, Serialize)]
 pub struct DescriptionLine {
     pub course: String,
+    /// The course a part was cut from, as the project file names it (`Gabel` for part 2 of `Gabel A`); `None` for a
+    /// whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_course: Option<String>,
+    /// The number of the part, from 1; `None` for a whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
     /// The `[[description_placements]]` row of the course; `None` when the layout's element decides.
     pub row: Option<DescriptionPlacement>,
     /// Where the box went, as `check_project` reports it; `None` without a row and when the box is left out or goes
@@ -197,6 +204,7 @@ pub(crate) fn is_description_note(note: &SheetNote, box_id: &str) -> bool {
                 | SheetNote::DescriptionBelowMinimum { .. }
                 | SheetNote::DescriptionOmitted { .. }
                 | SheetNote::DescriptionOnBackPage { .. }
+                | SheetNote::PartBackTaken { .. }
                 | SheetNote::DescriptionCoversElement { .. }
                 | SheetNote::DescriptionCoversNumber { .. }
                 | SheetNote::UnknownDescriptionSymbol { .. }
@@ -232,7 +240,7 @@ fn write_row(
     let (lp, change) =
         edit(&loaded.path, &row).map_err(|source| edit_error(&loaded.path, source))?;
     // The edit checks that the file reads back as the project with `row`.
-    debug_assert_eq!(lp.project.description_placement(&row.course), Some(&row));
+    debug_assert_eq!(lp.project.description_placement(row.key()), Some(&row));
     Ok(DescriptionSet {
         path: loaded.path.clone(),
         change,
@@ -241,15 +249,16 @@ fn write_row(
     })
 }
 
-/// Sets the row of `args.course`: its position, fallback and start cell size.
+/// Sets the row of `args.course`: its position, fallback and start cell size. The new row of a part starts from the
+/// row of its course, which applied to the part until now.
 pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
+    let Some(courses) = args.course.read(&loaded, &map)? else {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
     // A variation has no row of its own: the row of its course with forks or loops places its box.
-    let course = settings_course(&courses, &args.course)?;
+    let key = args.course.rows(&courses)?;
     check_cell(args.cell_mm)?;
     if args
         .columns
@@ -259,15 +268,17 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     }
     let mut row = loaded
         .project
-        .description_placement(&course)
+        .description_placement(key.key())
         .cloned()
         .unwrap_or(DescriptionPlacement {
-            course,
+            course: key.course,
+            part: None,
             at: DescriptionAt::Auto,
             fallback: DescriptionFallback::default(),
             cell_mm: None,
             columns: None,
         });
+    row.part = key.part;
     if let Some(at) = args.at {
         row.at = at.into();
     }
@@ -321,12 +332,13 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
     };
     let course = sheet_course(&courses, course)?;
     // The spot is found on the sheet of `course`; the row is the one of its course with forks or loops.
-    let settings = courses.settings_name(&course.name).to_string();
+    let key = courses.row_key(course);
     let refuse = |reason| OpError::DescriptionNotAccepted {
-        course: settings.clone(),
+        course: key.course.to_string(),
+        part: key.part,
         reason,
     };
-    let Some(old) = loaded.project.description_placement(&settings) else {
+    let Some(old) = loaded.project.description_placement(key) else {
         return Err(refuse(Refusal::NoRow));
     };
     if matches!(old.at, DescriptionAt::Fixed(_)) {
@@ -341,7 +353,8 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
         .ok_or_else(|| refuse(Refusal::NoSpot))?;
     let anchor = page_anchor(found.rect, report.print.page_mm);
     let row = DescriptionPlacement {
-        course: settings.clone(),
+        course: key.course.to_string(),
+        part: key.part,
         at: DescriptionAt::Fixed(anchor),
         fallback: old.fallback,
         cell_mm: pinned_cell(found.cell_mm, loaded.project.print.min_cell_mm()),
@@ -362,36 +375,29 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
         return Err(OpError::DescriptionsNeedCourseFile);
     };
     let wanted: Vec<_> = match &course {
-        // The name of a course with forks or loops lists its printed variations, in the order chosen.
-        Some(name) => match courses.variations.iter().find(|v| &v.course == name) {
-            Some(v)
-                if !v.chosen.is_empty()
-                    && !courses.event.courses.iter().any(|c| &c.name == name) =>
-            {
-                let names: Vec<String> = v
-                    .chosen
-                    .iter()
-                    .map(|code| freemapper_print::course::variation_name(name, code))
-                    .collect();
-                names
-                    .iter()
-                    .filter_map(|n| courses.event.courses.iter().find(|c| &c.name == n))
-                    .collect()
-            }
-            _ => vec![sheet_course(&courses, name)?],
+        // The name of a course with forks or loops lists its printed variations in the order chosen, that of a course
+        // in parts its parts.
+        Some(name) if courses.named(name).is_none() => {
+            return Err(unknown_course(&courses, name));
+        }
+        Some(name) => match courses.sheets_of(name) {
+            sheets if sheets.is_empty() => vec![sheet_course(&courses, name)?],
+            sheets => sheets,
         },
         None => courses.event.courses.iter().collect(),
     };
     let logos = LogoCache::new();
     let mut lines = Vec::new();
-    for c in wanted {
-        let (_, report) =
-            course_sheet_report(&loaded, &map, &courses, c, &logos).map_err(OpError::Export)?;
-        let settings = courses.settings_name(&c.name);
-        let row = loaded.project.description_placement(settings);
-        let id = box_id(&loaded, layout_for(&loaded.project, settings).0);
+    for (c, sheet) in course_sheet_reports(&loaded, &map, &courses, &wanted, &logos) {
+        let (_, report) = sheet.map_err(OpError::Export)?;
+        let key = courses.row_key(c);
+        let row = loaded.project.description_placement(key);
+        let id = box_id(&loaded, layout_for(&loaded.project, key).0);
+        let (base_course, part) = part_fields(key);
         lines.push(DescriptionLine {
             course: c.name.clone(),
+            base_course,
+            part,
             row: row.cloned(),
             placed: report.description.as_ref().map(DescriptionPlaced::from),
             notes: report
@@ -486,7 +492,10 @@ mod tests {
         assert_eq!(result.change, Change::Added);
         assert!(!result.dry_run);
         let loaded = project::load(&result.path).unwrap();
-        let row = loaded.project.description_placement("Training").unwrap();
+        let row = loaded
+            .project
+            .description_placement(freemapper_print::project::RowKey::whole("Training"))
+            .unwrap();
         assert_eq!(row.at, DescriptionAt::Auto);
         assert_eq!(row.fallback, DescriptionFallback::Omit);
         assert_eq!(row.cell_mm, Some(5.0));
@@ -777,5 +786,26 @@ mod tests {
         assert_eq!(fixed.cell_mm, 4.5);
         assert!((fixed.rect_mm.width - placed.rect_mm.width).abs() < 1e-9);
         assert!((fixed.rect_mm.x - placed.rect_mm.x).abs() < 0.002);
+    }
+
+    #[test]
+    fn the_name_of_a_course_in_parts_lists_its_parts() {
+        let rows = crate::ops::testing::variations_row("Gabel", &["A"]);
+        let dir = crate::ops::testing::variations_copy("luebeck-parts.ppen", false, &rows);
+        let listed = |course: &str| -> Vec<String> {
+            let lines = list(dir.path(), Some(course.into())).unwrap();
+            lines.into_iter().map(|l| l.course).collect()
+        };
+        assert_eq!(listed("Wende"), ["Wende-1", "Wende-2"]);
+        assert_eq!(listed("Wende-2"), ["Wende-2"]);
+        assert_eq!(listed("Gabel"), ["Gabel A-1", "Gabel A-2"]);
+        assert_eq!(listed("Wechsel-2"), ["Wechsel-2"]);
+        // The message about an unknown name lists the courses, which are names this command takes as well.
+        let err = list(dir.path(), Some("Weg".into())).unwrap_err();
+        let OpError::UnknownCourse { known, .. } = &err else {
+            panic!("{err:?}");
+        };
+        let has = |name: &str| known.iter().any(|k| k == name);
+        assert!(has("Wende") && has("Gabel"), "{known:?}");
     }
 }

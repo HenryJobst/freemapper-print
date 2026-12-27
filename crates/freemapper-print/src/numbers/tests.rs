@@ -4,6 +4,7 @@ use super::*;
 use crate::courses::{LoadedCourses, layout_for};
 use crate::omap::MapDocument;
 use crate::overprint::number_size;
+use crate::project::RowKey;
 use crate::render::page::{FillRule, Primitive, RenderColour};
 use crate::sheet::course_sheet::course_project;
 use crate::sheet::{LogoCache, SheetNote, SheetReport, render_course_sheet};
@@ -30,7 +31,7 @@ fn sheet_of(
     courses: &LoadedCourses,
     name: &str,
 ) -> (RenderedPage, SheetReport) {
-    let layout = layout_for(&project.project, name).0;
+    let layout = layout_for(&project.project, RowKey::whole(name)).0;
     render_course_sheet(
         project,
         map,
@@ -114,7 +115,7 @@ fn levels_resolve_most_specific_wins() {
         &courses.event,
         &project,
         "a4",
-        "Kurz",
+        RowKey::whole("Kurz"),
         &Default::default(),
     );
     let sizes: DrawnSizes = project.rules.course_symbol(project.project.map.kind).into();
@@ -157,7 +158,7 @@ fn levels_resolve_most_specific_wins() {
         &courses.event,
         &project,
         "a4",
-        "D/H 12",
+        RowKey::whole("D/H 12"),
         &Default::default(),
     );
     assert_eq!(dh[0].control, "33");
@@ -180,7 +181,7 @@ fn levels_resolve_most_specific_wins() {
         &courses.event,
         &project,
         "a3",
-        "D/H 12",
+        RowKey::whole("D/H 12"),
         &Default::default(),
     );
     assert_eq!(dh[0].level, Level::Layout);
@@ -190,7 +191,7 @@ fn levels_resolve_most_specific_wins() {
         &courses.event,
         &project,
         "a3",
-        "Kurz",
+        RowKey::whole("Kurz"),
         &Default::default(),
     );
     let expected = Placement {
@@ -205,7 +206,7 @@ fn levels_resolve_most_specific_wins() {
         &courses.event,
         &project,
         "a4",
-        "Kurz",
+        RowKey::whole("Kurz"),
         &Default::default(),
     );
     assert_eq!(kurz[0].level, Level::CourseFile);
@@ -644,7 +645,7 @@ fn automatic_gaps_stay_in_the_rule_range() {
             &courses.event,
             &project,
             "a4",
-            &c.name,
+            RowKey::whole(&c.name),
             &Default::default(),
         );
         for r in resolved.iter().filter(|r| r.level == Level::Automatic) {
@@ -686,7 +687,7 @@ fn on_blank_page_within(
         &courses.event,
         project,
         "a4",
-        &c.name,
+        RowKey::whole(&c.name),
         &Default::default(),
     );
     let page = RenderedPage {
@@ -710,6 +711,7 @@ fn on_blank_page_within(
     };
     place_on_sheet(
         c,
+        &courses.sheet_rows(c),
         &courses.event,
         resolved,
         &page,
@@ -948,4 +950,82 @@ fn grid_finds_every_obstacle_near_a_box_in_order() {
     // Far outside the grid: the wide and the odd ones only, and clamped cells never panic.
     let far = grid.query(&Rect::centred((1e6, -1e6), (1.0, 1.0)));
     assert!(far.contains(&1) && far.contains(&3));
+}
+
+/// Part `number` of `course`, with all its stops.
+fn as_part(course: &Course<MapCoord>, number: u32) -> Course<MapCoord> {
+    Course {
+        name: format!("{}-{number}", course.name),
+        part: Some(crate::course::CoursePart {
+            course: course.name.clone(),
+            number,
+            count: 2,
+            first_stop: 0,
+            controls: course.stops.len(),
+            ends_at_exchange: false,
+            ends_with_flip: false,
+            finish: None,
+        }),
+        ..course.clone()
+    }
+}
+
+#[test]
+fn the_correction_of_a_part_wins_over_the_ones_of_course_and_layout() {
+    let body = format!(
+        "{A4}{}{}{}{}",
+        correction("32", "layout = \"a4\"", 10.0, Some(1.0)),
+        correction("32", "course = \"Kurz\"", 20.0, None),
+        correction("32", "course = \"Kurz\"\npart = 2", 30.0, None),
+        correction("31", "course = \"Kurz\"\npart = 2", 40.0, None),
+    );
+    let (_dir, project, _map, courses) = course_project(&body);
+    let kurz = course(&courses, "Kurz");
+    let direction = |c: &Course<MapCoord>, control: &str| {
+        let found = resolve(
+            c,
+            &courses.event,
+            &project,
+            "a4",
+            courses.row_key(c),
+            &Default::default(),
+        );
+        let n = found.into_iter().find(|n| n.control == control).unwrap();
+        (n.placement.direction, n.level)
+    };
+    assert_eq!(direction(kurz, "32"), (20.0, Level::Sheet));
+    assert_eq!(direction(&as_part(kurz, 1), "32"), (20.0, Level::Sheet));
+    assert_eq!(direction(&as_part(kurz, 2), "32"), (30.0, Level::Sheet));
+    // Part 2 alone has a correction for 31.
+    assert_eq!(direction(&as_part(kurz, 2), "31"), (40.0, Level::Sheet));
+    assert_ne!(direction(&as_part(kurz, 1), "31").1, Level::Sheet);
+}
+
+#[test]
+fn a_changed_base_is_looked_for_on_the_part_of_the_correction() {
+    let mut entry = correction("32", "course = \"Kurz\"\npart = 2", 30.0, None);
+    entry.push_str("base_seen = { direction = 123.0, gap_mm = 9.0 }\n");
+    let (_dir, mut project, _map, courses) = course_project(&format!("{A4}{entry}"));
+    // The course file gives the number a position.
+    let now = NumberPlacement {
+        direction: 200.0,
+        gap_mm: 1.0,
+    };
+    let mut kurz = course(&courses, "Kurz").clone();
+    let stop = kurz.stops.iter_mut().find(|s| s.control == "32").unwrap();
+    stop.number = Some(now);
+    let changed = |project: &LoadedProject, c: Course<MapCoord>| {
+        let mut event = courses.event.clone();
+        event.courses = vec![c];
+        let keys = [courses.row_key(&event.courses[0])];
+        !changed_bases(project, &event, &keys).is_empty()
+    };
+    // The file has another position than the one seen, on the part as on the whole course.
+    assert!(changed(&project, as_part(&kurz, 2)));
+    assert!(changed(&project, kurz.clone()));
+    // With the position it has now nothing changed, also when the course prints whole. Part 1 is not asked.
+    project.project.numbers[0].base_seen = Some(now);
+    assert!(!changed(&project, as_part(&kurz, 2)));
+    assert!(!changed(&project, kurz.clone()));
+    assert!(changed(&project, as_part(&kurz, 1)));
 }

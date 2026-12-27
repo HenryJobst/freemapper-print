@@ -457,6 +457,21 @@ fn errors_come_in_german_too() {
 }
 
 #[test]
+fn the_export_help_knows_parts() {
+    for (lang, per_part, page) in [
+        ("en", "gets one PDF per part", "one page per course or part"),
+        (
+            "de",
+            "bekommt ein PDF je Teil",
+            "eine Seite je Bahn oder Teil",
+        ),
+    ] {
+        let help = stdout(&run(&["export", "--help", "--lang", lang]));
+        assert!(help.contains(per_part) && help.contains(page), "{help}");
+    }
+}
+
+#[test]
 fn help_follows_the_language() {
     let o = run(&["render", "--help"]);
     let en = stdout(&o);

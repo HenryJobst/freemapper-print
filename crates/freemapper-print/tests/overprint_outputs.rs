@@ -53,7 +53,7 @@ fn no_mask_output_unchanged() {
         let courses = load_courses(&loaded, &map).unwrap().unwrap();
         let paths = course_pdf_paths(&courses, &dir.join("out"));
         for (course, path) in courses.event.courses.iter().zip(&paths) {
-            assert!(mask_for(&loaded.project, &courses, &course.name).is_empty());
+            assert!(mask_for(&loaded.project, &courses, course).is_empty());
             let (pdf, _, _) = course_sheet_pdf(&loaded, &map, &courses, course, &logos).unwrap();
             let committed = std::fs::read(path).unwrap();
             assert!(

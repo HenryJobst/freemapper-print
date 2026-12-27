@@ -54,12 +54,16 @@ impl FileDescriptions {
         self.texts.controls.get(code)
     }
 
-    /// The text lines of the visit at stop `stop` of `course`.
+    /// The text lines of the visit at stop `stop` of `course`. A part looks them up in the course it was cut from.
     pub fn visit<C>(&self, course: &Course<C>, stop: usize) -> Option<&StopExtras> {
+        let (uncut, stop) = match &course.part {
+            Some(part) => (&part.course, part.first_stop + stop),
+            None => (&course.name, stop),
+        };
         let visits = course
             .id
             .and_then(|id| self.texts.stops.get(&id))
-            .or_else(|| self.variations.get(&course.name))?;
+            .or_else(|| self.variations.get(uncut))?;
         self.texts.visits.get(visits.get(stop)?)
     }
 }

@@ -9,7 +9,8 @@ use std::path::PathBuf;
 use freemapper_print::export::ExportError;
 use freemapper_print::output::OutputError;
 
-/// Why an op stopped. Nothing was written unless the variant says otherwise.
+/// Why an op stopped. Nothing was written unless the variant says otherwise. Payloads that would make every result
+/// large are boxed; the assertion below the type keeps it so.
 #[derive(Debug)]
 pub enum OpError {
     /// The project file could not be read or checked.
@@ -22,6 +23,13 @@ pub enum OpError {
         path: PathBuf,
         file: String,
         field: String,
+    },
+    /// A key about the parts of a course has a wrong value or stands on the wrong row of the project file.
+    PartRow {
+        path: PathBuf,
+        file: String,
+        field: String,
+        problem: Box<freemapper_print::project::PartRowProblem>,
     },
     /// The map file could not be read.
     ReadMap {
@@ -44,8 +52,10 @@ pub enum OpError {
     UnknownLayout { id: String, known: Vec<String> },
     /// A course name the course file does not have (usage).
     UnknownCourse { name: String, known: Vec<String> },
+    /// The key of a sheet that the project does not print (any more); `name` is the name it would have.
+    NoSheet { name: String },
     /// The courses and variants of the command line do not go together, or name a code the course lacks (usage).
-    Selection(freemapper_print::variations::SelectionError),
+    Selection(Box<freemapper_print::variations::SelectionError>),
     /// The selection names a course with forks or loops of which no variation is chosen (usage). `first_codes`
     /// are its first codes, at most [`freemapper_print::variations::FIRST_CODES`].
     NothingChosen {
@@ -55,14 +65,24 @@ pub enum OpError {
     },
     /// A command that draws a course's sheet was given the name of a course with forks or loops, which has no
     /// sheet of its own; one of its variations has (usage). `first_codes` are its first codes, at most
-    /// [`freemapper_print::variations::FIRST_CODES`].
+    /// [`freemapper_print::variations::FIRST_CODES`]; `taken` are the names of those variations that mean another course.
     NeedsVariation {
         course: String,
         first_codes: Vec<String>,
+        taken: Vec<String>,
     },
+    /// A command that draws one sheet was given the name of a course that prints in parts (usage). `parts` are the
+    /// names of all its parts, `taken` those that mean something else when a command is given them.
+    NeedsPart {
+        course: String,
+        parts: Vec<String>,
+        taken: Vec<String>,
+    },
+    /// `set_variations` was given the part `name` of `course` (usage).
+    VariationsOfPart { name: String, course: String },
     /// `set_variations` was given codes that cannot be written for the course: a course without forks or loops, one
     /// the reader refused, a code the course lacks, an empty code or too many (usage).
-    SetVariations(freemapper_print::variations::SelectionError),
+    SetVariations(Box<freemapper_print::variations::SelectionError>),
     /// The project file chooses variations that cannot print (an unknown code, too many, a name taken); nothing
     /// was exported. The notes say which.
     VariationChoice(Vec<freemapper_print::variations::VariationNote>),
@@ -87,7 +107,7 @@ pub enum OpError {
     MasksNeedCourseFile,
     /// The mask could not be built from what was given; `course` is empty for a corridor without one (usage).
     Build {
-        error: freemapper_print::mask_build::BuildError,
+        error: Box<freemapper_print::mask_build::BuildError>,
         course: String,
     },
     /// A `--radius-for` item that is not `CODE=MM` (usage).
@@ -99,11 +119,18 @@ pub enum OpError {
     /// The mask id is taken (usage).
     MaskIdTaken { id: String },
     /// The course's assignment names another mask already (usage).
-    CourseHasMask { course: String, mask: String },
+    CourseHasMask {
+        course: String,
+        part: Option<u32>,
+        mask: String,
+    },
+    /// The assignment of the part says `no_mask = true` (usage).
+    PartWithoutMask { course: String, part: u32 },
     /// The assignment of the course is written inline and cannot be changed by the program (usage). `new`: the
     /// course has no assignment yet, but the others are inline.
     AssignmentInline {
         course: String,
+        part: Option<u32>,
         mask: String,
         new: bool,
     },
@@ -138,20 +165,12 @@ pub enum OpError {
     NumbersValue,
     /// The number of the control has no conflict on the course's sheet, so `check` proposes nothing (usage).
     NumbersNoProposal { control: String, course: String },
-    /// The proposal from the sheet of `course` has a conflict on the sheets of `courses` on the same layout
-    /// (ruling R39, usage).
-    NumbersLayoutConflict {
-        control: String,
-        layout: String,
-        courses: Vec<String>,
-        course: String,
-        direction: f64,
-        gap_mm: f64,
-    },
+    /// The proposal for a control number has a conflict on other sheets of the layout (usage).
+    NumbersLayoutConflict(Box<super::numbers::LayoutConflict>),
     /// The correction could not be appended; a file that no longer loads has been put back as it was.
     AppendCorrection {
         path: PathBuf,
-        source: freemapper_print::project::ProjectError,
+        source: Box<freemapper_print::project::ProjectError>,
     },
     /// `descriptions` needs a course file, and the project names none (usage).
     DescriptionsNeedCourseFile,
@@ -162,6 +181,7 @@ pub enum OpError {
     /// `descriptions accept` took nothing for the course; the file is unchanged.
     DescriptionNotAccepted {
         course: String,
+        part: Option<u32>,
         reason: super::descriptions::Refusal,
     },
     /// The title has control or format characters (usage).
@@ -207,6 +227,15 @@ pub enum OpError {
     /// back as it was.
     EditProject {
         path: PathBuf,
-        source: freemapper_print::project::ProjectError,
+        source: Box<freemapper_print::project::ProjectError>,
     },
 }
+
+/// The most bytes [`OpError`], and an error that holds one, may take. Clippy refuses an error of 128 bytes
+/// (`result_large_err`). A `PathBuf` has 24 bytes on macOS and Linux and 32 on Windows, and at most three fit in 88, so
+/// what stays within 88 here stays within 112 there.
+#[cfg(not(windows))]
+pub(crate) const MAX_ERROR_BYTES: usize = 88;
+#[cfg(windows)]
+pub(crate) const MAX_ERROR_BYTES: usize = 112;
+const _: () = assert!(size_of::<OpError>() <= MAX_ERROR_BYTES);

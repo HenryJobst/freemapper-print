@@ -31,7 +31,7 @@ written (issue #44). Purple Pen fills them in `ExpandText` (`CourseFormatter.cs`
 
 ## Consequences
 - Sheets change for course files with `$(` in a text. All others stay byte for byte.
-- When parts of a course get sheets of their own (#35), `$(CoursePart)` needs their number.
+- When parts of a course get sheets of their own (#35), `$(CoursePart)` needs their number. Done in ADR 0099.
 
 Source: issue #44; [design](../superpowers/specs/2026-12-24-text-placeholders-design.md) approved by the user on
 2026-12-24.

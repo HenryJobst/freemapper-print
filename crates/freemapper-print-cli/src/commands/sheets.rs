@@ -392,6 +392,24 @@ pub(crate) fn export_page_lines(
             &[("out", page.path.display().to_string())],
             sheet,
         ),
+        ExportMode::Courses if page.sides.is_some() => {
+            let mut lines = sheet_lines(
+                texts,
+                "report-course-page",
+                &course_keys(String::new()),
+                sheet,
+            );
+            // The file is named once, in front of its first page.
+            if let Some([front, back]) = page.sides.as_ref().filter(|_| page.page == 1) {
+                let args = args!(
+                    "out" => page.path.display().to_string(),
+                    "front" => printable(front),
+                    "back" => printable(back),
+                );
+                lines.insert(0, texts.get("report-flip-pair", Some(&args)));
+            }
+            lines
+        }
         ExportMode::Courses => sheet_lines(
             texts,
             "report-course-summary",
@@ -416,6 +434,7 @@ pub(crate) fn export(texts: &Texts, args: &ExportArgs) -> anyhow::Result<u8> {
             project: args.project.clone(),
             layouts: args.layout.clone(),
             courses: args.course.clone(),
+            sheets: Vec::new(),
             variants: args.variant.clone(),
             single_file: args.single_file,
             out_dir: args.out_dir.clone(),

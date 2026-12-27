@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use clap::FromArgMatches;
 use freemapper_print::course::fit::{SkipReason, YAxis};
 use freemapper_print::course::{CourseNote, FitNote};
-use freemapper_print::courses::{CorrectionScope, MaskNote, Stale, StopName};
+use freemapper_print::courses::{CorrectionScope, MaskNote, SheetRows, Stale, StopName};
 use freemapper_print::numbers::{Conflict, NumberConflict};
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
@@ -15,7 +15,7 @@ use freemapper_print::sheet::{
     FooterContent, LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason,
     PlaceholderProblem, SheetNote,
 };
-use freemapper_print::variations::VariationNote;
+use freemapper_print::variations::{SelectionError, VariationNote};
 
 use crate::args::{Cli, OrientationArg, PaperArg, localised_command};
 use crate::commands::sheets::{check_document, export_document, report_lines};
@@ -107,6 +107,7 @@ fn description_notes_render_with_their_values() {
         SheetNote::DescriptionCoversNumber {
             course: c(),
             controls: vec!["31".to_string(), "47".to_string()],
+            back_taken: false,
         },
     ];
     let want: [&[&str]; 6] = [
@@ -170,6 +171,7 @@ fn report() -> PrintReport {
         symbol_factor: 1.0,
         non_standard_scale: false,
         overflow_mm: None,
+        orientation_overflow: None,
         skipped_objects: 0,
         unknown_type_objects: 0,
         truncated_objects: 0,
@@ -688,6 +690,7 @@ fn every_sheet_note_has_a_text_with_its_fields() {
         (
             SheetNote::NumberConflict(NumberConflict {
                 course: s("Kurz"),
+                rows: rows("Kurz", None, true),
                 control: s("31"),
                 conflicts: vec![
                     Conflict::Symbol(s("32")),
@@ -721,6 +724,7 @@ fn every_sheet_note_has_a_text_with_its_fields() {
         (
             SheetNote::NumberConflict(NumberConflict {
                 course: s("Kurz"),
+                rows: rows("Kurz", None, true),
                 control: s("32"),
                 conflicts: vec![Conflict::MapSymbol {
                     line: true,
@@ -739,6 +743,7 @@ fn every_sheet_note_has_a_text_with_its_fields() {
         (
             SheetNote::NumberConflict(NumberConflict {
                 course: s("Kurz"),
+                rows: rows("Kurz", None, true),
                 control: s("33"),
                 conflicts: vec![Conflict::Symbol(s("31"))],
                 proposal: freemapper_print::course::NumberPlacement {
@@ -994,6 +999,466 @@ fn every_variation_note_has_its_own_text() {
             // The reason is in the language of the texts, not core's English.
             if let (VariationNote::Unreadable { reason, .. }, "de") = (note, lang.code().as_str()) {
                 assert!(!line.contains(&reason.to_string()), "{line}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_note_about_too_many_parts_names_course_count_and_limits() {
+    use freemapper_print::parts::PartNote;
+    let note = SheetNote::Part(PartNote::TooMany {
+        course: "Viele".into(),
+        parts: 51,
+    });
+    for lang in text::available() {
+        let line = sheet_note_line(&Texts::new(&lang), &note);
+        let words = match lang.code().as_str() {
+            "de" => ["Hinweis: ", "Viele", "51 Teile", "50 Teile", "2000 Teile"],
+            _ => ["Note: ", "Viele", "51 parts", "50 parts", "2000 parts"],
+        };
+        for w in words {
+            assert!(line.contains(w), "{w} missing in {line}");
+        }
+    }
+}
+
+fn rows(course: &str, part: Option<u32>, by_name: bool) -> SheetRows {
+    SheetRows {
+        course: course.into(),
+        part,
+        by_name,
+        taken: !by_name,
+        shared: false,
+    }
+}
+
+/// The rows of the second of two courses named `course`.
+fn shared_rows(course: &str, part: Option<u32>) -> SheetRows {
+    SheetRows {
+        taken: false,
+        shared: true,
+        ..rows(course, part, false)
+    }
+}
+
+/// The note about a mask that uncovers `controls` on the sheet of the part `name`, part 2 of course `X`.
+fn uncovers(name: &str, controls: Vec<StopName>, own_mask: bool, by_name: bool) -> SheetNote {
+    SheetNote::PartMaskUncovers {
+        course: name.into(),
+        controls,
+        remedy: freemapper_print::sheet::PartMaskRemedy {
+            rows: rows("X", Some(2), by_name),
+            own_mask,
+        },
+    }
+}
+
+#[test]
+fn the_note_about_the_mask_of_a_part_gives_the_advice_that_fits() {
+    let post = |c: &str| StopName::Control(c.into());
+    let line = |lang: &Lang, agent: bool, own_mask, by_name| {
+        let texts = if agent {
+            Texts::for_agent(lang)
+        } else {
+            Texts::new(lang)
+        };
+        sheet_note_line(
+            &texts,
+            &uncovers("X-2", vec![post("33")], own_mask, by_name),
+        )
+    };
+    for lang in text::available() {
+        let de = lang.code().as_str() == "de";
+        let head = if de {
+            "Hinweis: Auf dem Blatt des Teils „X-2“ lässt die Abdeckung die Karte an einer Stelle sichtbar, die nur \
+             andere Teile der Bahn anlaufen: Posten 33. Das kann den Läufern den Verlauf der anderen Teile verraten. "
+        } else {
+            "Note: on the sheet of part \"X-2\" the mask leaves the map visible at a place that only other parts of \
+             the course visit: control 33. This can show runners where the other parts go. "
+        };
+        let build = if de {
+            "Für eine eigene Abdeckung des Teils „X-2“ rufen Sie masks window --course \"X-2\" --assign auf und hängen \
+             Sie den Pfad des Projekts an."
+        } else {
+            "For a mask for part \"X-2\" alone, run masks window --course \"X-2\" --assign and add the path of \
+             the project at the end."
+        };
+        assert_eq!(line(&lang, false, false, true), format!("{head}{build}"));
+
+        for agent in [false, true] {
+            for (own_mask, by_name) in [(false, true), (false, false), (true, true), (true, false)]
+            {
+                let line = line(&lang, agent, own_mask, by_name);
+                assert!(line.starts_with(head), "{line}");
+                assert!(!line.contains("note-") && !line.contains('{'), "{line}");
+                let command = if agent {
+                    "masks_window"
+                } else {
+                    "masks window --course \"X-2\""
+                };
+                // The name of another course must not go into a command: it would mask that course.
+                assert_eq!(line.contains(command), by_name, "{line}");
+                assert!(by_name || !line.contains("--course"), "{line}");
+                assert!(!agent || !line.contains("--"), "{line}");
+                // A new mask cannot be assigned while the row of the part names one.
+                let assign = if agent { "assign true" } else { "--assign" };
+                assert_eq!(line.contains(assign), by_name && !own_mask, "{line}");
+                let new_mask = if de {
+                    "ID der neuen Abdeckung"
+                } else {
+                    "id of the new mask"
+                };
+                assert_eq!(line.contains(new_mask), by_name && own_mask, "{line}");
+                let radius = if agent { "radius_for" } else { "--radius-for" };
+                assert_eq!(line.contains(radius), by_name && own_mask, "{line}");
+                assert_eq!(
+                    line.contains("[[assignments]]") && line.contains("part = 2"),
+                    !by_name && !own_mask,
+                    "{line}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_note_about_the_mask_of_a_part_names_the_start_and_the_finish() {
+    let start = || StopName::Start("STA1".into());
+    let finish = || StopName::Finish("FIN1".into());
+    let post = |c: &str| StopName::Control(c.into());
+    let cases = [
+        (
+            vec![start()],
+            "anlaufen: der Start. Das",
+            "visit: the start. This",
+        ),
+        (
+            vec![finish()],
+            "anlaufen: das Ziel. Das",
+            "visit: the finish. This",
+        ),
+        (
+            vec![post("31"), post("32")],
+            "anlaufen: die Posten 31 und 32. Das",
+            "visit: controls 31 and 32. This",
+        ),
+        (
+            vec![start(), post("33"), finish()],
+            "anlaufen: der Start, Posten 33 und das Ziel. Das",
+            "visit: the start, control 33 and the finish. This",
+        ),
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let de = lang.code().as_str() == "de";
+        for (controls, german, english) in &cases {
+            let line = sheet_note_line(&texts, &uncovers("X-2", controls.clone(), false, true));
+            assert!(line.contains(if de { *german } else { *english }), "{line}");
+            let places = match (de, controls.len()) {
+                (true, 1) => "an einer Stelle sichtbar, die",
+                (true, _) => "an Stellen sichtbar, die",
+                (false, 1) => "at a place that",
+                (false, _) => "at places that",
+            };
+            assert!(line.contains(places), "{line}");
+        }
+    }
+}
+
+#[test]
+fn a_number_whose_course_has_a_taken_name_gets_the_row_to_write() {
+    let line = |texts: &Texts, part, searched| {
+        let conflict = NumberConflict {
+            course: "Wechsel-2".into(),
+            rows: rows("Wechsel", part, false),
+            control: "31".into(),
+            conflicts: vec![Conflict::OutsideFrame],
+            proposal: freemapper_print::course::NumberPlacement {
+                direction: 45.0,
+                gap_mm: 1.25,
+            },
+            free: true,
+            searched,
+        };
+        sheet_note_line(texts, &SheetNote::NumberConflict(conflict))
+    };
+    for lang in text::available() {
+        let de = lang.code().as_str() == "de";
+        for texts in [Texts::new(&lang), Texts::for_agent(&lang)] {
+            let found = line(&texts, Some(2), true);
+            let row = if de {
+                "Der Name „Wechsel-2“ meint in Befehlen eine andere Bahn. Um diese Lage zu nutzen, schreiben Sie in die \
+                 Projektdatei eine Zeile [[numbers]] mit „Wechsel“ als course, part = 2, „31“ als control, \
+                 direction = 45.0 und gap_mm = 1.25. Gibt es diese Zeile schon, ändern Sie sie."
+            } else {
+                "In commands the name \"Wechsel-2\" means another course. To use that position, write a [[numbers]] row \
+                 into the project file with \"Wechsel\" as course, part = 2, \"31\" as control, direction = 45.0 and \
+                 gap_mm = 1.25. If the file has such a row already, change it."
+            };
+            assert!(found.ends_with(row), "{found}");
+            let unsearched = line(&texts, Some(2), false);
+            assert!(
+                unsearched.contains("[[numbers]]") && unsearched.contains("part = 2, "),
+                "{unsearched}"
+            );
+            for text in [found, unsearched, line(&texts, None, true)] {
+                let command = ["numbers accept", "numbers_accept", "--course"];
+                assert!(!command.iter().any(|c| text.contains(c)), "{text}");
+            }
+            assert!(!line(&texts, None, true).contains("part ="));
+        }
+    }
+}
+
+/// Two courses with exactly one name share the row, so the notes must not promise a change of one sheet.
+#[test]
+fn the_row_for_one_of_two_courses_of_one_name_applies_to_both() {
+    let number = |name: &str, rows, searched| {
+        SheetNote::NumberConflict(NumberConflict {
+            course: name.into(),
+            rows,
+            control: "31".into(),
+            conflicts: vec![Conflict::OutsideFrame],
+            proposal: freemapper_print::course::NumberPlacement {
+                direction: 45.0,
+                gap_mm: 1.25,
+            },
+            free: true,
+            searched,
+        })
+    };
+    let mask = |rows, own_mask| SheetNote::PartMaskUncovers {
+        course: "Wende-1".into(),
+        controls: vec![StopName::Control("33".into())],
+        remedy: freemapper_print::sheet::PartMaskRemedy { rows, own_mask },
+    };
+    let part = || shared_rows("Wende", Some(1));
+    let shared = [
+        number("Wende", shared_rows("Wende", None), true),
+        number("Wende", shared_rows("Wende", None), false),
+        number("Wende-1", part(), true),
+        number("Wende-1", part(), false),
+        mask(part(), false),
+        mask(part(), true),
+    ];
+    let single = || rows("Wende", Some(1), false);
+    let alone = [
+        number("Wende-1", single(), true),
+        number("Wende-1", single(), false),
+        mask(single(), false),
+        mask(single(), true),
+    ];
+    // The name printed on the sheet means this sheet, or another course has it besides the two.
+    let twin = |by_name| SheetRows {
+        shared: true,
+        ..rows("Wende", Some(1), by_name)
+    };
+    let of_both = |by_name| {
+        [
+            number("Wende-1", twin(by_name), true),
+            number("Wende-1", twin(by_name), false),
+            mask(twin(by_name), false),
+            mask(twin(by_name), true),
+        ]
+    };
+    let reached = |by_name| {
+        [
+            number("Wende-1", rows("Wende", Some(1), by_name), true),
+            number("Wende-1", rows("Wende", Some(1), by_name), false),
+            mask(rows("Wende", Some(1), by_name), false),
+            mask(rows("Wende", Some(1), by_name), true),
+        ]
+    };
+    for lang in text::available() {
+        let both = if lang.code().as_str() == "de" {
+            "für alle Bahnen mit dem Namen „Wende“."
+        } else {
+            "to every course named \"Wende\"."
+        };
+        let (same, all, other) = if lang.code().as_str() == "de" {
+            (
+                "Es gibt eine weitere Bahn „Wende“, und Befehle meinen nur diese",
+                "gilt für alle Bahnen mit dem Namen „Wende“.",
+                "Der Name „Wende-1“ meint in Befehlen eine andere Bahn",
+            )
+        } else {
+            (
+                "There is another course \"Wende\", and commands take only that one",
+                "applies to every course named \"Wende\".",
+                "In commands the name \"Wende-1\" means another course",
+            )
+        };
+        for texts in [Texts::new(&lang), Texts::for_agent(&lang)] {
+            for note in &shared {
+                let line = sheet_note_line(&texts, note);
+                assert!(line.contains(same) && line.ends_with(all), "{line}");
+                assert!(!line.contains(other), "{line}");
+            }
+            for note in &alone {
+                let line = sheet_note_line(&texts, note);
+                assert!(line.contains(other), "{line}");
+                assert!(!line.contains(same) && !line.contains(all), "{line}");
+            }
+            for by_name in [true, false] {
+                for (note, one) in of_both(by_name).iter().zip(&reached(by_name)) {
+                    // The same advice as for one course of the name, and what it changes besides.
+                    let line = sheet_note_line(&texts, note);
+                    let one = sheet_note_line(&texts, one);
+                    let more = line.strip_prefix(&one).unwrap_or_else(|| panic!("{line}"));
+                    assert!(more.ends_with(both) && !one.contains(both), "{line}");
+                    assert_eq!(line.contains(other), !by_name, "{line}");
+                    assert!(!line.contains(same), "{line}");
+                }
+            }
+        }
+    }
+}
+
+/// A course file may be anyone's, and people copy the commands of the notes into a shell.
+#[test]
+fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
+    let lines = |texts: &Texts, name: &str| -> Vec<String> {
+        let conflict = SheetNote::NumberConflict(NumberConflict {
+            course: name.into(),
+            rows: rows("Kurz", None, true),
+            control: "31".into(),
+            conflicts: vec![Conflict::OutsideFrame],
+            proposal: freemapper_print::course::NumberPlacement {
+                direction: 45.0,
+                gap_mm: 1.0,
+            },
+            free: true,
+            searched: true,
+        });
+        let unchosen = |codes: Vec<String>| VariationNote::Unchosen {
+            course: name.into(),
+            count: 2,
+            codes,
+        };
+        let error = crate::errors::op_error(
+            texts,
+            crate::ops::OpError::NothingChosen {
+                course: name.into(),
+                count: 2,
+                first_codes: vec!["A".into()],
+            },
+        );
+        let part = SelectionError::PartAsVariant {
+            course: "Gabel".into(),
+            code: "A-1".into(),
+            whole: "A".into(),
+            name: name.into(),
+        };
+        let sheet = |name: &str, course: Option<&str>| SelectionError::VariantOnSheet {
+            name: name.into(),
+            course: course.map(String::from),
+        };
+        vec![
+            crate::errors::selection_error(texts, &part),
+            crate::errors::selection_error(texts, &sheet(name, None)),
+            sheet_note_line(texts, &uncovers(name, vec![], false, true)),
+            sheet_note_line(texts, &uncovers(name, vec![], true, true)),
+            sheet_note_line(texts, &conflict),
+            variation_note_line(texts, &unchosen(vec!["A".into()])),
+            variation_note_line(texts, &unchosen(vec![])),
+            error.to_string(),
+        ]
+    };
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        for name in ["Wende-1", "Grüne Bahn 2", "Öl_1.5+", "Łódź"] {
+            for line in lines(&texts, name) {
+                assert!(line.contains(&format!("--course \"{name}\"")), "{line}");
+                assert!(!line.contains("NAME"), "{line}");
+            }
+        }
+        for line in lines(&texts, "-Wende-1") {
+            assert!(line.contains("--course=\"-Wende-1"), "{line}");
+        }
+        // The name to enter for the placeholder begins with a dash.
+        for line in lines(&texts, "-A&B") {
+            assert!(line.contains("--course=\"NAME"), "{line}");
+        }
+        for bad in [
+            "&", "%", "'", "\"", "$", "`", "\n", "\u{201c}", "\u{201d}", "\u{201e}", "\u{2019}",
+            "\\", "!", ";", "|",
+        ] {
+            let name = format!("A{bad}calc");
+            for line in lines(&texts, &name) {
+                let (_, option) = line.split_once("--course ").unwrap();
+                assert!(option.starts_with("\"NAME\""), "{line}");
+                assert!(!line.contains('\n'), "{line}");
+                // The text tells which name the placeholder stands for.
+                let (_, hint) = line.rsplit_once("NAME ").unwrap();
+                assert!(hint.contains(&printable(&name)), "{line}");
+            }
+        }
+        // A control code comes from the course file too.
+        let conflict = |control: &str| {
+            sheet_note_line(
+                &texts,
+                &SheetNote::NumberConflict(NumberConflict {
+                    course: "A".into(),
+                    rows: rows("Kurz", None, true),
+                    control: control.into(),
+                    conflicts: vec![Conflict::OutsideFrame],
+                    proposal: freemapper_print::course::NumberPlacement {
+                        direction: 45.0,
+                        gap_mm: 1.0,
+                    },
+                    free: true,
+                    searched: true,
+                }),
+            )
+        };
+        assert!(conflict("31").contains("--course \"A\" --control 31 "));
+        assert!(conflict("3$x").contains("--course \"A\" --control \"CONTROL\" "));
+    }
+}
+
+#[test]
+fn the_notes_about_the_paper_of_parts_have_their_texts() {
+    use freemapper_print::parts::PartNote;
+    let c = || "Wende".to_string();
+    let part = SheetNote::Part;
+    let notes = [
+        part(PartNote::Parts {
+            course: c(),
+            settings: c(),
+            parts: 3,
+            files: vec!["Wende-1.pdf".into(), "Wende-2+3.pdf".into()],
+        }),
+        part(PartNote::FlipPageDiffers {
+            course: c(),
+            front: 2,
+            back: 3,
+        }),
+        part(PartNote::FlipThirdSide {
+            course: c(),
+            part: 3,
+        }),
+        SheetNote::PartBackTaken { course: c() },
+    ];
+    let wanted: [&[&str]; 4] = [
+        &["3", "Wende-1.pdf, Wende-2+3.pdf", "split = false"],
+        &["2", "3"],
+        &["3"],
+        &["back"],
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let (info, note_word) = match lang.code().as_str() {
+            "de" => ("Zur Information: ", "Hinweis: "),
+            _ => ("Info: ", "Note: "),
+        };
+        for (note, parts) in notes.iter().zip(wanted) {
+            let line = sheet_note_line(&texts, note);
+            let prefix = if note.is_info() { info } else { note_word };
+            assert!(line.starts_with(prefix), "{line}");
+            assert!(!line.contains("note-") && !line.contains('{'), "{line}");
+            for w in parts.iter().chain(&["Wende"]) {
+                assert!(line.contains(w), "{w} missing in {line}");
             }
         }
     }
@@ -1328,6 +1793,7 @@ fn layout_overflow_points_at_centre_and_crop() {
         symbol_factor: 1.0,
         non_standard_scale: false,
         overflow_mm: Some((0.0, 14.0)),
+        orientation_overflow: None,
         skipped_objects: 0,
         unknown_type_objects: 0,
         truncated_objects: 0,
@@ -1424,5 +1890,92 @@ fn placeholder_notes_say_what_prints() {
                 assert!(line.contains(&names.join(", ")), "{line}");
             }
         }
+    }
+}
+
+#[test]
+fn the_notes_about_the_rows_and_masks_of_parts_say_what_to_do() {
+    use freemapper_print::courses::RowTable;
+    use freemapper_print::parts::PartNote;
+    let row = |table, last, control: Option<&str>| {
+        SheetNote::Part(PartNote::StaleRow {
+            table,
+            course: "X".into(),
+            part: 3,
+            last,
+            control: control.map(Into::into),
+        })
+    };
+    let covers = |back_taken| SheetNote::DescriptionCoversNumber {
+        course: "X-1".into(),
+        controls: vec!["31".into()],
+        back_taken,
+    };
+    let cases = [
+        (
+            row(RowTable::Assignment, Some(2), None),
+            "Hinweis: Die Projektdatei hat eine Zeile [[assignments]] für Teil 3 der Bahn „X“, die Bahn hat aber nur \
+             2 Teile. Die Zeile hat keine Wirkung; sie bleibt in der Projektdatei.",
+            "Note: the project file has a [[assignments]] row for part 3 of course \"X\", but the course has only 2 \
+             parts. The row has no effect and stays in the project file.",
+        ),
+        (
+            row(RowTable::Correction, None, Some("31")),
+            "Hinweis: Die Projektdatei hat eine Zeile [[numbers]] für Teil 3 der Bahn „X“ (Posten 31), die Bahn wird \
+             aber ungeteilt auf ein Blatt gedruckt. Die Zeile hat keine Wirkung; sie bleibt in der Projektdatei.",
+            "Note: the project file has a [[numbers]] row for part 3 of course \"X\" (control 31), but the course \
+             prints whole, on one sheet. The row has no effect and stays in the project file.",
+        ),
+        (
+            SheetNote::Stale(Stale::Correction {
+                control: "33".into(),
+                scope: CorrectionScope::Part {
+                    course: "X".into(),
+                    part: 1,
+                },
+            }),
+            "Hinweis: Die Projektdatei korrigiert die Nummer von Posten 33 für Teil 1 der Bahn „X“, die Bahndatei hat \
+             dort aber keinen solchen Posten. Die Korrektur bleibt in der Projektdatei.",
+            "Note: the project file corrects the number of control 33 for part 1 of course \"X\", but the course file \
+             has no such control there. The correction stays in the project file.",
+        ),
+        (
+            covers(true),
+            "Hinweis: Auf dem Blatt des Teils „X-1“ war kein Platz frei, deshalb deckt die Postenbeschreibung die \
+             Nummer des Postens 31 ab. Verschieben Sie die Beschreibung.",
+            "Note: no spot on the sheet of part \"X-1\" was free, so the description box covers the number of \
+             control 31. Move the description.",
+        ),
+        (
+            covers(false),
+            "Hinweis: Auf dem Blatt der Bahn „X-1“ war kein Platz frei, deshalb deckt die Postenbeschreibung die \
+             Nummer des Postens 31 ab. Verschieben Sie die Beschreibung, oder setzen Sie ihre Ausweichregel auf \
+             back, dann kommt sie auf eine Rückseite.",
+            "Note: no spot on the sheet of course \"X-1\" was free, so the description box covers the number of \
+             control 31. Move the description, or set its fallback to back to print it on a back page.",
+        ),
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let de = lang.code().as_str() == "de";
+        for (note, german, english) in &cases {
+            let line = sheet_note_line(&texts, note);
+            assert_eq!(line, if de { *german } else { *english });
+            assert!(!note.is_info());
+        }
+        // The row of a variation is the one of its course.
+        let parts = PartNote::Parts {
+            course: "Gabel A".into(),
+            settings: "Gabel".into(),
+            parts: 2,
+            files: vec!["Gabel A-1.pdf".into(), "Gabel A-2.pdf".into()],
+        };
+        let line = sheet_note_line(&texts, &SheetNote::Part(parts));
+        let wanted = if de {
+            "in der Zeile [[assignments]] der Bahn „Gabel“."
+        } else {
+            "in the [[assignments]] row of course \"Gabel\"."
+        };
+        assert!(line.ends_with(wanted), "{line}");
     }
 }

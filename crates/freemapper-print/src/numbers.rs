@@ -14,15 +14,16 @@ use std::collections::HashMap;
 use crate::appearance::{Appearance, DrawnSizes};
 use crate::course::model::Offset;
 use crate::course::{Course, FittedEvent, NumberPlacement, Stop, placement_from_offset};
-use crate::courses::{Stale, base_changed, layout_for};
+use crate::courses::{SheetRows, Stale, base_changed, layout_for};
 use crate::omap::MapCoord;
 use crate::overprint::{
     FullStrength, full_strength, labels_styled, leg_lines, stop_symbols_with_look,
 };
+use crate::parts::shown_finish;
 use crate::placement::{
     self, GapRange, Legs, OUTSIDE, Obstacle, ObstacleShape, Placement, Rect, Score, Target, Tier,
 };
-use crate::project::LoadedProject;
+use crate::project::{LoadedProject, RowKey};
 use crate::render::bounds::shape_bounds;
 use crate::render::page::{PaperBox, Pt, RenderedPage, Shape, SymbolClass};
 use crate::rules::{PlacementWeights, RuleSet};
@@ -128,14 +129,14 @@ fn r_outer(sizes: &DrawnSizes, factor: f64) -> f64 {
 
 /// The numbers of `course` printed with the layout `layout_id`, with their positions resolved on levels 2 to 4
 /// (spec §5.7); level 1 numbers keep [`automatic_start`] until [`place_on_sheet`]. Sheet corrections are those of
-/// `settings`, the course whose project rows apply ([`crate::courses::LoadedCourses::settings_name`]): the
-/// variation course for a printed variation, else the course itself.
+/// `key`, the project rows that apply to the course ([`crate::courses::LoadedCourses::row_key`]); a correction for a
+/// part wins over one for its course.
 pub fn resolve(
     course: &Course<MapCoord>,
     event: &FittedEvent,
     project: &LoadedProject,
     layout_id: &str,
-    settings: &str,
+    key: RowKey<'_>,
     appearance: &Appearance,
 ) -> Vec<ResolvedNumber> {
     let sizes = appearance.sizes(&project.rules, project.project.map.kind);
@@ -159,9 +160,7 @@ pub fn resolve(
             let layout = corrections.iter().find(|n| {
                 &n.control == code && n.course.is_none() && n.layout.as_deref() == Some(layout_id)
             });
-            let sheet = corrections
-                .iter()
-                .find(|n| &n.control == code && n.course.as_deref() == Some(settings));
+            let sheet = project.project.number_correction(key, code);
             for (n, l) in [(layout, Level::Layout), (sheet, Level::Sheet)] {
                 if let Some(n) = n {
                     placement = Placement {
@@ -187,38 +186,41 @@ pub fn resolve(
 /// ([`base_changed`]) any placement the course file now gives its control in the courses it applies to: its own
 /// course, or every course printed with its layout ([`layout_for`]). A layout correction stands over several
 /// courses whose file positions may differ, and `base_seen` holds only the one it was made against; so one
-/// course still matching counts as unchanged. One entry per correction. `settings` holds, for each course of
-/// `event` in order, the course whose project rows apply to it
-/// ([`crate::courses::LoadedCourses::settings_name`]), so that a correction of a variation course stands over its
-/// printed variations.
+/// course still matching counts as unchanged. One entry per correction. `rows` holds, for each course of
+/// `event` in order, the project rows that apply to it ([`crate::courses::LoadedCourses::row_key`]), so that a
+/// correction of a variation course stands over its printed variations. A correction for a part stands over the whole
+/// course as well when that prints uncut.
 ///
 /// Both sides are measured from the symbols of the standard, so that a changed setting of the course file does not
 /// count as a moved number.
 pub fn changed_bases(
     project: &LoadedProject,
     event: &FittedEvent,
-    settings: &[&str],
+    rows: &[RowKey<'_>],
 ) -> Vec<Stale> {
-    debug_assert_eq!(settings.len(), event.courses.len());
+    debug_assert_eq!(rows.len(), event.courses.len());
     let sizes = Appearance::default().sizes(&project.rules, project.project.map.kind);
     let mut out = Vec::new();
     for n in &project.project.numbers {
         let Some(seen) = &n.base_seen else { continue };
-        let applies = |name: &str| match (&n.course, &n.layout) {
-            (Some(course), _) => name == course,
-            (None, Some(layout)) => &layout_for(&project.project, name).0.id == layout,
+        let applies = |key: RowKey<'_>| match (n.key(), &n.layout) {
+            (Some(own), _) => {
+                own.course == key.course
+                    && (own.part.is_none() || key.part.is_none() || own.part == key.part)
+            }
+            (None, Some(layout)) => &layout_for(&project.project, key).0.id == layout,
             (None, None) => false,
         };
         let mut applied = event
             .courses
             .iter()
-            .zip(settings)
-            .filter(|(_, name)| applies(name));
-        let unchanged = applied.any(|(c, name)| {
+            .zip(rows)
+            .filter(|(_, key)| applies(**key));
+        let unchanged = applied.any(|(c, key)| {
             labels_styled(
                 c,
                 event,
-                layout_for(&project.project, name)
+                layout_for(&project.project, *key)
                     .0
                     .score_points
                     .label_style(),
@@ -265,6 +267,8 @@ pub enum Conflict {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NumberConflict {
     pub course: String,
+    /// The project rows a correction for this sheet belongs to.
+    pub rows: SheetRows,
     pub control: String,
     pub conflicts: Vec<Conflict>,
     /// The best position the search finds, to enter as a correction. The current position when the search did
@@ -365,7 +369,8 @@ pub struct GapOutOfRange {
 }
 
 /// The course drawn on a sheet, as the obstacles of its numbers: stop symbols (stop index, centre, outer
-/// radius), leg lines (leg index and points) and half the line width, all in page mm.
+/// radius), leg lines (leg index and points) and half the line width, all in page mm. The finish a part shows has the
+/// index after the last stop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CourseShapes {
     pub symbols: Vec<(usize, Pt, f64)>,
@@ -602,8 +607,10 @@ fn target(
 /// (ruling R38). A sheet with hundreds of controls a few millimetres apart would otherwise take minutes.
 pub const MAX_EVALUATIONS_PER_SHEET: usize = 2_000_000;
 
-/// Most candidate evaluations the sheets of one course file may take together: each course sheet gets an equal
-/// share, at most [`MAX_EVALUATIONS_PER_SHEET`] (ruling R38). The share depends only on the course file and the
+/// Most candidate evaluations the sheets of one course file may take together when no course prints in parts: each
+/// course sheet gets an equal share, at most [`MAX_EVALUATIONS_PER_SHEET`] (ruling R38). With parts the total may reach
+/// twice as much, because a whole course keeps the share it would have if no course were cut, and the parts get theirs
+/// on top (`LoadedCourses::number_budget`). The share depends only on the course file and the
 /// variations chosen for it, so a sheet comes out the same in `check`, `export` and `numbers accept`, whatever else
 /// the run draws; `--variant` changes the choice, and with more than 100 printed courses the share with it.
 pub const MAX_EVALUATIONS_PER_FILE: usize = 200_000_000;
@@ -620,7 +627,7 @@ const GRID_MAX_CELLS: usize = 512;
 /// An obstacle whose box spans more cells is checked for every number.
 const GRID_WIDE_CELLS: usize = 64;
 
-/// Places and checks the numbers of `course` on its sheet (spec §5.7). Level 1 numbers are placed by
+/// Places and checks the numbers of `course` on its sheet (spec §5.7), which has the project rows `rows`. Level 1 numbers are placed by
 /// [`placement::best`] in course order, each placed box an obstacle for the next; the others stay where their
 /// level puts them. Then every number is scored among the course, the sheet `elements`, the map and the other
 /// numbers, within the map frame (`page.clip`). A number with an overprint conflict, or covering a point or line
@@ -638,6 +645,7 @@ const GRID_WIDE_CELLS: usize = 64;
 #[allow(clippy::too_many_arguments)]
 pub fn place_on_sheet(
     course: &Course<MapCoord>,
+    rows: &SheetRows,
     event: &FittedEvent,
     resolved: Vec<ResolvedNumber>,
     page: &RenderedPage,
@@ -786,6 +794,7 @@ pub fn place_on_sheet(
             }
             out.conflicts.push(NumberConflict {
                 course: course.name.clone(),
+                rows: rows.clone(),
                 control: r.control.clone(),
                 conflicts: conflicts(&score, course, elements, symbol_code),
                 proposal: proposal.0.into(),
@@ -826,10 +835,13 @@ fn conflicts(
     elements: &[(String, PaperBox)],
     symbol_code: &dyn Fn(u32) -> String,
 ) -> Vec<Conflict> {
+    // The finish a part shows comes after its stops, as in `CourseShapes`.
     let code = |stop: usize| {
         course
             .stops
-            .get(stop)
+            .iter()
+            .chain(shown_finish(course))
+            .nth(stop)
             .map(|s| s.control.clone())
             .unwrap_or_default()
     };

@@ -10,19 +10,20 @@ use freemapper_print::course::fit::{SkipReason, YAxis};
 use freemapper_print::course::{CourseNote, FitNote};
 use freemapper_print::courses::{CorrectionScope, MaskNote, Stale};
 use freemapper_print::numbers::{Conflict, NumberConflict};
+use freemapper_print::parts::{MAX_PARTS_PER_COURSE, MAX_PRINTED_PARTS, PartNote};
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::{MapKind, is_standard};
 use freemapper_print::sheet::{
-    LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason, PlaceholderProblem,
-    SheetNote,
+    LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason, PartMaskRemedy,
+    PlaceholderProblem, SheetNote,
 };
 use freemapper_print::variations::VariationNote;
 
 use crate::errors::{export_error, variation_error_text};
 use crate::text::Texts;
 use crate::words::{
-    code_list, cut_text, footer_content, join_and, kind_word_id, printable, quoted_list,
-    short_decimal, stops_phrase, variation_count,
+    code_list, control_option, course_option, cut_text, footer_content, join_and, kind_word_id,
+    printable, quoted_list, short_decimal, stops_phrase, variation_count,
 };
 use crate::{import_text, ops};
 
@@ -208,16 +209,25 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-description-on-back-page",
             Some(&args!("course" => printable(course))),
         ),
+        SheetNote::PartBackTaken { course } => texts.get(
+            "note-part-back-taken",
+            Some(&args!("course" => printable(course))),
+        ),
         SheetNote::DescriptionCoversElement { course, id } => texts.get(
             "note-description-covers-element",
             Some(&args!("course" => printable(course), "id" => printable(id))),
         ),
-        SheetNote::DescriptionCoversNumber { course, controls } => texts.get(
+        SheetNote::DescriptionCoversNumber {
+            course,
+            controls,
+            back_taken,
+        } => texts.get(
             "note-description-covers-number",
             Some(&args!(
                 "course" => printable(course),
                 "controls" => printable(&controls.join(", ")),
                 "count" => controls.len(),
+                "back" => if *back_taken { "taken" } else { "free" },
             )),
         ),
         SheetNote::ElementCoversCourse { element, controls } => texts.get(
@@ -349,6 +359,19 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-mask-leaves-no-window",
             Some(&args!("course" => printable(course), "mask" => printable(mask))),
         ),
+        SheetNote::PartMaskUncovers {
+            course,
+            controls,
+            remedy,
+        } => texts.get(
+            "note-part-mask-uncovers",
+            Some(&args!(
+                "course" => printable(course),
+                "stops" => stops_phrase(texts, controls, false),
+                "count" => controls.len(),
+                "remedy" => part_mask_remedy(texts, course, remedy),
+            )),
+        ),
         SheetNote::MaskCheckLimited { course } => texts.get(
             "note-mask-check-limited",
             Some(&args!("course" => printable(course))),
@@ -391,7 +414,95 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
         SheetNote::Stale(stale) => stale_line(texts, stale),
         SheetNote::Mask(note) => mask_note_line(texts, note),
         SheetNote::Variation(note) => variation_note_line(texts, note),
+        SheetNote::Part(note) => part_note_line(texts, note),
         SheetNote::Appearance(note) => appearance_note_line(texts, note),
+    }
+}
+
+/// A flag as the catalogs select on it.
+fn yes_no(flag: bool) -> &'static str {
+    if flag { "yes" } else { "no" }
+}
+
+/// What to do about the mask of the part with the printed name `name`.
+fn part_mask_remedy(texts: &Texts, name: &str, remedy: &PartMaskRemedy) -> String {
+    let id = match (remedy.own_mask, remedy.rows.by_name) {
+        (false, true) => "note-part-mask-build",
+        (false, false) => "note-part-mask-row",
+        (true, true) => "note-part-mask-smaller",
+        (true, false) => "note-part-mask-edit",
+    };
+    let option = course_option(texts, name);
+    texts.get(
+        id,
+        Some(&args!(
+            "name" => printable(name),
+            "option" => option.text,
+            "hint" => option.hint,
+            "course" => printable(&remedy.rows.course),
+            "n" => remedy.rows.part.unwrap_or(0),
+            "taken" => yes_no(remedy.rows.taken),
+            "shared" => yes_no(remedy.rows.shared),
+        )),
+    )
+}
+
+/// The message for a note about the parts of a course. No wildcard arm: a new note does not compile until it has a
+/// text.
+pub(crate) fn part_note_line(texts: &Texts, note: &PartNote) -> String {
+    match note {
+        PartNote::TooMany { course, parts } => texts.get(
+            "note-parts-too-many",
+            Some(&args!(
+                "course" => printable(course),
+                "count" => *parts,
+                "max" => MAX_PARTS_PER_COURSE,
+                "max_all" => MAX_PRINTED_PARTS,
+            )),
+        ),
+        PartNote::Parts {
+            course,
+            settings,
+            parts,
+            files,
+        } => texts.get(
+            "note-course-parts",
+            Some(&args!(
+                "course" => printable(course),
+                "count" => *parts,
+                "files" => printable(&files.join(", ")),
+                "row" => printable(settings),
+            )),
+        ),
+        PartNote::FlipPageDiffers {
+            course,
+            front,
+            back,
+        } => texts.get(
+            "note-part-flip-page-differs",
+            Some(&args!("course" => printable(course), "first" => *front, "second" => *back)),
+        ),
+        PartNote::FlipThirdSide { course, part } => texts.get(
+            "note-part-flip-third-side",
+            Some(&args!("course" => printable(course), "n" => *part)),
+        ),
+        PartNote::StaleRow {
+            table,
+            course,
+            part,
+            last,
+            control,
+        } => texts.get(
+            "note-stale-part-row",
+            Some(&args!(
+                "table" => table.to_string(),
+                "course" => printable(course),
+                "n" => *part,
+                "last" => last.unwrap_or(0),
+                "row" => if control.is_some() { "control" } else { "plain" },
+                "control" => printable(control.as_deref().unwrap_or_default()),
+            )),
+        ),
     }
 }
 
@@ -469,11 +580,14 @@ pub(crate) fn variation_note_line(texts: &Texts, note: &VariationNote) -> String
             codes,
         } => {
             let (count, saturated) = variation_count(*count);
+            let option = course_option(texts, course);
             if codes.is_empty() {
                 texts.get(
                     "note-course-variations-many",
                     Some(&args!(
                         "course" => printable(course),
+                        "option" => option.text,
+                        "hint" => option.hint,
                         "count" => count,
                         "saturated" => saturated,
                     )),
@@ -483,6 +597,8 @@ pub(crate) fn variation_note_line(texts: &Texts, note: &VariationNote) -> String
                     "note-course-variations",
                     Some(&args!(
                         "course" => printable(course),
+                        "option" => option.text,
+                        "hint" => option.hint,
                         "count" => count,
                         "codes" => code_list(codes),
                     )),
@@ -622,13 +738,22 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
             ),
         })
         .collect();
+    let rows = &c.rows;
     if !c.searched {
         return texts.get(
-            "note-number-conflict-unsearched",
+            if rows.by_name {
+                "note-number-conflict-unsearched"
+            } else {
+                "note-number-conflict-unsearched-row"
+            },
             Some(&args!(
                 "course" => printable(&c.course),
                 "control" => printable(&c.control),
                 "conflicts" => parts.join(", "),
+                "base" => printable(&rows.course),
+                "n" => rows.part.unwrap_or(0),
+                "taken" => yes_no(rows.taken),
+                "shared" => yes_no(rows.shared),
             )),
         );
     }
@@ -643,13 +768,37 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
             "gap" => short_decimal(texts, c.proposal.gap_mm, 2),
         )),
     );
+    if !rows.by_name {
+        return texts.get(
+            "note-number-conflict-row",
+            Some(&args!(
+                "course" => printable(&c.course),
+                "control" => printable(&c.control),
+                "conflicts" => parts.join(", "),
+                "proposal" => proposal,
+                "base" => printable(&rows.course),
+                "n" => rows.part.unwrap_or(0),
+                "taken" => yes_no(rows.taken),
+                "shared" => yes_no(rows.shared),
+                // As the project file writes them, with a point in every language.
+                "direction" => format!("{:.1}", c.proposal.direction),
+                "gap" => format!("{:.2}", c.proposal.gap_mm),
+            )),
+        );
+    }
+    let course = course_option(texts, &c.course);
+    let control = control_option(texts, &c.control);
     texts.get(
         "note-number-conflict",
         Some(&args!(
+            "option" => format!("{} {}", course.text, control.text),
+            "hint" => course.hint + &control.hint,
             "course" => printable(&c.course),
             "control" => printable(&c.control),
             "conflicts" => parts.join(", "),
             "proposal" => proposal,
+            "base" => printable(&rows.course),
+            "shared" => yes_no(rows.shared),
         )),
     )
 }
@@ -744,6 +893,10 @@ pub(crate) fn stale_line(texts: &Texts, stale: &Stale) -> String {
                 CorrectionScope::Course(c) => {
                     texts.get("stale-scope-course", Some(&args!("name" => printable(c))))
                 }
+                CorrectionScope::Part { course, part } => texts.get(
+                    "stale-scope-part",
+                    Some(&args!("name" => printable(course), "n" => *part)),
+                ),
             };
             texts.get(
                 "note-stale-correction",

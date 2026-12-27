@@ -17,10 +17,12 @@ use crate::scale::MapKind;
 pub use toml::value::Date;
 
 mod edit;
+mod parts;
 pub use edit::{
     Additions, Change, check_additions, set_assignment, set_description_placement, set_element,
     set_layout, set_sources_courses, try_description_placement,
 };
+pub use parts::{CorrectedTwice, PartRowProblem, RowKey};
 
 /// The only format version this program reads and writes.
 pub const FORMAT: u32 = 1;
@@ -80,21 +82,15 @@ pub struct Project {
     pub description_placements: Vec<DescriptionPlacement>,
 }
 
-impl Project {
-    /// The placement row of `course`, if the file has one (also for a course the course file no longer has).
-    pub fn description_placement(&self, course: &str) -> Option<&DescriptionPlacement> {
-        self.description_placements
-            .iter()
-            .find(|d| d.course == course)
-    }
-}
-
 /// Where the control description of one course goes and what happens when no spot is found. The entry stays in the
 /// file when the course file no longer has the course (stale data, ADR 0025).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DescriptionPlacement {
     pub course: String,
+    /// The part of the course this row is for, from 1; without it the row is the course's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
     #[serde(default)]
     pub at: DescriptionAt,
     /// What `auto` does when it finds no free spot; a fixed `at` never falls back.
@@ -211,10 +207,23 @@ pub const MAX_DESCRIPTION_CELL_MM: f64 = 10.0;
 #[serde(deny_unknown_fields)]
 pub struct Assignment {
     pub course: String,
+    /// The part of the course this row is for, from 1; without it the row is the course's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
     pub layout: String,
     /// The id of a `[[masks]]` entry, or `whiteout-<n>` for a white-out of the course file (ADR 0045).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask: Option<String>,
+    /// The part prints without a `[[masks]]` entry although the course's row names one. Only on the row of a part.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub no_mask: bool,
+    /// Whether a course with map exchanges prints one sheet per part; `false` prints it whole on one sheet. Only
+    /// on the row of the course, and written only when `false`.
+    #[serde(
+        default = "default_true",
+        skip_serializing_if = "std::clone::Clone::clone"
+    )]
+    pub split: bool,
     /// The variation letters (or codes) of the course's fork or loop that this row prints, in order. Empty: the
     /// course prints as before. Codes are checked against the course file at load time, not here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -231,6 +240,9 @@ pub struct NumberCorrection {
     pub layout: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub course: Option<String>,
+    /// The part of `course` this row is for, from 1; without it the row is the course's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
     /// Degrees, 0 is east, counter-clockwise; normalised to [0, 360) when the file is read.
     pub direction: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -319,6 +331,10 @@ impl CourseAppearance {
 
 fn default_true() -> bool {
     true
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl Sources {
@@ -688,19 +704,29 @@ pub enum ProjectError {
          is always printed; remove \"base\" from hide_parts"
     )]
     BasePartHidden { file: String, field: String },
+    /// A key about the parts of a course has a wrong value or stands on the wrong row. Its own variant, so that the
+    /// program can say it in the user's language.
+    #[error("{file}: field `{field}`: {problem}")]
+    PartRow {
+        file: String,
+        field: String,
+        problem: PartRowProblem,
+    },
     #[error("{file}: field `sources.map`: the map file {map} does not exist")]
     MissingMap { file: String, map: String },
     #[error("{file}: field `layouts`: the project needs at least one layout")]
     NoLayout { file: String },
     #[error("{file} exists already; it was not overwritten")]
     Exists { file: String },
-    /// [`append_mask`] for a course whose assignment names another mask.
+    /// [`append_mask`] for a course, or a part of one, whose own assignment names another mask.
     #[error(
-        "{file}: the assignment of course \"{course}\" names the mask \"{mask}\" already; change it in the file"
+        "{file}: the assignment of {} names the mask \"{mask}\" already; change it in the file",
+        RowKey { course, part: *part }
     )]
     CourseHasMask {
         file: String,
         course: String,
+        part: Option<u32>,
         mask: String,
     },
     /// [`append_mask`] found the course's assignment, but not as a `[[assignments]]` table of its own; or, for a
@@ -709,19 +735,22 @@ pub enum ProjectError {
         "{file}: {}",
         if *new {
             format!(
-                "the assignments are not written as tables [[assignments]], so none can be added for course \
-                 \"{course}\"; add an assignment with mask = \"{mask}\" by hand"
+                "the assignments are not written as tables [[assignments]], so none can be added for {}; \
+                 add an assignment with mask = \"{mask}\" by hand",
+                RowKey { course, part: *part }
             )
         } else {
             format!(
-                "the assignment of course \"{course}\" is not written as a table [[assignments]] of its own, so \
-                 the mask cannot be added to it; add mask = \"{mask}\" to it by hand"
+                "the assignment of {} is not written as a table [[assignments]] of its own, so \
+                 the mask cannot be added to it; add mask = \"{mask}\" to it by hand",
+                RowKey { course, part: *part }
             )
         }
     )]
     AssignmentNotEditable {
         file: String,
         course: String,
+        part: Option<u32>,
         mask: String,
         /// The course has no assignment yet, and the file's assignments are not written as tables a new one
         /// could join.
@@ -756,10 +785,10 @@ pub enum EditTarget {
     LayoutElements(String),
     /// The `[[shared]]` tables.
     SharedElements,
-    /// The `[[assignments]]` table of the course with this name.
-    Assignment(String),
-    /// The `[[description_placements]]` table of the course with this name.
-    DescriptionPlacement(String),
+    /// The `[[assignments]]` table of the course, or of its part `part`.
+    Assignment { course: String, part: Option<u32> },
+    /// The `[[description_placements]]` table of the course, or of its part `part`.
+    DescriptionPlacement { course: String, part: Option<u32> },
     /// The `courses` key of the `[sources]` table.
     SourcesCourses,
 }
@@ -782,21 +811,29 @@ impl std::fmt::Display for EditTarget {
                 "the shared elements are not written as tables [[shared]] of their own, so the program cannot \
                  change them; change them by hand"
             ),
-            EditTarget::Assignment(course) => write!(
+            EditTarget::Assignment { course, part } => write!(
                 f,
-                "the assignment of course \"{course}\" is not written as a table [[assignments]] of its own, so \
-                 the program cannot change it; change it by hand"
+                "the assignment of {} is not written as a table [[assignments]] of its own, so \
+                 the program cannot change it; change it by hand",
+                RowKey {
+                    course,
+                    part: *part
+                }
             ),
             EditTarget::SourcesCourses => write!(
                 f,
                 "the sources are not written as a table [sources] of their own, so the program cannot add the \
                  course file; add `courses` by hand"
             ),
-            EditTarget::DescriptionPlacement(course) => write!(
+            EditTarget::DescriptionPlacement { course, part } => write!(
                 f,
-                "the placement row of course \"{course}\" is not written as a table \
+                "the placement row of {} is not written as a table \
                  [[description_placements]] of its own (the rows may be a list in square brackets), so the \
-                 program cannot change it; change it by hand"
+                 program cannot change it; change it by hand",
+                RowKey {
+                    course,
+                    part: *part
+                }
             ),
         }
     }
@@ -934,6 +971,15 @@ fn with_line(err: ProjectError, text: &str) -> ProjectError {
         ProjectError::BasePartHidden { file, field } => ProjectError::BasePartHidden {
             file: located(file, &field),
             field,
+        },
+        ProjectError::PartRow {
+            file,
+            field,
+            problem,
+        } => ProjectError::PartRow {
+            file: located(file, &field),
+            field,
+            problem,
         },
         ProjectError::MissingMap { file, map } => ProjectError::MissingMap {
             file: located(file, "sources.map"),
@@ -1177,7 +1223,7 @@ fn mask_field(i: usize, e: &crate::mask::MaskError) -> String {
     field
 }
 
-/// Course assignments and number corrections: known layouts, no two entries for one course, values in
+/// Course assignments and number corrections: known layouts, no two entries for one course or part, values in
 /// range. Course names and controls are checked against the course file at load time, not here.
 fn check_courses(
     file: &str,
@@ -1207,7 +1253,7 @@ fn check_courses(
             ids.join(", ")
         )
     };
-    let mut courses = HashSet::new();
+    let mut rows = HashSet::new();
     for (i, a) in p.assignments.iter().enumerate() {
         non_empty(file, format!("assignments[{i}].course"), &a.course)?;
         for (j, code) in a.variations.iter().enumerate() {
@@ -1240,13 +1286,9 @@ fn check_courses(
             };
             return Err(invalid(file, format!("assignments[{i}].mask"), &message));
         }
-        if !courses.insert(a.course.as_str()) {
-            return Err(ProjectError::DuplicateId {
-                file: file.to_string(),
-                field: format!("assignments[{i}].course"),
-                id: a.course.clone(),
-            });
-        }
+        let at = format!("assignments[{i}]");
+        parts::check_assignment(file, &at, a)?;
+        parts::check_row_key(file, &at, a.key(), &mut rows)?;
     }
     let mut corrections = HashSet::new();
     for (i, n) in p.numbers.iter().enumerate() {
@@ -1273,13 +1315,10 @@ fn check_courses(
             (None, Some(c)) => non_empty(file, at("course"), c)?,
             _ => {}
         }
-        let scope = (n.control.as_str(), n.layout.as_deref(), n.course.as_deref());
+        parts::check_correction(file, &format!("numbers[{i}]"), n)?;
+        let scope = (n.control.as_str(), n.layout.as_deref(), n.key());
         if !corrections.insert(scope) {
-            return Err(ProjectError::DuplicateId {
-                file: file.to_string(),
-                field: format!("numbers[{i}].control"),
-                id: n.control.clone(),
-            });
+            return Err(parts::correction_twice(file, &format!("numbers[{i}]"), n));
         }
         if !n.direction.is_finite() {
             return Err(invalid(file, at("direction"), "must be a finite number"));
@@ -1304,8 +1343,8 @@ fn check_courses(
     check_description_placements(file, p)
 }
 
-/// The rows of `description_placements` and `[print] min_cell_mm`: one row per course, sizes in range, and no
-/// minimum above the size a row starts from.
+/// The rows of `description_placements` and `[print] min_cell_mm`: one row per course or part, sizes in range,
+/// and no minimum above the size a row starts from.
 fn check_description_placements(file: &str, p: &Project) -> Result<(), ProjectError> {
     let min = p.print.min_cell_mm;
     if let Some(m) = min
@@ -1319,17 +1358,12 @@ fn check_description_placements(file: &str, p: &Project) -> Result<(), ProjectEr
             ),
         ));
     }
-    let mut courses = HashSet::new();
+    let mut rows = HashSet::new();
     for (i, d) in p.description_placements.iter().enumerate() {
         let at = |k: &str| format!("description_placements[{i}].{k}");
         non_empty(file, at("course"), &d.course)?;
-        if !courses.insert(d.course.as_str()) {
-            return Err(ProjectError::DuplicateId {
-                file: file.to_string(),
-                field: at("course"),
-                id: d.course.clone(),
-            });
-        }
+        let row = format!("description_placements[{i}]");
+        parts::check_row_key(file, &row, d.key(), &mut rows)?;
         if let Some(c) = d.cell_mm {
             if !(c.is_finite() && (MIN_DESCRIPTION_CELL_MM..=MAX_DESCRIPTION_CELL_MM).contains(&c))
             {
@@ -1348,8 +1382,9 @@ fn check_description_placements(file: &str, p: &Project) -> Result<(), ProjectEr
                     file,
                     "print.min_cell_mm".into(),
                     &format!(
-                        "is {m} mm, more than {c} mm, the `cell_mm` of the placement of course `{}`; lower \
+                        "is {m} mm, more than {c} mm, the `cell_mm` of the placement of {}course `{}`; lower \
                          `min_cell_mm` or raise `cell_mm`",
+                        d.part.map(|n| format!("part {n} of ")).unwrap_or_default(),
                         d.course
                     ),
                 ));
@@ -2059,15 +2094,16 @@ fn rewrite(
 /// read back as written, the old content is put back and the error returned. `comment` (when not empty) goes above
 /// the table as `#` lines. Points are written as they are; generated masks round them to 0.001 mm.
 ///
-/// With `assign` = (course, layout) the course prints with the mask: its `[[assignments]]` table gets a line
-/// `mask = "<id>"` after its header, or, without an assignment, a new table with `layout` follows the mask. Refused
-/// before anything is written: an id the file has already ([`ProjectError::DuplicateId`]), a course whose
-/// assignment names another mask ([`ProjectError::CourseHasMask`]), and an assignment not written as a table of its
-/// own ([`ProjectError::AssignmentNotEditable`]).
+/// With `assign` = (key, layout) the course or part prints with the mask: its own `[[assignments]]` table gets a line
+/// `mask = "<id>"` after its header, or, without one, a new table with `layout` follows the mask. For a part the
+/// caller gives the layout it prints on now, which without a row of its own is the course's. Refused before anything
+/// is written: an id the file has already ([`ProjectError::DuplicateId`]), an own assignment that names another mask
+/// ([`ProjectError::CourseHasMask`]) or says `no_mask` ([`ProjectError::PartRow`]), and an assignment not written as a
+/// table of its own ([`ProjectError::AssignmentNotEditable`]).
 pub fn append_mask(
     path: &Path,
     mask: &Mask,
-    assign: Option<(&str, &str)>,
+    assign: Option<(RowKey<'_>, &str)>,
     comment: &str,
 ) -> Result<LoadedProject, ProjectError> {
     let file = path.display().to_string();
@@ -2091,21 +2127,32 @@ pub fn append_mask(
         tables.push_str(&comment_lines(comment));
     }
     tables.push_str(&mask_table(mask)?);
-    if let Some((course, layout)) = assign {
-        match expected.assignments.iter().position(|a| a.course == course) {
+    if let Some((key, layout)) = assign {
+        let RowKey { course, part } = key;
+        match expected.assignments.iter().position(|a| a.key() == key) {
             Some(i) => match &expected.assignments[i].mask {
                 Some(m) if *m == mask.id => {}
                 Some(m) => {
                     return Err(ProjectError::CourseHasMask {
                         file,
                         course: course.into(),
+                        part,
                         mask: m.clone(),
                     });
+                }
+                None if expected.assignments[i].no_mask => {
+                    let err = ProjectError::PartRow {
+                        file,
+                        field: format!("assignments[{i}].no_mask"),
+                        problem: PartRowProblem::NoMaskWithMask,
+                    };
+                    return Err(with_line(err, &String::from_utf8_lossy(&old)));
                 }
                 None => {
                     let not_editable = || ProjectError::AssignmentNotEditable {
                         file: file.clone(),
                         course: course.into(),
+                        part,
                         mask: mask.id.clone(),
                         new: false,
                     };
@@ -2128,14 +2175,18 @@ pub fn append_mask(
                     return Err(ProjectError::AssignmentNotEditable {
                         file,
                         course: course.into(),
+                        part,
                         mask: mask.id.clone(),
                         new: true,
                     });
                 }
                 let a = Assignment {
                     course: course.into(),
+                    part,
                     layout: layout.into(),
                     mask: Some(mask.id.clone()),
+                    no_mask: false,
+                    split: true,
                     variations: Vec::new(),
                 };
                 #[derive(Serialize)]
@@ -2809,6 +2860,9 @@ mod tests {
             course: "A".into(),
             layout: "a".into(),
             mask: None,
+            no_mask: false,
+            split: true,
+            part: None,
             variations: Vec::new(),
         };
         let text = toml::to_string(&a).unwrap();
@@ -3052,11 +3106,11 @@ mod tests {
         let (_d, path) = temp_project(&placement_project("", PLACEMENT_ROWS));
         let p = load(&path).unwrap().project;
         assert_eq!(p.description_placements.len(), 2);
-        let a = p.description_placement("A").unwrap();
+        let a = p.description_placement(RowKey::whole("A")).unwrap();
         assert_eq!(a.at, DescriptionAt::Auto);
         assert_eq!(a.fallback, DescriptionFallback::Omit);
         assert_eq!(a.cell_mm, None);
-        let b = p.description_placement("B").unwrap();
+        let b = p.description_placement(RowKey::whole("B")).unwrap();
         assert_eq!(
             b.at,
             DescriptionAt::Fixed(Anchor {
@@ -3067,7 +3121,7 @@ mod tests {
         );
         assert_eq!(b.fallback, DescriptionFallback::Warn);
         assert_eq!(b.cell_mm, Some(5.5));
-        assert!(p.description_placement("C").is_none());
+        assert!(p.description_placement(RowKey::whole("C")).is_none());
         let written = toml::to_string(&p).unwrap();
         assert!(written.ends_with(PLACEMENT_ROWS), "{written}");
         // A row with only a course takes the defaults.
@@ -3204,7 +3258,9 @@ mod tests {
         ));
         let p = load(&path).unwrap().project;
         assert_eq!(
-            p.description_placement("Gone").unwrap().fallback,
+            p.description_placement(RowKey::whole("Gone"))
+                .unwrap()
+                .fallback,
             DescriptionFallback::Back
         );
     }
@@ -3487,12 +3543,16 @@ mod tests {
                 course: "Men".into(),
                 layout: "a4".into(),
                 mask: Some("window 3-5".into()),
+                no_mask: false,
+                split: true,
+                part: None,
                 variations: Vec::new(),
             }],
             numbers: vec![NumberCorrection {
                 control: "31".into(),
                 layout: None,
                 course: Some("Men".into()),
+                part: None,
                 direction: 45.0,
                 gap_mm: Some(1.5),
                 base_seen: Some(NumberPlacement {
@@ -4004,6 +4064,7 @@ mod tests {
                 symbol_factor: 1.0,
                 non_standard_scale: false,
                 overflow_mm: None,
+                orientation_overflow: None,
                 skipped_objects: 0,
                 unknown_type_objects: 0,
                 truncated_objects: 0,
@@ -4225,6 +4286,7 @@ mod tests {
             control: "31".into(),
             layout: Some("a4".into()),
             course: None,
+            part: None,
             direction,
             gap_mm: Some(0.5),
             base_seen: Some(NumberPlacement {
@@ -4369,7 +4431,7 @@ mod tests {
         let lp = append_mask(
             &path,
             &small_mask("w"),
-            Some(("A", "other")),
+            Some((RowKey::whole("A"), "other")),
             "made by\na test",
         )
         .unwrap();
@@ -4392,7 +4454,13 @@ mod tests {
             ("a4", Some("w"))
         );
         // A course without an assignment gets a new table after the mask.
-        let lp = append_mask(&path, &small_mask("v"), Some(("B", "a4")), "").unwrap();
+        let lp = append_mask(
+            &path,
+            &small_mask("v"),
+            Some((RowKey::whole("B"), "a4")),
+            "",
+        )
+        .unwrap();
         let newer = std::fs::read_to_string(&path).unwrap();
         assert!(newer.starts_with(&new), "{newer}");
         assert_eq!(
@@ -4401,6 +4469,9 @@ mod tests {
                 course: "B".into(),
                 layout: "a4".into(),
                 mask: Some("v".into()),
+                no_mask: false,
+                split: true,
+                part: None,
                 variations: Vec::new(),
             }
         );
@@ -4415,7 +4486,13 @@ mod tests {
     fn append_mask_refuses_before_writing() {
         let old = format!("{HEAD}{ASSIGNED}");
         let (_dir, path) = temp_project(&old);
-        append_mask(&path, &small_mask("w"), Some(("A", "a4")), "").unwrap();
+        append_mask(
+            &path,
+            &small_mask("w"),
+            Some((RowKey::whole("A"), "a4")),
+            "",
+        )
+        .unwrap();
         let done = std::fs::read_to_string(&path).unwrap();
         // The id once only.
         let err = append_mask(&path, &small_mask("w"), None, "").unwrap_err();
@@ -4424,7 +4501,13 @@ mod tests {
             "{err}"
         );
         // A second mask for A.
-        let err = append_mask(&path, &small_mask("v"), Some(("A", "a4")), "").unwrap_err();
+        let err = append_mask(
+            &path,
+            &small_mask("v"),
+            Some((RowKey::whole("A"), "a4")),
+            "",
+        )
+        .unwrap_err();
         assert!(
             matches!(err, ProjectError::CourseHasMask { ref mask, .. } if mask == "w"),
             "{err}"
@@ -4435,14 +4518,26 @@ mod tests {
             "assignments = [{{ course = \"A\", layout = \"a4\" }}]\n{HEAD}[[layouts]]\nid = \"a4\"\n"
         );
         std::fs::write(&path, &inline).unwrap();
-        let err = append_mask(&path, &small_mask("w"), Some(("A", "a4")), "").unwrap_err();
+        let err = append_mask(
+            &path,
+            &small_mask("w"),
+            Some((RowKey::whole("A"), "a4")),
+            "",
+        )
+        .unwrap_err();
         assert!(
             matches!(err, ProjectError::AssignmentNotEditable { .. }),
             "{err}"
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), inline);
         // A course without an assignment next to inline assignments: refused the same way, not as a load failure.
-        let err = append_mask(&path, &small_mask("w"), Some(("B", "a4")), "").unwrap_err();
+        let err = append_mask(
+            &path,
+            &small_mask("w"),
+            Some((RowKey::whole("B"), "a4")),
+            "",
+        )
+        .unwrap_err();
         assert!(
             matches!(err, ProjectError::AssignmentNotEditable { new: true, ref course, .. } if course == "B"),
             "{err}"
@@ -4451,7 +4546,13 @@ mod tests {
         // An empty inline array as well.
         let empty = format!("assignments = []\n{HEAD}[[layouts]]\nid = \"a4\"\n");
         std::fs::write(&path, &empty).unwrap();
-        let err = append_mask(&path, &small_mask("w"), Some(("B", "a4")), "").unwrap_err();
+        let err = append_mask(
+            &path,
+            &small_mask("w"),
+            Some((RowKey::whole("B"), "a4")),
+            "",
+        )
+        .unwrap_err();
         assert!(
             matches!(err, ProjectError::AssignmentNotEditable { new: true, .. }),
             "{err}"
@@ -4506,7 +4607,13 @@ mod tests {
     fn append_mask_follows_crlf() {
         let text = format!("{HEAD}{ASSIGNED}\n").replace('\n', "\r\n");
         let (_dir, path) = temp_project(&text);
-        append_mask(&path, &small_mask("w"), Some(("A", "a4")), "c").unwrap();
+        append_mask(
+            &path,
+            &small_mask("w"),
+            Some((RowKey::whole("A"), "a4")),
+            "c",
+        )
+        .unwrap();
         let new = std::fs::read(&path).unwrap();
         let lone = new.windows(2).any(|w| w[1] == b'\n' && w[0] != b'\r');
         assert!(!lone, "{:?}", String::from_utf8_lossy(&new));

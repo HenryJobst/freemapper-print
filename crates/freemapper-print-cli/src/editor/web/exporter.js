@@ -4,6 +4,7 @@
 import { get, post } from "../suite/api.js";
 import { t } from "../suite/texts.js";
 import { say } from "../suite/status.js";
+import { labelOf } from "./keys.js";
 import { noteItem } from "./notes.js";
 
 const FOLDER_KEY = "freemapper-print.export-dir";
@@ -184,7 +185,10 @@ export async function check(notices) {
   };
   add(t("editor-check-map-file"), data.map_file ?? []);
   add(t("editor-check-file"), data.course_file ?? []);
-  for (const sheet of [...data.courses, ...data.layouts]) add(sheet.course ?? sheet.layout, sheet.notes);
+  // Named as in the selects; the check does not say which variation a sheet is.
+  const sheets = data.courses.map((s) => ({ name: s.course ?? s.layout, key: { course: s.base_course ?? s.course, part: s.part }, notes: s.notes }));
+  for (const sheet of sheets) add(labelOf(sheets, sheet), sheet.notes);
+  for (const sheet of data.layouts) add(sheet.layout, sheet.notes);
   notices.replaceChildren(summary, list);
   say(data.needs_attention ? "editor-check-attention" : "editor-check-clear");
   return null;

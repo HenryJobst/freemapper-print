@@ -44,6 +44,8 @@ pub(super) struct CourseTextValues {
     /// The course, for a printed variation without its code.
     pub course_name: String,
     pub variation: String,
+    /// The number of the part; empty for a whole course.
+    pub part: String,
     pub length_km: String,
     pub climb_m: String,
     pub class_list: String,
@@ -85,16 +87,18 @@ impl CourseTextValues {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default()
         };
-        let base = courses.settings_name(&course.name);
+        let base = courses.row_key(course).course;
+        let part = course.part.as_ref();
+        let uncut = part.map_or(&course.name, |p| &p.course);
         let sources = &project.project.sources;
         CourseTextValues {
             event_title: one_line(&courses.event.source.event_name),
             course_name: base.to_string(),
-            variation: course
-                .name
+            variation: uncut
                 .strip_prefix(base)
                 .map(|code| code.trim_start().to_string())
                 .unwrap_or_default(),
+            part: part.map(|p| p.number.to_string()).unwrap_or_default(),
             length_km: header.length_km.clone(),
             climb_m: header.climb_m.clone(),
             class_list: one_line(&course.secondary_title),
@@ -118,8 +122,7 @@ impl CourseTextValues {
             "CourseClimb" => needed(&self.climb_m),
             "ClassList" => needed(&self.class_list),
             "PrintScale" => Filling::Value(&self.print_scale),
-            // A sheet always shows the whole course.
-            "CoursePart" => Filling::Value(""),
+            "CoursePart" => Filling::Value(&self.part),
             "FileName" => Filling::Value(&self.file_name),
             "MapFileName" => Filling::Value(&self.map_file_name),
             "RelayTeam" => Filling::Noted("--", PlaceholderProblem::Relay),
@@ -204,11 +207,13 @@ fn placeholder_name(after: &str) -> Option<&str> {
     (end > 0 && after[end..].starts_with(')')).then(|| &after[..end])
 }
 
-/// `event` with the placeholders of the texts on the sheet of `course` filled, and what could not be filled. A
-/// value is not searched for placeholders again. Without a placeholder the event is not copied.
+/// `event` with the placeholders of the texts on the sheet of `course` filled, and what could not be filled. The texts
+/// are those that apply to `filter`, the course's [`Course::filter_name`]. A value is not searched for placeholders
+/// again. Without a placeholder the event is not copied.
 pub(super) fn fill_course_texts<'a>(
     event: &'a FittedEvent,
     course: &str,
+    filter: &str,
     values: &CourseTextValues,
 ) -> (Cow<'a, FittedEvent>, Vec<SheetNote>) {
     let mut event = Cow::Borrowed(event);
@@ -216,7 +221,7 @@ pub(super) fn fill_course_texts<'a>(
     for i in 0..event.specials.len() {
         let filled = match &event.specials[i] {
             Special::Text { text, courses, .. }
-                if text.contains(OPEN) && applies(courses, course) =>
+                if text.contains(OPEN) && applies(courses, filter) =>
             {
                 tally.fill(text, values)
             }
@@ -250,6 +255,7 @@ mod tests {
             event_title: "Stadt-OL".into(),
             course_name: "Gabel".into(),
             variation: "AB".into(),
+            part: "2".into(),
             length_km: "3,4".into(),
             climb_m: "85".into(),
             class_list: "D21 H21".into(),
@@ -302,7 +308,7 @@ mod tests {
         values: &CourseTextValues,
     ) -> (String, Vec<(PlaceholderProblem, String)>) {
         let e = event(&[(text, CourseFilter::All)]);
-        let (e, notes) = fill_course_texts(&e, "Gabel AB", values);
+        let (e, notes) = fill_course_texts(&e, "Gabel AB", "Gabel AB", values);
         let notes = notes
             .into_iter()
             .map(|n| match n {
@@ -330,7 +336,7 @@ mod tests {
             ("CourseClimb", "85"),
             ("ClassList", "D21 H21"),
             ("PrintScale", "1:4000"),
-            ("CoursePart", ""),
+            ("CoursePart", "2"),
             ("FileName", "bahnen.ppen"),
             ("MapFileName", "karte.omap"),
         ] {
@@ -404,7 +410,7 @@ mod tests {
             ("$(Foo) $(CourseName)", only("Kurz")),
             ("$(CourseName)", only("Gabel AB")),
         ]);
-        let (e, notes) = fill_course_texts(&e, "Gabel AB", &values());
+        let (e, notes) = fill_course_texts(&e, "Gabel AB", "Gabel AB", &values());
         assert_eq!(texts(&e), ["$(Foo) $(CourseName)", "Gabel"]);
         assert!(notes.is_empty(), "{notes:?}");
     }
@@ -412,7 +418,7 @@ mod tests {
     #[test]
     fn nothing_is_copied_without_a_placeholder() {
         let e = event(&[("Wasser 5 $", CourseFilter::All)]);
-        let (same, _) = fill_course_texts(&e, "Kurz", &values());
+        let (same, _) = fill_course_texts(&e, "Kurz", "Kurz", &values());
         assert!(matches!(same, Cow::Borrowed(_)));
     }
 
@@ -422,7 +428,7 @@ mod tests {
         v.event_title = "x".repeat(200);
         let many = "$(EventTitle)".repeat(10_000);
         let e = event(&[(&many, CourseFilter::All), (&many, CourseFilter::All)]);
-        let (e, _) = fill_course_texts(&e, "Kurz", &v);
+        let (e, _) = fill_course_texts(&e, "Kurz", "Kurz", &v);
         let all: usize = texts(&e).iter().map(|t| t.len()).sum();
         assert!(all <= 2 * many.len() + MAX_INSERTED_BYTES, "{all}");
         assert!(texts(&e)[1].ends_with("$(EventTitle)"));

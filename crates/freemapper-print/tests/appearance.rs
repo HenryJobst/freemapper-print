@@ -254,7 +254,7 @@ fn settings_do_not_make_a_number_correction_stale() {
         &plain.courses.event,
         &plain.project,
         "a4",
-        &course.name,
+        project::RowKey::whole(&course.name),
         &Default::default(),
     )
     .into_iter()

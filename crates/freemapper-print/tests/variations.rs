@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use freemapper_print::course::fit::FitOptions;
 use freemapper_print::course::{
-    Course, CourseFilter, CourseNote, fit, read_ppen, read_ppen_with_variations,
+    Course, CourseFilter, CourseNote, CoursePart, fit, read_ppen, read_ppen_with_variations,
 };
 use freemapper_print::courses::{
     CorrectionScope, CourseFile, LoadedCourses, MaskNote, RowTable, Stale, fit_course_file,
@@ -216,10 +216,14 @@ fn project_choice_expands_in_order_at_the_course_position() {
     let b = &loaded.event.courses[1];
     assert_eq!(b.family.as_deref(), Some("Gabel"));
     assert_eq!(chosen(&loaded, "Gabel"), strings(&["B", "A"]));
-    assert_eq!(loaded.settings_name("Gabel B"), "Gabel");
-    assert_eq!(loaded.settings_name("Gabel A"), "Gabel");
-    assert_eq!(loaded.settings_name("Kurz"), "Kurz");
-    assert_eq!(loaded.settings_name("Gabel C"), "Gabel C");
+    assert_eq!(base(&loaded, "Gabel B"), "Gabel");
+    assert_eq!(base(&loaded, "Gabel A"), "Gabel");
+    assert_eq!(base(&loaded, "Kurz"), "Kurz");
+    let unchosen = Course {
+        name: "Gabel C".into(),
+        ..loaded.event.courses[1].clone()
+    };
+    assert_eq!(loaded.row_key(&unchosen).course, "Gabel C");
     assert!(
         !loaded
             .notes
@@ -438,8 +442,8 @@ fn plain_course_named_like_a_variation_wins_and_the_clash_is_an_error() {
     );
     assert!(names(&loaded).contains(&"Gabel B"));
     // The plain course keeps its own rows.
-    assert_eq!(loaded.settings_name("Gabel A"), "Gabel A");
-    assert_eq!(loaded.settings_name("Gabel B"), "Gabel");
+    assert_eq!(base(&loaded, "Gabel A"), "Gabel A");
+    assert_eq!(base(&loaded, "Gabel B"), "Gabel");
     assert_eq!(chosen(&loaded, "Gabel"), strings(&["B"]));
 }
 
@@ -858,6 +862,11 @@ fn load_all(path: &Path) -> (project::LoadedProject, MapDocument, LoadedCourses)
     (lp, map, courses)
 }
 
+/// The course whose project rows the printed course `name` takes.
+fn base(loaded: &LoadedCourses, name: &str) -> String {
+    loaded.row_key(event_course(loaded, name)).course.to_owned()
+}
+
 fn event_course<'a>(courses: &'a LoadedCourses, name: &str) -> &'a Course<MapCoord> {
     courses
         .event
@@ -986,6 +995,8 @@ fn plain_courses_render_the_same_through_the_variation_loader() {
             mask_notes: new.mask_notes.clone(),
             variations: Vec::new(),
             variation_notes: Vec::new(),
+            split: Vec::new(),
+            part_notes: Vec::new(),
             looks: new.looks.clone(),
             appearance: new.appearance.clone(),
             appearance_notes: new.appearance_notes.clone(),
@@ -1106,7 +1117,7 @@ fn variation_sheet_takes_the_base_rows() {
         &courses_v.event,
         &lp,
         "a3-4000",
-        courses_v.settings_name("Gabel A"),
+        courses_v.row_key(event_course(&courses_v, "Gabel A")),
         &Default::default(),
     );
     let n32 = resolved.iter().find(|n| n.control == "32").unwrap();
@@ -1124,7 +1135,7 @@ fn a_base_correction_with_base_seen_is_unchanged_for_its_variations() {
         &courses.event,
         &lp,
         "a4",
-        "Gabel",
+        project::RowKey::whole("Gabel"),
         &Default::default(),
     )
     .into_iter()
@@ -1429,4 +1440,34 @@ fn placeholders_of_purple_pen_texts_are_filled_per_sheet() {
     assert_eq!(cells[..3], ["Stadt OL", "Kurz", ""]);
     assert_eq!(cells[5], "D21 H21");
     assert_eq!(notes[1], "NoValue: $(CourseClimb)");
+}
+
+#[test]
+fn a_part_of_a_variation_takes_the_rows_of_the_variation_course() {
+    let part_row = "[[assignments]]\ncourse = \"Gabel\"\npart = 2\nlayout = \"a4\"\n";
+    let (_d, path) = project_with(
+        &fixture_text("luebeck-variations.ppen"),
+        false,
+        &format!("{part_row}{}", row("Gabel", &["A"])),
+    );
+    let loaded = load(&path);
+    // The row of the part stands first and says nothing about variations.
+    assert_eq!(chosen(&loaded, "Gabel"), strings(&["A"]));
+    let whole = event_course(&loaded, "Gabel A");
+    let part = Course {
+        name: "Gabel A-2".into(),
+        part: Some(CoursePart {
+            course: whole.name.clone(),
+            number: 2,
+            count: 2,
+            first_stop: 0,
+            controls: whole.stops.len(),
+            ends_at_exchange: false,
+            ends_with_flip: false,
+            finish: None,
+        }),
+        ..whole.clone()
+    };
+    let key = loaded.row_key(&part);
+    assert_eq!((key.course, key.part), ("Gabel", Some(2)));
 }

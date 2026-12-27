@@ -7,6 +7,30 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Bestehende Projekte ändern sich: Eine Bahn aus Purple Pen mit Kartenwechseln oder Kartenwenden wird jetzt in Teilen gedruckt, eine Seite je Teil. Bisher stand die ganze Bahn auf einem Blatt; mit `split = false` in der Zeile `[[assignments]]` der Bahn bleibt es dabei. Bei einem Kartenwechsel oder mehr als einer Kartenwende entstehen statt `X.pdf` mehrere Dateien, etwa `X-1.pdf` und `X-2.pdf`. Eine `X.pdf` aus einem früheren Export bleibt dann im Ordner und zeigt weiter die ganze Bahn; löschen Sie sie. Eine Bahn mit einer einzigen Kartenwende behält `X.pdf`, jetzt mit Vorder- und Rückseite, und ein neuer Export ersetzt die alte Datei (#35, ADR 0099).
+- `export --variant` und `variants` in `export_project` brauchen die Bahn mit Gabelungen oder Schleifen selbst. Steht in `--course` oder `courses` eine Variante oder ein Teil, ist das ein Fehler, in der Befehlszeile mit Exit-Code 2. Bisher druckte `--course "Gabel A" --variant B` die Variante A und überging das B (#35, ADR 0099).
+- `$(CoursePart)` in Texten aus Purple Pen druckt die Nummer des Teils. Auf einem Blatt mit der ganzen Bahn bleibt es leer (#35, ADR 0099).
+- Der Editor verschiebt kein Element und keine Nummer und legt keine Maske an, wenn sich die Karte, die Bahndatei oder eine andere Datei des Projekts geändert hat, seit das Blatt gezeichnet wurde. Er zeichnet das Blatt neu, und Sie wiederholen die Änderung (#35, ADR 0099).
+- freemapper-core steigt auf v0.56.0.
+- CI teilt die Mutationstests eines Pull Requests auf bis zu 16 parallele Jobs auf, einen je angefangene 50 Mutanten (Ergänzung zu ADR 0072).
+
+### Hinzugefügt
+
+- Jeder Teil einer Bahn hat seinen eigenen Kartenausschnitt, seine Posten, Postennummern und Postenbeschreibung. Zwei Teile, die eine Kartenwende verbindet, sind Vorder- und Rückseite eines PDFs mit zwei Seiten in gleicher Ausrichtung (#35, ADR 0099).
+- `part = n` in `[[assignments]]`, `[[numbers]]` und `[[description_placements]]` gibt einem Teil ein eigenes Layout, eine eigene Abdeckung, Nummernkorrektur oder Platzierung der Beschreibung. `no_mask = true` druckt einen Teil ohne die Abdeckung seiner Bahn (#35, ADR 0099).
+- Befehle und MCP-Werkzeuge nehmen einen Teil beim Namen, etwa `export --course "X-2"` oder `--course "Gabel A-2"` für einen Teil einer Variante. Der Editor führt die Teile auf und bearbeitet ihre Zeilen (#35, ADR 0099).
+- `check` und `export` nennen die Teile und Dateien einer Bahn (`course_parts`). `check` warnt bei Vorder- und Rückseite in verschiedener Größe, einer zweiten Kartenwende nacheinander, zu vielen Teilen, einer Abdeckung, die Posten anderer Teile zeigt, einer belegten Rückseite und Zeilen für Teile, die es nicht gibt (#35, ADR 0099).
+- `check --json`, `export --json` und die MCP-Werkzeuge haben für einen Teil die Felder `base_course` und `part`. In `export --json` und `export_project` haben Vorder- und Rückseite dazu `page` (#35, ADR 0099).
+
+### Behoben
+
+- Editor: Ein Korridor, auf dem Blatt einer Bahn gezeichnet und einer anderen zugewiesen, lag an der falschen Stelle (#35, ADR 0099).
+- Editor: Ein Formular, das offen blieb, während Sie ein anderes Blatt wählten, schrieb auf das vorige Blatt (#35, ADR 0099).
+- Haben zwei Bahnen denselben Namen, meldet `check` eine Zeile `[[numbers]]` für einen Posten, den nur die zweite Bahn anläuft, nicht mehr als wirkungslos (#35).
+- Haben mehrere Bahnen denselben Namen, sagt der Hinweis zu einer Postennummer, dass eine Korrektur für das Blatt bei allen gilt. Das sagen auch der Editor und die Fehlermeldung von `numbers accept --layout-wide` (#35).
+
 ## [0.22.1] - 2026-12-26
 
 ### Behoben

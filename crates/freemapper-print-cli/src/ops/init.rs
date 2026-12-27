@@ -9,7 +9,7 @@ use freemapper_print::courses::{fit_course_file, read_course_file};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::output;
 use freemapper_print::print::Paper;
-use freemapper_print::project::{self, KeyComment, LayoutSpec, LoadedProject, SheetLang};
+use freemapper_print::project::{self, KeyComment, LayoutSpec, LoadedProject, RowKey, SheetLang};
 use freemapper_print::scale::{MapKind, infer_kind, read_sidecar};
 use freemapper_print::sheet::LogoCache;
 use freemapper_print::variations::VariantRequest;
@@ -293,8 +293,11 @@ pub fn init(
                 .0;
             new.assignments.push(project::Assignment {
                 course: name.clone(),
+                part: None,
                 layout: layout.id.clone(),
                 mask: None,
+                no_mask: false,
+                split: true,
                 variations: Vec::new(),
             });
         }
@@ -494,7 +497,12 @@ fn plan_courses(
         .event
         .courses
         .iter()
-        .map(|c| (c.name.clone(), scale_of(c.print_scale_hint)))
+        // The rows are for whole courses, so the first part stands for its course.
+        .filter_map(|c| match &c.part {
+            None => Some((c.name.clone(), scale_of(c.print_scale_hint))),
+            Some(p) if p.number == 1 => Some((p.course.clone(), scale_of(c.print_scale_hint))),
+            Some(_) => None,
+        })
         .collect();
     for (inserted, (name, index, hint)) in places.into_iter().enumerate() {
         let at = (index + inserted).min(planned.len());
@@ -654,12 +662,7 @@ pub fn update(
     // Courses that need a layout of their own scale: (course, scale).
     let mut needing: Vec<(String, u32)> = Vec::new();
     for (name, scale) in &plan.courses {
-        match loaded
-            .project
-            .assignments
-            .iter()
-            .find(|a| &a.course == name)
-        {
+        match loaded.project.own_assignment(RowKey::whole(name)) {
             Some(assignment) => {
                 present += 1;
                 if let Some(layout) = loaded
@@ -698,9 +701,13 @@ pub fn update(
         if !plan.courses.iter().any(|(n, _)| *n == assignment.course)
             && !plan.refused.contains(&assignment.course)
         {
-            stale.push(StaleEntry::NoCourse {
+            let entry = StaleEntry::NoCourse {
                 course: assignment.course.clone(),
-            });
+            };
+            // A course can have a row of its own and one per part.
+            if !stale.contains(&entry) {
+                stale.push(entry);
+            }
         }
     }
 
@@ -772,8 +779,11 @@ pub fn update(
         .iter()
         .map(|added| project::Assignment {
             course: added.course.clone(),
+            part: None,
             layout: added.layout.clone(),
             mask: None,
+            no_mask: false,
+            split: true,
             variations: Vec::new(),
         })
         .collect();
@@ -877,7 +887,7 @@ fn write_additions(
                 .project
                 .assignments
                 .iter()
-                .any(|a| a.course == assignment.course && a != assignment)
+                .any(|a| a.key() == assignment.key() && a != assignment)
             {
                 return Err(changed());
             }
@@ -1257,12 +1267,18 @@ mod tests {
         let mut text = std::fs::read_to_string(&file).unwrap();
         text = text.replacen("print_scale = 4000", "print_scale = 5000", 1);
         text.push_str("\n[[assignments]]\ncourse = \"Gone\"\nlayout = \"a4-4000\"\n");
+        for part in [1, 2] {
+            let row = "\n[[assignments]]\ncourse = \"Gone\"\nlayout = \"a4-4000\"\npart = ";
+            text.push_str(&format!("{row}{part}\n"));
+        }
         std::fs::write(&file, &text).unwrap();
         let result = update(&up(&file), &mut |_| {}).unwrap();
         assert!(!result.written);
-        assert!(result.stale.contains(&StaleEntry::NoCourse {
-            course: "Gone".into()
-        }));
+        let gone = StaleEntry::NoCourse {
+            course: "Gone".into(),
+        };
+        let named = result.stale.iter().filter(|entry| **entry == gone);
+        assert_eq!(named.count(), 1, "{:?}", result.stale);
         assert!(result.stale.contains(&StaleEntry::ScaleDiffers {
             course: "A".into(),
             layout: "a4-4000".into(),
@@ -1463,8 +1479,11 @@ mod tests {
     fn assignment(course: &str, layout: &str) -> project::Assignment {
         project::Assignment {
             course: course.into(),
+            part: None,
             layout: layout.into(),
             mask: None,
+            no_mask: false,
+            split: true,
             variations: Vec::new(),
         }
     }
@@ -1566,6 +1585,12 @@ mod tests {
 
     /// `init` of a new project in a temporary folder on the Lübeck map with `luebeck-variations.ppen`.
     fn init_variations() -> (tempfile::TempDir, InitResult) {
+        init_on_luebeck("luebeck-variations.ppen")
+    }
+
+    /// `init` of a new project in a temporary folder on the Lübeck map with the course file `ppen` of the library's
+    /// fixtures.
+    fn init_on_luebeck(ppen: &str) -> (tempfile::TempDir, InitResult) {
         let dir = tempfile::tempdir().unwrap();
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let input = InitArgs {
@@ -1574,7 +1599,8 @@ mod tests {
             title: None,
             kind: Some(MapKind::Sprint),
             courses: Some(
-                root.join("freemapper-print/tests/fixtures/courses/luebeck-variations.ppen"),
+                root.join("freemapper-print/tests/fixtures/courses")
+                    .join(ppen),
             ),
             sheet_lang: SheetLang::En,
         };
@@ -1610,6 +1636,30 @@ mod tests {
         );
         assert_eq!(result.course_file.as_ref().unwrap().count, 3);
         assert_eq!(result.assignments, 3);
+    }
+
+    #[test]
+    fn a_course_that_prints_in_parts_gets_one_row() {
+        let (_dir, result) = init_on_luebeck("luebeck-parts.ppen");
+        let loaded = project::load(&result.path).unwrap();
+        let rows = loaded.project.assignments.iter();
+        let rows: Vec<_> = rows.map(|a| (a.course.as_str(), a.part)).collect();
+        assert_eq!(
+            rows,
+            [
+                "Wechsel",
+                "Wende",
+                "Dreifach",
+                "Doppelwende",
+                "Gabel",
+                "Wechsel-2"
+            ]
+            .map(|c| (c, None))
+        );
+        let updated = update(&up(&result.path), &mut |_| {}).unwrap();
+        assert!(updated.stale.is_empty(), "{:?}", updated.stale);
+        assert!(updated.assignments_added.is_empty());
+        assert_eq!(updated.present, 6);
     }
 
     #[test]

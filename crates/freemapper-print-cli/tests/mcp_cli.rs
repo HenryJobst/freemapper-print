@@ -1413,6 +1413,30 @@ fn export_project_variants_writes_what_the_cli_writes() {
 }
 
 #[test]
+fn export_project_variants_mean_the_course_given() {
+    // Another course with forks is called `Gabel A`, without a choice and with one.
+    let row = "[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\nvariations = [\"CAB\"]\n";
+    let mut server = Server::start(&[]);
+    for rows in ["", row] {
+        let dir = variation_project(rows);
+        let file = dir.path().join("courses.ppen");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text.matches("<name>Schleife<").count(), 1);
+        std::fs::write(&file, text.replace("<name>Schleife<", "<name>Gabel A<")).unwrap();
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let (error, texts) = server.call_all(
+            "export_project",
+            json!({
+                "project": dir.path(), "out_dir": out, "courses": ["Gabel"], "variants": ["A"]
+            }),
+        );
+        assert!(!error, "{texts:?}");
+        assert_eq!(names_in(&out), ["Gabel A.pdf"]);
+    }
+}
+
+#[test]
 fn export_project_variants_refused_like_the_cli() {
     let dir = variation_project("");
     let out = dir.path().join("out");
@@ -1608,4 +1632,184 @@ fn export_project_refuses_too_many_variants_and_variants_with_layouts() {
     let message = texts.join(" ");
     assert!(message.contains("variants"), "{message}");
     assert!(names_in(&out).is_empty(), "{:?}", names_in(&out));
+}
+
+// ---- the parts of a course ----
+
+/// [`variation_project`] on `luebeck-parts.ppen`, whose course `Wechsel-2` is called `Andere` here, so that the name
+/// means part 2 of `Wechsel`.
+fn parts_project(rows: &str) -> tempfile::TempDir {
+    let dir = variation_project(rows);
+    let fixture = std::path::Path::new(VARIATION_FIXTURES).join("luebeck-parts.ppen");
+    let text = std::fs::read_to_string(fixture).unwrap();
+    let text = text.replace("<name>Wechsel-2<", "<name>Andere<");
+    std::fs::write(dir.path().join("courses.ppen"), text).unwrap();
+    dir
+}
+
+const MASK_M: &str = "[[masks]]\nid = \"m\"\npolygons = [[[[0, 0], [9, 0], [9, 9], [0, 9]]]]\n";
+
+#[test]
+fn assign_mask_writes_the_row_of_a_course_or_a_part() {
+    let row = "[[assignments]] # by hand\ncourse = \"Wechsel\"\nlayout = \"a4\"\nmask = \"m\"\n";
+    let dir = parts_project(&format!("{MASK_M}{row}"));
+    let file = || std::fs::read_to_string(dir.path().join("freemapper-print.toml")).unwrap();
+    let before = file();
+    let mut server = Server::start(&[]);
+    let mut assign = |course: &str, mask: Value| {
+        let args = json!({ "project": dir.path(), "course": course, "mask": mask });
+        let (error, texts) = server.call_all("assign_mask", args);
+        assert!(!error, "{texts:?}");
+        json_text(&texts)
+    };
+    // Without a mask the part prints without the course's.
+    let result = assign("Wechsel-2", Value::Null);
+    assert_eq!(result["change"], "added");
+    assert_eq!(result["assignment"]["part"], 2);
+    let part = "[[assignments]]\ncourse = \"Wechsel\"\npart = 2\nlayout = \"a4\"\n";
+    let text = file();
+    assert!(text.starts_with(&before), "{text}");
+    assert!(text.ends_with(&format!("{part}no_mask = true\n")), "{text}");
+    // A mask takes `no_mask` away again.
+    assert_eq!(assign("Wechsel-2", json!("m"))["change"], "changed");
+    let text = file();
+    assert!(text.starts_with(&before), "{text}");
+    assert!(!text.contains("no_mask"), "{text}");
+    assert!(text.ends_with(&format!("{part}mask = \"m\"\n")), "{text}");
+    // The course's own row.
+    let result = assign("Wechsel", Value::Null);
+    assert!(result["assignment"].get("part").is_none(), "{result}");
+    let text = file();
+    assert!(text.contains("[[assignments]] # by hand\n"), "{text}");
+    assert_eq!(text.matches("mask = \"m\"").count(), 1, "{text}");
+    assert!(!text.contains("no_mask"), "{text}");
+}
+
+#[test]
+fn set_variations_refuses_a_part() {
+    let dir = parts_project("");
+    let mut server = Server::start(&[]);
+    let mut set = |course: &str, code: &str| {
+        let args = json!({ "project": dir.path(), "course": course, "codes": [code] });
+        let (error, texts) = server.call_all("set_variations", args);
+        assert!(error, "{texts:?}");
+        texts.join(" ")
+    };
+    let text = set("Gabel A-2", "A");
+    assert!(
+        text.contains("\"Gabel A-2\" is a part of course \"Gabel\""),
+        "{text}"
+    );
+    let text = set("Wechsel-1", "A");
+    assert!(
+        text.contains("\"Wechsel-1\" is a part of course \"Wechsel\""),
+        "{text}"
+    );
+    // A code with a part number.
+    let text = set("Gabel", "A-2");
+    assert!(text.contains("give A"), "{text}");
+    assert!(!text.contains("--"), "{text}");
+}
+
+#[test]
+fn the_write_tools_take_a_part() {
+    let dir = parts_project("");
+    let mut server = Server::start(&[]);
+    let mut call = |tool: &str, mut args: Value| {
+        args["project"] = json!(dir.path());
+        let (error, texts) = server.call_all(tool, args);
+        assert!(!error, "{texts:?}");
+        json_text(&texts)
+    };
+    let result = call(
+        "numbers_accept",
+        json!({ "course": "Wechsel-2", "control": "31", "scope": "sheet", "direction": 90, "gap": 1 }),
+    );
+    let scope = json!({ "kind": "course", "name": "Wechsel", "part": 2 });
+    assert_eq!(result["scope"], scope);
+    let result = call(
+        "numbers_accept",
+        json!({ "course": "Andere", "control": "34", "scope": "sheet", "direction": 90, "gap": 1 }),
+    );
+    assert_eq!(
+        result["scope"],
+        json!({ "kind": "course", "name": "Andere" })
+    );
+    let result = call(
+        "masks_window",
+        json!({ "course": "Wechsel-2", "assign": true }),
+    );
+    let assigned = json!({ "course": "Wechsel", "part": 2, "layout": "a4" });
+    assert_eq!(result["assigned"], assigned);
+    let result = call(
+        "masks_corridor",
+        json!({ "course": "Andere", "points": "-40,10;10,20;60,15", "assign": true }),
+    );
+    let assigned = json!({ "course": "Andere", "layout": "a4" });
+    assert_eq!(result["assigned"], assigned);
+    let result = call(
+        "set_description_placement",
+        json!({ "course": "Wechsel-2", "columns": 2 }),
+    );
+    assert_eq!(result["row"]["part"], 2);
+    let result = call("list_descriptions", json!({ "course": "Wechsel" }));
+    let lines = result["courses"].as_array().unwrap();
+    assert_eq!(lines.len(), 2, "{result}");
+    assert_eq!(lines[1]["course"], "Wechsel-2");
+    assert_eq!(lines[1]["base_course"], "Wechsel");
+    assert_eq!(lines[1]["part"], 2);
+}
+
+#[test]
+fn a_tool_that_draws_a_sheet_asks_for_a_part() {
+    let dir = parts_project("");
+    let mut server = Server::start(&[]);
+    let args = json!({ "project": dir.path(), "course": "Wechsel", "assign": true });
+    let (error, texts) = server.call_all("masks_window", args);
+    assert!(error, "{texts:?}");
+    assert!(
+        texts[0].contains("name one of them: \"Wechsel-1\" and \"Wechsel-2\"."),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn the_lists_of_courses_name_the_course_of_a_part() {
+    let dir = parts_project("");
+    let mut server = Server::start(&[]);
+    for tool in ["list_courses", "project_info"] {
+        let (error, texts) = server.call_all(tool, json!({ "project": dir.path() }));
+        assert!(!error, "{texts:?}");
+        let doc = json_text(&texts);
+        let courses = doc["courses"].as_array().unwrap();
+        let find = |name: &str| courses.iter().find(|c| c["name"] == name).unwrap();
+        let part = find("Wechsel-2");
+        assert_eq!(part["base_course"], "Wechsel");
+        assert_eq!(part["part"], 2);
+        // Its own controls: 32, where it begins, 33 and 31.
+        assert_eq!(part["controls"], 3);
+        let plain = find("Andere");
+        assert!(plain.get("base_course").is_none() && plain.get("part").is_none());
+    }
+}
+
+#[test]
+fn export_project_refuses_variants_of_a_sheet() {
+    let dir = variation_project("");
+    let out = dir.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let mut server = Server::start(&[]);
+    let (error, texts) = server.call_all(
+        "export_project",
+        json!({ "project": dir.path(), "out_dir": out, "courses": ["Gabel A"], "variants": ["B"] }),
+    );
+    let message = texts.join(" ");
+    assert!(error, "{message}");
+    assert!(
+        message.contains("give \"Gabel A\" in courses and leave out variants"),
+        "{message}"
+    );
+    assert!(message.contains("give \"Gabel\" in courses"), "{message}");
+    assert!(!message.contains("--"), "{message}");
+    assert!(names_in(&out).is_empty());
 }

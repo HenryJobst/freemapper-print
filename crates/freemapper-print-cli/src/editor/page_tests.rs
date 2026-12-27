@@ -14,6 +14,7 @@ const SHEET_JS: &str = include_str!("web/sheet.js");
 const FORMS_JS: &str = include_str!("web/forms.js");
 const MASKS_JS: &str = include_str!("web/masks.js");
 const NUMBERS_JS: &str = include_str!("web/numbers.js");
+const KEYS_JS: &str = include_str!("web/keys.js");
 const NOTES_JS: &str = include_str!("web/notes.js");
 const START_JS: &str = include_str!("web/start.js");
 const EXPORTER_JS: &str = include_str!("web/exporter.js");
@@ -58,6 +59,7 @@ fn every_text_the_page_names_exists() {
         MASKS_JS,
         NUMBERS_JS,
         EXPORTER_JS,
+        KEYS_JS,
         START_JS,
     ] {
         for (at, _) in source.match_indices("\"editor-") {
@@ -92,6 +94,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
         ("numbers.js", NUMBERS_JS.as_bytes()),
         ("exporter.js", EXPORTER_JS.as_bytes()),
         ("notes.js", NOTES_JS.as_bytes()),
+        ("keys.js", KEYS_JS.as_bytes()),
         ("start.js", START_JS.as_bytes()),
         ("app.css", APP_CSS.as_bytes()),
     ]);
@@ -259,6 +262,28 @@ fn work_chosen_for_a_window_mask_counts_as_unsent() {
     // The page asks through it before `Fertig`, a new sheet and undo.
     assert!(function_body(APP_JS, "leaveOk").contains("masks.dirty()"));
     assert!(function_body(APP_JS, "close").contains("leaveOk()"));
+}
+
+#[test]
+fn no_request_is_built_from_a_printed_name() {
+    // A printed name can stand for two sheets. Which sheet a request names, after a change of sheet too and for a
+    // corridor drawn for another course, the browser tests check (tests/e2e, the tests about parts).
+    for (name, source) in [
+        ("app.js", APP_JS),
+        ("masks.js", MASKS_JS),
+        ("numbers.js", NUMBERS_JS),
+    ] {
+        assert!(source.contains("...keyFields("), "{name}");
+        for by_name in [
+            "course: state.",
+            "course: course.input",
+            "{ course, control",
+        ] {
+            assert!(!source.contains(by_name), "{name}: {by_name}");
+        }
+    }
+    assert!(APP_JS.contains("{ sheets: [keyFields(course)] }"));
+    assert!(function_body(APP_JS, "fillSelects").contains("option.value = keyText(course.key)"));
 }
 
 #[test]

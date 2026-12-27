@@ -6,6 +6,7 @@
 #   scripts/check.sh spdx --fix      # write the licence line into files that lack it
 #   scripts/check.sh tests --fix     # rewrite the test count in docs/tests.json
 #   scripts/check.sh sbom --fix      # rewrite docs/sbom.cdx.json
+#   scripts/check.sh mutants-plan    # print the shards CI splits `mutants` into, as JSON, and run nothing
 #
 # Gates:
 #   spdx       every Rust file starts with the licence line
@@ -31,7 +32,8 @@
 #
 # `coverage`, `doc`, `msrv`, `complexity`, `hack` and `mutants` build the
 # workspace and stay out of the default run; CI gives each its own job.
-# `mutants` reads the diff against `$MUTANTS_BASE` (default `github/main`).
+# `mutants` reads the diff against `$MUTANTS_BASE` (default `github/main`). With `$MUTANTS_SHARD` (`k/n`, k from 0)
+# it tests that part of the mutants, without it all of them.
 # `sbom --fix` rewrites the committed list. The tools installed on the runner are pinned
 # in `.github/workflows/ci.yml`; locally, `cargo install` or a release archive
 # of the same version does the job.
@@ -347,25 +349,69 @@ gate_hack() {
 # `cargo-mutants` copies the tree without `.git`, so a test that reads the
 # repository's own history fails the baseline there (ADR 0072); the tests of
 # this workspace read their fixtures from the tree and need no history.
-gate_mutants() {
-  local base=${MUTANTS_BASE:-github/main}
-  local diff=target/mutants.diff
+mutants_base=${MUTANTS_BASE:-github/main}
+mutants_diff=target/mutants.diff
 
+# Writes the diff that `mutants` and `mutants-plan` read.
+write_mutants_diff() {
   mkdir -p target
-  git diff "$base"...HEAD -- '*.rs' >"$diff"
+  git diff "$mutants_base"...HEAD -- '*.rs' >"$mutants_diff"
+}
 
-  if [ ! -s "$diff" ]; then
-    echo "check.sh: no Rust change against $base, nothing to mutate"
+# The shards for the CI matrix as a JSON list: one per started 50 mutants, at least 1 and at most 16
+# (ADR 0072). An error of git or cargo-mutants ends the script, so a failed count never looks like
+# "nothing to test".
+mutants_plan() {
+  local list=target/mutants.list
+  write_mutants_diff
+  : >"$list"
+  if [ -s "$mutants_diff" ]; then
+    cargo mutants --list --in-diff "$mutants_diff" >"$list"
+  fi
+
+  local count shards
+  count=$(wc -l <"$list")
+  shards=$(((count + 49) / 50))
+  [ "$shards" -ge 1 ] || shards=1
+  [ "$shards" -le 16 ] || shards=16
+  echo "check.sh: $((count)) mutants, $shards shards" >&2
+
+  local k plan=
+  for ((k = 0; k < shards; k++)); do
+    plan+="${plan:+,}\"$k/$shards\""
+  done
+  echo "[$plan]"
+}
+
+gate_mutants() {
+  write_mutants_diff
+  if [ ! -s "$mutants_diff" ]; then
+    echo "check.sh: no Rust change against $mutants_base, nothing to mutate"
     return
   fi
 
+  local shard=()
+  if [ -n "${MUTANTS_SHARD:-}" ]; then
+    shard=(--shard "$MUTANTS_SHARD")
+  fi
+
   # Exit code 2 is a missed mutant, 3 a timeout: a mutant that makes a loop
-  # endless was stopped by the clock, which is how a test catches it.
-  local status=0
-  cargo mutants --in-diff "$diff" --jobs 2 --timeout-multiplier 5 --no-shuffle || status=$?
+  # endless was stopped by the clock, which is how a test catches it. With both,
+  # cargo-mutants returns 3, so only an empty `missed.txt` proves that none was missed.
+  local status=0 missed=mutants.out/missed.txt
+  # Bash 3.2 of macOS takes an empty array for an unset variable, hence the `+`.
+  cargo mutants --in-diff "$mutants_diff" ${shard[@]+"${shard[@]}"} --jobs 2 --timeout-multiplier 5 --no-shuffle ||
+    status=$?
   case "$status" in
   0) ;;
-  3) echo "check.sh: some mutants ran into the timeout; they count as caught" >&2 ;;
+  3)
+    echo "check.sh: some mutants ran into the timeout; they count as caught" >&2
+    if [ ! -r "$missed" ]; then
+      report "cannot read $missed, so nothing shows whether other mutants survived"
+    elif [ -s "$missed" ]; then
+      report "a mutant of the changed lines survived; see $missed"
+    fi
+    ;;
   *) report "a mutant of the changed lines survived or the baseline failed; see mutants.out/" ;;
   esac
 }
@@ -481,6 +527,12 @@ for argument in "$@"; do
   *) gates+=("$argument") ;;
   esac
 done
+
+# No gate: it checks nothing, and its output is for a program.
+if [ "${gates[*]:-}" = mutants-plan ]; then
+  mutants_plan
+  exit
+fi
 
 if [ ${#gates[@]} -eq 0 ]; then
   gates=("${cheap[@]}")

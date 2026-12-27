@@ -1,27 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Export: the layouts of a project as PDFs, one file `<layout id>.pdf` per layout (design §5), or, with a
-//! course file, the courses: one PDF `<course>.pdf` per course, or all of them as the pages of one PDF.
+//! course file, the courses: one PDF `<course>.pdf` per course, or all of them as the pages of one PDF. Of a course
+//! that prints in parts, the parts a map flip joins are front and back of one PDF; a map exchange begins a new one.
 //!
 //! The sheets are drawn and written one after the other. Each page is dropped once its PDF bytes
 //! exist, and the bytes once they are on disk, so memory does not grow with the number of sheets; a PDF of
 //! several pages keeps only its bytes. The CLI, the MCP server and the editor share these loops.
 
-use std::collections::{BTreeSet, HashSet};
-use std::ops::ControlFlow;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::{ControlFlow, Range};
 use std::path::{Path, PathBuf};
 
-use crate::course::{Course, variation_name};
+use crate::course::{Course, CoursePart};
 use crate::courses::{LoadedCourses, layout_for};
 use crate::omap::{MapCoord, MapDocument};
 use crate::output::{OutputError, write_project_pdf};
-use crate::project::{LayoutSpec, LoadedProject, SheetLang};
+use crate::parts::{Named, PartNote};
+use crate::print::Orientation;
+use crate::project::{LayoutSpec, LoadedProject, Project, SheetLang};
 use crate::render::page::RenderedPage;
 use crate::render::pdf::{MultiPagePdf, PdfError, PdfMeta, write_pdf};
+use crate::sheet::course_sheet::part_file_stem;
 use crate::sheet::{
-    LogoCache, SheetError, SheetReport, course_file_stem, render_course_sheet,
-    render_description_back, render_sheet, variation_file_stem,
+    FileStems, LogoCache, SheetError, SheetLayouts, SheetNote, SheetReport, course_file_stem,
+    render_course_sheet, render_description_back, render_sheet, variation_file_stem,
 };
+use crate::variations::Selection;
 
 /// A layout id asked for that the project does not have.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -101,8 +106,8 @@ pub enum ExportError {
 }
 
 /// What the callback of an export loop answers after each sheet: `()` goes on, and
-/// `ControlFlow::Break(())` stops the loop before the next sheet is drawn, so a caller can cancel a long export.
-/// A sheet that is being drawn is never cut short.
+/// `ControlFlow::Break(())` stops the loop before the next file (in a single file: the next sheet) is drawn, so a
+/// caller can cancel a long export. A file that is being drawn is never cut short.
 pub trait Proceed {
     /// True to draw the next sheet.
     fn go_on(self) -> bool;
@@ -128,9 +133,12 @@ pub struct ExportedCourse<'a> {
     pub layout: &'a LayoutSpec,
     /// The PDF file of the course; for the single file, the file the page goes into.
     pub path: PathBuf,
-    /// The page number of the course's sheet in that file, from 1. A course with a back page
-    /// ([`SheetReport::back_page`]) has it on the next page, which the single file counts.
+    /// The page number of the course's sheet in that file, from 1; in a file of its own the back of a map flip is
+    /// page 2. A course with a back page ([`SheetReport::back_page`]) has it on the next page, which the single file
+    /// counts.
     pub page: usize,
+    /// The front and the back of the file when it holds both sides of a map flip; `None` for the single file.
+    pub sides: Option<(&'a Course<MapCoord>, &'a Course<MapCoord>)>,
     pub report: SheetReport,
 }
 
@@ -258,9 +266,9 @@ pub fn export_layouts<'a, R: Proceed>(
 }
 
 /// The courses named in `names`, in that order and each once; every course in file order when `names` is
-/// empty, the printed variations among them. Names match exactly. A course of the event wins; the name of a
-/// variation course selects its printed variations in the order chosen ([`SelectError::NothingChosen`] when none
-/// prints).
+/// empty, the printed variations among them. Names match exactly, in the order of [`LoadedCourses::named`]. A course
+/// or variation that prints in parts selects all its parts, and a variation course its printed variations in the
+/// order chosen ([`SelectError::NothingChosen`] when none prints).
 pub fn select_courses<'a>(
     courses: &'a LoadedCourses,
     names: &[String],
@@ -277,78 +285,300 @@ pub fn select_courses<'a>(
         }
     };
     for name in names {
-        if let Some(course) = all.iter().find(|c| &c.name == name) {
-            add(course);
-            continue;
-        }
-        let Some(v) = courses.variations.iter().find(|v| &v.course == name) else {
-            return Err(SelectError::Unknown(UnknownCourse {
-                name: name.clone(),
-                known: known_courses(courses),
-            }));
-        };
-        if v.chosen.is_empty() {
-            return Err(SelectError::NothingChosen {
-                course: v.course.clone(),
-                count: v.count,
-                first_codes: v.first_codes.clone(),
-            });
-        }
-        for code in &v.chosen {
-            let variation = variation_name(&v.course, code);
-            // `chosen` lists only codes that print, so each is a course of the event.
-            if let Some(course) = all.iter().find(|c| c.name == variation) {
-                add(course);
+        match courses.named(name) {
+            None => {
+                return Err(SelectError::Unknown(UnknownCourse {
+                    name: name.clone(),
+                    known: courses.known_names(),
+                }));
             }
+            Some(Named::Variations(v)) if v.chosen.is_empty() => {
+                return Err(SelectError::NothingChosen {
+                    course: v.course.clone(),
+                    count: v.count,
+                    first_codes: v.first_codes.clone(),
+                });
+            }
+            Some(_) => courses.sheets_of(name).into_iter().for_each(&mut add),
         }
     }
     Ok(selected)
 }
 
-/// The names a selection may use: the courses of the event in order, then each variation course not among them.
-fn known_courses(courses: &LoadedCourses) -> Vec<String> {
-    let mut known: Vec<String> = courses
-        .event
-        .courses
-        .iter()
-        .map(|c| c.name.clone())
-        .collect();
-    for v in &courses.variations {
-        if !known.contains(&v.course) {
-            known.push(v.course.clone());
+/// The courses a run selects ([`crate::variations::resolve_selection`]). Variants are those variations of their
+/// course, in the order given, whatever else has their names; one that does not print adds nothing, and an error in
+/// [`LoadedCourses::variation_notes`] says why. Without variants the names go to [`select_courses`].
+pub fn select_for_run<'a>(
+    courses: &'a LoadedCourses,
+    selection: &Selection,
+) -> Result<Vec<&'a Course<MapCoord>>, SelectError> {
+    let variants = &selection.request.replace;
+    if variants.is_empty() {
+        return select_courses(courses, &selection.names);
+    }
+    let of_course = |(course, codes): &(String, Vec<String>)| -> Vec<_> {
+        let sheets = codes.iter().map(|c| courses.variation_sheets(course, c));
+        sheets.flatten().collect()
+    };
+    Ok(variants.iter().flat_map(of_course).collect())
+}
+
+/// The PDF files of an export per course. Parts that a map flip joins are front and back of one file.
+struct CourseFiles<'a> {
+    courses: &'a LoadedCourses,
+    /// Of each course of the event, in order, the positions of the courses on its sheet of paper, front first.
+    papers: Vec<Range<usize>>,
+    /// The stem of the file each course goes to with everything on its sheet of paper.
+    stems: Vec<String>,
+    /// The stem of the file of each course that is exported without its other side.
+    alone: Vec<String>,
+    /// The stems taken.
+    taken: FileStems,
+}
+
+/// One PDF file of an export per course.
+struct PaperFile<'a> {
+    stem: String,
+    /// What the PDF calls its content: the name of the course or part, or of both parts (`X-1+2`).
+    title: String,
+    /// One course, or the front and the back.
+    sheets: Vec<&'a Course<MapCoord>>,
+    /// The position in the event of the course, of a course in parts that of its first.
+    course_at: usize,
+}
+
+impl<'a> CourseFiles<'a> {
+    /// Stems are made unique over all courses ([`course_file_stem`]), so a course keeps its file name whatever is
+    /// selected. Every course takes the one of its own name first, a course in parts too: its file when one sheet of
+    /// paper holds them all. The files of single parts and pairs come next, last those of single sides. So of a course
+    /// and a part with one name the part gets the number.
+    fn new(courses: &'a LoadedCourses) -> Self {
+        let all = &courses.event.courses;
+        let mut taken = FileStems::default();
+        let is_first = |c: &Course<MapCoord>| c.part.as_ref().is_none_or(|p| p.number == 1);
+        let mut stems: Vec<String> = all
+            .iter()
+            .map(|c| match is_first(c) {
+                true => sheet_stem(courses, c, "", &mut taken),
+                false => String::new(),
+            })
+            .collect();
+        let papers = courses.papers();
+        for paper in &papers {
+            let suffix = paper_suffix(&all[paper.clone()]);
+            if !suffix.is_empty() {
+                stems[paper.start] = sheet_stem(courses, &all[paper.start], &suffix, &mut taken);
+            }
+            let stem = stems[paper.start].clone();
+            stems[paper.clone()].fill(stem);
+        }
+        let mut alone = stems.clone();
+        for at in papers.iter().filter(|p| p.len() > 1).cloned().flatten() {
+            let suffix = paper_suffix(&all[at..=at]);
+            alone[at] = sheet_stem(courses, &all[at], &suffix, &mut taken);
+        }
+        let per_course = papers.iter().flat_map(|p| p.clone().map(|_| p.clone()));
+        CourseFiles {
+            courses,
+            papers: per_course.collect(),
+            stems,
+            alone,
+            taken,
         }
     }
-    known
-}
 
-/// The file stem of each course of the course file, in file order ([`course_file_stem`]), and the lower-case
-/// stems taken. Stems are made unique over all courses, so a course keeps its file name when `--course` picks
-/// only some.
-fn course_stems(courses: &LoadedCourses) -> (Vec<String>, HashSet<String>) {
-    let mut taken = HashSet::new();
-    let stems = courses
-        .event
-        .courses
-        .iter()
-        .map(|c| {
-            let base = courses.settings_name(&c.name);
-            match c.name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
-                // A printed variation keeps its code when the name is cut.
-                Some(code) if base != c.name => variation_file_stem(base, code, &mut taken),
-                _ => course_file_stem(&c.name, &mut taken),
+    /// The files of an export of `selected` (courses of the event), in the order of the first course of each. A sheet
+    /// of paper with both sides selected is one file, front first.
+    fn of(&self, selected: &[&'a Course<MapCoord>]) -> Vec<PaperFile<'a>> {
+        let all = &self.courses.event.courses;
+        let place: HashMap<*const Course<MapCoord>, usize> = all
+            .iter()
+            .enumerate()
+            .map(|(at, c)| (std::ptr::from_ref(c), at))
+            .collect();
+        let places: Vec<usize> = selected
+            .iter()
+            .map(|c| {
+                let at = place.get(&std::ptr::from_ref(*c));
+                *at.expect("a selected course is a course of the course file")
+            })
+            .collect();
+        let chosen: HashSet<usize> = places.iter().copied().collect();
+        let mut done = HashSet::new();
+        let mut files = Vec::with_capacity(selected.len());
+        for at in places {
+            let paper = &self.papers[at];
+            let whole = paper.clone().all(|side| chosen.contains(&side));
+            let (sides, stem) = if whole {
+                (paper.clone(), &self.stems[at])
+            } else {
+                (at..at + 1, &self.alone[at])
+            };
+            if done.insert(sides.start) {
+                let before = |p: &CoursePart| p.number as usize - 1;
+                let course_at = sides.start - all[sides.start].part.as_ref().map_or(0, before);
+                let sheets = &all[sides];
+                files.push(PaperFile {
+                    course_at,
+                    stem: stem.clone(),
+                    title: format!("{}{}", uncut_name(&sheets[0]), paper_suffix(sheets)),
+                    sheets: sheets.iter().collect(),
+                });
             }
-        })
-        .collect();
-    (stems, taken)
+        }
+        files
+    }
 }
 
-/// The PDF file of each course of the course file, in file order: `<out_dir>/<stem>.pdf`.
+/// The name of `course`, for a part that of the course it was cut from.
+pub(crate) fn uncut_name(course: &Course<MapCoord>) -> &str {
+    course.part.as_ref().map_or(&course.name, |p| &p.course)
+}
+
+/// What a file with `sheets`, the courses on one sheet of paper, adds to the name of the course: nothing when it holds
+/// the whole course, else the numbers of its parts (`-1`, `-2+3`).
+fn paper_suffix(sheets: &[Course<MapCoord>]) -> String {
+    let parts: Vec<_> = sheets.iter().filter_map(|c| c.part.as_ref()).collect();
+    if parts
+        .first()
+        .is_none_or(|p| p.count as usize == parts.len())
+    {
+        return String::new();
+    }
+    let numbers: Vec<String> = parts.iter().map(|p| p.number.to_string()).collect();
+    format!("-{}", numbers.join("+"))
+}
+
+/// A stem for the course that `course` is or was cut from, with `suffix`.
+fn sheet_stem(
+    courses: &LoadedCourses,
+    course: &Course<MapCoord>,
+    suffix: &str,
+    taken: &mut FileStems,
+) -> String {
+    let name = uncut_name(course);
+    let base = courses.row_key(course).course;
+    match name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
+        // A printed variation keeps its code when the name is cut.
+        Some(code) => variation_file_stem(base, &format!("{code}{suffix}"), taken),
+        _ => part_file_stem(name, suffix, taken),
+    }
+}
+
+/// The PDF file of each course of the course file, in file order, when all are exported: `<out_dir>/<stem>.pdf`. The
+/// front and the back of a sheet of paper have the same.
 pub fn course_pdf_paths(courses: &LoadedCourses, out_dir: &Path) -> Vec<PathBuf> {
-    course_stems(courses)
-        .0
+    let stems = CourseFiles::new(courses).stems;
+    stems.iter().map(|stem| pdf_in(out_dir, stem)).collect()
+}
+
+fn pdf_in(out_dir: &Path, stem: &str) -> PathBuf {
+    out_dir.join(pdf_name(stem))
+}
+
+fn pdf_name(stem: &str) -> String {
+    format!("{stem}.pdf")
+}
+
+/// The notes about the parts of `courses`: per course that prints in parts the files of an export of everything, then
+/// what is wrong with its sheets of paper.
+pub(crate) fn part_notes(project: &Project, courses: &LoadedCourses) -> Vec<PartNote> {
+    let all: Vec<_> = courses.event.courses.iter().collect();
+    let mut notes: Vec<PartNote> = Vec::new();
+    // The files of one course follow each other; its first starts with part 1.
+    let mut of_course = Vec::new();
+    let mut after_flip = false;
+    for file in CourseFiles::new(courses).of(&all) {
+        let Some(part) = &file.sheets[0].part else {
+            continue;
+        };
+        if part.number == 1 {
+            notes.append(&mut of_course);
+            of_course.push(PartNote::Parts {
+                course: part.course.clone(),
+                settings: courses.row_key(file.sheets[0]).course.to_string(),
+                parts: part.count as usize,
+                files: Vec::new(),
+            });
+        } else if after_flip {
+            of_course.push(PartNote::FlipThirdSide {
+                course: part.course.clone(),
+                part: part.number,
+            });
+        }
+        if let Some(PartNote::Parts { files, .. }) = of_course.first_mut() {
+            files.push(pdf_name(&file.stem));
+        }
+        if let [front, back] = file.sheets[..]
+            && pages_differ(project, courses, front, back)
+        {
+            of_course.push(PartNote::FlipPageDiffers {
+                course: part.course.clone(),
+                front: part.number,
+                back: part.number + 1,
+            });
+        }
+        let last = file.sheets.last().and_then(|c| c.part.as_ref());
+        after_flip = last.is_some_and(|p| p.ends_with_flip);
+    }
+    notes.append(&mut of_course);
+    notes
+}
+
+/// Whether the layouts of `front` and `back` have different page sizes or fix different orientations.
+fn pages_differ(
+    project: &Project,
+    courses: &LoadedCourses,
+    front: &Course<MapCoord>,
+    back: &Course<MapCoord>,
+) -> bool {
+    let [front, back] = [front, back].map(|c| layout_for(project, courses.row_key(c)).0);
+    let fixed = [front, back]
         .iter()
-        .map(|stem| out_dir.join(format!("{stem}.pdf")))
-        .collect()
+        .all(|l| l.orientation != Orientation::Auto);
+    front.portrait_mm() != back.portrait_mm() || (fixed && front.orientation != back.orientation)
+}
+
+/// Puts the files that an export of `selected` writes into the [`PartNote::Parts`] of `notes`: one side of a pair alone
+/// has a file of its own, and with `single_file` everything goes there. The notes about the parts and the flips of a
+/// course that the export leaves out go.
+pub fn name_written_files(
+    notes: &mut Vec<SheetNote>,
+    courses: &LoadedCourses,
+    selected: &[&Course<MapCoord>],
+    single_file: Option<&Path>,
+) {
+    let single = single_file
+        .and_then(Path::file_name)
+        .map(|n| n.to_string_lossy().into_owned());
+    // Two courses can have one name, so their files go by the position of the course.
+    let mut written: HashMap<usize, Vec<String>> = HashMap::new();
+    let files = CourseFiles::new(courses).of(selected);
+    for file in files.iter().filter(|f| f.sheets[0].part.is_some()) {
+        let names = written.entry(file.course_at).or_default();
+        match &single {
+            Some(name) => *names = vec![name.clone()],
+            None => names.push(pdf_name(&file.stem)),
+        }
+    }
+    // Each course in parts has one note with files, in the order of the event, and its flip notes follow that one
+    // ([`part_notes`]).
+    let is_first = |c: &Course<MapCoord>| c.part.as_ref().is_some_and(|p| p.number == 1);
+    let courses = courses.event.courses.iter().enumerate();
+    let mut split = courses.filter(|(_, c)| is_first(c)).map(|(at, _)| at);
+    let mut exported = false;
+    notes.retain_mut(|note| match note {
+        SheetNote::Part(PartNote::Parts { files, .. }) => {
+            let names = split.next().and_then(|at| written.remove(&at));
+            exported = names.is_some();
+            *files = names.unwrap_or_default();
+            exported
+        }
+        SheetNote::Part(PartNote::FlipPageDiffers { .. } | PartNote::FlipThirdSide { .. }) => {
+            exported
+        }
+        _ => true,
+    });
 }
 
 /// The single PDF of all courses: `<out_dir>/<event stem> - alle Bahnen.pdf` on German sheets, `… - all
@@ -364,51 +594,156 @@ pub fn single_file_path(
         SheetLang::De => " - alle Bahnen",
         SheetLang::En => " - all courses",
     };
-    let event_stem = course_file_stem(&event.title, &mut HashSet::new());
-    let mut taken = course_stems(courses).1;
+    let event_stem = course_file_stem(&event.title, &mut FileStems::default());
+    let mut taken = CourseFiles::new(courses).taken;
     let stem = course_file_stem(&format!("{event_stem}{suffix}"), &mut taken);
     out_dir.join(format!("{stem}.pdf"))
 }
 
-/// Draws `course` on the layout of its project rows ([`layout_for`], [`LoadedCourses::settings_name`]), counted by
-/// [`live_pages`] while it exists.
-fn course_page<'a>(
+/// A drawn sheet: the layout the project has for it and its report.
+type Drawn<'a> = (&'a LayoutSpec, SheetReport);
+
+/// What the sheets of one run share.
+struct Run<'a, 'r> {
     project: &'a LoadedProject,
-    map: &MapDocument,
-    courses: &LoadedCourses,
-    course: &Course<MapCoord>,
-    logos: &LogoCache,
-) -> Result<(TrackedPage, &'a LayoutSpec, SheetReport), ExportError> {
-    let (layout, _) = layout_for(&project.project, courses.settings_name(&course.name));
-    let (page, report) = render_course_sheet(project, map, courses, course, layout, logos)
-        .map_err(|error| ExportError::CourseSheet {
-            course: course.name.clone(),
-            error,
-        })?;
-    Ok((TrackedPage::new(page), layout, report))
+    map: &'r MapDocument,
+    courses: &'r LoadedCourses,
+    logos: &'r LogoCache,
+    layouts: SheetLayouts<'a, 'r>,
 }
 
-/// The back page of `course` ([`render_description_back`]), counted by [`live_pages`] while it exists, and its
-/// notes merged into `report`, the report of the front sheet, without repeats.
-fn course_back_page(
-    project: &LoadedProject,
-    map: &MapDocument,
-    courses: &LoadedCourses,
-    course: &Course<MapCoord>,
-    layout: &LayoutSpec,
-    report: &mut SheetReport,
-) -> Result<TrackedPage, ExportError> {
-    let (page, back) = render_description_back(project, map, courses, course, layout, report)
-        .map_err(|error| ExportError::CourseSheet {
+impl<'a, 'r> Run<'a, 'r> {
+    fn new(
+        project: &'a LoadedProject,
+        map: &'r MapDocument,
+        courses: &'r LoadedCourses,
+        logos: &'r LogoCache,
+    ) -> Self {
+        Run {
+            project,
+            map,
+            courses,
+            logos,
+            layouts: SheetLayouts::new(project, map, courses),
+        }
+    }
+
+    /// Draws `course` on its layout ([`crate::sheet::sheet_layout`]), counted by [`live_pages`] while it exists. The
+    /// layout returned is the one the project has.
+    fn page(
+        &mut self,
+        course: &Course<MapCoord>,
+    ) -> Result<(TrackedPage, &'a LayoutSpec, SheetReport), ExportError> {
+        let failed = |error| ExportError::CourseSheet {
+            course: course.name.clone(),
+            error,
+        };
+        let layout = self.layouts.of(course).map_err(failed)?;
+        let (page, report) = render_course_sheet(
+            self.project,
+            self.map,
+            self.courses,
+            course,
+            &layout,
+            self.logos,
+        )
+        .map_err(failed)?;
+        let (own, _) = layout_for(&self.project.project, self.courses.row_key(course));
+        Ok((TrackedPage::new(page), own, report))
+    }
+
+    /// The back page of `course` ([`render_description_back`]), counted by [`live_pages`] while it exists, and its
+    /// notes merged into `report`, the report of the front sheet, without repeats.
+    fn back_page(
+        &self,
+        course: &Course<MapCoord>,
+        layout: &LayoutSpec,
+        report: &mut SheetReport,
+    ) -> Result<TrackedPage, ExportError> {
+        let (page, back) =
+            render_description_back(self.project, self.map, self.courses, course, layout, report)
+                .map_err(|error| ExportError::CourseSheet {
+                course: course.name.clone(),
+                error,
+            })?;
+        for note in back.notes {
+            if !report.notes.contains(&note) {
+                report.notes.push(note);
+            }
+        }
+        Ok(TrackedPage::new(page))
+    }
+
+    /// Adds `page`, the sheet of `course`, to `pdf`, and after it the back page when its description goes there. The
+    /// characters the font lacks go into `report`.
+    fn add_pages(
+        &self,
+        pdf: &mut MultiPagePdf,
+        course: &Course<MapCoord>,
+        (page, layout, mut report): (TrackedPage, &'a LayoutSpec, SheetReport),
+    ) -> Result<(&'a LayoutSpec, SheetReport), ExportError> {
+        let pdf_error = |error| ExportError::CoursePdf {
+            course: course.name.clone(),
+            error,
+        };
+        let front = pdf.add_page(&page.page).map_err(pdf_error)?;
+        drop(page);
+        add_missing_glyphs(&mut report, front.missing_glyphs);
+        if report.back_page {
+            let back = self.back_page(course, layout, &mut report)?;
+            let info = pdf.add_page(&back.page).map_err(pdf_error)?;
+            drop(back);
+            add_missing_glyphs(&mut report, info.missing_glyphs);
+        }
+        Ok((layout, report))
+    }
+
+    /// The PDF of the sheet of `course`, with its layout and its report.
+    fn sheet_pdf(
+        &mut self,
+        course: &Course<MapCoord>,
+        compression: u8,
+    ) -> Result<(Vec<u8>, &'a LayoutSpec, SheetReport), ExportError> {
+        let (page, layout, mut report) = self.page(course)?;
+        let meta = self.meta(&course.name).compressed(compression);
+        if report.back_page {
+            // Front and back in one PDF. `MultiPagePdf` (core) always compresses at level 6, so `compression` does not
+            // apply here: `check` pays the full compression for these courses, and an export of them is a little
+            // slower than the one-page path at `FAST` would be. Accepted (ADR 0081) until the core writer takes a
+            // level.
+            let mut pdf = MultiPagePdf::new();
+            let (layout, report) = self.add_pages(&mut pdf, course, (page, layout, report))?;
+            return Ok((pdf.finish(&meta), layout, report));
+        }
+        let (pdf, info) = write_pdf(&page.page, &meta).map_err(|error| ExportError::CoursePdf {
             course: course.name.clone(),
             error,
         })?;
-    for note in back.notes {
-        if !report.notes.contains(&note) {
-            report.notes.push(note);
-        }
+        drop(page);
+        report.print.missing_glyphs = info.missing_glyphs.into_iter().collect();
+        Ok((pdf, layout, report))
     }
-    Ok(TrackedPage::new(page))
+
+    /// The PDF of `file`, with the layout and report of each of its sheets.
+    fn file_pdf(&mut self, file: &PaperFile<'_>) -> Result<(Vec<u8>, Vec<Drawn<'a>>), ExportError> {
+        if let [course] = file.sheets[..] {
+            let (pdf, layout, report) = self.sheet_pdf(course, 6)?;
+            return Ok((pdf, vec![(layout, report)]));
+        }
+        let mut pdf = MultiPagePdf::new();
+        let mut drawn = Vec::with_capacity(file.sheets.len());
+        for course in &file.sheets {
+            let page = self.page(course)?;
+            drawn.push(self.add_pages(&mut pdf, course, page)?);
+        }
+        Ok((pdf.finish(&self.meta(&file.title)), drawn))
+    }
+
+    /// The metadata of a PDF that shows `content`.
+    fn meta(&self, content: &str) -> PdfMeta {
+        let event = &self.project.project.event.title;
+        PdfMeta::new(&format!("{event} ({content})"))
+    }
 }
 
 /// Adds the characters a page's font lacks to the report, once each and in order.
@@ -432,7 +767,7 @@ pub fn course_sheet_pdf<'a>(
     course: &Course<MapCoord>,
     logos: &LogoCache,
 ) -> Result<(Vec<u8>, &'a LayoutSpec, SheetReport), ExportError> {
-    course_sheet_pdf_at(project, map, courses, course, logos, 6)
+    Run::new(project, map, courses, logos).sheet_pdf(course, 6)
 }
 
 /// The layout and report of [`course_sheet_pdf`] alone, as `check` and `numbers accept` need them: the PDF is
@@ -444,50 +779,40 @@ pub fn course_sheet_report<'a>(
     course: &Course<MapCoord>,
     logos: &LogoCache,
 ) -> Result<(&'a LayoutSpec, SheetReport), ExportError> {
-    course_sheet_pdf_at(project, map, courses, course, logos, PdfMeta::FAST)
-        .map(|(_, layout, report)| (layout, report))
+    let mut run = Run::new(project, map, courses, logos);
+    let (_, layout, report) = run.sheet_pdf(course, PdfMeta::FAST)?;
+    Ok((layout, report))
 }
 
-fn course_sheet_pdf_at<'a>(
+/// The layout and report of each course of `selected`, as [`course_sheet_report`] gives them, one after the other. The
+/// two sides of a map flip are measured once when they follow each other.
+pub fn course_sheet_reports<'a, 'r>(
     project: &'a LoadedProject,
-    map: &MapDocument,
-    courses: &LoadedCourses,
-    course: &Course<MapCoord>,
-    logos: &LogoCache,
-    compression: u8,
-) -> Result<(Vec<u8>, &'a LayoutSpec, SheetReport), ExportError> {
-    let (page, layout, mut report) = course_page(project, map, courses, course, logos)?;
-    let title = format!("{} ({})", project.project.event.title, course.name);
-    let meta = PdfMeta::new(&title).compressed(compression);
-    let pdf_error = |error| ExportError::CoursePdf {
-        course: course.name.clone(),
-        error,
-    };
-    if report.back_page {
-        // Front and back in one PDF. `MultiPagePdf` (core) always compresses at level 6, so `compression` does not
-        // apply here: `check` pays the full compression for these courses, and an export of them is a little
-        // slower than the one-page path at `FAST` would be. Accepted (ADR 0081) until the core writer takes a level.
-        let mut pdf = MultiPagePdf::new();
-        let front = pdf.add_page(&page.page).map_err(pdf_error)?;
-        drop(page);
-        add_missing_glyphs(&mut report, front.missing_glyphs);
-        let back = course_back_page(project, map, courses, course, layout, &mut report)?;
-        let info = pdf.add_page(&back.page).map_err(pdf_error)?;
-        drop(back);
-        add_missing_glyphs(&mut report, info.missing_glyphs);
-        return Ok((pdf.finish(&meta), layout, report));
-    }
-    let (pdf, info) = write_pdf(&page.page, &meta).map_err(pdf_error)?;
-    drop(page);
-    report.print.missing_glyphs = info.missing_glyphs.into_iter().collect();
-    Ok((pdf, layout, report))
+    map: &'r MapDocument,
+    courses: &'r LoadedCourses,
+    selected: &'r [&'r Course<MapCoord>],
+    logos: &'r LogoCache,
+) -> impl Iterator<
+    Item = (
+        &'r Course<MapCoord>,
+        Result<(&'a LayoutSpec, SheetReport), ExportError>,
+    ),
+> + use<'a, 'r> {
+    let mut run = Run::new(project, map, courses, logos);
+    selected.iter().map(move |&course| {
+        let sheet = run.sheet_pdf(course, PdfMeta::FAST);
+        (course, sheet.map(|(_, layout, report)| (layout, report)))
+    })
 }
 
-/// Draws and writes `selected` (courses of `courses`) one after the other into `out_dir` (which must exist; a
-/// missing folder is a write error, never created), each to its file of [`course_pdf_paths`] through
-/// [`write_project_pdf`], and hands each written course to `on_course` before the next is drawn. Stops at the
-/// first course that fails; the ones before it stay written. When `on_course` answers stop ([`Proceed`]), the
-/// export ends there with `Ok`, and the courses written so far stay written.
+/// Draws and writes `selected` (courses of `courses`) file by file into `out_dir` (which must exist; a missing folder
+/// is a write error, never created), through [`write_project_pdf`]. Each course has a file of its own, except that the
+/// two parts a map flip joins are front and back of one when both are selected; a side alone has another file, so the
+/// one of the pair stays as it is. The names do not depend on what is selected ([`course_pdf_paths`] for all).
+///
+/// Hands each course to `on_course` once its file is written and before the next is drawn. Stops at the first course
+/// that fails; the files before it stay written, and of its own file nothing. When `on_course` answers stop
+/// ([`Proceed`]), the export ends there with `Ok`, and the files written so far stay written, a pair with both sides.
 pub fn export_courses<'a, R: Proceed>(
     project: &'a LoadedProject,
     map: &MapDocument,
@@ -497,42 +822,42 @@ pub fn export_courses<'a, R: Proceed>(
     mut on_course: impl FnMut(ExportedCourse<'a>) -> R,
 ) -> Result<(), ExportError> {
     let logos = LogoCache::new();
-    let paths = course_pdf_paths(courses, out_dir);
-    for &course in selected {
-        let (pdf, layout, report) = course_sheet_pdf(project, map, courses, course, &logos)?;
-        let index = courses
-            .event
-            .courses
-            .iter()
-            .position(|c| std::ptr::eq(c, course))
-            .expect("a selected course is a course of the course file");
-        let path = paths[index].clone();
+    let mut run = Run::new(project, map, courses, &logos);
+    for file in CourseFiles::new(courses).of(selected) {
+        let (pdf, drawn) = run.file_pdf(&file)?;
+        let path = pdf_in(out_dir, &file.stem);
         write_project_pdf(&project.dir, &path, &pdf).map_err(|error| ExportError::CourseWrite {
             file: path.clone(),
             error,
         })?;
         drop(pdf);
-        let go_on = on_course(ExportedCourse {
-            course,
-            layout,
-            path,
-            page: 1,
-            report,
-        })
-        .go_on();
-        if !go_on {
-            break;
+        let sides = match file.sheets[..] {
+            [front, back] => Some((front, back)),
+            _ => None,
+        };
+        for (i, (course, (layout, report))) in file.sheets.into_iter().zip(drawn).enumerate() {
+            let done = ExportedCourse {
+                course,
+                layout,
+                path: path.clone(),
+                page: i + 1,
+                sides,
+                report,
+            };
+            if !on_course(done).go_on() {
+                return Ok(());
+            }
         }
     }
     Ok(())
 }
 
-/// Draws `selected` one after the other as the pages of one PDF, [`single_file_path`] in `out_dir` (which must
-/// exist; it is not created), written through [`write_project_pdf`], each page on its course's layout and
-/// paper. Each page is dropped once it is in the PDF, so only one is held at a time; the PDF bytes grow until
-/// the file is written at the end. `on_course` gets each course once its page is in the PDF, before the file is
-/// written. Returns the file written, or `None` without a course: a PDF has at least one page. Nothing is
-/// written when a course fails, and nothing when `on_course` answers stop ([`Proceed`]): then the result is
+/// Draws `selected` one after the other, the two sides of a map flip together and front first, as the pages of one
+/// PDF, [`single_file_path`] in `out_dir` (which must exist; it is not created), written through [`write_project_pdf`],
+/// each page on its course's layout and paper. Each page is dropped once it is in the PDF, so only one is held at a
+/// time; the PDF bytes grow until the file is written at the end. `on_course` gets each course once its page is in the
+/// PDF, before the file is written. Returns the file written, or `None` without a course: a PDF has at least one page.
+/// Nothing is written when a course fails, and nothing when `on_course` answers stop ([`Proceed`]): then the result is
 /// `None` too.
 pub fn export_courses_single_file<'a, R: Proceed>(
     project: &'a LoadedProject,
@@ -548,34 +873,19 @@ pub fn export_courses_single_file<'a, R: Proceed>(
     let logos = LogoCache::new();
     let path = single_file_path(project, courses, out_dir);
     let mut pdf = MultiPagePdf::new();
-    for &course in selected {
-        let (page, layout, mut report) = course_page(project, map, courses, course, &logos)?;
-        let info = pdf
-            .add_page(&page.page)
-            .map_err(|error| ExportError::CoursePdf {
-                course: course.name.clone(),
-                error,
-            })?;
-        drop(page);
-        report.print.missing_glyphs = info.missing_glyphs.into_iter().collect();
+    let mut run = Run::new(project, map, courses, &logos);
+    let files = CourseFiles::new(courses).of(selected);
+    for course in files.into_iter().flat_map(|f| f.sheets) {
+        let page = run.page(course)?;
         // The page of the course is its front; a back page follows it.
-        let front_page = pdf.len();
-        if report.back_page {
-            let back = course_back_page(project, map, courses, course, layout, &mut report)?;
-            let info = pdf
-                .add_page(&back.page)
-                .map_err(|error| ExportError::CoursePdf {
-                    course: course.name.clone(),
-                    error,
-                })?;
-            drop(back);
-            add_missing_glyphs(&mut report, info.missing_glyphs);
-        }
+        let front_page = pdf.len() + 1;
+        let (layout, report) = run.add_pages(&mut pdf, course, page)?;
         let go_on = on_course(ExportedCourse {
             course,
             layout,
             path: path.clone(),
             page: front_page,
+            sides: None,
             report,
         })
         .go_on();
@@ -592,13 +902,13 @@ pub fn export_courses_single_file<'a, R: Proceed>(
 }
 
 /// A rendered page counted by [`live_pages`] while it exists.
-struct TrackedPage {
+pub(crate) struct TrackedPage {
     page: RenderedPage,
     items: usize,
 }
 
 impl TrackedPage {
-    fn new(page: RenderedPage) -> Self {
+    pub(crate) fn new(page: RenderedPage) -> Self {
         let items = page.primitives.len() + page.sheet.len();
         #[cfg(any(test, feature = "test-hooks"))]
         live_pages::add(items);
@@ -615,8 +925,8 @@ impl Drop for TrackedPage {
     }
 }
 
-/// Test hook (feature `test-hooks`): how many rendered pages [`sheet_pdf`] holds on this thread,
-/// and the most at once. The counts are per thread, so tests running side by side do not mix.
+/// Test hook (feature `test-hooks`): how many rendered pages this module and [`crate::sheet::sheet_layout`]
+/// hold on this thread, and the most at once. The counts are per thread, so tests running side by side do not mix.
 #[cfg(any(test, feature = "test-hooks"))]
 #[doc(hidden)]
 pub mod live_pages {
@@ -632,6 +942,8 @@ pub mod live_pages {
         pub peak_live: usize,
         /// Most primitives and sheet items held at once since the last [`reset`].
         pub peak_items: usize,
+        /// Pages built since the last [`reset`].
+        pub built: usize,
     }
 
     const ZERO: Stats = Stats {
@@ -639,6 +951,7 @@ pub mod live_pages {
         live_items: 0,
         peak_live: 0,
         peak_items: 0,
+        built: 0,
     };
 
     thread_local! {
@@ -652,6 +965,7 @@ pub mod live_pages {
             s.set(Stats {
                 peak_live: now.live,
                 peak_items: now.live_items,
+                built: 0,
                 ..now
             });
         });
@@ -665,6 +979,7 @@ pub mod live_pages {
         STATS.with(|s| {
             let mut st = s.get();
             st.live += 1;
+            st.built += 1;
             st.live_items += items;
             st.peak_live = st.peak_live.max(st.live);
             st.peak_items = st.peak_items.max(st.live_items);
@@ -948,6 +1263,31 @@ mod tests {
     }
 
     #[test]
+    fn the_notes_of_the_back_page_join_those_of_the_front() {
+        // A page too low for the box at 4 mm, so on the back it covers the credit line.
+        let low = BACK_PROJECT
+            .replace("[60.0, 70.0]", "[30.0, 70.0]")
+            .replace("margin_mm = 8.0", "margin_mm = 4.0");
+        let body = format!("[print]\nmin_cell_mm = 4.0\n{low}");
+        let (_dir, p, map, mut courses) = crate::sheet::course_sheet::course_project(&body);
+        crate::sheet::course_sheet::tests::as_ppen(&mut courses);
+        let kurz = &courses.event.courses[0];
+        let logos = LogoCache::new();
+        let (layout, _) = layout_for(&p.project, courses.row_key(kurz));
+        let (_, front) = render_course_sheet(&p, &map, &courses, kurz, layout, &logos).unwrap();
+        let covers = SheetNote::DescriptionCoversElement {
+            course: "Kurz".into(),
+            id: "footer".into(),
+        };
+        assert!(front.back_page && !front.notes.contains(&covers));
+        let (_, report) = course_sheet_report(&p, &map, &courses, kurz, &logos).unwrap();
+        assert_eq!(report.notes[..front.notes.len()], front.notes);
+        let added = &report.notes[front.notes.len()..];
+        assert!(added.contains(&covers), "{added:?}");
+        assert!(!added.iter().any(|n| front.notes.contains(n)), "{added:?}");
+    }
+
+    #[test]
     fn single_file_without_courses_writes_nothing() {
         let (dir, p, map, mut courses) = crate::sheet::course_sheet::course_project(TWO_PAPERS);
         courses.event.courses.clear();
@@ -1051,6 +1391,53 @@ mod tests {
         })
         .unwrap();
         assert_eq!(live_pages::stats().peak_live, 1);
+    }
+
+    /// A project over the Lübeck map with `luebeck-parts.ppen`.
+    fn parts_project() -> (tempfile::TempDir, LoadedProject, MapDocument, LoadedCourses) {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dir = tempfile::tempdir().unwrap();
+        let copy = |from: &str, to: &str| {
+            std::fs::copy(manifest.join(from), dir.path().join(to)).unwrap();
+        };
+        copy("../../tests/fixtures/maps/luebeck.omap", "m.omap");
+        copy("tests/fixtures/courses/luebeck-parts.ppen", "c.ppen");
+        let path = dir.path().join(crate::project::FILE_NAME);
+        let text = "format = 1\n[event]\ntitle = \"T\"\nlang = \"en\"\n[sources]\nmap = \"m.omap\"\n\
+                    courses = \"c.ppen\"\n[map]\nkind = \"sprint\"\n[[layouts]]\nid = \"a4\"\n";
+        std::fs::write(&path, text).unwrap();
+        let p = crate::project::load(&path).unwrap();
+        let map = crate::omap::read::read_map_file(&p.map_path()).unwrap();
+        let courses = crate::courses::load_courses(&p, &map).unwrap().unwrap();
+        (dir, p, map, courses)
+    }
+
+    #[test]
+    fn a_pair_holds_one_page_at_a_time_and_measures_each_side_once() {
+        let (dir, p, map, courses) = parts_project();
+        let selected = select_courses(&courses, &["Wende".to_string()]).unwrap();
+        // Two pages to choose the orientation, two to draw.
+        let built_once = |drawn: usize| {
+            let stats = live_pages::stats();
+            assert_eq!((stats.live, stats.peak_live), (0, 1));
+            assert_eq!(stats.built, drawn);
+        };
+        live_pages::reset();
+        export_courses(&p, &map, &courses, &selected, dir.path(), |_| {}).unwrap();
+        built_once(4);
+        live_pages::reset();
+        export_courses_single_file(&p, &map, &courses, &selected, dir.path(), |_| {}).unwrap();
+        built_once(4);
+        live_pages::reset();
+        let logos = LogoCache::new();
+        let reports = course_sheet_reports(&p, &map, &courses, &selected, &logos);
+        assert!(reports.map(|(_, r)| r).all(|r| r.is_ok()));
+        built_once(4);
+        // A course without a partner is drawn and nothing else.
+        let selected = select_courses(&courses, &["Wechsel".to_string()]).unwrap();
+        live_pages::reset();
+        export_courses(&p, &map, &courses, &selected, dir.path(), |_| {}).unwrap();
+        built_once(2);
     }
 
     #[test]

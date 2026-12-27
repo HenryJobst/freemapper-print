@@ -7,15 +7,17 @@
 use std::path::PathBuf;
 
 use freemapper_print::courses::layout_for;
+use freemapper_print::parts::Named;
 use freemapper_print::print::{Orientation, Paper};
 use freemapper_print::project::{
-    self, Assignment, ElementSpec, LayoutSpec, MapFrameSpec, NorthLines, ProjectError, ScorePoints,
+    self, Assignment, ElementSpec, LayoutSpec, MapFrameSpec, NorthLines, ProjectError, RowKey,
+    ScorePoints,
 };
 use serde::Serialize;
 
 pub use freemapper_print::project::Change;
 
-use super::{OpError, load_project, read_courses_for, read_map, settings_course};
+use super::{CourseRef, OpError, load_project, read_courses_for, read_map};
 
 /// What `set_layout` takes: the layout id and the keys to set. A key left out (`None`) keeps the value the layout
 /// has, or the default for a new layout.
@@ -82,7 +84,7 @@ pub struct ElementResult {
 pub struct AssignArgs {
     /// The project file or its folder.
     pub project: PathBuf,
-    pub course: String,
+    pub course: CourseRef,
     /// The mask id (a `[[masks]]` entry or a white-out `whiteout-<n>` of the course file); `None` prints the
     /// course without a mask.
     pub mask: Option<String>,
@@ -200,16 +202,17 @@ pub fn set_element(args: &ElementArgs) -> Result<ElementResult, OpError> {
     })
 }
 
-/// Sets the mask (and, when given, the layout) a course prints with. The mask must be one of the project file's
+/// Sets the mask (and, when given, the layout) a course or a part prints with; a part without `mask` gets
+/// `no_mask`, as the mask of its course applied to it otherwise. The mask must be one of the project file's
 /// `[[masks]]` or a white-out of the course file.
 pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
-    let Some(courses) = read_courses_for(&loaded, &map, &args.course)? else {
+    let Some(courses) = args.course.read(&loaded, &map)? else {
         return Err(OpError::AssignNeedsCourseFile);
     };
     // A variation has no assignment of its own: the one of its course with forks or loops applies to it.
-    let course = settings_course(&courses, &args.course)?;
+    let key = args.course.rows(&courses)?;
     if let Some(mask) = &args.mask {
         let mut known: Vec<String> = loaded.project.masks.iter().map(|m| m.id.clone()).collect();
         known.extend(courses.white_outs.iter().map(|w| w.mask.id.clone()));
@@ -236,21 +239,14 @@ pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
             id.clone()
         }
         // The layout the course prints on now: its assignment's, else the first.
-        None => layout_for(&loaded.project, &course).0.id.clone(),
+        None => layout_for(&loaded.project, key.key()).0.id.clone(),
     };
-    // The row's variations stay: `assign` changes layout and mask only.
-    let variations = loaded
-        .project
-        .assignments
-        .iter()
-        .find(|a| a.course == course)
-        .map(|a| a.variations.clone())
-        .unwrap_or_default();
+    // The row's other keys stay: `assign` changes layout and mask only.
     let assignment = Assignment {
-        course,
         layout,
         mask: args.mask.clone(),
-        variations,
+        no_mask: key.part.is_some() && args.mask.is_none(),
+        ..own_row(&loaded, key.key())
     };
     let (_, change) = project::set_assignment(&loaded.path, &assignment)
         .map_err(|source| edit_error(&loaded.path, source))?;
@@ -259,6 +255,22 @@ pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
         change,
         assignment,
     })
+}
+
+/// The assignment row of `key` as the project file has it, else an empty one whose `layout` the caller sets.
+fn own_row(loaded: &project::LoadedProject, key: RowKey<'_>) -> Assignment {
+    match loaded.project.own_assignment(key) {
+        Some(row) => row.clone(),
+        None => Assignment {
+            course: key.course.to_string(),
+            part: key.part,
+            layout: String::new(),
+            mask: None,
+            no_mask: false,
+            split: true,
+            variations: Vec::new(),
+        },
+    }
 }
 
 /// What `set_variations` takes.
@@ -290,11 +302,17 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
     if !file.variations.courses.iter().any(|c| c.name == course) {
         let refused = file.variations.refused.iter().any(|r| r.name == course);
         if refused || file.raw.courses.iter().any(|c| c.name == course) {
-            return Err(OpError::SetVariations(if refused {
+            return Err(OpError::SetVariations(Box::new(if refused {
                 SelectionError::VariantOnRefusedCourse { course }
             } else {
                 SelectionError::VariantOnPlainCourse { course }
-            }));
+            })));
+        }
+        if let Some(whole) = course_of_part(&loaded, &course) {
+            return Err(OpError::VariationsOfPart {
+                name: course,
+                course: whole,
+            });
         }
         return Err(OpError::UnknownCourse {
             name: course,
@@ -311,7 +329,7 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
         Vec::new()
     } else {
         resolve_selection(&file, std::slice::from_ref(&course), &args.codes)
-            .map_err(OpError::SetVariations)?
+            .map_err(|e| OpError::SetVariations(Box::new(e)))?
             .request
             .replace
             .into_iter()
@@ -319,11 +337,6 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
             .map(|(_, codes)| codes)
             .unwrap_or_default()
     };
-    let row = loaded
-        .project
-        .assignments
-        .iter()
-        .find(|a| a.course == course);
     let layout = match &args.layout {
         Some(id) => {
             if !loaded.project.layouts.iter().any(|l| &l.id == id) {
@@ -339,13 +352,15 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
             }
             id.clone()
         }
-        None => layout_for(&loaded.project, &course).0.id.clone(),
+        None => layout_for(&loaded.project, RowKey::whole(&course))
+            .0
+            .id
+            .clone(),
     };
     let assignment = Assignment {
-        mask: row.and_then(|a| a.mask.clone()),
-        course,
         layout,
         variations: codes,
+        ..own_row(&loaded, RowKey::whole(&course))
     };
     let (_, change) = project::set_assignment(&loaded.path, &assignment)
         .map_err(|source| edit_error(&loaded.path, source))?;
@@ -354,6 +369,16 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
         change,
         assignment,
     })
+}
+
+/// The course whose rows apply to the part `name`; `None` when `name` is no part, or the courses do not load.
+fn course_of_part(loaded: &project::LoadedProject, name: &str) -> Option<String> {
+    let map = read_map(&loaded.map_path()).ok()?;
+    let courses = read_courses_for(loaded, &map, name).ok()??;
+    match courses.named(name)? {
+        Named::Part(part) => Some(courses.row_key(part).course.to_string()),
+        _ => None,
+    }
 }
 
 /// A refusal of the project file as an [`OpError`]: a failed write, or a change that was not made.
@@ -369,7 +394,7 @@ pub(super) fn edit_error(path: &std::path::Path, source: ProjectError) -> OpErro
         },
         source => OpError::EditProject {
             path: path.to_path_buf(),
-            source,
+            source: Box::new(source),
         },
     }
 }
@@ -406,6 +431,11 @@ mod tests {
             .map(|a| a.course.as_str())
             .collect();
         assert_eq!(rows, ["Gabel"]);
+        // `split = false` stays on the row as the variations do, and a row of a part is not the course's.
+        let file = dir.path().join(project::FILE_NAME);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let part = "[[assignments]]\ncourse = \"Gabel\"\npart = 2\nlayout = \"a4\"\n[[assignments]]\nsplit = false\n";
+        std::fs::write(&file, text.replacen("[[assignments]]\n", part, 1)).unwrap();
         // The name of the course with forks or loops works too.
         let result = assign_mask(&AssignArgs {
             project: dir.path().to_path_buf(),
@@ -415,6 +445,27 @@ mod tests {
         })
         .unwrap();
         assert_eq!(result.assignment.course, "Gabel");
+        assert_eq!(result.assignment.part, None);
+        assert_eq!(result.assignment.variations, ["A", "B"]);
+        assert!(!result.assignment.split);
+    }
+
+    #[test]
+    fn assign_mask_on_a_course_in_parts_writes_the_row_of_the_course() {
+        let dir = crate::ops::testing::variations_copy("luebeck-parts.ppen", false, "");
+        let assigned = |course: &str| {
+            let result = assign_mask(&AssignArgs {
+                project: dir.path().to_path_buf(),
+                course: course.into(),
+                mask: None,
+                layout: Some("a4".into()),
+            });
+            result.unwrap().assignment
+        };
+        assert_eq!(assigned("Wechsel").course, "Wechsel");
+        assert_eq!(assigned("Gabel A").course, "Gabel");
+        // The course of that name, not part 2 of Wechsel.
+        assert_eq!(assigned("Wechsel-2").course, "Wechsel-2");
     }
 
     #[test]
@@ -453,7 +504,7 @@ mod tests {
         assert!(loaded.project.assignments[0].variations.is_empty());
         assert_eq!(loaded.project.assignments[0].mask.as_deref(), Some("w"));
         let refused = |course: &str, codes: &[&str]| match set(course, codes) {
-            Err(OpError::SetVariations(e)) => e,
+            Err(OpError::SetVariations(e)) => *e,
             other => panic!("{other:?}"),
         };
         assert!(matches!(

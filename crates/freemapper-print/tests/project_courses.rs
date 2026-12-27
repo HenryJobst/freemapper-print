@@ -5,13 +5,14 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_print::course::fit::{FitError, SkipReason, YAxis};
-use freemapper_print::course::{CourseNote, NumberPlacement};
+use freemapper_print::course::{Course, CourseFilter, CourseNote, CoursePart, NumberPlacement};
 use freemapper_print::courses::{
     CorrectionScope, CourseLoadError, LayoutNote, LoadedCourses, MaskNote, MaskRef, Stale,
     base_changed, layout_for, load_courses, mask_for,
 };
+use freemapper_print::omap::MapCoord;
 use freemapper_print::omap::read::read_map_file;
-use freemapper_print::project::{self, FILE_NAME};
+use freemapper_print::project::{self, FILE_NAME, RowKey};
 use freemapper_print::render::page::{Shape, SheetItem};
 use freemapper_print::sheet::{LogoCache, render_course_sheet};
 
@@ -173,7 +174,7 @@ fn renamed_course_reported_and_kept() {
     // The other courses still load, and the assignment is still in the project.
     assert_eq!(loaded.event.courses.len(), 1);
     assert_eq!(lp.project.assignments[1].course, "Old");
-    assert_eq!(layout_for(&lp.project, "A").0.id, "a3");
+    assert_eq!(layout_for(&lp.project, RowKey::whole("A")).0.id, "a3");
 }
 
 #[test]
@@ -280,7 +281,7 @@ fn direction_is_normalised() {
 fn course_without_assignment_takes_first_layout() {
     let (_d, path) = project_dir("c.xml", LAYOUTS);
     let lp = project::load(&path).unwrap();
-    let (layout, note) = layout_for(&lp.project, "A");
+    let (layout, note) = layout_for(&lp.project, RowKey::whole("A"));
     assert_eq!(layout.id, "a4");
     let note = note.unwrap();
     assert_eq!(
@@ -447,12 +448,16 @@ fn unused_mask_is_noted() {
     assert!(!loaded.mask_notes[0].is_warning());
     assert!(loaded.stale.is_empty(), "{:?}", loaded.stale);
     // The assigned course gets its mask, the others none (the XML file has no white-out).
-    let a = mask_for(&lp.project, &loaded, "A");
+    let a = mask_for(&lp.project, &loaded, event_course(&loaded, "A"));
     assert!(
         matches!(a.as_slice(), [MaskRef::Project(m)] if m.id == "used"),
         "{a:?}"
     );
-    assert!(mask_for(&lp.project, &loaded, "B").is_empty());
+    let other = Course {
+        name: "B".into(),
+        ..event_course(&loaded, "A").clone()
+    };
+    assert!(mask_for(&lp.project, &loaded, &other).is_empty());
     assert!(loaded.white_outs.is_empty());
 }
 
@@ -488,9 +493,15 @@ fn white_out(id: u32, x: f64, y: f64, s: f64, courses: &str) -> String {
     )
 }
 
+/// The event course `name`.
+fn event_course<'a>(loaded: &'a LoadedCourses, name: &str) -> &'a Course<MapCoord> {
+    let mut courses = loaded.event.courses.iter();
+    courses.find(|c| c.name == name).unwrap()
+}
+
 /// The ids of the masks `mask_for` gives `course`.
 fn mask_ids(project: &project::Project, loaded: &LoadedCourses, course: &str) -> Vec<String> {
-    mask_for(project, loaded, course)
+    mask_for(project, loaded, event_course(loaded, course))
         .iter()
         .map(|m| m.mask().id.clone())
         .collect()
@@ -537,7 +548,7 @@ fn white_outs_become_mask_variants() {
         [[-80.0, 40.0], [-70.0, 40.0], [-70.0, 50.0], [-80.0, 50.0]]
     );
     // A has white-outs 1 and 2, each its own mask (ruling R8), from the course file.
-    let a = mask_for(&lp.project, &loaded, "A");
+    let a = mask_for(&lp.project, &loaded, event_course(&loaded, "A"));
     assert!(a.iter().all(|m| matches!(m, MaskRef::WhiteOut(_))));
     assert_eq!(
         mask_ids(&lp.project, &loaded, "A"),
@@ -589,8 +600,8 @@ fn white_outs_become_mask_variants() {
             mask: "whiteout-9".into()
         }]
     );
-    assert!(mask_for(&lp.project, &loaded, "B").is_empty());
-    let c = mask_for(&lp.project, &loaded, "C");
+    assert!(mask_for(&lp.project, &loaded, event_course(&loaded, "B")).is_empty());
+    let c = mask_for(&lp.project, &loaded, event_course(&loaded, "C"));
     assert!(
         matches!(c.as_slice(), [MaskRef::WhiteOut(w), MaskRef::Project(p)]
         if w.id == "whiteout-102" && p.polygons[0].outline[0] == [150.0, 40.0]),
@@ -774,4 +785,98 @@ fn overlapping_white_outs_give_both_masks() {
         white_out_masks(&specials),
         [both.clone(), both.clone(), both]
     );
+}
+
+/// Part `number` of `course`, with all its stops.
+fn as_part(course: &Course<MapCoord>, number: u32) -> Course<MapCoord> {
+    Course {
+        name: format!("{}-{number}", course.name),
+        part: Some(CoursePart {
+            course: course.name.clone(),
+            number,
+            count: 3,
+            first_stop: 0,
+            controls: course.stops.len(),
+            ends_at_exchange: false,
+            ends_with_flip: false,
+            finish: None,
+        }),
+        ..course.clone()
+    }
+}
+
+#[test]
+fn a_part_prints_on_the_layout_and_with_the_mask_of_its_row() {
+    let mask = |id: &str| {
+        format!("[[masks]]\nid = \"{id}\"\npolygons = [[[[0, 0], [9, 0], [9, 9], [0, 9]]]]\n")
+    };
+    let (_d, path) = ppen_dir(
+        &white_out(1, 50.0, 40.0, 10.0, "<courses all=\"true\" />"),
+        &format!(
+            "[[layouts]]\nid = \"a3\"\npaper = \"A3\"\n{}{}\
+             [[assignments]]\ncourse = \"A\"\npart = 2\nlayout = \"a3\"\nmask = \"m2\"\n\
+             [[assignments]]\ncourse = \"A\"\npart = 3\nlayout = \"a3\"\nno_mask = true\n\
+             [[assignments]]\ncourse = \"A\"\nlayout = \"a4\"\nmask = \"m1\"\n",
+            mask("m1"),
+            mask("m2"),
+        ),
+    );
+    let lp = project::load(&path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let loaded = load_courses(&lp, &map).unwrap().unwrap();
+    let a = event_course(&loaded, "A");
+    let printed = |c: &Course<MapCoord>| {
+        let layout = layout_for(&lp.project, loaded.row_key(c)).0.id.clone();
+        let masks = mask_for(&lp.project, &loaded, c);
+        let ids: Vec<String> = masks.iter().map(|m| m.mask().id.clone()).collect();
+        (layout, ids.join(" "))
+    };
+    // The rows of the parts stand first in the file, and the course does not take them.
+    assert_eq!(printed(a), ("a4".into(), "m1".into()));
+    assert_eq!(printed(&as_part(a, 1)), ("a4".into(), "m1".into()));
+    assert_eq!(printed(&as_part(a, 2)), ("a3".into(), "m2".into()));
+    // `no_mask` drops the mask of the project file; the white-out of all courses stays.
+    assert_eq!(
+        printed(&as_part(a, 3)),
+        ("a3".into(), "whiteout-101".into())
+    );
+    assert_eq!(
+        loaded.row_key(&as_part(a, 2)),
+        RowKey {
+            course: "A",
+            part: Some(2)
+        }
+    );
+}
+
+#[test]
+fn a_part_takes_the_white_outs_of_its_filter_name() {
+    let (_d, path) = ppen_dir(
+        &white_out(
+            1,
+            50.0,
+            40.0,
+            10.0,
+            "<courses><course course=\"1\" /></courses>",
+        ),
+        "",
+    );
+    let lp = project::load(&path).unwrap();
+    let map = read_map_file(&lp.map_path()).unwrap();
+    let mut loaded = load_courses(&lp, &map).unwrap().unwrap();
+    let a = event_course(&loaded, "A").clone();
+    let (first, second) = (as_part(&a, 1), as_part(&a, 2));
+    // The cut shares a special object with a part by this name.
+    let CourseFilter::Only(names) = &mut loaded.white_outs[0].courses else {
+        panic!("{:?}", loaded.white_outs);
+    };
+    names.push(second.filter_name().into_owned());
+    assert!(mask_for(&lp.project, &loaded, &first).is_empty());
+    assert_eq!(mask_for(&lp.project, &loaded, &second).len(), 1);
+    // A course that is called like the part is another course.
+    let namesake = Course {
+        name: "A-2".into(),
+        ..a
+    };
+    assert!(mask_for(&lp.project, &loaded, &namesake).is_empty());
 }

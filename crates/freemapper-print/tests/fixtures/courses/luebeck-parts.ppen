@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<course-scribe-event>
+  <event id="1">
+    <title>Luebeck Parts</title>
+    <map kind="OCAD" scale="4000" dpi="300">luebeck.omap</map>
+    <standards map="2017" description="2018" />
+    <all-controls print-scale="4000" description-kind="symbols" />
+    <numbering start="31" disallow-invertible="false" />
+    <course-appearance />
+    <descriptions lang="en" />
+  </event>
+  <control id="1" kind="start">
+    <location x="-50" y="60" />
+    <description box="D" iof-2004-ref="5.2" />
+  </control>
+  <control id="2" kind="normal">
+    <code>31</code>
+    <location x="20" y="-30" />
+    <description box="D" iof-2004-ref="1.1" />
+  </control>
+  <control id="3" kind="normal">
+    <code>32</code>
+    <location x="100" y="-120" />
+    <description box="D" iof-2004-ref="1.2" />
+  </control>
+  <control id="4" kind="normal">
+    <code>33</code>
+    <location x="-80" y="-90" />
+    <description box="D" iof-2004-ref="1.3" />
+  </control>
+  <control id="6" kind="normal">
+    <code>34</code>
+    <location x="60" y="-60" />
+    <description box="D" iof-2004-ref="1.4" />
+  </control>
+  <control id="7" kind="normal">
+    <code>35</code>
+    <location x="90" y="-40" />
+    <description box="D" iof-2004-ref="1.5" />
+  </control>
+  <control id="8" kind="normal">
+    <code>36</code>
+    <location x="-60" y="-40" />
+    <description box="D" iof-2004-ref="1.6" />
+  </control>
+  <control id="9" kind="normal">
+    <code>37</code>
+    <location x="40" y="-110" />
+    <description box="D" iof-2004-ref="1.7" />
+  </control>
+  <control id="5" kind="finish">
+    <location x="60" y="20" />
+    <description box="all" iof-2004-ref="14.3" />
+  </control>
+  <control id="10" kind="map-exchange">
+    <location x="0" y="-80" />
+  </control>
+  <course id="1" kind="normal" order="1">
+    <name>Wechsel</name>
+    <first course-control="11" />
+    <options print-scale="4000" description-kind="symbols" climb="55" course-length="2300" />
+  </course>
+  <course id="2" kind="normal" order="2">
+    <name>Wende</name>
+    <first course-control="21" />
+    <options print-scale="4000" description-kind="symbols" />
+  </course>
+  <course id="3" kind="normal" order="3">
+    <name>Dreifach</name>
+    <first course-control="31" />
+    <options print-scale="4000" description-kind="symbols" />
+  </course>
+  <course id="4" kind="normal" order="4">
+    <name>Doppelwende</name>
+    <first course-control="41" />
+    <options print-scale="4000" description-kind="symbols" />
+  </course>
+  <course id="5" kind="normal" order="5">
+    <name>Gabel</name>
+    <first course-control="51" />
+    <options print-scale="4000" description-kind="symbols" climb="20" />
+  </course>
+  <course id="6" kind="normal" order="6">
+    <name>Wechsel-2</name>
+    <first course-control="71" />
+    <options print-scale="4000" description-kind="symbols" />
+  </course>
+  <course-control id="11" control="1">
+    <next course-control="12" />
+  </course-control>
+  <course-control id="12" control="2">
+    <next course-control="13" />
+    <description-text-line location="before">First visit</description-text-line>
+  </course-control>
+  <course-control id="13" control="3" map-exchange="true">
+    <next course-control="14" />
+  </course-control>
+  <course-control id="14" control="4">
+    <next course-control="15" />
+  </course-control>
+  <course-control id="15" control="2">
+    <next course-control="16" />
+    <description-text-line location="before">Second visit</description-text-line>
+  </course-control>
+  <course-control id="16" control="5" />
+  <course-control id="21" control="1">
+    <next course-control="22" />
+  </course-control>
+  <course-control id="22" control="2">
+    <next course-control="23" />
+  </course-control>
+  <course-control id="23" control="8" map-exchange="true" map-flip="true">
+    <next course-control="24" />
+  </course-control>
+  <course-control id="24" control="4">
+    <next course-control="25" />
+  </course-control>
+  <course-control id="25" control="5" />
+  <course-control id="31" control="1">
+    <next course-control="32" />
+  </course-control>
+  <course-control id="32" control="2">
+    <next course-control="33" />
+  </course-control>
+  <course-control id="33" control="3" map-exchange="true">
+    <next course-control="34" />
+  </course-control>
+  <course-control id="34" control="6">
+    <next course-control="35" />
+  </course-control>
+  <course-control id="35" control="7" map-exchange="true" map-flip="true">
+    <next course-control="36" />
+  </course-control>
+  <course-control id="36" control="9">
+    <next course-control="37" />
+  </course-control>
+  <course-control id="37" control="5" />
+  <course-control id="41" control="1">
+    <next course-control="42" />
+  </course-control>
+  <course-control id="42" control="2" map-exchange="true" map-flip="true">
+    <next course-control="43" />
+  </course-control>
+  <course-control id="43" control="6">
+    <next course-control="44" />
+  </course-control>
+  <course-control id="44" control="7" map-exchange="true" map-flip="true">
+    <next course-control="45" />
+  </course-control>
+  <course-control id="45" control="9">
+    <next course-control="46" />
+  </course-control>
+  <course-control id="46" control="5" />
+  <course-control id="51" control="1">
+    <next course-control="52" />
+  </course-control>
+  <course-control id="52" control="2" variation="fork" variation-end="56">
+    <next course-control="54" />
+    <variation course-control="52" />
+    <variation course-control="53" />
+  </course-control>
+  <course-control id="53" control="2" variation="fork" variation-end="56">
+    <next course-control="55" />
+    <variation course-control="52" />
+    <variation course-control="53" />
+  </course-control>
+  <course-control id="54" control="3">
+    <next course-control="56" />
+  </course-control>
+  <course-control id="55" control="4">
+    <next course-control="56" />
+  </course-control>
+  <course-control id="56" control="6">
+    <next course-control="57" />
+  </course-control>
+  <course-control id="57" control="10" map-exchange="true">
+    <next course-control="58" />
+  </course-control>
+  <course-control id="58" control="8">
+    <next course-control="59" />
+  </course-control>
+  <course-control id="59" control="5" />
+  <course-control id="71" control="1">
+    <next course-control="72" />
+  </course-control>
+  <course-control id="72" control="6">
+    <next course-control="73" />
+  </course-control>
+  <course-control id="73" control="5" />
+  <special-object id="1" kind="water">
+    <location x="0" y="0" />
+    <courses>
+      <course course="1" part="0" />
+    </courses>
+  </special-object>
+  <special-object id="2" kind="white-out">
+    <location x="-70" y="-60" />
+    <location x="-50" y="-60" />
+    <location x="-50" y="-70" />
+    <location x="-70" y="-70" />
+    <courses>
+      <course course="1" part="1" />
+    </courses>
+  </special-object>
+  <special-object id="3" kind="first-aid">
+    <location x="30" y="30" />
+    <courses>
+      <course course="6" />
+    </courses>
+  </special-object>
+</course-scribe-event>

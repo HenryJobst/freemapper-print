@@ -323,6 +323,7 @@ pub(crate) mod tests {
                 hide_from_reports: false,
                 first_control_number: 1,
                 score_column: crate::course::ScoreColumn::A,
+                part: None,
                 kind: CourseKind::Normal,
                 legs,
                 stops,

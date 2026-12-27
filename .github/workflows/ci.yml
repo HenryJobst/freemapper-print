@@ -178,13 +178,45 @@ jobs:
             cargo install cargo-hack --locked --version "$CARGO_HACK_VERSION" --force
       - run: scripts/check.sh hack
 
-  # Mutation tests on the lines the pull request changes, not on the workspace (ADR 0072).
-  mutants:
+  # Counts the mutants of the pull request and splits them into shards for `mutants` (ADR 0072). When the count
+  # fails, this job fails and `mutants` does not run.
+  mutants-plan:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     env:
       MUTANTS_BASE: origin/${{ github.base_ref }}
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The diff needs the base branch.
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install cargo-mutants
+        run: |
+          cargo mutants --version 2>/dev/null | grep -q "$CARGO_MUTANTS_VERSION" ||
+            cargo install cargo-mutants --locked --version "$CARGO_MUTANTS_VERSION" --force
+      - name: Plan the shards
+        id: plan
+        run: |
+          # An assignment of its own: in `echo "$(...)"` a failure would go unnoticed.
+          shards=$(scripts/check.sh mutants-plan)
+          echo "shards=$shards" >>"$GITHUB_OUTPUT"
+
+  # Mutation tests on the lines the pull request changes, not on the workspace (ADR 0072).
+  mutants:
+    needs: mutants-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.mutants-plan.outputs.shards) }}
+    env:
+      MUTANTS_BASE: origin/${{ github.base_ref }}
+      MUTANTS_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
