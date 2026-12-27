@@ -145,18 +145,15 @@ fn split_within(
         let row = project.own_assignment(RowKey::whole(settings));
         row.is_some_and(|a| !a.split)
     };
-    // How many parts each course has; 1 when it prints whole.
-    let count = |c: &Course<MapCoord>| match part_count(c, &controls.of(c)) {
-        parts if parts > 1 && unsplit(c) => 1,
-        parts => parts,
+    // How many parts each course prints in; `None` for one that prints whole.
+    let parts = |c: &Course<MapCoord>| {
+        let parts = (!unsplit(c)).then(|| part_count(c, &controls.of(c)));
+        parts.filter(|&n| n != 1)
     };
-    let counts: Vec<usize> = event.courses.iter().map(count).collect();
-    let to_cut: HashSet<String> = event
-        .courses
-        .iter()
-        .zip(&counts)
-        .filter(|&(_, &count)| count > 1)
-        .map(|(c, _)| c.name.clone())
+    let counts: Vec<Option<usize>> = event.courses.iter().map(parts).collect();
+    let cut = event.courses.iter().zip(&counts);
+    let to_cut: HashSet<String> = cut
+        .filter_map(|(c, parts)| parts.map(|_| c.name.clone()))
         .collect();
     if to_cut.is_empty() {
         return Ok((split, notes));
@@ -164,10 +161,10 @@ fn split_within(
     let mut objects = Objects::new(std::mem::take(&mut event.specials), &to_cut);
     let mut printed = Vec::with_capacity(event.courses.len());
     for (course, count) in std::mem::take(&mut event.courses).into_iter().zip(counts) {
-        if count == 1 {
+        let Some(count) = count else {
             printed.push(course);
             continue;
-        }
+        };
         if count > MAX_PARTS_PER_COURSE || count > left.parts {
             notes.push(PartNote::TooMany {
                 course: course.name.clone(),
