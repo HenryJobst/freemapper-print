@@ -1972,6 +1972,32 @@ fn a_correction_for_a_course_counts_for_every_part() {
 }
 
 #[test]
+fn a_correction_counts_for_every_course_of_its_name() {
+    let rows = "[[assignments]]\ncourse = \"Wende\"\nlayout = \"a4\"\nsplit = false\n";
+    let correction = |control: &str| {
+        format!("{rows}[[numbers]]\ncontrol = \"{control}\"\ncourse = \"Wende\"\ndirection = 1.0\n")
+    };
+    let body = renamed("Wechsel", "Wende");
+    let p = printed(&body, rows);
+    let named = p.courses.event.courses.iter().filter(|c| c.name == "Wende");
+    let codes: Vec<Vec<&str>> = named
+        .map(|c| c.stops.iter().map(|s| s.control.as_str()).collect())
+        .collect();
+    let [first, second] = &codes[..] else {
+        panic!("{codes:?}");
+    };
+    let later = second.iter().find(|c| !first.contains(c)).unwrap();
+    let p = printed(&body, &correction(later));
+    assert!(p.courses.stale.is_empty(), "{:?}", p.courses.stale);
+    let p = printed(&body, &correction("99"));
+    assert!(
+        matches!(&p.courses.stale[..], [Stale::Correction { control, .. }] if control == "99"),
+        "{:?}",
+        p.courses.stale
+    );
+}
+
+#[test]
 fn a_row_of_a_real_course_is_no_row_of_a_variation() {
     let rows = "[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\n";
     let stale = |body: &str| printed(body, rows).courses.stale;

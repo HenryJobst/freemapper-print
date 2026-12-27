@@ -23,6 +23,7 @@ use crate::course::{
     TeamAssignments, Variations, read_team_assignments, share_specials, variation_name,
 };
 use crate::describe::FileDescriptions;
+use crate::export::uncut_name;
 use crate::mask::{Mask, MaskPolygon};
 use crate::omap::MapCoord;
 use crate::omap::MapDocument;
@@ -755,7 +756,7 @@ fn stale_entries(
     refused: &[String],
     variation_rows: &HashMap<String, String>,
 ) -> (Vec<Stale>, Vec<PartNote>) {
-    let by_name = first_by_name(&event.courses);
+    let by_name = sheets_by_name(&event.courses);
     let parts = PrintedParts::new(project, event, variations);
     let mut part_rows = Vec::new();
     let variation_by_name: HashMap<&str, &CourseVariations> = variations
@@ -877,17 +878,12 @@ fn stale_entries(
     (stale, part_rows)
 }
 
-/// The courses by the name they have in the course file or as a printed variation: the course itself, or its parts in
-/// running order. Of several courses with one name the first.
-fn first_by_name(courses: &[Course<MapCoord>]) -> HashMap<&str, &[Course<MapCoord>]> {
-    let mut by_name = HashMap::new();
-    let same_course = |_: &Course<MapCoord>, next: &Course<MapCoord>| {
-        next.part.as_ref().is_some_and(|p| p.number > 1)
-    };
-    for sheets in courses.chunk_by(same_course) {
-        let first = &sheets[0];
-        let name = first.part.as_ref().map_or(&first.name, |p| &p.course);
-        by_name.entry(name.as_str()).or_insert(sheets);
+/// The sheets by the name their course has in the course file or as a printed variation, so the parts of a course under
+/// the name of the course. Several courses may have one name; a project row for it applies to all of them.
+fn sheets_by_name(courses: &[Course<MapCoord>]) -> HashMap<&str, Vec<&Course<MapCoord>>> {
+    let mut by_name: HashMap<_, Vec<_>> = HashMap::new();
+    for course in courses {
+        by_name.entry(uncut_name(course)).or_default().push(course);
     }
     by_name
 }

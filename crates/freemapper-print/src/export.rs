@@ -431,7 +431,7 @@ impl<'a> CourseFiles<'a> {
 }
 
 /// The name of `course`, for a part that of the course it was cut from.
-fn uncut_name(course: &Course<MapCoord>) -> &str {
+pub(crate) fn uncut_name(course: &Course<MapCoord>) -> &str {
     course.part.as_ref().map_or(&course.name, |p| &p.course)
 }
 
