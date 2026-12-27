@@ -540,10 +540,10 @@ fn pages_differ(
 }
 
 /// Puts the files that an export of `selected` writes into the [`PartNote::Parts`] of `notes`: one side of a pair alone
-/// has a file of its own, and with `single_file` everything goes there. A course the export leaves out keeps the files
-/// it has in an export of everything.
+/// has a file of its own, and with `single_file` everything goes there. The notes about the parts and the flips of a
+/// course that the export leaves out go.
 pub fn name_written_files(
-    notes: &mut [SheetNote],
+    notes: &mut Vec<SheetNote>,
     courses: &LoadedCourses,
     selected: &[&Course<MapCoord>],
     single_file: Option<&Path>,
@@ -561,19 +561,24 @@ pub fn name_written_files(
             None => names.push(pdf_name(&file.stem)),
         }
     }
-    // Each course in parts has one of these notes, in the order of the event ([`part_notes`]).
-    let named = notes.iter_mut().filter_map(|note| match note {
-        SheetNote::Part(PartNote::Parts { files, .. }) => Some(files),
-        _ => None,
-    });
+    // Each course in parts has one note with files, in the order of the event, and its flip notes follow that one
+    // ([`part_notes`]).
     let is_first = |c: &Course<MapCoord>| c.part.as_ref().is_some_and(|p| p.number == 1);
     let courses = courses.event.courses.iter().enumerate();
-    let split = courses.filter(|(_, c)| is_first(c)).map(|(at, _)| at);
-    for (files, at) in named.zip(split) {
-        if let Some(names) = written.remove(&at) {
-            *files = names;
+    let mut split = courses.filter(|(_, c)| is_first(c)).map(|(at, _)| at);
+    let mut exported = false;
+    notes.retain_mut(|note| match note {
+        SheetNote::Part(PartNote::Parts { files, .. }) => {
+            let names = split.next().and_then(|at| written.remove(&at));
+            exported = names.is_some();
+            *files = names.unwrap_or_default();
+            exported
         }
-    }
+        SheetNote::Part(PartNote::FlipPageDiffers { .. } | PartNote::FlipThirdSide { .. }) => {
+            exported
+        }
+        _ => true,
+    });
 }
 
 /// The single PDF of all courses: `<out_dir>/<event stem> - alle Bahnen.pdf` on German sheets, `… - all

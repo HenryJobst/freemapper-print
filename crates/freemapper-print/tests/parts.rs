@@ -1300,16 +1300,14 @@ fn each_of_two_courses_of_one_name_names_its_own_files() {
     let three: Vec<_> = both.iter().filter(|c| count(c) == 3).copied().collect();
     assert_eq!(named(&both, None), whole);
     assert_eq!(named(&both, Some(single)), [["all.pdf"], ["all.pdf"]]);
-    // The one the export leaves out keeps the files of an export of everything.
-    assert_eq!(named(&three, None), whole);
+    // The one the export leaves out has no note.
+    assert_eq!(named(&three, None), whole[1..]);
     let last = named(&three[2..], None);
-    assert_eq!(last[0], whole[0]);
-    assert_eq!(last[1].len(), 1);
-    assert_ne!(last[1], ["Wende-2+3.pdf"]);
+    assert_eq!((last.len(), last[0].len()), (1, 1));
+    assert_ne!(last[0], ["Wende-2+3.pdf"]);
     let first = named(&two[..1], None);
-    assert_eq!(first[0].len(), 1);
+    assert_eq!((first.len(), first[0].len()), (1, 1));
     assert_ne!(first[0], whole[0]);
-    assert_eq!(first[1], whole[1]);
 }
 
 #[test]
@@ -2046,4 +2044,44 @@ fn a_pair_is_measured_as_it_is_drawn() {
             assert_eq!(layout.orientation, together, "{x} {y}");
         }
     }
+}
+
+#[test]
+fn an_export_has_the_notes_about_the_flips_of_its_courses_only() {
+    // Both sides of `Doppelwende` and of `Wende` are fixed to different orientations.
+    let rows = "[[layouts]]\nid = \"p\"\norientation = \"portrait\"\n\
+                [[layouts]]\nid = \"l\"\norientation = \"landscape\"\n\
+                [[assignments]]\ncourse = \"Wende\"\npart = 1\nlayout = \"p\"\n\
+                [[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"l\"\n";
+    let p = printed(&fixture(), rows);
+    let of = |names: &[&str]| -> Vec<(String, &str)> {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        let selected = select_courses(&p.courses, &names).unwrap();
+        let mut notes = course_event_notes(&p.courses);
+        name_written_files(&mut notes, &p.courses, &selected, None);
+        let parts = notes.iter().filter_map(|n| match n {
+            SheetNote::Part(PartNote::Parts { course, .. }) => Some((course.clone(), "parts")),
+            SheetNote::Part(PartNote::FlipPageDiffers { course, .. }) => {
+                Some((course.clone(), "page"))
+            }
+            SheetNote::Part(PartNote::FlipThirdSide { course, .. }) => {
+                Some((course.clone(), "side"))
+            }
+            _ => None,
+        });
+        parts.collect()
+    };
+    let wende = [("Wende".to_string(), "parts"), ("Wende".into(), "page")];
+    let twice = [
+        ("Doppelwende".to_string(), "parts"),
+        ("Doppelwende".into(), "side"),
+    ];
+    assert_eq!(of(&["Wende"]), wende);
+    assert_eq!(of(&["Doppelwende"]), twice);
+    assert_eq!(of(&["Wechsel-2"]), []);
+    let all = of(&[]);
+    assert!(
+        wende.iter().chain(&twice).all(|n| all.contains(n)),
+        "{all:?}"
+    );
 }

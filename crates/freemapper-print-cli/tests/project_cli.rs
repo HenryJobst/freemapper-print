@@ -4480,3 +4480,21 @@ fn init_writes_one_row_for_a_course_in_parts() {
     update();
     assert_eq!(project_text(&event), after);
 }
+
+#[test]
+fn an_export_of_some_courses_names_only_their_files() {
+    let dir = parts_project("");
+    let infos = |args: &[&str]| -> Vec<String> {
+        let o = export_variations("en", dir.path(), args);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        let text = stderr(&o);
+        let about = |l: &&str| l.contains("prints in") || l.contains("map flip comes before");
+        text.lines().filter(about).map(String::from).collect()
+    };
+    let one = infos(&["--course", "Wechsel-1"]);
+    assert_eq!(one.len(), 1, "{one:?}");
+    assert!(one[0].contains("course \"Wechsel\"") && one[0].contains("Files: Wechsel-1.pdf."));
+    let all = infos(&[]);
+    assert!(all.len() > 2, "{all:?}");
+    assert_eq!(infos(&["--course", "Andere"]), [""; 0]);
+}

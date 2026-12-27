@@ -389,7 +389,7 @@ mod tests {
                 .iter()
                 .map(|f| f.path.file_name().unwrap().to_string_lossy().into_owned())
                 .collect();
-            (files.unwrap(), written)
+            (files, written)
         };
         for (courses, single_file) in [
             (&["Wende"][..], false),
@@ -397,12 +397,12 @@ mod tests {
             (&["Wende"], true),
         ] {
             let (named, written) = run(courses, single_file);
-            assert_eq!(named, written, "{courses:?}");
+            assert_eq!(named, Some(written), "{courses:?}");
         }
-        assert_eq!(run(&["Wende"], false).0, ["Wende.pdf"]);
-        assert_eq!(run(&["Wende-2"], false).0, ["Wende-2.pdf"]);
-        // A course that this run leaves out keeps the file of an export of everything.
-        assert_eq!(run(&["Dreifach"], false).0, ["Wende.pdf"]);
+        assert_eq!(run(&["Wende"], false).1, ["Wende.pdf"]);
+        assert_eq!(run(&["Wende-2"], false).1, ["Wende-2.pdf"]);
+        // A course that this run leaves out is not mentioned.
+        assert_eq!(run(&["Dreifach"], false).0, None);
     }
 
     #[test]
