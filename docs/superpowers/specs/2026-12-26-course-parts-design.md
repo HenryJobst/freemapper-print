@@ -82,8 +82,8 @@ courses carry no map exchange.
 | A, flip, B, flip, C | `X-1+2.pdf` with two pages, `X-3.pdf`, and a note: a sheet has two sides only |
 
 - Parts pair up from the front. A file that holds the whole course has the plain course name.
-- With `--single-file` the parts are consecutive pages. The manual says that such a file is not for duplex printing
-  when it holds an odd number of pages before a flip pair.
+- With `--single-file` the parts are consecutive pages. The manual says that such a file is for duplex printing only
+  when every sheet of paper in it is a front and back pair.
 - Front and back share one orientation. With `orientation = "auto"` on both, the pair takes the one in which less of
   the map overflows over both parts; if one side is fixed, the other follows it. `check`, the editor and an export of
   one part alone use the same choice. If page sizes or fixed orientations differ, the parts still go into one file,

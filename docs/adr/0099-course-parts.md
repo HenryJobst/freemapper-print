@@ -50,9 +50,13 @@ The first was chosen. Core ADR 0067 describes the cut; this ADR describes what p
   `Wechsel`. That part can then be exported only through its course (`--course Wechsel`), and its rows are written by
   hand or in the editor.
 - **Course and variation together** (`--course Gabel --variant A`) always mean that variation, also when a course is
-  named `Gabel A`.
+  named `Gabel A`: an explicit variant must not print another course's map.
 - **`--variant` takes codes only.** `A-2` is refused with the command that works, `--course "Gabel A-2"`. A second way
   to name a part would need its own rules for replacing the project's choice.
+- **`--variant` needs the course itself.** Beside the name of a part or a printed variation it is a usage error (exit 2),
+  also for `--course "Gabel A" --variant A`. Older versions dropped the option and printed the sheet named, so
+  `--course "Gabel A" --variant B` gave the map of A. The cost: a script with a redundant `--variant` now fails. A real
+  course with forks that has the name of a part keeps its variants.
 - **Commands that need one sheet** (`masks window`, `numbers accept`, `descriptions accept`) refuse a course that
   prints in parts and name its parts. `descriptions set` takes both.
 
@@ -68,14 +72,16 @@ The first was chosen. Core ADR 0067 describes the cut; this ADR describes what p
 - **Written once.** The PDF of a pair is written when both sides are drawn, so a failure leaves no half pair.
 - **One orientation.** With `orientation = "auto"` on both layouts, the pair takes the one that cuts off less of the
   map over both sides. If one layout fixes it, the other follows. To compare, print builds each map page of an `auto`
-  pair once more. For this core's `BuildReport` has the public field `orientation_overflow`, which costs courseplan
-  one line in a test. Different page sizes or fixed orientations still give one file and the warning
+  pair once more, and twice when a special object fits the frame in one orientation only, because the sheet then has
+  another centre in each. To allow this, `BuildReport` in core has the public field `orientation_overflow`, which costs
+  courseplan one line in a test. Different page sizes or fixed orientations still give one file and the warning
   `part_flip_page_differs`.
 - **No third page.** The fallback `back` of the control description needs the back of the sheet. On a pair it acts as
   `warn` and the note `part_back_taken` says so.
 
 ### Notes and commands
-- **`course_parts`** (info) lists the parts and files of each cut course and names `split = false`.
+- **`course_parts`** (info) lists the parts and files of each cut course and names `split = false`. An export of selected
+  courses has this note and the flip notes for those courses only, with the files it writes.
 - **Mask that shows too much.** `part_mask_uncovers` warns when the mask of a part leaves the map visible at a control,
   start or finish that only other parts visit. It names start and finish as well as control codes. It also warns when
   the mask was made for the part and a window happens to show a neighbouring control; the text then advises smaller
@@ -85,7 +91,7 @@ The first was chosen. Core ADR 0067 describes the cut; this ADR describes what p
 - **Course names in commands.** A note puts a course name into a command only when it consists of letters, digits,
   spaces and `-_.+`. Any other name is shown as `NAME` with an explanation, because no quoting is safe in cmd.exe,
   PowerShell and POSIX shells alike, and a course file may come from someone else. When the name of a part means
-  another course, the note gives the project-file row in place of a command.
+  another course, the notes about its mask and its numbers give the project-file row in place of a command.
 
 ### JSON
 - **Added fields.** `course` stays the printed name. Sheets and files of a part have `base_course` (the course whose
@@ -104,8 +110,9 @@ The first was chosen. Core ADR 0067 describes the cut; this ADR describes what p
   the corridor, because the points belong to the first. The width follows the print scale of the second.
 
 ## Consequences
-- Existing projects whose courses have exchanges or flips now print several sheets. A PDF `X.pdf` from an earlier
-  export stays beside the new `X-1.pdf` and `X-2.pdf` and still shows the whole course.
+- Existing projects whose courses have exchanges or flips now print in parts. A PDF `X.pdf` from an earlier export stays
+  beside the new `X-1.pdf` and `X-2.pdf` and still shows the whole course. A course with a single flip keeps `X.pdf`, and
+  a new export replaces the old file.
 - `$(CoursePart)`, which ADR 0098 left empty, prints the number of the part. It stays empty on a whole course.
 - Courses without exchanges print the same bytes as before. This was shown by comparing 42 PDFs of the base and the
   branch once; the test suite only compares `split = false` with an uncut course, so a later change is not caught.
@@ -114,5 +121,8 @@ The first was chosen. Core ADR 0067 describes the cut; this ADR describes what p
   `centre_map_mm` changes that.
 - Special objects are matched to courses by name. Those of a course named `Gabel A` therefore also show on the printed
   variation A of `Gabel`. This is older than the parts and was not changed.
+- Two more things are older than the parts and wait for a change of their own. Core's `share_specials`, which hands special
+  objects on to variations, has no budget for the copied names. The test whether a special object fits the frame takes the
+  nominal paper and ignores `page_mm`; correcting it would move the sheets of existing projects.
 
 Source: issue #35; [design](../superpowers/specs/2026-12-26-course-parts-design.md) approved by the user on 2026-12-27.
