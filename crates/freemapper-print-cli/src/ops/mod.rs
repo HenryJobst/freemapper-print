@@ -22,6 +22,7 @@ pub mod sheet_key;
 
 use std::path::{Path, PathBuf};
 
+use freemapper_print::course::variation_name;
 use freemapper_print::courses::{LoadedCourses, fit_course_file, load_courses, read_course_file};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::omap::read::read_map_file;
@@ -30,7 +31,7 @@ use freemapper_print::print::{Orientation, Paper, PrintReport};
 use freemapper_print::project::{LayoutSpec, LoadedProject, RowKey};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::SheetReport;
-use freemapper_print::variations::{Selection, resolve_selection};
+use freemapper_print::variations::{CourseVariations, Selection, resolve_selection};
 use serde::Serialize;
 
 pub use error::OpError;
@@ -138,15 +139,30 @@ pub fn sheet_course<'a>(
 ) -> Result<&'a freemapper_print::course::Course<freemapper_print::omap::MapCoord>, OpError> {
     match courses.named(name) {
         Some(Named::Whole(course) | Named::Part(course)) => Ok(course),
-        Some(Named::Variations(v)) => Err(OpError::NeedsVariation {
-            course: v.course.clone(),
-            first_codes: v.first_codes.clone(),
-        }),
+        Some(Named::Variations(v)) => Err(needs_variation(courses, v)),
         Some(Named::Split(split)) => Err(needs_part(courses, split)),
         None => Err(OpError::UnknownCourse {
             name: name.to_string(),
             known: sheet_names(courses, name),
         }),
+    }
+}
+
+/// The request for one variation of `forked`.
+fn needs_variation(courses: &LoadedCourses, forked: &CourseVariations) -> OpError {
+    let is_other = |name: &String| match courses.named(name) {
+        Some(Named::Whole(c) | Named::Part(c)) => courses.row_key(c).course != forked.course,
+        Some(Named::Split(split)) => split.settings != forked.course,
+        Some(Named::Variations(_)) => true,
+        // Not chosen, so it does not print yet.
+        None => false,
+    };
+    let codes = forked.first_codes.iter();
+    let names = codes.map(|code| variation_name(&forked.course, code));
+    OpError::NeedsVariation {
+        course: forked.course.clone(),
+        first_codes: forked.first_codes.clone(),
+        taken: names.filter(is_other).collect(),
     }
 }
 

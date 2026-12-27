@@ -73,7 +73,14 @@ error-courses = Die Bahndatei lässt sich nicht verwenden
 error-unknown-course = Die Bahndatei hat keine Bahn „{ $name }“; vorhanden sind { $known }
 error-variant-needs-one-course = --variant braucht genau ein --course
 error-variant-empty = ein Variantencode ist leer
-error-needs-variation = die Bahn „{ $course }“ hat Gabelungen oder Schleifen, deshalb eine ihrer Varianten nennen, etwa „{ $course } { $code }“. Ihre ersten Codes sind { $codes }.
+error-needs-variation = die Bahn „{ $course }“ hat Gabelungen oder Schleifen, deshalb eine ihrer Varianten nennen{ $given ->
+        [yes] , etwa „{ $name }“
+       *[no] {""}
+    }. Ihre ersten Codes sind { $codes }.
+error-needs-variation-taken = In Befehlen { $count ->
+        [one] meint { $names } eine andere Bahn. Diese Variante lässt sich erst drucken, wenn Sie eine der beiden in Purple Pen umbenennen.
+       *[other] meinen { $names } andere Bahnen. Diese Varianten lassen sich erst drucken, wenn Sie sie oder die anderen Bahnen in Purple Pen umbenennen.
+    }
 error-needs-part = die Bahn „{ $course }“ wird in Teilen gedruckt, deshalb einen davon nennen: { $parts }.
 error-needs-part-taken = In Befehlen { $count ->
         [one] meint { $names } eine andere Bahn. Schreiben Sie die Zeilen dieses Teils von Hand in die Projektdatei.
@@ -93,7 +100,7 @@ error-variant-too-many = --variant verlangt { $count } Varianten der Bahn „{ $
 error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->
         [yes] mehr als 18 Trillionen
        *[other] { $count }
-    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit --variant CODE, mit { $option } oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].{ $hint }
+    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit { $option } --variant CODE oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].{ $hint }
 error-variation-choice = { $notes } Es wurde nichts exportiert.
 error-no-course-file = --course und --single-file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 error-disk-full = nicht genug Speicherplatz für { $path }: Nötig sind { $needed } MB samt 50 MB Reserve, frei sind { $available } MB
@@ -1357,7 +1364,7 @@ agent-error-variant-too-many = variants verlangt { $count } Varianten der Bahn �
 agent-error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->
         [yes] mehr als 18 Trillionen
        *[other] { $count }
-    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit variants und genau einem Eintrag in courses, mit „{ $course } CODE“ in courses oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].
+    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit variants und „{ $course }“ als einzigem Eintrag in courses oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].
 agent-note-course-variations = Hinweis: Die Bahn „{ $course }“ hat { $count } Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. Ihre Codes sind { $codes }. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export_project (courses „{ $course }“ und variants) oder mit einer Staffelzuordnung unter [sources] assignments.
 agent-note-course-variations-many = Hinweis: Die Bahn „{ $course }“ hat { $saturated ->
         [yes] mehr als 18 Trillionen

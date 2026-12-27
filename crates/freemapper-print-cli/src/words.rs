@@ -38,16 +38,10 @@ pub(crate) struct CommandOption {
     pub(crate) hint: String,
 }
 
-/// `flag` with `value` and then `suffix`, in double quotes. The course file may be anyone's, and no quoting holds in
+/// `flag` with `value` in double quotes. The course file may be anyone's, and no quoting holds in
 /// cmd.exe, PowerShell and POSIX shells alike, so a value with other characters than letters, digits, spaces and
 /// `-_.+` stays out of the command: `placeholder` takes its place.
-fn command_option(
-    texts: &Texts,
-    flag: &str,
-    value: &str,
-    placeholder: &str,
-    suffix: &str,
-) -> CommandOption {
+fn command_option(texts: &Texts, flag: &str, value: &str, placeholder: &str) -> CommandOption {
     let safe = |c: char| c.is_alphanumeric() || " -_.+".contains(c);
     let plain = !value.is_empty() && value.chars().all(safe);
     let shown = if plain { value } else { placeholder };
@@ -58,19 +52,14 @@ fn command_option(
         format!(" {}", texts.get("note-command-placeholder", Some(&args)))
     };
     CommandOption {
-        text: format!("{flag}{joint}\"{shown}{suffix}\""),
+        text: format!("{flag}{joint}\"{shown}\""),
         hint: if plain { String::new() } else { hint() },
     }
 }
 
 /// `--course "X"`.
 pub(crate) fn course_option(texts: &Texts, course: &str) -> CommandOption {
-    command_option(texts, "--course", course, "NAME", "")
-}
-
-/// `--course "X CODE"`, for one variation of the course, whose code the user fills in.
-pub(crate) fn variation_option(texts: &Texts, course: &str) -> CommandOption {
-    command_option(texts, "--course", course, "NAME", " CODE")
+    command_option(texts, "--course", course, "NAME")
 }
 
 /// `--control 31`; a code of other characters than letters and digits gets quotes as a course does.
@@ -81,7 +70,7 @@ pub(crate) fn control_option(texts: &Texts, control: &str) -> CommandOption {
             hint: String::new(),
         };
     }
-    command_option(texts, "--control", control, "CONTROL", "")
+    command_option(texts, "--control", control, "CONTROL")
 }
 
 /// "course "A"", "part 2 of course "A"", "layout a4": the scope of a number correction.

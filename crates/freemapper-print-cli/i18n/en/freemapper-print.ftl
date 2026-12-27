@@ -73,7 +73,14 @@ error-courses = could not use the course file
 error-unknown-course = the course file has no course "{ $name }"; its courses are { $known }
 error-variant-needs-one-course = --variant needs exactly one --course
 error-variant-empty = a variation code is empty
-error-needs-variation = course "{ $course }" has forks or loops, so name one of its variations, such as "{ $course } { $code }". Its first codes are { $codes }.
+error-needs-variation = course "{ $course }" has forks or loops, so name one of its variations{ $given ->
+        [yes] , such as "{ $name }"
+       *[no] {""}
+    }. Its first codes are { $codes }.
+error-needs-variation-taken = In commands, { $names } { $count ->
+        [one] means another course, so that variation cannot print until you rename one of the two in Purple Pen.
+       *[other] mean other courses, so those variations cannot print until you rename them or the courses in Purple Pen.
+    }
 error-needs-part = course "{ $course }" prints in parts, so name one of them: { $parts }.
 error-needs-part-taken = In commands, { $names } { $count ->
         [one] means another course. Write the rows of that part into the project file by hand.
@@ -93,7 +100,7 @@ error-variant-too-many = --variant asks for { $count } variations of course "{ $
 error-nothing-chosen = course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion
        *[other] { $count }
-    } variations and none is chosen; the first codes are { $codes }. Give --variant CODE or { $option }, or list codes as variations = ["…"] on its [[assignments]] row.{ $hint }
+    } variations and none is chosen; the first codes are { $codes }. Give { $option } --variant CODE, or list codes as variations = ["…"] on its [[assignments]] row.{ $hint }
 error-variation-choice = { $notes } Nothing was exported.
 error-no-course-file = --course and --single-file need a course file, and the project names none under [sources] courses
 error-disk-full = not enough disk space for { $path }: it needs { $needed } MB including a 50 MB reserve, and { $available } MB are free
@@ -1352,7 +1359,7 @@ agent-error-variant-too-many = variants asks for { $count } variations of course
 agent-error-nothing-chosen = course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion
        *[other] { $count }
-    } variations and none is chosen; the first codes are { $codes }. Give variants with one entry in courses, or "{ $course } CODE" in courses, or list codes as variations = ["…"] on its [[assignments]] row.
+    } variations and none is chosen; the first codes are { $codes }. Give variants with "{ $course }" as the one entry in courses, or list codes as variations = ["…"] on its [[assignments]] row.
 agent-note-course-variations = Note: course "{ $course }" has { $count } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. Its codes are { $codes }. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export_project (courses "{ $course }" and variants), or with a team table under [sources] assignments.
 agent-note-course-variations-many = Note: course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion

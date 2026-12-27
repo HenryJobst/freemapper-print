@@ -4572,3 +4572,17 @@ fn an_export_of_some_courses_names_only_their_files() {
     assert!(all.len() > 2, "{all:?}");
     assert_eq!(infos(&["--course", "Andere"]), [""; 0]);
 }
+
+#[test]
+fn a_message_never_offers_a_variation_whose_name_another_course_has() {
+    let dir = parts_project("");
+    change_courses(dir.path(), "<name>Andere<", "<name>Gabel A<");
+    let (exit, text) = on_project("en", dir.path(), &["masks", "window", "--course", "Gabel"]);
+    assert_eq!(exit, Some(2), "{text}");
+    assert!(text.contains("such as \"Gabel B\""), "{text}");
+    assert!(text.contains("\"Gabel A\" means another course"), "{text}");
+    let (exit, text) = on_project("en", dir.path(), &["export", "--course", "Gabel"]);
+    assert_eq!(exit, Some(2), "{text}");
+    assert!(text.contains("--course \"Gabel\" --variant CODE"), "{text}");
+    assert!(!text.contains("Gabel CODE"), "{text}");
+}

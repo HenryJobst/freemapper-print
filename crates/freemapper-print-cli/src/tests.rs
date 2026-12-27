@@ -1254,11 +1254,7 @@ fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
         let texts = Texts::new(&lang);
         for name in ["Wende-1", "Grüne Bahn 2", "Öl_1.5+", "Łódź"] {
             for line in lines(&texts, name) {
-                let quoted = [
-                    format!("--course \"{name}\""),
-                    format!("--course \"{name} CODE\""),
-                ];
-                assert!(quoted.iter().any(|q| line.contains(q)), "{line}");
+                assert!(line.contains(&format!("--course \"{name}\"")), "{line}");
                 assert!(!line.contains("NAME"), "{line}");
             }
         }
@@ -1276,10 +1272,7 @@ fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
             let name = format!("A{bad}calc");
             for line in lines(&texts, &name) {
                 let (_, option) = line.split_once("--course ").unwrap();
-                assert!(
-                    option.starts_with("\"NAME\"") || option.starts_with("\"NAME CODE\""),
-                    "{line}"
-                );
+                assert!(option.starts_with("\"NAME\""), "{line}");
                 assert!(!line.contains('\n'), "{line}");
                 // The text tells which name the placeholder stands for.
                 let (_, hint) = line.rsplit_once("NAME ").unwrap();

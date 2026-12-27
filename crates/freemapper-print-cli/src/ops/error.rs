@@ -64,10 +64,11 @@ pub enum OpError {
     },
     /// A command that draws a course's sheet was given the name of a course with forks or loops, which has no
     /// sheet of its own; one of its variations has (usage). `first_codes` are its first codes, at most
-    /// [`freemapper_print::variations::FIRST_CODES`].
+    /// [`freemapper_print::variations::FIRST_CODES`]; `taken` are the names of those variations that mean another course.
     NeedsVariation {
         course: String,
         first_codes: Vec<String>,
+        taken: Vec<String>,
     },
     /// A command that draws one sheet was given the name of a course that prints in parts (usage). `parts` are the
     /// names of all its parts, `taken` those that mean something else when a command is given them.

@@ -16,7 +16,7 @@ use crate::notes::variation_note_line;
 use crate::text::Texts;
 use crate::words::{
     code_list, course_option, join_and, printable, quoted_list, scope_text, shape_text,
-    short_decimal, stops_phrase, stops_with_codes, variation_count, variation_option,
+    short_decimal, stops_phrase, stops_with_codes, variation_count,
 };
 use crate::{import_text, ops};
 
@@ -114,15 +114,8 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
         E::NeedsVariation {
             course,
             first_codes,
-        } => UsageError(texts.get(
-            "error-needs-variation",
-            Some(&args!(
-                "course" => printable(&course),
-                "code" => printable(first_codes.first().map_or("A", String::as_str)),
-                "codes" => code_list(&first_codes),
-            )),
-        ))
-        .into(),
+            taken,
+        } => UsageError(needs_variation_error(texts, &course, &first_codes, &taken)).into(),
         E::NeedsPart {
             course,
             parts,
@@ -140,7 +133,7 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             first_codes,
         } => {
             let (count, saturated) = variation_count(count);
-            let option = variation_option(texts, &course);
+            let option = course_option(texts, &course);
             UsageError(texts.get(
                 "error-nothing-chosen",
                 Some(&args!(
@@ -715,14 +708,43 @@ pub(crate) fn selection_error(
     }
 }
 
+/// `names` in quotes, as "A", "B" and "C".
+fn quoted_and(texts: &Texts, names: &[String]) -> String {
+    let quoted = names
+        .iter()
+        .map(|n| quoted_list(texts, std::slice::from_ref(n)));
+    join_and(texts, quoted.collect())
+}
+
+/// The request to name one variation of a course, and which of the names mean something else.
+fn needs_variation_error(
+    texts: &Texts,
+    course: &str,
+    first_codes: &[String],
+    taken: &[String],
+) -> String {
+    let name = |code: &String| freemapper_print::course::variation_name(course, code);
+    let example = first_codes.iter().map(name).find(|n| !taken.contains(n));
+    let mut message = texts.get(
+        "error-needs-variation",
+        Some(&args!(
+            "course" => printable(course),
+            "given" => if example.is_some() { "yes" } else { "no" },
+            "name" => printable(&example.unwrap_or_default()),
+            "codes" => code_list(first_codes),
+        )),
+    );
+    if !taken.is_empty() {
+        let args = args!("names" => quoted_and(texts, taken), "count" => taken.len());
+        message.push(' ');
+        message.push_str(&texts.get("error-needs-variation-taken", Some(&args)));
+    }
+    message
+}
+
 /// The request to name one part of a course, and which of the names mean something else.
 fn needs_part_error(texts: &Texts, course: &str, parts: &[String], taken: &[String]) -> String {
-    let names = |names: &[String]| {
-        let quoted = names
-            .iter()
-            .map(|n| quoted_list(texts, std::slice::from_ref(n)));
-        join_and(texts, quoted.collect())
-    };
+    let names = |names: &[String]| quoted_and(texts, names);
     let mut message = texts.get(
         "error-needs-part",
         Some(&args!("course" => printable(course), "parts" => names(parts))),
