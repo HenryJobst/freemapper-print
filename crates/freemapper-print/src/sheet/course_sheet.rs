@@ -1365,9 +1365,9 @@ fn file_stem(name: &str, keep: &str, taken: &mut FileStems) -> String {
 #[derive(Default)]
 pub struct FileStems {
     taken: HashSet<String>,
-    /// Per lower-case stem that was asked for again the next number to try. Stems are never given back, so the
-    /// numbers below it stay taken.
-    next: HashMap<String, usize>,
+    /// Per lower-case stem that was asked for again the number it got last. Stems are never given back, so the
+    /// numbers up to it stay taken.
+    last: HashMap<String, usize>,
     /// How many names were tried, for the test of the cost.
     #[cfg(test)]
     tried: usize,
@@ -1380,14 +1380,14 @@ impl FileStems {
         let mut unique = stem;
         if !self.is_free(&key) {
             let stem = unique;
-            let mut n = self.next.get(&key).copied().unwrap_or(2);
+            let mut n = self.last.get(&key).copied().unwrap_or(2);
             unique = format!("{stem} ({n})");
             // The search stores nothing, so a fault in it cannot use up the memory.
             while !self.is_free(&unique.to_lowercase()) {
                 n += 1;
                 unique = format!("{stem} ({n})");
             }
-            self.next.insert(key, n + 1);
+            self.last.insert(key, n);
         }
         self.taken.insert(unique.to_lowercase());
         unique
@@ -1896,7 +1896,9 @@ pub(crate) mod tests {
             }
             assert_eq!(course_file_stem(&name, &mut stems), expected);
         }
-        assert!(stems.tried < 3 * 2000 + 700, "{}", stems.tried);
+        // At least one try per name, and far from one per number.
+        let few = 2000..3 * 2000 + 700;
+        assert!(few.contains(&stems.tried), "{}", stems.tried);
     }
 
     #[test]
