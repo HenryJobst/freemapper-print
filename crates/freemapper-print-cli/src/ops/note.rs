@@ -746,6 +746,7 @@ mod tests {
                             course: c(),
                             part: Some(1),
                             by_name: true,
+                            taken: false,
                             shared: false,
                         },
                         own_mask: false,

@@ -441,6 +441,7 @@ fn part_mask_remedy(texts: &Texts, name: &str, remedy: &PartMaskRemedy) -> Strin
             "hint" => option.hint,
             "course" => printable(&remedy.rows.course),
             "n" => remedy.rows.part.unwrap_or(0),
+            "taken" => yes_no(remedy.rows.taken),
             "shared" => yes_no(remedy.rows.shared),
         )),
     )
@@ -751,6 +752,7 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
                 "conflicts" => parts.join(", "),
                 "base" => printable(&rows.course),
                 "n" => rows.part.unwrap_or(0),
+                "taken" => yes_no(rows.taken),
                 "shared" => yes_no(rows.shared),
             )),
         );
@@ -776,6 +778,7 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
                 "proposal" => proposal,
                 "base" => printable(&rows.course),
                 "n" => rows.part.unwrap_or(0),
+                "taken" => yes_no(rows.taken),
                 "shared" => yes_no(rows.shared),
                 // As the project file writes them, with a point in every language.
                 "direction" => format!("{:.1}", c.proposal.direction),
@@ -794,6 +797,8 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
             "control" => printable(&c.control),
             "conflicts" => parts.join(", "),
             "proposal" => proposal,
+            "base" => printable(&rows.course),
+            "shared" => yes_no(rows.shared),
         )),
     )
 }

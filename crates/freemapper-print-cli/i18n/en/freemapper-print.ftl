@@ -445,20 +445,32 @@ note-part-mask-uncovers = Note: on the sheet of part "{ $course }" the mask leav
         [one] a place
        *[other] places
     } that only other parts of the course visit: { $stops }. This can show runners where the other parts go. { $remedy }
-note-part-mask-build = For a mask for part "{ $name }" alone, run masks window { $option } --assign and add the path of the project at the end.{ $hint }
-agent-note-part-mask-build = For a mask for part "{ $name }" alone, call masks_window with course "{ $name }" and assign true.
-note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, run masks window { $option } with a smaller --radius, or with --radius-for for single controls, and add the path of the project at the end. Then enter the id of the new mask as mask in the [[assignments]] row for part { $n } of course "{ $course }".{ $hint }
-agent-note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, call masks_window with course "{ $name }" and a smaller radius, or with radius_for for single controls. Then call assign_mask with course "{ $name }" and the id of the new mask.
-note-part-mask-row = { $shared ->
-        [yes] There is another course "{ $course }", and commands take only that one,
-       *[no] In commands the name "{ $name }" means another course,
+note-part-mask-build = For a mask for part "{ $name }" alone, run masks window { $option } --assign and add the path of the project at the end.{ $hint }{ $shared ->
+        [yes] {" "}The mask applies to every course named "{ $course }".
+       *[no] {""}
+    }
+agent-note-part-mask-build = For a mask for part "{ $name }" alone, call masks_window with course "{ $name }" and assign true.{ $shared ->
+        [yes] {" "}The mask applies to every course named "{ $course }".
+       *[no] {""}
+    }
+note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, run masks window { $option } with a smaller --radius, or with --radius-for for single controls, and add the path of the project at the end. Then enter the id of the new mask as mask in the [[assignments]] row for part { $n } of course "{ $course }".{ $hint }{ $shared ->
+        [yes] {" "}The mask applies to every course named "{ $course }".
+       *[no] {""}
+    }
+agent-note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, call masks_window with course "{ $name }" and a smaller radius, or with radius_for for single controls. Then call assign_mask with course "{ $name }" and the id of the new mask.{ $shared ->
+        [yes] {" "}The mask applies to every course named "{ $course }".
+       *[no] {""}
+    }
+note-part-mask-row = { $taken ->
+        [yes] In commands the name "{ $name }" means another course,
+       *[no] There is another course "{ $course }", and commands take only that one,
     } so no mask can be built for this part by its name. It needs an [[assignments]] row of its own in the project file, with "{ $course }" as course, part = { $n }, its layout and a mask of its own.{ $shared ->
         [yes] {" "}The row applies to every course named "{ $course }".
        *[no] {""}
     }
-note-part-mask-edit = The part has a mask of its own already, but it shows too much. Make its windows smaller, or its corridor narrower, in its [[masks]] entry in the project file. { $shared ->
-        [yes] There is another course "{ $course }", and commands take only that one,
-       *[no] In commands the name "{ $name }" means another course,
+note-part-mask-edit = The part has a mask of its own already, but it shows too much. Make its windows smaller, or its corridor narrower, in its [[masks]] entry in the project file. { $taken ->
+        [yes] In commands the name "{ $name }" means another course,
+       *[no] There is another course "{ $course }", and commands take only that one,
     } so no mask can be built for this part by its name.{ $shared ->
         [yes] {" "}The mask applies to every course named "{ $course }".
        *[no] {""}
@@ -466,10 +478,13 @@ note-part-mask-edit = The part has a mask of its own already, but it shows too m
 note-command-placeholder = { $placeholder } stands for "{ $value }". That text has characters a shell may act on. Enter it so that your shell takes it literally.
 note-mask-check-limited = Note: on the sheet of course "{ $course }" the check against the mask reached its limit, so part of the overprint was not checked. Look at the sheet for course symbols with no map under them.
 note-course-value-unknown = Info: the text { $id } uses { $name }, but the course file has no value for course "{ $course }", so it prints empty.
-note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, run numbers accept with { $option } and --sheet or --layout-wide.{ $hint }
-note-number-conflict-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } { $shared ->
-        [yes] There is another course "{ $base }", and commands take only that one.
-       *[no] In commands the name "{ $course }" means another course.
+note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, run numbers accept with { $option } and --sheet or --layout-wide.{ $hint }{ $shared ->
+        [yes] {" "}With --sheet the correction applies to every course named "{ $base }".
+       *[no] {""}
+    }
+note-number-conflict-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } { $taken ->
+        [yes] In commands the name "{ $course }" means another course.
+       *[no] There is another course "{ $base }", and commands take only that one.
     } To use that position, write a [[numbers]] row into the project file with "{ $base }" as course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
@@ -491,10 +506,13 @@ number-conflict-line-symbol = { $count ->
         [one] the line symbol { $code }
        *[other] { $count } objects of the line symbol { $code }
     } of the map
-note-number-conflict-unsearched = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. Set a position with numbers accept, --direction and --gap.
-note-number-conflict-unsearched-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. { $shared ->
-        [yes] There is another course "{ $base }", and commands take only that one.
-       *[no] In commands the name "{ $course }" means another course.
+note-number-conflict-unsearched = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. Set a position with numbers accept, --direction and --gap.{ $shared ->
+        [yes] {" "}With --sheet the correction applies to every course named "{ $base }".
+       *[no] {""}
+    }
+note-number-conflict-unsearched-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. { $taken ->
+        [yes] In commands the name "{ $course }" means another course.
+       *[no] There is another course "{ $base }", and commands take only that one.
     } To set a position, write a [[numbers]] row into the project file with "{ $base }" as course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
@@ -894,8 +912,14 @@ agent-init-no-fit = Warning: no A4 or A3 sheet shows the map at 1:{ $scale } wit
 agent-init-courses-no-fit = Warning: no A4 or A3 sheet shows the map at 1:{ $scale } without notes or errors, so layout { $layout } keeps A4. check_project reports this.
 agent-init-next = Call check_project on { $path } next.
 agent-init-next-with-notes = Call check_project on { $path } next. It lists the notes above until the layout changes.
-agent-note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, call numbers_accept with course "{ $course }", control "{ $control }" and scope sheet or layout_wide.
-agent-note-number-conflict-unsearched = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. Set a position with numbers_accept, direction and gap.
+agent-note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, call numbers_accept with course "{ $course }", control "{ $control }" and scope sheet or layout_wide.{ $shared ->
+        [yes] {" "}With scope sheet the correction applies to every course named "{ $base }".
+       *[no] {""}
+    }
+agent-note-number-conflict-unsearched = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. Set a position with numbers_accept, direction and gap.{ $shared ->
+        [yes] {" "}With scope sheet the correction applies to every course named "{ $base }".
+       *[no] {""}
+    }
 agent-error-numbers-no-course-file = numbers_accept needs a course file, and the project names none under [sources] courses
 agent-error-numbers-no-proposal = there is no proposal for control { $control } on the sheet of course "{ $course }": its number has no conflict. Give direction and gap to set a position yourself.
 agent-error-numbers-layout-conflict = the proposal for control { $control } (direction { $direction }° with a gap of { $gap } mm) comes from the sheet of course "{ $course }" and is not free for every course on layout { $layout }: it has a conflict on the sheets of { $courses }. Use scope sheet for the sheet of course "{ $course }" alone, or give a position for all with direction and gap. The project file was left unchanged.

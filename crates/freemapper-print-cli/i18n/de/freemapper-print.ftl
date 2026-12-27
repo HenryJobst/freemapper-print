@@ -444,20 +444,32 @@ note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }“ lä
         [one] einer Stelle sichtbar, die
        *[other] Stellen sichtbar, die
     } nur andere Teile der Bahn anlaufen: { $stops }. Das kann den Läufern den Verlauf der anderen Teile verraten. { $remedy }
-note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks window { $option } --assign auf und hängen Sie den Pfad des Projekts an.{ $hint }
-agent-note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks_window mit course „{ $name }“ und assign true auf.
-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks window { $option } mit einem kleineren --radius auf, oder mit --radius-for für einzelne Posten, und hängen Sie den Pfad des Projekts an. Tragen Sie danach die ID der neuen Abdeckung als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.{ $hint }
-agent-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks_window mit course „{ $name }“ und einem kleineren radius auf, oder mit radius_for für einzelne Posten. Rufen Sie danach assign_mask mit course „{ $name }“ und der ID der neuen Abdeckung auf.
-note-part-mask-row = { $shared ->
-        [yes] Es gibt eine weitere Bahn „{ $course }“, und Befehle meinen nur diese,
-       *[no] Der Name „{ $name }“ meint in Befehlen eine andere Bahn,
+note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks window { $option } --assign auf und hängen Sie den Pfad des Projekts an.{ $hint }{ $shared ->
+        [yes] {" "}Die Abdeckung gilt für alle Bahnen mit dem Namen „{ $course }“.
+       *[no] {""}
+    }
+agent-note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks_window mit course „{ $name }“ und assign true auf.{ $shared ->
+        [yes] {" "}Die Abdeckung gilt für alle Bahnen mit dem Namen „{ $course }“.
+       *[no] {""}
+    }
+note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks window { $option } mit einem kleineren --radius auf, oder mit --radius-for für einzelne Posten, und hängen Sie den Pfad des Projekts an. Tragen Sie danach die ID der neuen Abdeckung als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.{ $hint }{ $shared ->
+        [yes] {" "}Die Abdeckung gilt für alle Bahnen mit dem Namen „{ $course }“.
+       *[no] {""}
+    }
+agent-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks_window mit course „{ $name }“ und einem kleineren radius auf, oder mit radius_for für einzelne Posten. Rufen Sie danach assign_mask mit course „{ $name }“ und der ID der neuen Abdeckung auf.{ $shared ->
+        [yes] {" "}Die Abdeckung gilt für alle Bahnen mit dem Namen „{ $course }“.
+       *[no] {""}
+    }
+note-part-mask-row = { $taken ->
+        [yes] Der Name „{ $name }“ meint in Befehlen eine andere Bahn,
+       *[no] Es gibt eine weitere Bahn „{ $course }“, und Befehle meinen nur diese,
     } deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen. Er braucht in der Projektdatei eine eigene Zeile [[assignments]] mit der Bahn „{ $course }“ als course, mit part = { $n }, seinem layout und einer eigenen mask.{ $shared ->
         [yes] {" "}Die Zeile gilt für alle Bahnen mit dem Namen „{ $course }“.
        *[no] {""}
     }
-note-part-mask-edit = Der Teil hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Verkleinern Sie in ihrem Eintrag [[masks]] der Projektdatei die Fenster oder den Korridor. { $shared ->
-        [yes] Es gibt eine weitere Bahn „{ $course }“, und Befehle meinen nur diese,
-       *[no] Der Name „{ $name }“ meint in Befehlen eine andere Bahn,
+note-part-mask-edit = Der Teil hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Verkleinern Sie in ihrem Eintrag [[masks]] der Projektdatei die Fenster oder den Korridor. { $taken ->
+        [yes] Der Name „{ $name }“ meint in Befehlen eine andere Bahn,
+       *[no] Es gibt eine weitere Bahn „{ $course }“, und Befehle meinen nur diese,
     } deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen.{ $shared ->
         [yes] {" "}Die Abdeckung gilt für alle Bahnen mit dem Namen „{ $course }“.
        *[no] {""}
@@ -465,10 +477,13 @@ note-part-mask-edit = Der Teil hat schon eine eigene Abdeckung, aber sie zeigt z
 note-command-placeholder = { $placeholder } steht für „{ $value }“. Darin sind Zeichen, die eine Shell deuten kann. Setzen Sie den Text so ein, wie Ihre Shell ihn wörtlich nimmt.
 note-mask-check-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Prüfung gegen die Abdeckung ihre Grenze erreicht, ein Teil des Bahnaufdrucks blieb ungeprüft. Suchen Sie auf dem Blatt nach Bahnsymbolen ohne Karte darunter.
 note-course-value-unknown = Zur Information: Der Text { $id } nutzt { $name }, die Bahndatei hat für die Bahn „{ $course }“ aber keinen Wert. Der Platzhalter bleibt leer.
-note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit { $option } und --sheet oder --layout-wide auf.{ $hint }
-note-number-conflict-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } { $shared ->
-        [yes] Es gibt eine weitere Bahn „{ $base }“, und Befehle meinen nur diese.
-       *[no] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
+note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit { $option } und --sheet oder --layout-wide auf.{ $hint }{ $shared ->
+        [yes] {" "}Mit --sheet gilt die Korrektur für alle Bahnen mit dem Namen „{ $base }“.
+       *[no] {""}
+    }
+note-number-conflict-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } { $taken ->
+        [yes] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
+       *[no] Es gibt eine weitere Bahn „{ $base }“, und Befehle meinen nur diese.
     } Um diese Lage zu nutzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
@@ -490,10 +505,13 @@ number-conflict-line-symbol = { $count ->
         [one] das Liniensymbol { $code }
        *[other] { $count } Objekte des Liniensymbols { $code }
     } der Karte
-note-number-conflict-unsearched = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. Eine Lage setzen Sie mit numbers accept, --direction und --gap.
-note-number-conflict-unsearched-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. { $shared ->
-        [yes] Es gibt eine weitere Bahn „{ $base }“, und Befehle meinen nur diese.
-       *[no] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
+note-number-conflict-unsearched = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. Eine Lage setzen Sie mit numbers accept, --direction und --gap.{ $shared ->
+        [yes] {" "}Mit --sheet gilt die Korrektur für alle Bahnen mit dem Namen „{ $base }“.
+       *[no] {""}
+    }
+note-number-conflict-unsearched-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. { $taken ->
+        [yes] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
+       *[no] Es gibt eine weitere Bahn „{ $base }“, und Befehle meinen nur diese.
     } Um eine Lage zu setzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
@@ -896,8 +914,14 @@ agent-init-no-fit = Warnung: Weder auf A4 noch auf A3 zeigt ein Blatt die Karte 
 agent-init-courses-no-fit = Warnung: Kein A4- oder A3-Blatt zeigt die Karte bei 1:{ $scale } ohne Hinweise oder Fehler, deshalb bleibt Layout { $layout } bei A4. check_project meldet das.
 agent-init-next = Als Nächstes check_project für { $path } aufrufen.
 agent-init-next-with-notes = Als Nächstes check_project für { $path } aufrufen. Es meldet die Hinweise oben, bis das Layout geändert ist.
-agent-note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers_accept mit course „{ $course }“, control „{ $control }“ und scope sheet oder layout_wide auf.
-agent-note-number-conflict-unsearched = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. Eine Lage setzen Sie mit numbers_accept, direction und gap.
+agent-note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers_accept mit course „{ $course }“, control „{ $control }“ und scope sheet oder layout_wide auf.{ $shared ->
+        [yes] {" "}Mit scope sheet gilt die Korrektur für alle Bahnen mit dem Namen „{ $base }“.
+       *[no] {""}
+    }
+agent-note-number-conflict-unsearched = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. Eine Lage setzen Sie mit numbers_accept, direction und gap.{ $shared ->
+        [yes] {" "}Mit scope sheet gilt die Korrektur für alle Bahnen mit dem Namen „{ $base }“.
+       *[no] {""}
+    }
 agent-error-numbers-no-course-file = numbers_accept braucht eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 agent-error-numbers-no-proposal = für Posten { $control } auf dem Blatt der Bahn „{ $course }“ gibt es keinen Vorschlag, denn seine Nummer hat keinen Konflikt. Mit direction und gap setzen Sie eine Lage selbst.
 agent-error-numbers-layout-conflict = der Vorschlag für Posten { $control } (Richtung { $direction }° mit { $gap } mm Abstand) stammt vom Blatt der Bahn „{ $course }“ und ist auf dem Layout { $layout } nicht für jede Bahn frei: Er hat einen Konflikt auf den Blättern von { $courses }. Nehmen Sie scope sheet für das Blatt der Bahn „{ $course }“ allein, oder geben Sie mit direction und gap eine Lage für alle selbst an. Die Projektdatei blieb unverändert.

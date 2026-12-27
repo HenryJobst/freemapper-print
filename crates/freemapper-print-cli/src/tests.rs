@@ -1028,6 +1028,7 @@ fn rows(course: &str, part: Option<u32>, by_name: bool) -> SheetRows {
         course: course.into(),
         part,
         by_name,
+        taken: !by_name,
         shared: false,
     }
 }
@@ -1035,6 +1036,7 @@ fn rows(course: &str, part: Option<u32>, by_name: bool) -> SheetRows {
 /// The rows of the second of two courses named `course`.
 fn shared_rows(course: &str, part: Option<u32>) -> SheetRows {
     SheetRows {
+        taken: false,
         shared: true,
         ..rows(course, part, false)
     }
@@ -1247,7 +1249,33 @@ fn the_row_for_one_of_two_courses_of_one_name_applies_to_both() {
         mask(single(), false),
         mask(single(), true),
     ];
+    // The name printed on the sheet means this sheet, or another course has it besides the two.
+    let twin = |by_name| SheetRows {
+        shared: true,
+        ..rows("Wende", Some(1), by_name)
+    };
+    let of_both = |by_name| {
+        [
+            number("Wende-1", twin(by_name), true),
+            number("Wende-1", twin(by_name), false),
+            mask(twin(by_name), false),
+            mask(twin(by_name), true),
+        ]
+    };
+    let reached = |by_name| {
+        [
+            number("Wende-1", rows("Wende", Some(1), by_name), true),
+            number("Wende-1", rows("Wende", Some(1), by_name), false),
+            mask(rows("Wende", Some(1), by_name), false),
+            mask(rows("Wende", Some(1), by_name), true),
+        ]
+    };
     for lang in text::available() {
+        let both = if lang.code().as_str() == "de" {
+            "für alle Bahnen mit dem Namen „Wende“."
+        } else {
+            "to every course named \"Wende\"."
+        };
         let (same, all, other) = if lang.code().as_str() == "de" {
             (
                 "Es gibt eine weitere Bahn „Wende“, und Befehle meinen nur diese",
@@ -1271,6 +1299,17 @@ fn the_row_for_one_of_two_courses_of_one_name_applies_to_both() {
                 let line = sheet_note_line(&texts, note);
                 assert!(line.contains(other), "{line}");
                 assert!(!line.contains(same) && !line.contains(all), "{line}");
+            }
+            for by_name in [true, false] {
+                for (note, one) in of_both(by_name).iter().zip(&reached(by_name)) {
+                    // The same advice as for one course of the name, and what it changes besides.
+                    let line = sheet_note_line(&texts, note);
+                    let one = sheet_note_line(&texts, one);
+                    let more = line.strip_prefix(&one).unwrap_or_else(|| panic!("{line}"));
+                    assert!(more.ends_with(both) && !one.contains(both), "{line}");
+                    assert_eq!(line.contains(other), !by_name, "{line}");
+                    assert!(!line.contains(same), "{line}");
+                }
             }
         }
     }

@@ -2120,17 +2120,18 @@ fn the_second_course_of_one_name_is_not_reached_by_it() {
         .filter(|c| c.name == "Wende")
         .map(|c| p.courses.sheet_rows(c))
         .collect();
-    let rows = |course: &str, part, by_name, shared| SheetRows {
+    let rows = |course: &str, part, [by_name, taken, shared]: [bool; 3]| SheetRows {
         course: course.into(),
         part,
         by_name,
+        taken,
         shared,
     };
     assert_eq!(
         found,
         [
-            rows("Wende", None, true, false),
-            rows("Wende", None, false, true)
+            rows("Wende", None, [true, false, true]),
+            rows("Wende", None, [false, false, true])
         ]
     );
 
@@ -2140,9 +2141,9 @@ fn the_second_course_of_one_name_is_not_reached_by_it() {
     let found: Vec<_> = p.courses.event.courses.iter().filter(second).collect();
     let found: Vec<_> = found.iter().map(|c| p.courses.sheet_rows(c)).collect();
     let others = [
-        rows("Wende", Some(1), false, true),
-        rows("Wende", Some(2), false, true),
-        rows("Wende", Some(3), true, false),
+        rows("Wende", Some(1), [false, false, true]),
+        rows("Wende", Some(2), [false, false, true]),
+        rows("Wende", Some(3), [true, false, false]),
     ];
     assert_eq!(found[..3], others);
 
@@ -2150,8 +2151,30 @@ fn the_second_course_of_one_name_is_not_reached_by_it() {
     let p = printed(&fixture(), "");
     assert_eq!(
         p.courses.sheet_rows(p.part("Wechsel", 2)),
-        rows("Wechsel", Some(2), false, false)
+        rows("Wechsel", Some(2), [false, true, false])
     );
+    // It still does when two courses `Wechsel` share the rows of that part.
+    let p = printed(&renamed("Dreifach", "Wechsel"), "");
+    let of = |number: u32, count: usize| {
+        let is = |c: &&Course<MapCoord>| {
+            let part = c.part.as_ref();
+            part.is_some_and(|p| {
+                (p.course.as_str(), p.number, p.count as usize) == ("Wechsel", number, count)
+            })
+        };
+        let course = p.courses.event.courses.iter().find(is).unwrap();
+        p.courses.sheet_rows(course)
+    };
+    for count in [2, 3] {
+        assert_eq!(of(2, count), rows("Wechsel", Some(2), [false, true, true]));
+    }
+    // The first of them is the one that a command takes.
+    assert_eq!(of(1, 2), rows("Wechsel", Some(1), [true, false, true]));
+
+    // The rows of a whole course count for the parts of another, but not the other way round.
+    let p = printed(&renamed("Wechsel-2", "Wende"), "");
+    assert!(p.courses.sheet_rows(p.whole("Wende")).shared);
+    assert!(!p.courses.sheet_rows(p.part("Wende", 1)).shared);
 }
 
 #[test]
@@ -2209,6 +2232,7 @@ fn the_note_about_the_mask_of_a_part_knows_what_helps() {
             course: course.into(),
             part: Some(part),
             by_name,
+            taken: !by_name,
             shared: false,
         },
         own_mask,

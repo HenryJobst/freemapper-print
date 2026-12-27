@@ -624,12 +624,18 @@ impl LoadedCourses {
     pub fn sheet_rows(&self, course: &Course<MapCoord>) -> SheetRows {
         let key = self.row_key(course);
         let named = self.course(&course.name);
-        let by_name = named.is_some_and(|c| std::ptr::eq(c, course));
+        // The rows of a whole course count for the parts of another one of its name too.
+        let also_mine = |c: &Course<MapCoord>| {
+            !std::ptr::eq(c, course)
+                && uncut_name(c) == uncut_name(course)
+                && (key.part.is_none() || self.row_key(c).part == key.part)
+        };
         SheetRows {
             course: key.course.to_string(),
             part: key.part,
-            by_name,
-            shared: !by_name && named.is_some_and(|c| self.row_key(c) == key),
+            by_name: named.is_some_and(|c| std::ptr::eq(c, course)),
+            taken: named.is_none_or(|c| self.row_key(c) != key),
+            shared: self.event.courses.iter().any(also_mine),
         }
     }
 }
@@ -644,8 +650,10 @@ pub struct SheetRows {
     /// The printed name means this sheet where a command takes a course ([`LoadedCourses::named`]). Otherwise a command
     /// with that name would change another course, so a message gives the row to write.
     pub by_name: bool,
-    /// The printed name means another sheet with the same rows, one of an earlier course of the same name, so a change
-    /// of the rows changes both. Never together with `by_name`.
+    /// The printed name means a sheet with other rows. When it means neither that nor this sheet (`by_name`), it means
+    /// the sheet of an earlier course of the same name.
+    pub taken: bool,
+    /// Another course of the same name prints a sheet that these rows apply to as well, so a change of them changes both.
     pub shared: bool,
 }
 

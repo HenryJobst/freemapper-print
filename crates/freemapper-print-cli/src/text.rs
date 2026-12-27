@@ -493,6 +493,7 @@ mod tests {
             "max_all",
             "proposal",
             "shared",
+            "taken",
             "courses",
             "set",
             "mask",
