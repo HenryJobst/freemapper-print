@@ -2802,7 +2802,7 @@ mod tests {
                 answer["error"]
                     .as_str()
                     .unwrap()
-                    .contains("Nothing was written"),
+                    .contains("another file of the project changed"),
                 "{answer}"
             );
             assert_eq!(std::fs::read(&file).unwrap(), before, "{name}");

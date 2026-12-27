@@ -35,7 +35,7 @@ const state = {
   request: 0,
   pageId: randomId(),
   // The course (its key text) and layout of the sheet on screen, which a click is resolved against, and what it was
-  // drawn from: the revision of the project file and the signature of the map and course file.
+  // drawn from: the revision of the project file and the signature of the files it names.
   shown: { course: "", layout: "", revision: null, sources: "" },
   sources: null,
   texts: false,
@@ -213,9 +213,11 @@ function assignmentLabel(a) {
   return t(a.no_mask && !masksOf(a).length ? "editor-assignment-item-no-mask" : "editor-assignment-item", { course, layout: a.layout });
 }
 
-// The masks the sheets of an assignment print with: without one in the row, the white-out areas of the course file.
+// The masks the sheets of an assignment print with: without one in the row, the white-out areas of the course file. The
+// row of a course does not count for a part that has a mask setting of its own.
 const masksOf = (a) => {
-  const sheets = state.info.courses.filter(({ key }) => key.course === a.course && (!a.part || key.part === a.part));
+  const ofRow = (key) => (a.part ? key.part === a.part : !key.part || !maskSetting(state.info, key).own);
+  const sheets = state.info.courses.filter(({ key }) => key.course === a.course && ofRow(key));
   return [...new Set(sheets.flatMap((sheet) => sheet.masks))];
 };
 
@@ -412,8 +414,8 @@ function unselect() {
 
 // The element `id` of the layout `layout` (null: of the shared ones), as the project file has it.
 function elementSpec(id, layout) {
-  const owner = layout ? state.spec.layouts.find((l) => l.id === layout) : null;
-  const list = owner ? owner.elements : state.spec.shared;
+  // The server leaves out a list that is empty.
+  const list = (layout ? state.spec.layouts.find((l) => l.id === layout)?.elements : state.spec.shared) ?? [];
   return list.find((e) => e.id === id) ?? null;
 }
 
@@ -1030,7 +1032,7 @@ async function afterWrite(answer, saidId) {
     return true;
   }
   if (answer.status === 409 && answer.data.sources !== undefined) {
-    // The sheet on screen was drawn from another map or course file: nothing was written, and moves still waiting were
+    // The sheet on screen was drawn from other files: nothing was written, and moves still waiting were
     // made on that sheet too.
     moves.waiting = moves.waiting.filter((move) => !move.description);
     await refresh();

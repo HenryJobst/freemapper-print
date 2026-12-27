@@ -20,9 +20,9 @@ export function keyFields(text) {
 export const courseOf = (info, text) => info.courses.find((c) => keyText(c.key) === text) ?? null;
 
 // The sheets of `sheets` ({ name, key }) that only their place in the course file tells apart from `sheet`, and `sheet`
-// itself.
+// itself. The name counts too: a check does not give the code of a variation, only its name does.
 const namesakes = (sheets, sheet) =>
-  sheets.filter((s) => ["course", "code", "part"].every((field) => (s.key[field] ?? null) === (sheet.key[field] ?? null)));
+  sheets.filter((s) => s.name === sheet.name && ["course", "code", "part"].every((field) => (s.key[field] ?? null) === (sheet.key[field] ?? null)));
 
 // The printed name of a sheet of the list `sheets`, each { name, key }. A name that another sheet has too says more: of
 // which course it is a part or a variation, and for courses of one name its number among them in course file order.

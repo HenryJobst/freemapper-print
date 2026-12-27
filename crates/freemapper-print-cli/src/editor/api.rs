@@ -901,7 +901,7 @@ enum Done {
     },
     /// The file is not the one the page named; its revision now.
     Stale(String),
-    /// The map or the course file is not the one the sheet was drawn from; their signature now.
+    /// A file the project names (map, course file, logo) changed after the sheet was drawn; the signature now.
     SheetChanged(String),
     /// The change was refused with this sentence; the file is as it was.
     Refused(String),
@@ -947,8 +947,8 @@ fn answer(done: Done, lang: &Lang) -> Response {
 
 /// `POST api/op/{name}` with `X-Freemapper-Revision` and the op's arguments as JSON: 200 `{ revision, can_undo,
 /// can_redo, result }`, 400 for a missing revision or a form that does not fit, 404 for a name that is no op, 409
-/// when the file is no longer the one the page saw, or with `{ sources, error }` when the map or the course file is no
-/// longer the one the sheet was drawn from, 422 for a change that is refused (the file stays as it was).
+/// when the file is no longer the one the page saw, or with `{ sources, error }` when a file the project
+/// names changed after the sheet was drawn, 422 for a change that is refused (the file stays as it was).
 pub(super) async fn post_op(
     Current(api): Current,
     UrlPath(name): UrlPath<String>,

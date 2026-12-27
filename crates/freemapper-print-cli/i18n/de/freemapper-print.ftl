@@ -991,7 +991,7 @@ editor-status-scale-value = 1:{ $scale }
 
 # ---- editor: answers to a write (M6 Task 5) ----
 edit-stale = Die Projektdatei hat sich geändert, seit diese Seite sie zuletzt gelesen hat. Laden Sie sie neu, bevor Sie etwas ändern.
-edit-sheet-changed = Die Karte oder die Bahndatei hat sich geändert, seit dieses Blatt gezeichnet wurde. Es wurde nichts geschrieben. Das Blatt wird jetzt neu gezeichnet. Machen Sie die Änderung danach noch einmal.
+edit-sheet-changed = Die Karte, die Bahndatei oder eine andere Datei des Projekts hat sich geändert, seit dieses Blatt gezeichnet wurde. Es wurde nichts geschrieben. Das Blatt wird jetzt neu gezeichnet. Machen Sie die Änderung danach noch einmal.
 edit-changed-outside = Die Projektdatei wurde außerhalb des Editors geändert, darum ist hier mit Rückgängig und Wiederholen Schluss. Laden Sie sie neu.
 edit-nothing-undo = Es gibt nichts zum Rückgängigmachen.
 edit-nothing-redo = Es gibt nichts zum Wiederholen.

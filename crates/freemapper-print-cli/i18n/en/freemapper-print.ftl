@@ -986,7 +986,7 @@ editor-status-scale-value = 1:{ $scale }
 
 # ---- editor: answers to a write (M6 Task 5) ----
 edit-stale = The project file changed after this page last read it. Load it again before you change anything.
-edit-sheet-changed = The map or the course file changed after this sheet was drawn. Nothing was written. The sheet is drawn again now, so make the change once more.
+edit-sheet-changed = The map, the course file or another file of the project changed after this sheet was drawn. Nothing was written. The sheet is drawn again now, so make the change once more.
 edit-changed-outside = The project file was changed outside the editor, so undo and redo stop here. Load it again.
 edit-nothing-undo = There is nothing to undo.
 edit-nothing-redo = There is nothing to redo.

@@ -832,6 +832,40 @@ test("on a variation that prints whole, the page says the same of every variatio
     assert.deepEqual(answers, ["All sheets of layout a4", "Every printed variation of Gabel"]);
   }, { rows: `${FORKS}split = false\n` }));
 
+test("a sheet on a layout without elements is drawn while a description is selected", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    await show(page, "Gabel A-2", "a4");
+    await selectDescription(page, "Gabel", 2, "A");
+    await step(page, "The sheet is drawn.", () => switchTo(page, "Wende-1"));
+    assert.equal(await page.locator("#layout-select").inputValue(), "bare");
+    assert.equal(await page.locator("#status-page").textContent(), "297 × 420 mm");
+    await page.locator("#notices li").filter({ hasText: "layout bare" }).first().waitFor();
+    assert.equal(await page.locator("#props").getByText("Gabel").count(), 0, "nothing is left of the form of Gabel");
+  }, { rows: `${FORKS}[[layouts]]\nid = "bare"\npaper = "A3"\norientation = "portrait"\n[[assignments]]\ncourse = "Wende"\nlayout = "bare"\n` }));
+
+test("the check list names a sheet as printed when no other has the name", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    await page.click("#tool-check");
+    const lines = page.locator("#notices li");
+    for (const name of ["Gabel A-1", "Gabel B-1", "Gabel A-2", "Gabel B-2"]) {
+      await lines.filter({ hasText: `${name}: ` }).first().waitFor({ timeout: TIMEOUT });
+    }
+    assert.equal(await lines.filter({ hasText: "of this name" }).count(), 0);
+    assert.ok(await lines.filter({ hasText: `${SECOND}: ` }).count(), "a shared name still says more");
+  }, { rows: FORKS }));
+
+test("the row of a course does not show the mask of one of its parts", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    const props = page.locator("#props");
+    const row = (key) => page.locator(`#pane-tree [role=treeitem][data-key="assignment:${key}"]`);
+    await row("Dreifach").click();
+    await props.getByText("Dreifach", { exact: true }).waitFor();
+    assert.equal(await props.locator("dt", { hasText: "Masks" }).count(), 0, "the course has no mask");
+    await row("Dreifach@2").click();
+    await props.locator("dt", { hasText: "Masks" }).waitFor();
+    assert.equal(await props.locator("dt", { hasText: "Masks" }).locator("xpath=following-sibling::dd[1]").textContent(), "m");
+  }, { rows: '[[assignments]]\ncourse = "Dreifach"\nlayout = "a4"\n[[assignments]]\ncourse = "Dreifach"\npart = 2\nlayout = "a4"\nmask = "m"\n' }));
+
 test("Done ends the editor", { skip, timeout: 120000 }, () =>
   withEditor(async (page) => {
     await page.locator("summary", { hasText: "File" }).click();
