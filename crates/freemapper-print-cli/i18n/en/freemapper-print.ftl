@@ -36,7 +36,7 @@ help-project = The project file freemapper-print.toml, or the folder that holds 
 export-about = Write one PDF per layout, named after the layout id. With a course file, write one PDF per course, named after the course, on the layout its assignment names.
 export-after-exit-codes = Exit codes: 0 when every PDF is written, even with notes, 1 when the project or its course file cannot be loaded, the project file chooses a variation that cannot print, or a PDF cannot be drawn or written, 2 when the command line is wrong or names an unknown layout, course or variation code, or a course with forks or loops without a chosen variation.
 help-layout = Export only this layout, without courses. Repeat it for more. Without it, export writes every layout, or every course when the project has a course file.
-help-course = Export only this course. Repeat it for more. For a course with forks or loops this means its chosen variations, and "<course> <code>" exports one variation. Without it, export writes every course of the course file.
+help-course = Export only this course. Repeat it for more. For a course with forks or loops this means its chosen variations, and "<course> <code>" exports one variation. For a course with map exchanges or map flips it means all its parts, and "<course>-<n>" exports part n. Without it, export writes every course of the course file.
 help-variant = Export only these variations of the course that --course names, by code. It needs exactly one --course; repeat it for more codes. Upper and lower case count. The codes replace those of the project file and the team table for this export.
 help-single-file = Write all courses into one PDF, one page each, named after the event title.
 help-out-dir = Folder for the PDFs. It must exist. The default is the folder out next to the project file, created if missing. Export overwrites a PDF of the same name.
@@ -56,6 +56,7 @@ error-load-project = could not load the project { $path }
 error-base-part-hidden = { $path }: field `{ $field }`: the map part "base" is the base area of a sprint map (walkable area) and is always printed; remove "base" from hide_parts
 error-part-row-zero = { $path }: field `{ $field }`: the parts of a course count from 1
 error-part-row-twice = { $path }: field `{ $field }`: part { $part } of course "{ $course }" has a row already
+error-part-row-correction-twice = { $path }: field `{ $field }`: part { $part } of course "{ $course }" has a correction for control { $control } already
 error-part-row-split = { $path }: field `{ $field }`: split is for the whole course; write it in the course's row without part
 error-part-row-variations = { $path }: field `{ $field }`: variations is for the whole course; write it in the course's row without part
 error-part-row-no-mask-course = { $path }: field `{ $field }`: no_mask needs part; to print the whole course without this mask, leave out mask
@@ -73,11 +74,19 @@ error-unknown-course = the course file has no course "{ $name }"; its courses ar
 error-variant-needs-one-course = --variant needs exactly one --course
 error-variant-empty = a variation code is empty
 error-needs-variation = course "{ $course }" has forks or loops, so name one of its variations, such as "{ $course } { $code }". Its first codes are { $codes }.
+error-needs-part = course "{ $course }" prints in parts, so name one of them: { $parts }.
+error-needs-part-taken = In commands, { $names } { $count ->
+        [one] means another course. Write the rows of that part into the project file by hand.
+       *[other] mean other courses. Write the rows of those parts into the project file by hand.
+    }
 error-variations-plain-course = course "{ $course }" has no forks or loops, so it has no variations to choose
+error-variations-of-part = "{ $name }" is a part of course "{ $course }". Variations are chosen for the whole course.
+error-variations-part = { $code } names a part of a variation. All parts of a chosen variation print, so give { $whole }.
 error-variations-too-many = { $count } variations of course "{ $course }" are given, and at most { $max } print in one run
 error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for --variant
 error-variant-refused-course = course "{ $course }" has forks or loops that this program cannot read, so none of its variations can print
 error-variant-unknown = course "{ $course }" has no variation { $code }; valid codes include { $valid }. Upper and lower case count.
+error-variant-part = --variant takes whole variations, and { $code } names a part of one. To export part "{ $name }" alone, use { $option } without --variant.{ $hint }
 error-variant-too-many = --variant asks for { $count } variations of course "{ $course }", and at most { $max } print in one run
 error-nothing-chosen = course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion
@@ -163,6 +172,7 @@ check-clean-info-only = Checked { $count ->
     }, no notes besides the info about the map file.
 check-with-notes = Layouts with notes: { $count } of { $total }.
 report-course-summary = Wrote { $out } for course "{ $course }" on layout { $layout }: { $paper } { $orientation }, print scale 1:{ $print_scale }, map scale 1:{ $map_scale }, geometry factor { $geometry }, symbol factor { $symbol }.
+report-flip-pair = Wrote { $out }: front "{ $front }", back "{ $back }".
 report-course-page = Page { $page }, course "{ $course }" on layout { $layout }: { $paper } { $orientation }, print scale 1:{ $print_scale }, map scale 1:{ $map_scale }, geometry factor { $geometry }, symbol factor { $symbol }.
 report-single-file = Wrote { $out } with { $count ->
         [one] 1 page
@@ -428,8 +438,8 @@ note-part-mask-uncovers = Note: on the sheet of part "{ $course }" the mask leav
     } that only other parts of the course visit: { $stops }. This can show runners where the other parts go. { $remedy }
 note-part-mask-build = For a mask for part "{ $name }" alone, run masks window { $option } --assign and add the path of the project at the end.{ $hint }
 agent-note-part-mask-build = For a mask for part "{ $name }" alone, call masks_window with course "{ $name }" and assign true.
-note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, run masks window { $option } with a smaller --radius, or with --radius-for for single controls, and add the path of the project at the end. Then enter its id as mask in the [[assignments]] row for part { $n } of course "{ $course }".{ $hint }
-agent-note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, call masks_window with course "{ $name }" and a smaller radius, or with radius_for for single controls. Then enter its id as mask in the [[assignments]] row for part { $n } of course "{ $course }".
+note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, run masks window { $option } with a smaller --radius, or with --radius-for for single controls, and add the path of the project at the end. Then enter the id of the new mask as mask in the [[assignments]] row for part { $n } of course "{ $course }".{ $hint }
+agent-note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, call masks_window with course "{ $name }" and a smaller radius, or with radius_for for single controls. Then call assign_mask with course "{ $name }" and the id of the new mask.
 note-part-mask-row = In commands the name "{ $name }" means another course, so no mask can be built for this part by its name. It needs an [[assignments]] row of its own in the project file, with "{ $course }" as course, part = { $n }, its layout and a mask of its own.
 note-part-mask-edit = The part has a mask of its own already, but it shows too much. Make its windows smaller, or its corridor narrower, in its [[masks]] entry in the project file. In commands the name "{ $name }" means another course, so no mask can be built for this part by its name.
 note-command-placeholder = { $placeholder } stands for "{ $value }". That text has characters a shell may act on. Enter it so that your shell takes it literally.
@@ -553,6 +563,20 @@ note-stale-correction = Note: the project file corrects the number of control { 
 stale-scope-layout = layout { $name }
 stale-scope-course = course "{ $name }"
 stale-scope-part = part { $n } of course "{ $name }"
+
+# The course or part a row of the project file is for: inside a sentence, at its start, and after "of".
+row-owner = { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $course }"
+row-owner-of = { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $course }"
+row-owner-start = { $part ->
+        [0] Course
+       *[other] Part { $part } of course
+    } "{ $course }"
 note-stale-changed-base = Note: the course file has moved the number of control { $control } since the project file corrected it. Check whether the correction still fits.
 note-stale-mask = Note: the project file gives course "{ $course }" the mask "{ $mask }", but the course file has no such white-out area. The course prints without a mask; the assignment stays in the project file.
 note-stale-variation-row = Note: the project file has a { $table } row for "{ $course }", a variation of course "{ $base }". A variation has no rows of its own, so the program ignores this row. Write it for course "{ $base }" instead.
@@ -578,10 +602,10 @@ numbers-about = Change the positions of control numbers in the project file.
 numbers-accept-about = Add a correction for one control number to the project file. Without --direction and --gap it takes the proposal that check shows for that control.
 numbers-accept-after-content = The new [[numbers]] table goes to the end of the file as text. Everything before it stays as it is, comments included. The program then loads the file again; if that fails, it puts the old content back.
 numbers-accept-after-exit-codes = Exit codes: 0 when the correction is written, 1 when the project or its course file cannot be loaded or written, or the changed file does not load (the old content is put back), 2 when the command line is wrong, the course or control is unknown, check shows no proposal for the control, or the file has a correction for the same control and scope already.
-help-numbers-course = Name of the course, as in the course file.
+help-numbers-course = Name of the course, as in the course file. For a course that prints in parts, name one part: "<course>-<n>".
 help-numbers-control = Code of the control.
 help-numbers-layout-wide = The correction counts for every course that prints on the course's layout.
-help-numbers-sheet = The correction counts for this course's sheet only. It beats a layout-wide one.
+help-numbers-sheet = The correction counts for the sheet of this course or part only. It beats a layout-wide one.
 help-numbers-direction = Direction in degrees, 0 is east, counter-clockwise. Needs --gap. Written with one decimal.
 help-numbers-gap = Gap between number and circle in print mm, above 0 and at most 10. Needs --direction. Written with two decimals.
 init-courses-read = Read the course file { $path }: { $count ->
@@ -618,8 +642,8 @@ descriptions-after-exit-codes = Exit codes: 0 when the row is written (or, with 
 descriptions-accept-about = Replace the automatic spot of a course with a fixed position at the page corner nearest to it, so the sheet looks the same but no longer moves when the map or the course changes.
 descriptions-accept-after-content = The course needs a row with at = "auto" for which the automatic found a free spot. The row then gets a fixed at (the page, the nearest corner and the distance from it) and the cell size the automatic used. Its fallback stays.
 descriptions-accept-after-exit-codes = Exit codes: 0 when the row is written (or, with --dry-run, worked out), 1 when the project or its course file cannot be loaded or written, 2 when the command line is wrong, the course is unknown, the project has no course file, or there is nothing to accept (no row, a fixed row, or no free spot).
-help-descriptions-course = Name of the course, as in the course file.
-help-descriptions-course-list = Only this course. Default: every course of the course file.
+help-descriptions-course = Name of the course, as in the course file, or "<course>-<n>" for part n. set also takes a course that prints in parts, and accept needs one part of it.
+help-descriptions-course-list = Only this course, with all its parts, or only the part "<course>-<n>". Default: every course of the course file.
 help-descriptions-at = Where the description goes: auto, or CORNER[:X,Y][:page|:frame], for example top_right:5,5:frame. X and Y are mm inward from the corner, 0 when left out. The page is the default; frame is the map frame. Corners: top_left, top, top_right, left, centre, right, bottom_left, bottom, bottom_right. Default: auto for a new row, else the row's value.
 help-descriptions-fallback = What auto does when no spot is free: warn prints the box anyway where it covers the least map detail, even over the course or another element, and warns; omit leaves the description out; back prints it on a back page.
 help-descriptions-cell-mm = Cell size to start from, in mm on paper, 4 to 10. The automatic goes down from there when the box does not fit.
@@ -646,13 +670,13 @@ descriptions-row-columns = , { $count ->
        *[other] { $count } columns
     }
 descriptions-row = position { $at }, fallback { $fallback }{ $cell }{ $columns }
-descriptions-added = Added the placement of course "{ $course }" to { $path }: { $row }. Run check to see the result.
-descriptions-changed = Changed the placement of course "{ $course }" in { $path }: { $row }. Run check to see the result.
-descriptions-unchanged = Course "{ $course }" in { $path } already has this placement: { $row }.
-descriptions-dry-run-added = Dry run, nothing written. Course "{ $course }" would get a placement row in { $path }: { $row }.
-descriptions-dry-run-changed = Dry run, nothing written. The placement of course "{ $course }" in { $path } would change to: { $row }.
-descriptions-dry-run-unchanged = Dry run, nothing written. Course "{ $course }" in { $path } already has this placement: { $row }.
-descriptions-accepted = Pinned the description of course "{ $course }" in { $path } where the automatic put it: { $row }. Run check to see the result.
+descriptions-added = Added the placement of { row-owner-of } to { $path }: { $row }. Run check to see the result.
+descriptions-changed = Changed the placement of { row-owner-of } in { $path }: { $row }. Run check to see the result.
+descriptions-unchanged = { row-owner-start } in { $path } already has this placement: { $row }.
+descriptions-dry-run-added = Dry run, nothing written. { row-owner-start } would get a placement row in { $path }: { $row }.
+descriptions-dry-run-changed = Dry run, nothing written. The placement of { row-owner-of } in { $path } would change to: { $row }.
+descriptions-dry-run-unchanged = Dry run, nothing written. { row-owner-start } in { $path } already has this placement: { $row }.
+descriptions-accepted = Pinned the description of { row-owner-of } in { $path } where the automatic put it: { $row }. Run check to see the result.
 descriptions-line-box = Course "{ $course }" ({ $mode }): box { $width } by { $height } mm at { $x } mm, { $y } mm from the top left of the page, cells of { $cell } mm.
 descriptions-line-box-warn = Course "{ $course }" ({ $mode }): no spot was free, so the box is printed anyway where it covers the least map detail, { $width } by { $height } mm at { $x } mm, { $y } mm from the top left of the page, cells of { $cell } mm.
 descriptions-line-no-row = Course "{ $course }": no placement row, so the layout's control_descriptions element places the box.
@@ -662,9 +686,9 @@ error-descriptions-no-project = descriptions needs the project file or its folde
 error-descriptions-cell = --cell-mm must be a number from { $min } to { $max } mm
 error-descriptions-columns = --columns must be a whole number from 1 to { $max }
 error-descriptions-at = --at takes auto or CORNER[:X,Y][:page|:frame], and "{ $text }" is neither. The corners are top_left, top, top_right, left, centre, right, bottom_left, bottom and bottom_right.
-error-descriptions-no-row = nothing to accept: the project has no placement row for course "{ $course }". Run descriptions set with --at auto first.
-error-descriptions-fixed = nothing to accept: the position of course "{ $course }" is fixed already
-error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of course "{ $course }". Run descriptions to see the notes.
+error-descriptions-no-row = nothing to accept: the project has no placement row for { row-owner }. Run descriptions set with --at auto first.
+error-descriptions-fixed = nothing to accept: the position of { row-owner-of } is fixed already
+error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of { row-owner-of }. Run descriptions to see the notes.
 error-load-changed-project = the project { $path } does not load with the new correction, so it was left as it was
 
 # ---- masks window, masks corridor (M4 Task 4) ----
@@ -674,7 +698,7 @@ masks-window-after-content = The radius is print mm on the sheet, at the print s
 masks-after-exit-codes = Exit codes: 0 when the mask is written, 1 when the project, its map or its course file cannot be loaded or written, or the changed file does not load (the old content is put back), 2 when the command line is wrong: an unknown course or control, a value out of range, a mask id the file has already, a course that has another mask, two windows too close for the gap, or a corridor that turns too sharply for its width.
 masks-corridor-about = Add a mask for corridor orienteering: the map shows only in a corridor along a polyline you give. No rule says where a corridor goes, so the program does not draw one by itself.
 masks-corridor-after-content = The points are map mm with y pointing up, as the status bar of the mapping program shows them, the same as centre_map_mm and the points under [[masks]]. The width is print mm on the sheet: at the print scale of the course's layout with --course, otherwise at the print scale all layouts share. The mask stores it in map mm, though. After changing the print scale, delete the mask and run the command again. The corridor runs half the width to each side of the polyline. Its ends are cut square, and turns up to 120° keep a pointed corner while sharper ones are cut off. The program refuses a corridor that turns back on itself, has a segment too short for the turn at its end, or comes back across itself; simplify the polyline there or reduce the width. The new [[masks]] table goes to the end of the file as text, as for masks window.
-help-masks-window-course = Name of the course, as in the course file. Its controls get the windows, and its layout gives the print scale.
+help-masks-window-course = Name of the course, as in the course file. For a course that prints in parts, name one part: "<course>-<n>". Its controls get the windows, and its layout gives the print scale.
 help-masks-controls = Which controls get a window: codes separated by commas (31,32,35) or control numbers as a range (3-6). Default: every control. The start and the finish get their window either way.
 help-masks-radius = Radius of every window in print mm, from 1 to 100. Default: 15.
 help-masks-radius-for = Radius for one control, CODE=MM, such as 35=20; the start usually has the code STA1, the finish FIN1. Can be given more than once.
@@ -682,12 +706,12 @@ help-masks-gap = Smallest gap between the edges of two windows in print mm, from
 help-masks-no-start = The start gets no window.
 help-masks-no-finish = The finish gets no window.
 help-masks-window-id = Id of the new mask. Default: window-<course>, with a number added when that is taken.
-help-masks-window-assign = The course prints with the new mask: its assignment gets it, or a new assignment is added.
+help-masks-window-assign = The course or part prints with the new mask: its assignment gets it, or a new assignment is added.
 help-masks-points = The polyline as x,y;x,y;… in map mm with y up, decimals with a point, at least 2 points.
 help-masks-width = Width of the corridor in print mm, from 1 to 100. Default: 10.
 help-masks-corridor-id = Id of the new mask. Default: corridor-<n>, the first number not taken.
-help-masks-corridor-assign = The course of --course prints with the new mask. Needs --course.
-help-masks-corridor-course = The course whose layout gives the print scale for the width.
+help-masks-corridor-assign = The course or part of --course prints with the new mask. Needs --course.
+help-masks-corridor-course = The course, or the part "<course>-<n>", whose layout gives the print scale for the width.
 error-masks-no-course-file = masks window and masks corridor --course need a course file, and the project names none under [sources] courses
 error-bad-view-name = "{ $part }" is no view. Use no-paths, brown-only, no-north-lines, no:<code>,… or only:<code>,….
 error-bad-view-empty = "{ $part }" lists no symbol code
@@ -699,6 +723,7 @@ error-masks-course-has-mask = { $part ->
         [0] course
        *[other] part { $part } of course
     } "{ $course }" prints with the mask "{ $mask }" already. Change its assignment in the project file to use another one; the program does not replace it.
+error-masks-part-no-mask = the assignment of part { $part } of course "{ $course }" has no_mask = true, so that part prints without a mask. Remove no_mask from this row in the project file and run the command again.
 error-masks-assignment-inline = the assignment of { $part ->
         [0] course
        *[other] part { $part } of course
@@ -764,7 +789,7 @@ masks-no-start-finish = { $which ->
     }
 masks-corridor-comment = Corridor { $width } mm wide on paper at 1:{ $scale }, made by masks corridor from these points:
 masks-corridor-written = Added the mask "{ $id }" to { $path }: a corridor { $width } mm wide on paper at 1:{ $scale } along { $count } points.
-masks-assigned = Course "{ $course }" prints with it now, on layout { $layout }.
+masks-assigned = { row-owner-start } prints with it now, on layout { $layout }.
 masks-not-assigned = No course uses it yet. Name it in an assignment with mask = "{ $id }", or run the command again with --assign.
 masks-run-check = Run check to see the result.
 
@@ -836,21 +861,22 @@ agent-error-numbers-layout-conflict = the proposal for control { $control } (dir
 agent-error-numbers-exists = the project file has a correction for control { $control } for { $scope } already. Edit the file to change it; numbers_accept only adds new ones.
 agent-error-numbers-value = direction needs a finite number, and gap must be above 0 and at most { $max } mm
 agent-numbers-accepted = Added a correction for the number of control { $control } for { $scope } to { $path }: direction { $direction }° with a gap of { $gap } mm. Call check_project to see the result.
-agent-descriptions-added = Added the placement of course "{ $course }" to { $path }: { $row }. Call check_project to see the result.
-agent-descriptions-changed = Changed the placement of course "{ $course }" in { $path }: { $row }. Call check_project to see the result.
-agent-descriptions-accepted = Pinned the description of course "{ $course }" in { $path } where the automatic put it: { $row }. Call check_project to see the result.
+agent-descriptions-added = Added the placement of { row-owner-of } to { $path }: { $row }. Call check_project to see the result.
+agent-descriptions-changed = Changed the placement of { row-owner-of } in { $path }: { $row }. Call check_project to see the result.
+agent-descriptions-accepted = Pinned the description of { row-owner-of } in { $path } where the automatic put it: { $row }. Call check_project to see the result.
 agent-error-descriptions-no-course-file = set_description_placement needs a course file, and the project names none under [sources] courses
 agent-error-descriptions-cell = cell_mm must be a number from { $min } to { $max } mm
 agent-error-descriptions-columns = columns must be a whole number from 1 to { $max }
 agent-error-descriptions-at = at takes "auto", the text CORNER[:X,Y][:page|:frame] or an object with to, corner and offset_mm, and "{ $text }" is none of these. The corners are top_left, top, top_right, left, centre, right, bottom_left, bottom and bottom_right.
-agent-error-descriptions-no-row = nothing to accept: the project has no placement row for course "{ $course }". Call set_description_placement with at auto first.
-agent-error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of course "{ $course }". Call check_project to see the notes.
+agent-error-descriptions-no-row = nothing to accept: the project has no placement row for { row-owner }. Call set_description_placement with at auto first.
+agent-error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of { row-owner-of }. Call check_project to see the notes.
 agent-error-masks-no-course-file = masks_window, and masks_corridor with a course, need a course file, and the project names none under [sources] courses
 agent-error-masks-id-taken = the project file has a mask "{ $id }" already. Choose another id, or change the mask in the file.
 agent-error-masks-course-has-mask = { $part ->
         [0] course
        *[other] part { $part } of course
     } "{ $course }" prints with the mask "{ $mask }" already. assign_mask gives it another one; masks_window and masks_corridor do not replace it.
+agent-error-masks-part-no-mask = the assignment of part { $part } of course "{ $course }" has no_mask = true, so that part prints without a mask. Call the tool without assign, then give the part the new mask with assign_mask.
 agent-error-masks-radius-for = each entry of radius_for is CODE=MM, such as 35=20, and "{ $text }" is not written that way
 agent-error-masks-selection = controls takes control codes separated by commas (31,32,35) or a range of control numbers (3-6), and "{ $text }" is neither
 agent-error-masks-radius-unselected = control { $control } gets no window, so radius_for cannot set its radius
@@ -1277,6 +1303,7 @@ agent-update-stale-scale = Note: "{ $course }" prints on { $layout } at 1:{ $lay
 update-sources-added = Entered the course file under [sources] courses: { $path }.
 update-sources-would-add = Would enter the course file under [sources] courses: { $path }.
 agent-error-variant-needs-one-course = variants needs exactly one entry in courses
+agent-error-variant-part = variants takes whole variations, and { $code } names a part of one. To export that part alone, give "{ $name }" in courses and leave out variants.
 agent-error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for variants
 agent-error-variant-too-many = variants asks for { $count } variations of course "{ $course }", and at most { $max } print in one run
 agent-error-nothing-chosen = course "{ $course }" has { $saturated ->

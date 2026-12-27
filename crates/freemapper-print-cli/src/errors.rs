@@ -15,8 +15,8 @@ use freemapper_print::{mask_build, output, project};
 use crate::notes::variation_note_line;
 use crate::text::Texts;
 use crate::words::{
-    code_list, join_and, printable, quoted_list, scope_text, shape_text, short_decimal,
-    stops_phrase, stops_with_codes, variation_count, variation_option,
+    code_list, course_option, join_and, printable, quoted_list, scope_text, shape_text,
+    short_decimal, stops_phrase, stops_with_codes, variation_count, variation_option,
 };
 use crate::{import_text, ops};
 
@@ -120,6 +120,16 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             )),
         ))
         .into(),
+        E::NeedsPart {
+            course,
+            parts,
+            taken,
+        } => UsageError(needs_part_error(texts, &course, &parts, &taken)).into(),
+        E::VariationsOfPart { name, course } => UsageError(texts.get(
+            "error-variations-of-part",
+            Some(&args!("name" => printable(&name), "course" => printable(&course))),
+        ))
+        .into(),
         E::SetVariations(err) => UsageError(set_variations_error(texts, &err)).into(),
         E::NothingChosen {
             course,
@@ -198,6 +208,11 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
                 "part" => part.unwrap_or(0),
                 "mask" => printable(&mask),
             )),
+        ))
+        .into(),
+        E::PartWithoutMask { course, part } => UsageError(texts.get(
+            "error-masks-part-no-mask",
+            Some(&args!("course" => printable(&course), "part" => part)),
         ))
         .into(),
         E::AssignmentInline {
@@ -306,7 +321,11 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
         ))
         .into(),
         // A usage error like `numbers accept` without a proposal: the course has nothing to accept (ADR 0081).
-        E::DescriptionNotAccepted { course, reason } => {
+        E::DescriptionNotAccepted {
+            course,
+            part,
+            reason,
+        } => {
             use ops::descriptions::Refusal;
             UsageError(texts.get(
                 match reason {
@@ -314,7 +333,7 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
                     Refusal::Fixed => "error-descriptions-fixed",
                     Refusal::NoSpot => "error-descriptions-no-spot",
                 },
-                Some(&args!("course" => printable(&course))),
+                Some(&args!("course" => printable(&course), "part" => part.unwrap_or(0))),
             ))
             .into()
         }
@@ -652,11 +671,43 @@ pub(crate) fn selection_error(
                 "valid" => code_list(valid),
             )),
         ),
+        S::PartAsVariant { code, name, .. } => {
+            let option = course_option(texts, name);
+            texts.get(
+                "error-variant-part",
+                Some(&args!(
+                    "code" => printable(code),
+                    "name" => printable(name),
+                    "option" => option.text,
+                    "hint" => option.hint,
+                )),
+            )
+        }
         S::TooManyVariants { course, given, max } => texts.get(
             "error-variant-too-many",
             Some(&args!("course" => printable(course), "count" => *given, "max" => *max)),
         ),
     }
+}
+
+/// The request to name one part of a course, and which of the names mean something else.
+fn needs_part_error(texts: &Texts, course: &str, parts: &[String], taken: &[String]) -> String {
+    let names = |names: &[String]| {
+        let quoted = names
+            .iter()
+            .map(|n| quoted_list(texts, std::slice::from_ref(n)));
+        join_and(texts, quoted.collect())
+    };
+    let mut message = texts.get(
+        "error-needs-part",
+        Some(&args!("course" => printable(course), "parts" => names(parts))),
+    );
+    if !taken.is_empty() {
+        let args = args!("names" => names(taken), "count" => taken.len());
+        message.push(' ');
+        message.push_str(&texts.get("error-needs-part-taken", Some(&args)));
+    }
+    message
 }
 
 /// The message for codes that `set_variations` cannot write: the selection's messages, except where those name
@@ -670,6 +721,10 @@ pub(crate) fn set_variations_error(
         S::VariantOnPlainCourse { course } => texts.get(
             "error-variations-plain-course",
             Some(&args!("course" => printable(course))),
+        ),
+        S::PartAsVariant { code, whole, .. } => texts.get(
+            "error-variations-part",
+            Some(&args!("code" => printable(code), "whole" => printable(whole))),
         ),
         S::TooManyVariants { course, given, max } => texts.get(
             "error-variations-too-many",
@@ -706,6 +761,12 @@ fn part_row_error(
             args.set("course", printable(course));
             args.set("part", *part);
             "error-part-row-twice"
+        }
+        P::CorrectionTwice(twice) => {
+            args.set("control", printable(&twice.control));
+            args.set("course", printable(&twice.course));
+            args.set("part", twice.part);
+            "error-part-row-correction-twice"
         }
         P::SplitOnPart => "error-part-row-split",
         P::VariationsOnPart => "error-part-row-variations",

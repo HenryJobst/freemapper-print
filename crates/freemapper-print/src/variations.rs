@@ -174,6 +174,16 @@ pub enum SelectionError {
         code: String,
         valid: Vec<String>,
     },
+    #[error("{code} is a part of a variant of course {course}; as a course it is {name}")]
+    PartAsVariant {
+        course: String,
+        /// The code given, with the number of the part.
+        code: String,
+        /// The code of the variation.
+        whole: String,
+        /// The name that selects the part.
+        name: String,
+    },
     #[error("{given} variants of course {course} are asked for; at most {max} print in one run")]
     TooManyVariants {
         course: String,
@@ -227,6 +237,27 @@ fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
     }
 }
 
+/// The refusal of `code` as a variant when it is `<code>-<n>` and `<course> <code>-<n>` selects that part of the
+/// variation; `None` when that name stands for something else or for nothing.
+fn part_as_variant(
+    file: &CourseFile,
+    course: &VariationCourse,
+    code: &str,
+) -> Option<SelectionError> {
+    let whole = strip_part(code).filter(|whole| has_code(course, whole))?;
+    let name = crate::course::variation_name(&course.name, code);
+    let selection = resolve_selection(file, std::slice::from_ref(&name), &[]).ok()?;
+    let selects = [(course.name.clone(), vec![whole.to_string()])];
+    (shown_code(code) == code && selection.request.add == selects).then(|| {
+        SelectionError::PartAsVariant {
+            course: course.name.clone(),
+            code: code.to_string(),
+            whole: whole.to_string(),
+            name,
+        }
+    })
+}
+
 /// Reads the course names and variants of a run against the course file.
 ///
 /// With `variants`, `courses` must hold exactly one name, of a variation course, and each code must exist; the
@@ -278,7 +309,8 @@ pub fn resolve_selection(
         let mut codes: Vec<String> = Vec::new();
         for code in variants {
             if !has_code(vc, code) {
-                return Err(unknown_variant(vc, code));
+                let part = part_as_variant(file, vc, code);
+                return Err(part.unwrap_or_else(|| unknown_variant(vc, code)));
             }
             if !codes.contains(code) {
                 codes.push(code.clone());

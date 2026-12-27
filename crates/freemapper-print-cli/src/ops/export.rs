@@ -58,6 +58,9 @@ pub struct ExportedPage {
     pub path: PathBuf,
     /// The page number in that file, from 1.
     pub page: usize,
+    /// The parts on the front and the back of the file when a map flip joins them; `None` for any other file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sides: Option<[String; 2]>,
     pub sheet: Sheet,
 }
 
@@ -196,8 +199,11 @@ pub fn export(
                     let page = ExportedPage {
                         path: done.path,
                         page: done.page,
+                        sides: done
+                            .sides
+                            .map(|(front, back)| [front.name.clone(), back.name.clone()]),
                         sheet: Sheet::new(
-                            Some(&done.course.name),
+                            Some((&done.course.name, courses.row_key(done.course))),
                             done.layout,
                             done.report,
                             kind,
@@ -231,6 +237,7 @@ pub fn export(
                 let page = ExportedPage {
                     path: done.path,
                     page: 1,
+                    sides: None,
                     sheet: Sheet::new(None, done.layout, done.report, kind, map_scale),
                 };
                 let flow = progress(ExportProgress::Page { mode, page: &page });

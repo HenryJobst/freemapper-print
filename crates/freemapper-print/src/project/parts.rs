@@ -112,6 +112,14 @@ impl Project {
     }
 }
 
+/// A control whose number has two corrections for one part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorrectedTwice {
+    pub control: String,
+    pub course: String,
+    pub part: u32,
+}
+
 /// What is wrong with a key about parts ([`ProjectError::PartRow`]). Its text says so in English; the CLI words it in
 /// the user's language.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +128,8 @@ pub enum PartRowProblem {
     Zero,
     /// The table has an earlier row for this part.
     Twice { course: String, part: u32 },
+    /// `numbers` has an earlier correction of this control for this part.
+    CorrectionTwice(Box<CorrectedTwice>),
     /// `split = false` on the row of a part.
     SplitOnPart,
     /// `variations` on the row of a part.
@@ -138,6 +148,17 @@ impl std::fmt::Display for PartRowProblem {
             Self::Zero => f.write_str("the parts of a course count from 1"),
             Self::Twice { course, part } => {
                 write!(f, "part {part} of course \"{course}\" has a row already")
+            }
+            Self::CorrectionTwice(twice) => {
+                let CorrectedTwice {
+                    control,
+                    course,
+                    part,
+                } = &**twice;
+                write!(
+                    f,
+                    "part {part} of course \"{course}\" has a correction for control {control} already"
+                )
             }
             Self::SplitOnPart => {
                 f.write_str("`split` is for the whole course; write it in the course's row without `part`")
@@ -238,6 +259,27 @@ pub(super) fn check_correction(
         return Err(refused(file, field, PartRowProblem::PartWithLayout));
     }
     check_part(file, at, n.part)
+}
+
+/// The refusal of the number correction `at`, which has an earlier one for the same control and scope.
+pub(super) fn correction_twice(file: &str, at: &str, n: &NumberCorrection) -> ProjectError {
+    let field = format!("{at}.control");
+    match (&n.course, n.part) {
+        (Some(course), Some(part)) => refused(
+            file,
+            field,
+            PartRowProblem::CorrectionTwice(Box::new(CorrectedTwice {
+                control: n.control.clone(),
+                course: course.clone(),
+                part,
+            })),
+        ),
+        _ => ProjectError::DuplicateId {
+            file: file.to_string(),
+            field,
+            id: n.control.clone(),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -386,14 +428,16 @@ mod tests {
             refusal(&format!("{row}{row}")),
             ("description_placements[1].part".into(), twice())
         );
-        // A correction is one of a control, so its error names the control as it does for a course.
+        // A correction is one of a control, so its error names the control, too.
         let row = "[[numbers]]\ncontrol = \"31\"\ncourse = \"X\"\npart = 2\ndirection = 1.0\n";
-        let (_d, path) = temp(&format!("{row}{row}"));
-        let err = load(&path).unwrap_err();
-        assert!(
-            matches!(&err, ProjectError::DuplicateId { field, id, .. }
-                if field == "numbers[1].control" && id == "31"),
-            "{err}"
+        let twice = PartRowProblem::CorrectionTwice(Box::new(CorrectedTwice {
+            control: "31".into(),
+            course: "X".into(),
+            part: 2,
+        }));
+        assert_eq!(
+            refusal(&format!("{row}{row}")),
+            ("numbers[1].control".into(), twice)
         );
     }
 

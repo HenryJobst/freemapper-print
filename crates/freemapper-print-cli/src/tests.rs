@@ -15,7 +15,7 @@ use freemapper_print::sheet::{
     FooterContent, LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason,
     PlaceholderProblem, SheetNote,
 };
-use freemapper_print::variations::VariationNote;
+use freemapper_print::variations::{SelectionError, VariationNote};
 
 use crate::args::{Cli, OrientationArg, PaperArg, localised_command};
 use crate::commands::sheets::{check_document, export_document, report_lines};
@@ -1084,6 +1084,12 @@ fn the_note_about_the_mask_of_a_part_gives_the_advice_that_fits() {
                 // A new mask cannot be assigned while the row of the part names one.
                 let assign = if agent { "assign true" } else { "--assign" };
                 assert_eq!(line.contains(assign), by_name && !own_mask, "{line}");
+                let new_mask = if de {
+                    "ID der neuen Abdeckung"
+                } else {
+                    "id of the new mask"
+                };
+                assert_eq!(line.contains(new_mask), by_name && own_mask, "{line}");
                 let radius = if agent { "radius_for" } else { "--radius-for" };
                 assert_eq!(line.contains(radius), by_name && own_mask, "{line}");
                 assert_eq!(
@@ -1168,7 +1174,14 @@ fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
                 first_codes: vec!["A".into()],
             },
         );
+        let part = SelectionError::PartAsVariant {
+            course: "Gabel".into(),
+            code: "A-1".into(),
+            whole: "A".into(),
+            name: name.into(),
+        };
         vec![
+            crate::errors::selection_error(texts, &part),
             sheet_note_line(texts, &uncovers(name, vec![], false, true)),
             sheet_note_line(texts, &uncovers(name, vec![], true, true)),
             sheet_note_line(texts, &conflict),
@@ -1191,6 +1204,10 @@ fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
         }
         for line in lines(&texts, "-Wende-1") {
             assert!(line.contains("--course=\"-Wende-1"), "{line}");
+        }
+        // The name to enter for the placeholder begins with a dash.
+        for line in lines(&texts, "-A&B") {
+            assert!(line.contains("--course=\"NAME"), "{line}");
         }
         for bad in [
             "&", "%", "'", "\"", "$", "`", "\n", "\u{201c}", "\u{201d}", "\u{201e}", "\u{2019}",

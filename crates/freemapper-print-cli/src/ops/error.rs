@@ -67,6 +67,15 @@ pub enum OpError {
         course: String,
         first_codes: Vec<String>,
     },
+    /// A command that draws one sheet was given the name of a course that prints in parts (usage). `parts` are the names
+    /// of all its parts, `taken` those that mean something else when a command is given them.
+    NeedsPart {
+        course: String,
+        parts: Vec<String>,
+        taken: Vec<String>,
+    },
+    /// `set_variations` was given the part `name` of `course` (usage).
+    VariationsOfPart { name: String, course: String },
     /// `set_variations` was given codes that cannot be written for the course: a course without forks or loops, one
     /// the reader refused, a code the course lacks, an empty code or too many (usage).
     SetVariations(freemapper_print::variations::SelectionError),
@@ -111,6 +120,8 @@ pub enum OpError {
         part: Option<u32>,
         mask: String,
     },
+    /// The assignment of the part says `no_mask = true` (usage).
+    PartWithoutMask { course: String, part: u32 },
     /// The assignment of the course is written inline and cannot be changed by the program (usage). `new`: the
     /// course has no assignment yet, but the others are inline.
     AssignmentInline {
@@ -174,6 +185,7 @@ pub enum OpError {
     /// `descriptions accept` took nothing for the course; the file is unchanged.
     DescriptionNotAccepted {
         course: String,
+        part: Option<u32>,
         reason: super::descriptions::Refusal,
     },
     /// The title has control or format characters (usage).

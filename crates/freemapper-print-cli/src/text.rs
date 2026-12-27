@@ -388,6 +388,9 @@ mod tests {
         let mut args = FluentArgs::new();
         for name in [
             "back",
+            "front",
+            "parts",
+            "whole",
             "option",
             "hint",
             "remedy",

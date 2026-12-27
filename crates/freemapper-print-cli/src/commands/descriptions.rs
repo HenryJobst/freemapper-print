@@ -164,6 +164,7 @@ pub(crate) fn description_set_line(
         id,
         Some(&args!(
             "course" => printable(&result.row.course),
+            "part" => result.row.part.unwrap_or(0),
             "path" => result.path.display().to_string(),
             "row" => description_row_text(texts, &result.row),
         )),

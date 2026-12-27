@@ -12,7 +12,7 @@ use freemapper_print::sheet::{LogoCache, SheetNote, course_event_notes};
 use freemapper_print::variations::CourseVariations;
 use serde::Serialize;
 
-use super::{Notice, OpError, Sheet, load_project, read_courses, read_map};
+use super::{Notice, OpError, Sheet, load_project, part_fields, read_courses, read_map};
 
 /// What to check.
 #[derive(Debug, Clone)]
@@ -64,6 +64,11 @@ pub enum SheetCheck {
     Drawn(Sheet),
     Failed {
         course: Option<String>,
+        /// As in [`Sheet`].
+        #[serde(skip_serializing_if = "Option::is_none")]
+        base_course: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        part: Option<u32>,
         layout: String,
         /// A note of kind `sheet_failed` that says why.
         error: Notice,
@@ -137,6 +142,8 @@ pub fn check_layout(
         )),
         Err(error) => SheetCheck::Failed {
             course: None,
+            base_course: None,
+            part: None,
             layout: layout.id.clone(),
             error: Notice::failed(None, error),
         },
@@ -152,22 +159,27 @@ fn check_courses(
 ) -> Vec<SheetCheck> {
     let all: Vec<_> = courses.event.courses.iter().collect();
     course_sheet_reports(loaded, map, courses, &all, logos)
-        .map(|(course, sheet)| match sheet {
-            Ok((layout, report)) => SheetCheck::Drawn(Sheet::new(
-                Some(&course.name),
-                layout,
-                report,
-                loaded.project.map.kind,
-                map.georef.scale_denominator,
-            )),
-            Err(error) => SheetCheck::Failed {
-                course: Some(course.name.clone()),
-                layout: layout_for(&loaded.project, courses.row_key(course))
-                    .0
-                    .id
-                    .clone(),
-                error: Notice::failed(Some(&course.name), error),
-            },
+        .map(|(course, sheet)| {
+            let key = courses.row_key(course);
+            match sheet {
+                Ok((layout, report)) => SheetCheck::Drawn(Sheet::new(
+                    Some((&course.name, key)),
+                    layout,
+                    report,
+                    loaded.project.map.kind,
+                    map.georef.scale_denominator,
+                )),
+                Err(error) => {
+                    let (base_course, part) = part_fields(key);
+                    SheetCheck::Failed {
+                        course: Some(course.name.clone()),
+                        base_course,
+                        part,
+                        layout: layout_for(&loaded.project, key).0.id.clone(),
+                        error: Notice::failed(Some(&course.name), error),
+                    }
+                }
+            }
         })
         .collect()
 }

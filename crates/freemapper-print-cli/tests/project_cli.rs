@@ -4014,3 +4014,459 @@ fn a_window_mask_of_the_whole_course_warns_on_its_parts() {
     let o = run_owned("en", &args("Wende-1", &[]));
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
 }
+
+// ---- commands and JSON for the parts of a course ----
+
+/// A project on `luebeck-parts.ppen` with the layouts `a4` and `a3` and `rows`. The plain course named like part 2 of
+/// `Wechsel` is called `Andere` here, so that `Wechsel-2` means the part.
+fn parts_project(rows: &str) -> tempfile::TempDir {
+    let rows = format!("[[layouts]]\nid = \"a3\"\npaper = \"A3\"\n{rows}");
+    let dir = variation_project("luebeck-parts.ppen", false, &rows);
+    change_courses(dir.path(), "<name>Wechsel-2<", "<name>Andere<");
+    dir
+}
+
+fn project_text(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join(FILE_NAME)).unwrap()
+}
+
+/// Runs `args` with the project folder `dir` at the end: exit code and messages.
+fn on_project(lang: &str, dir: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let mut args = args.to_vec();
+    args.push(dir.to_str().unwrap());
+    let o = run(lang, &args);
+    (o.status.code(), stderr(&o))
+}
+
+const ACCEPT_31: [&str; 9] = [
+    "numbers",
+    "accept",
+    "--control",
+    "31",
+    "--sheet",
+    "--direction",
+    "90",
+    "--gap",
+    "1",
+];
+
+#[test]
+fn commands_that_draw_a_sheet_ask_for_a_part() {
+    let row = "[[description_placements]]\ncourse = \"Wechsel\"\nat = \"auto\"\n";
+    let dir = parts_project(row);
+    let before = project_text(dir.path());
+    let commands: [&[&str]; 3] = [
+        &ACCEPT_31,
+        &["masks", "window", "--assign"],
+        &["descriptions", "accept"],
+    ];
+    for command in commands {
+        let mut args = command.to_vec();
+        args.extend(["--course", "Wechsel"]);
+        let (code, text) = on_project("en", dir.path(), &args);
+        assert_eq!(code, Some(2), "{text}");
+        let wanted = "course \"Wechsel\" prints in parts, so name one of them: \"Wechsel-1\" and \"Wechsel-2\".";
+        assert!(text.contains(wanted), "{text}");
+        assert!(!text.contains("another course"), "{text}");
+        let (code, text) = on_project("de", dir.path(), &args);
+        assert_eq!(code, Some(2), "{text}");
+        let wanted = "die Bahn „Wechsel“ wird in Teilen gedruckt, deshalb einen davon nennen: „Wechsel-1“ und „Wechsel-2“.";
+        assert!(text.contains(wanted), "{text}");
+        assert_eq!(project_text(dir.path()), before);
+    }
+    // In the fixture as it is `Wechsel-2` is a course of its own, and the list says so.
+    let dir = variation_project("luebeck-parts.ppen", false, "");
+    let mut args = ACCEPT_31.to_vec();
+    args.extend(["--course", "Wechsel"]);
+    let (_, text) = on_project("en", dir.path(), &args);
+    assert!(
+        text.contains("In commands, \"Wechsel-2\" means another course."),
+        "{text}"
+    );
+}
+
+#[test]
+fn commands_given_a_part_write_the_row_of_the_part() {
+    let rows = "[[assignments]] # by hand\ncourse = \"Wechsel\"\nlayout = \"a3\"\n\
+                [[description_placements]]\ncourse = \"Wechsel\"\nat = \"auto\"\ncolumns = 2\n";
+    let dir = parts_project(rows);
+    let before = project_text(dir.path());
+    let ran = |lang: &str, args: &[&str]| {
+        let mut args = args.to_vec();
+        args.extend(["--course", "Wechsel-2"]);
+        let (code, text) = on_project(lang, dir.path(), &args);
+        assert_eq!(code, Some(0), "{text}");
+        text
+    };
+    let text = ran("en", &ACCEPT_31);
+    assert!(
+        text.contains("control 31 for part 2 of course \"Wechsel\" to"),
+        "{text}"
+    );
+    let mut args = ACCEPT_31.to_vec();
+    args.extend(["--course", "Wechsel-2"]);
+    let (code, text) = on_project("de", dir.path(), &args);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(
+        text.contains("schon eine Korrektur für Teil 2 der Bahn „Wechsel“"),
+        "{text}"
+    );
+
+    let text = ran("en", &["masks", "window", "--assign", "--radius", "8"]);
+    assert!(
+        text.contains("Part 2 of course \"Wechsel\" prints with it now, on layout a3."),
+        "{text}"
+    );
+    let text = ran("de", &["descriptions", "accept"]);
+    assert!(
+        text.contains("Beschreibung von Teil 2 der Bahn „Wechsel“ in"),
+        "{text}"
+    );
+
+    let text = project_text(dir.path());
+    assert!(text.starts_with(&before), "{text}");
+    let added = &text[before.len()..];
+    assert_eq!(added.matches("course = \"Wechsel\"\npart = 2\n").count(), 3);
+    // The part keeps the layout and the columns of the course.
+    let row = "[[assignments]]\ncourse = \"Wechsel\"\npart = 2\nlayout = \"a3\"\nmask = \"window-Wechsel-2\"\n";
+    assert!(added.contains(row), "{added}");
+    let (_, placement) = added.split_once("[[description_placements]]").unwrap();
+    assert!(placement.contains("columns = 2"), "{added}");
+}
+
+#[test]
+fn a_command_given_a_part_of_a_variation_writes_the_row_of_its_course() {
+    let dir = parts_project("");
+    let args = ["masks", "window", "--assign", "--course", "Gabel A-2"];
+    let (code, text) = on_project("en", dir.path(), &args);
+    assert_eq!(code, Some(0), "{text}");
+    let text = project_text(dir.path());
+    assert!(
+        text.contains(
+            "course = \"Gabel\"\npart = 2\nlayout = \"a4\"\nmask = \"window-Gabel A-2\"\n"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn descriptions_set_writes_the_row_it_is_given() {
+    let dir = parts_project("");
+    let set = |lang: &str, course: &str, more: &[&str]| {
+        let mut args = vec!["descriptions", "set", "--course", course];
+        args.extend_from_slice(more);
+        let (code, text) = on_project(lang, dir.path(), &args);
+        assert_eq!(code, Some(0), "{text}");
+        text
+    };
+    let text = set("en", "Wechsel", &["--cell-mm", "6"]);
+    assert!(
+        text.contains("Added the placement of course \"Wechsel\" to"),
+        "{text}"
+    );
+    let whole = "[[description_placements]]\ncourse = \"Wechsel\"\nat = \"auto\"\ncell_mm = 6.0\n";
+    assert!(project_text(dir.path()).ends_with(whole));
+    let text = set("en", "Wechsel-2", &["--columns", "2", "--dry-run"]);
+    assert!(
+        text.contains("Part 2 of course \"Wechsel\" would get a placement row"),
+        "{text}"
+    );
+    let text = set("de", "Wechsel-2", &["--columns", "2"]);
+    assert!(
+        text.contains("Platzierung von Teil 2 der Bahn „Wechsel“ in"),
+        "{text}"
+    );
+    // The keys not given are those that applied to the part before; the course's row stays.
+    let text = project_text(dir.path());
+    let part = "[[description_placements]]\ncourse = \"Wechsel\"\npart = 2\nat = \"auto\"\ncell_mm = 6.0\ncolumns = 2\n";
+    assert!(text.contains(whole) && text.ends_with(part), "{text}");
+    let text = set("de", "Wechsel-2", &["--columns", "2"]);
+    assert!(text.contains("Teil 2 der Bahn „Wechsel“ hat in"), "{text}");
+}
+
+#[test]
+fn descriptions_accept_names_the_part_it_refuses() {
+    let dir = parts_project("");
+    let args = ["descriptions", "accept", "--course", "Wende-2"];
+    let (code, text) = on_project("en", dir.path(), &args);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(
+        text.contains("no placement row for part 2 of course \"Wende\""),
+        "{text}"
+    );
+    let (_, text) = on_project("de", dir.path(), &args);
+    assert!(
+        text.contains("keine Platzierungszeile für Teil 2 der Bahn „Wende“"),
+        "{text}"
+    );
+}
+
+#[test]
+fn descriptions_lists_the_parts_of_a_course() {
+    let dir = parts_project("");
+    let project = dir.path().to_str().unwrap();
+    let o = run("en", &["descriptions", project, "--course", "Wechsel"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let text = stdout(&o);
+    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with("Course ")).collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert!(lines[0].starts_with("Course \"Wechsel-1\""), "{text}");
+    assert!(lines[1].starts_with("Course \"Wechsel-2\""), "{text}");
+}
+
+#[test]
+fn a_corridor_takes_a_course_in_parts_and_a_part() {
+    let dir = parts_project("");
+    let corridor = |course: &str| {
+        let points = "-40,10;10,20;60,15";
+        let args = [
+            "masks", "corridor", "--points", points, "--assign", "--course", course,
+        ];
+        let (code, text) = on_project("en", dir.path(), &args);
+        assert_eq!(code, Some(0), "{text}");
+        text
+    };
+    let text = corridor("Wechsel");
+    assert!(
+        text.contains("Course \"Wechsel\" prints with it now, on layout a4."),
+        "{text}"
+    );
+    let text = corridor("Wechsel-1");
+    assert!(
+        text.contains("Part 1 of course \"Wechsel\" prints with it now, on layout a4."),
+        "{text}"
+    );
+    let text = project_text(dir.path());
+    let whole = "[[assignments]]\ncourse = \"Wechsel\"\nlayout = \"a4\"\nmask = \"corridor-1\"\n";
+    let part =
+        "[[assignments]]\ncourse = \"Wechsel\"\npart = 1\nlayout = \"a4\"\nmask = \"corridor-2\"\n";
+    assert!(text.contains(whole) && text.contains(part), "{text}");
+}
+
+#[test]
+fn the_advice_about_the_mask_of_a_part_works() {
+    let dir = flip_project();
+    let event = dir.path().join("event");
+    let file = event.join(FILE_NAME);
+    let text = std::fs::read_to_string(&file).unwrap();
+    // A window mask for the whole course, made while it printed on one sheet.
+    std::fs::write(&file, format!("{}\nsplit = false\n", text.trim_end())).unwrap();
+    let args = ["masks", "window", "--course", "Wende", "--assign"];
+    let (code, text) = on_project("en", &event, &args);
+    assert_eq!(code, Some(0), "{text}");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("split = false\n", "")).unwrap();
+
+    let uncovers = |text: &str| text.contains("leaves the map visible");
+    let (code, text) = on_project("en", &event, &["check"]);
+    assert!(code == Some(1) && uncovers(&text), "{text}");
+    let mut advised = Vec::new();
+    for line in text.lines().filter(|l| uncovers(l)) {
+        let (_, command) = line.split_once("run masks window ").unwrap();
+        let (command, _) = command.split_once(" and add the path").unwrap();
+        advised.push(command.to_string());
+    }
+    let expected = [
+        "--course \"Wende-1\" --assign",
+        "--course \"Wende-2\" --assign",
+    ];
+    assert_eq!(advised, expected);
+    for part in ["Wende-1", "Wende-2"] {
+        let args = ["masks", "window", "--course", part, "--assign"];
+        let (code, text) = on_project("en", &event, &args);
+        assert_eq!(code, Some(0), "{text}");
+    }
+    let (code, text) = on_project("en", &event, &["check"]);
+    assert!(code == Some(0) && !uncovers(&text), "{text}");
+}
+
+#[test]
+fn a_part_with_a_mask_or_no_mask_of_its_own_is_refused() {
+    let rows = "[[masks]]\nid = \"m\"\npolygons = [[[[0, 0], [9, 0], [9, 9], [0, 9]]]]\n\
+                [[assignments]]\ncourse = \"Wechsel\"\npart = 1\nlayout = \"a4\"\nmask = \"m\"\n\
+                [[assignments]]\ncourse = \"Wechsel\"\npart = 2\nlayout = \"a4\"\nno_mask = true\n";
+    let dir = parts_project(rows);
+    let before = project_text(dir.path());
+    let window = |lang: &str, course: &str| {
+        let args = ["masks", "window", "--assign", "--course", course];
+        let (code, text) = on_project(lang, dir.path(), &args);
+        assert_eq!(code, Some(2), "{text}");
+        text
+    };
+    let text = window("en", "Wechsel-1");
+    assert!(
+        text.contains("part 1 of course \"Wechsel\" prints with the mask \"m\" already"),
+        "{text}"
+    );
+    let text = window("en", "Wechsel-2");
+    assert!(
+        text.contains("the assignment of part 2 of course \"Wechsel\" has no_mask = true"),
+        "{text}"
+    );
+    let text = window("de", "Wechsel-2");
+    assert!(
+        text.contains("die Zuordnung von Teil 2 der Bahn „Wechsel“ hat no_mask = true"),
+        "{text}"
+    );
+    assert_eq!(project_text(dir.path()), before);
+}
+
+#[test]
+fn two_corrections_of_a_control_for_one_part_are_named() {
+    let row = "[[numbers]]\ncontrol = \"31\"\ncourse = \"Wechsel\"\npart = 2\ndirection = 1.0\n";
+    let dir = parts_project(&format!("{row}{row}"));
+    let (code, text) = on_project("en", dir.path(), &["check"]);
+    assert_eq!(code, Some(1), "{text}");
+    let wanted = "part 2 of course \"Wechsel\" has a correction for control 31 already";
+    assert!(text.contains(wanted), "{text}");
+    let (_, text) = on_project("de", dir.path(), &["check"]);
+    let wanted = "Teil 2 der Bahn „Wechsel“ hat schon eine Korrektur für Posten 31";
+    assert!(text.contains(wanted), "{text}");
+}
+
+#[test]
+fn an_unknown_course_message_lists_the_courses_in_parts() {
+    let dir = parts_project("");
+    let project = dir.path().to_str().unwrap();
+    let known = "\"Wechsel\", \"Wechsel-1\", \"Wechsel-2\", \"Wende\", \"Wende-1\"";
+    for args in [
+        &["export", project, "--course", "Nope"][..],
+        &["descriptions", "set", project, "--course", "Nope"],
+    ] {
+        let o = run("en", args);
+        assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+        assert!(stderr(&o).contains(known), "{}", stderr(&o));
+    }
+}
+
+#[test]
+fn variant_with_a_part_says_how_to_select_the_part() {
+    let dir = parts_project("");
+    let variant = |lang: &str, code: &str| {
+        let args = ["export", "--course", "Gabel", "--variant", code];
+        let (exit, text) = on_project(lang, dir.path(), &args);
+        assert_eq!(exit, Some(2), "{text}");
+        text
+    };
+    let text = variant("en", "A-2");
+    assert!(text.contains("--course \"Gabel A-2\""), "{text}");
+    let text = variant("de", "A-2");
+    assert!(text.contains("--course \"Gabel A-2\""), "{text}");
+    let text = variant("en", "Z-2");
+    assert!(text.contains("has no variation Z-2"), "{text}");
+    // The name stands for another course, so the message does not send there.
+    change_courses(dir.path(), "<name>Andere<", "<name>Gabel A-2<");
+    let text = variant("en", "A-2");
+    assert!(text.contains("has no variation A-2"), "{text}");
+}
+
+#[test]
+fn export_names_the_file_of_a_flip_pair_once() {
+    let dir = parts_project("");
+    let out = |lang: &str, course: &str| {
+        let o = export_variations(lang, dir.path(), &["--course", course]);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        stderr(&o)
+    };
+    let written = |text: &str| -> Vec<String> {
+        let lines = text
+            .lines()
+            .filter(|l| l.contains(".pdf") && !l.starts_with("Info: "));
+        lines.map(String::from).collect()
+    };
+    let text = out("en", "Wende");
+    let lines = written(&text);
+    assert_eq!(lines.len(), 1, "{text}");
+    assert!(
+        lines[0].ends_with("Wende.pdf: front \"Wende-1\", back \"Wende-2\"."),
+        "{text}"
+    );
+    assert!(text.contains("Page 1, course \"Wende-1\" on layout a4: "));
+    assert!(text.contains("Page 2, course \"Wende-2\" on layout a4: "));
+    let text = out("de", "Wende");
+    assert!(
+        text.contains("Wende.pdf geschrieben: Vorderseite „Wende-1“, Rückseite „Wende-2“."),
+        "{text}"
+    );
+    // One side alone, and parts that a map exchange separates, have files of their own.
+    let text = out("en", "Wende-2");
+    assert!(
+        text.contains("Wende-2.pdf for course \"Wende-2\""),
+        "{text}"
+    );
+    assert_eq!(written(&out("en", "Wechsel")).len(), 2);
+}
+
+#[test]
+fn json_names_the_course_the_part_and_the_page() {
+    let dir = parts_project("");
+    let o = export_variations("en", dir.path(), &["--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let doc = json_of(&o);
+    assert_eq!(doc["version"], 1);
+    let of = |list: &serde_json::Value, course: &str| {
+        let list = list.as_array().unwrap();
+        let found = list.iter().find(|f| f["course"] == course);
+        found.unwrap_or_else(|| panic!("{course}")).clone()
+    };
+    let files = &doc["files"];
+    let (front, back) = (of(files, "Wende-1"), of(files, "Wende-2"));
+    assert_eq!(front["path"], back["path"]);
+    for (file, n) in [(&front, 1), (&back, 2)] {
+        assert_eq!(file["base_course"], "Wende");
+        assert_eq!((&file["part"], &file["page"]), (&n.into(), &n.into()));
+    }
+    let single = of(files, "Wechsel-2");
+    assert_eq!(single["base_course"], "Wechsel");
+    assert_eq!(single["part"], 2);
+    assert!(single.get("page").is_none(), "{single}");
+    let plain = |value: &serde_json::Value| {
+        for field in ["base_course", "part", "page"] {
+            assert!(value.get(field).is_none(), "{field}: {value}");
+        }
+    };
+    plain(&of(files, "Andere"));
+
+    let o = run("en", &["check", dir.path().to_str().unwrap(), "--json"]);
+    let doc = json_of(&o);
+    assert_eq!(doc["version"], 1);
+    let sheet = of(&doc["courses"], "Wende-2");
+    assert_eq!(
+        (&sheet["base_course"], &sheet["part"]),
+        (&"Wende".into(), &2.into())
+    );
+    plain(&of(&doc["courses"], "Andere"));
+    plain(&doc["layouts"][0]);
+
+    // The single file has one entry, as before.
+    let o = export_variations("en", dir.path(), &["--json", "--single-file"]);
+    let doc = json_of(&o);
+    assert_eq!(doc["files"].as_array().unwrap().len(), 1);
+    plain(&doc["files"][0]);
+}
+
+#[test]
+fn init_writes_one_row_for_a_course_in_parts() {
+    let dir = flip_project();
+    let event = dir.path().join("event");
+    let before = project_text(&event);
+    assert_eq!(before.matches("[[assignments]]").count(), 1, "{before}");
+    assert!(!before.contains("part = "), "{before}");
+    let update = || {
+        let o = run("en", &["init", event.to_str().unwrap(), "--update"]);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        stdout(&o)
+    };
+    let text = update();
+    assert!(!text.contains("Wende-"), "{text}");
+    assert_eq!(project_text(&event), before);
+    // Without its row the course gets one again.
+    let start = before.find("[[assignments]]").unwrap();
+    std::fs::write(event.join(FILE_NAME), &before[..start]).unwrap();
+    update();
+    let after = project_text(&event);
+    assert_eq!(after.matches("[[assignments]]").count(), 1, "{after}");
+    assert!(!after.contains("part = "), "{after}");
+    update();
+    assert_eq!(project_text(&event), after);
+}

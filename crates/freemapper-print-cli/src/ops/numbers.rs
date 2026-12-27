@@ -37,12 +37,16 @@ pub struct AcceptArgs {
 
 /// The scope a correction was written for, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Scope {
-    /// The layout id.
-    Layout(String),
-    /// The course name.
-    Course(String),
+    /// Every sheet on the layout with the id `name`.
+    Layout { name: String },
+    /// The sheet of the course `name`, or of its part `part`.
+    Course {
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        part: Option<u32>,
+    },
 }
 
 /// The correction `numbers accept` wrote.
@@ -84,18 +88,23 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
             known,
         });
     }
-    // A variation has no rows of its own: its correction is the one of its course with forks or loops.
+    // The correction of a part is its own; a variation has none, so there it is the one of its course.
     let key = courses.row_key(course);
     let layout = layout_for(&loaded.project, key).0;
     let scope = match args.scope {
-        AcceptScope::Sheet => Scope::Course(key.course.to_string()),
-        AcceptScope::Layout => Scope::Layout(layout.id.clone()),
+        AcceptScope::Sheet => Scope::Course {
+            name: key.course.to_string(),
+            part: key.part,
+        },
+        AcceptScope::Layout => Scope::Layout {
+            name: layout.id.clone(),
+        },
     };
     let exists = loaded.project.numbers.iter().any(|n| {
         n.control == args.control
             && match &scope {
-                Scope::Course(_) => n.key() == Some(key),
-                Scope::Layout(l) => n.course.is_none() && n.layout.as_ref() == Some(l),
+                Scope::Course { .. } => n.key() == Some(key),
+                Scope::Layout { name } => n.course.is_none() && n.layout.as_ref() == Some(name),
             }
     });
     if exists {
@@ -153,8 +162,8 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
     .and_then(|n| n.base)
     .map(freemapper_print::course::NumberPlacement::from);
     let (scope_layout, scope_course, part) = match &scope {
-        Scope::Layout(l) => (Some(l.clone()), None, None),
-        Scope::Course(c) => (None, Some(c.clone()), key.part),
+        Scope::Layout { name } => (Some(name.clone()), None, None),
+        Scope::Course { name, part } => (None, Some(name.clone()), *part),
     };
     let correction = project::NumberCorrection {
         control: args.control.clone(),
@@ -269,7 +278,13 @@ mod tests {
             ..args(dir.path(), "34")
         })
         .unwrap();
-        assert_eq!(result.scope, Scope::Course("Training".into()));
+        assert_eq!(
+            result.scope,
+            Scope::Course {
+                name: "Training".into(),
+                part: None,
+            }
+        );
         assert_eq!((result.direction, result.gap_mm), (45.0, 0.74));
         assert!(!result.proposed);
         let loaded = project::load(&result.path).unwrap();

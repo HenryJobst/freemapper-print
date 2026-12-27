@@ -24,9 +24,9 @@ use std::path::{Path, PathBuf};
 use freemapper_print::courses::{LoadedCourses, fit_course_file, load_courses, read_course_file};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::omap::read::read_map_file;
-use freemapper_print::parts::Named;
+use freemapper_print::parts::{Named, SplitCourse};
 use freemapper_print::print::{Orientation, Paper, PrintReport};
-use freemapper_print::project::{LayoutSpec, LoadedProject};
+use freemapper_print::project::{LayoutSpec, LoadedProject, RowKey};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::SheetReport;
 use freemapper_print::variations::{Selection, resolve_selection};
@@ -128,8 +128,8 @@ pub fn read_courses_for(
 }
 
 /// The event course `name` for a command that draws its sheet ([`LoadedCourses::named`]). The name of a course with
-/// forks or loops is [`OpError::NeedsVariation`], which names its first codes; any other name without one sheet is a
-/// usage error that lists the sheets it could mean ([`sheet_names`]).
+/// forks or loops is [`OpError::NeedsVariation`], which names its first codes, that of a course in parts
+/// [`OpError::NeedsPart`]; any other name is a usage error that lists the sheets ([`sheet_names`]).
 pub fn sheet_course<'a>(
     courses: &'a LoadedCourses,
     name: &str,
@@ -140,10 +140,22 @@ pub fn sheet_course<'a>(
             course: v.course.clone(),
             first_codes: v.first_codes.clone(),
         }),
-        Some(Named::Split(_)) | None => Err(OpError::UnknownCourse {
+        Some(Named::Split(split)) => Err(needs_part(courses, split)),
+        None => Err(OpError::UnknownCourse {
             name: name.to_string(),
             known: sheet_names(courses, name),
         }),
+    }
+}
+
+/// The request for one part of `split`.
+fn needs_part(courses: &LoadedCourses, split: &SplitCourse) -> OpError {
+    let is_part = |name: &str| matches!(courses.named(name), Some(Named::Part(_)));
+    let taken = split.parts.iter().filter(|name| !is_part(name));
+    OpError::NeedsPart {
+        course: split.course.clone(),
+        parts: split.parts.clone(),
+        taken: taken.cloned().collect(),
     }
 }
 
@@ -157,37 +169,57 @@ pub fn sheet_names(courses: &LoadedCourses, name: &str) -> Vec<String> {
     sheets.map(|c| c.name.clone()).collect()
 }
 
-/// The course names of the event, then each course with forks or loops not among them: what a selection may
-/// name.
-pub fn known_course_names(courses: &LoadedCourses) -> Vec<String> {
-    let mut known: Vec<String> = courses
-        .event
-        .courses
-        .iter()
-        .map(|c| c.name.clone())
-        .collect();
-    for v in &courses.variations {
-        if !known.contains(&v.course) {
-            known.push(v.course.clone());
-        }
-    }
-    known
+/// A [`RowKey`] with a name of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnedRowKey {
+    /// The name in the course file; for a printed variation its course with forks or loops.
+    pub course: String,
+    /// The part, from 1; `None` for a whole course.
+    pub part: Option<u32>,
 }
 
-/// The course whose project rows a command given `name` writes ([`LoadedCourses::named`]): for a printed variation its
-/// course with forks or loops, for a part the course it was cut from, else the course itself. Any other name is a usage
-/// error that lists the courses. Load `courses` with [`read_courses_for`], so that a variation the project does not
-/// choose counts too.
-pub fn settings_course(courses: &LoadedCourses, name: &str) -> Result<String, OpError> {
-    match courses.named(name) {
-        Some(Named::Whole(c) | Named::Part(c)) => Ok(courses.row_key(c).course.to_string()),
-        Some(Named::Split(split)) => Ok(split.settings.clone()),
-        Some(Named::Variations(v)) => Ok(v.course.clone()),
-        None => Err(OpError::UnknownCourse {
-            name: name.to_string(),
-            known: known_course_names(courses),
-        }),
+impl OwnedRowKey {
+    pub fn key(&self) -> RowKey<'_> {
+        RowKey {
+            course: &self.course,
+            part: self.part,
+        }
     }
+}
+
+impl From<RowKey<'_>> for OwnedRowKey {
+    fn from(key: RowKey<'_>) -> Self {
+        OwnedRowKey {
+            course: key.course.to_string(),
+            part: key.part,
+        }
+    }
+}
+
+/// The error for a name that a command which also takes courses of several sheets does not find.
+pub(crate) fn unknown_course(courses: &LoadedCourses, name: &str) -> OpError {
+    OpError::UnknownCourse {
+        name: name.to_string(),
+        known: courses.known_names(),
+    }
+}
+
+/// The project rows a command given `name` writes ([`LoadedCourses::named`]): for a printed variation those of its
+/// course with forks or loops, for a part its own, else those of the course itself. Any other name is a usage error
+/// that lists the courses. Load `courses` with [`read_courses_for`], so that a variation the project does not choose
+/// counts too.
+pub fn settings_course(courses: &LoadedCourses, name: &str) -> Result<OwnedRowKey, OpError> {
+    match courses.named(name) {
+        Some(Named::Whole(c) | Named::Part(c)) => Ok(courses.row_key(c).into()),
+        Some(Named::Split(split)) => Ok(RowKey::whole(&split.settings).into()),
+        Some(Named::Variations(v)) => Ok(RowKey::whole(&v.course).into()),
+        None => Err(unknown_course(courses, name)),
+    }
+}
+
+/// The `base_course` and `part` of a result about the sheet with the rows `key`: both only for a part.
+pub(crate) fn part_fields(key: RowKey<'_>) -> (Option<String>, Option<u32>) {
+    (key.part.map(|_| key.course.to_string()), key.part)
 }
 
 /// The page size, scales and factors of a printed page: what the first line about a sheet names.
@@ -217,6 +249,13 @@ impl From<&PrintReport> for PrintFacts {
 pub struct Sheet {
     /// The course on the sheet; `None` for a layout sheet without a course.
     pub course: Option<String>,
+    /// The course a part was cut from, as the project file names it (`Gabel` for part 2 of `Gabel A`); `None` for a
+    /// whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_course: Option<String>,
+    /// The number of the part, from 1; `None` for a whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
     /// The id of the layout.
     pub layout: String,
     /// The paper of the layout; `None` for a layout with its own `page_mm`, whose nominal paper would name the
@@ -236,15 +275,17 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    /// The sheet of `layout` (with `course`, if any) that `report` describes. `kind` is the project's map kind,
+    /// The sheet of `layout` that `report` describes, with the name and the rows of its course, if any. `kind` is the project's map kind,
     /// `map_scale` the scale of the map file.
     pub fn new(
-        course: Option<&str>,
+        course: Option<(&str, RowKey<'_>)>,
         layout: &LayoutSpec,
         report: SheetReport,
         kind: MapKind,
         map_scale: u32,
     ) -> Self {
+        let (base_course, part) = course.map(|(_, key)| part_fields(key)).unwrap_or_default();
+        let course = course.map(|(name, _)| name);
         let needs_attention = report.needs_attention();
         let description = report
             .description
@@ -264,6 +305,8 @@ impl Sheet {
         notes.extend(report.notes.into_iter().map(|n| Notice::sheet(course, n)));
         Sheet {
             course: course.map(str::to_string),
+            base_course,
+            part,
             layout: layout.id.clone(),
             paper: layout.page_mm.is_none().then_some(layout.paper),
             print: PrintFacts::from(&report.print),
@@ -503,6 +546,12 @@ mod name_tests {
         read_courses_for(&loaded, &map, name).unwrap().unwrap()
     }
 
+    /// The rows that a command given `name` writes.
+    fn rows(courses: &LoadedCourses, name: &str) -> (String, Option<u32>) {
+        let key = settings_course(courses, name).unwrap();
+        (key.course, key.part)
+    }
+
     #[test]
     fn commands_take_a_real_course_before_a_part_of_its_name() {
         // With forks, beside part 1 of Wechsel.
@@ -512,32 +561,44 @@ mod name_tests {
             matches!(&err, OpError::NeedsVariation { course, .. } if course == "Wechsel-1"),
             "{err:?}"
         );
-        assert_eq!(settings_course(&courses, "Wechsel-1").unwrap(), "Wechsel-1");
-        assert_eq!(settings_course(&courses, "Wechsel-2").unwrap(), "Wechsel-2");
+        assert_eq!(rows(&courses, "Wechsel-1"), ("Wechsel-1".into(), None));
+        assert_eq!(rows(&courses, "Wechsel-2"), ("Wechsel-2".into(), None));
         // Cut itself, beside part 2 of Wende; the message names its parts.
         let courses = read(&testing::parts_copy("Dreifach", "Wende-2"), "Wende-2");
         let err = sheet_course(&courses, "Wende-2").unwrap_err();
-        let OpError::UnknownCourse { name, known } = err else {
+        let OpError::NeedsPart {
+            course,
+            parts,
+            taken,
+        } = err
+        else {
             panic!("{err:?}");
         };
-        assert_eq!(name, "Wende-2");
-        assert_eq!(known, ["Wende-2-1", "Wende-2-2", "Wende-2-3"]);
-        assert_eq!(settings_course(&courses, "Wende-2").unwrap(), "Wende-2");
-        assert_eq!(settings_course(&courses, "Wende-1").unwrap(), "Wende");
+        assert_eq!(course, "Wende-2");
+        assert_eq!(parts, ["Wende-2-1", "Wende-2-2", "Wende-2-3"]);
+        assert!(taken.is_empty());
+        // The name of part 2 of Wende means that course.
+        let err = sheet_course(&courses, "Wende").unwrap_err();
+        assert!(
+            matches!(&err, OpError::NeedsPart { taken, .. } if taken == &["Wende-2"]),
+            "{err:?}"
+        );
+        assert_eq!(rows(&courses, "Wende-2"), ("Wende-2".into(), None));
+        assert_eq!(rows(&courses, "Wende-1"), ("Wende".into(), Some(1)));
         assert_eq!(sheet_course(&courses, "Wende-1").unwrap().stops.len(), 3);
     }
 
     #[test]
     fn commands_find_the_part_of_a_course_named_like_one_with_forks() {
         let dir = testing::parts_copy("Wechsel", "Gabel lang");
-        for name in ["Gabel lang-1", "Gabel lang-2"] {
+        for (name, part) in [("Gabel lang-1", 1), ("Gabel lang-2", 2)] {
             let courses = read(&dir, name);
             assert_eq!(sheet_course(&courses, name).unwrap().name, name);
-            assert_eq!(settings_course(&courses, name).unwrap(), "Gabel lang");
+            assert_eq!(rows(&courses, name), ("Gabel lang".into(), Some(part)));
         }
         let err = sheet_course(&read(&dir, "Gabel lang-9"), "Gabel lang-9").unwrap_err();
         assert!(matches!(err, OpError::UnknownCourse { .. }), "{err:?}");
         let courses = read(&dir, "Gabel A-2");
-        assert_eq!(settings_course(&courses, "Gabel A-2").unwrap(), "Gabel");
+        assert_eq!(rows(&courses, "Gabel A-2"), ("Gabel".into(), Some(2)));
     }
 }

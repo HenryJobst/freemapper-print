@@ -13,7 +13,9 @@ use freemapper_print::project::{self, LayoutSpec, LoadedProject, RowKey};
 use serde::Serialize;
 use serde::ser::SerializeStruct;
 
-use super::{OpError, load_project, read_courses_for, read_map, sheet_course};
+use super::{
+    OpError, OwnedRowKey, load_project, read_courses_for, read_map, settings_course, sheet_course,
+};
 
 /// What `masks window` takes.
 #[derive(Debug, Clone, Default)]
@@ -56,11 +58,24 @@ pub struct CorridorArgs {
     pub course: Option<String>,
 }
 
-/// The course and layout a new mask was assigned to.
+/// The course or part and the layout a new mask was assigned to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Assigned {
     pub course: String,
+    /// The part, from 1; `None` for the whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
     pub layout: String,
+}
+
+impl Assigned {
+    fn new(key: RowKey<'_>, layout: &LayoutSpec) -> Self {
+        Assigned {
+            course: key.course.to_string(),
+            part: key.part,
+            layout: layout.id.clone(),
+        }
+    }
 }
 
 /// A window asked for with a radius of its own (`--radius-for`).
@@ -167,7 +182,7 @@ pub fn window(
         };
         per_control.insert(code, mm);
     }
-    // A variation has no rows of its own: `--assign` writes the assignment of its course with forks or loops.
+    // `--assign` writes the row of a part; a variation has none, so there it is the one of its course.
     let key = courses.row_key(course);
     let layout = layout_for(&loaded.project, key).0;
     let print_scale = layout.print_scale.unwrap_or(map.georef.scale_denominator);
@@ -240,10 +255,7 @@ pub fn window(
             })
             .collect(),
         print_scale,
-        assigned: args.assign.then(|| Assigned {
-            course: key.course.to_string(),
-            layout: layout.id.clone(),
-        }),
+        assigned: args.assign.then(|| Assigned::new(key, layout)),
         without_window,
     };
     let assign = args.assign.then_some((key, layout.id.as_str()));
@@ -266,16 +278,15 @@ pub fn corridor(
     let map_scale = map.georef.scale_denominator;
     let scale_of = |l: &LayoutSpec| l.print_scale.unwrap_or(map_scale);
     // The width is print mm, so it needs the print scale: the course's layout, or the one all layouts share.
-    let (course, layout) = match &args.course {
+    let (key, layout) = match &args.course {
         Some(name) => {
             let Some(courses) = read_courses_for(&loaded, &map, name)? else {
                 return Err(OpError::MasksNeedCourseFile);
             };
-            // The width follows the layout of the course; a variation's is the one of its course with forks or
-            // loops, which `--assign` writes too.
-            let course = super::settings_course(&courses, name)?;
-            let layout = layout_for(&loaded.project, RowKey::whole(&course)).0;
-            (Some(course), layout)
+            // The width follows the layout of the row that `--assign` writes.
+            let key = settings_course(&courses, name)?;
+            let layout = layout_for(&loaded.project, key.key()).0;
+            (Some(key), layout)
         }
         None => {
             let mut scales: Vec<u32> = loaded.project.layouts.iter().map(scale_of).collect();
@@ -291,16 +302,15 @@ pub fn corridor(
     let width = args.width_mm.unwrap_or(mask_build::DEFAULT_WIDTH_MM);
     let k = map_mm_per_print_mm(&map, print_scale)?;
     let id = new_mask_id(&loaded, args.id.as_deref(), mask_build::corridor_id)?;
-    if args.assign
-        && let Some(course) = &course
-    {
-        check_assignable(&loaded, RowKey::whole(course))?;
+    let assign = key.as_ref().map(OwnedRowKey::key).filter(|_| args.assign);
+    if let Some(key) = assign {
+        check_assignable(&loaded, key)?;
     }
     let polygon =
         mask_build::corridor(&points, width, k, mask_build::map_extent(&map)).map_err(|error| {
             OpError::Build {
                 error,
-                course: course.clone().unwrap_or_default(),
+                course: key.as_ref().map_or_else(String::new, |k| k.course.clone()),
             }
         })?;
     let mask = Mask {
@@ -313,18 +323,9 @@ pub fn corridor(
         points,
         width_mm: width,
         print_scale,
-        assigned: match (course, args.assign) {
-            (Some(course), true) => Some(Assigned {
-                course,
-                layout: layout.id.clone(),
-            }),
-            _ => None,
-        },
+        assigned: assign.map(|key| Assigned::new(key, layout)),
     };
-    let assign = result
-        .assigned
-        .as_ref()
-        .map(|a| (RowKey::whole(&a.course), a.layout.as_str()));
+    let assign = assign.map(|key| (key, layout.id.as_str()));
     write_mask(&loaded, &mask, assign, &comment(&result))?;
     Ok(result)
 }
@@ -362,19 +363,21 @@ fn new_mask_id(
     Ok(id.to_string())
 }
 
-/// Refuses to assign a mask to a course or part whose own assignment names another mask.
+/// Refuses to assign a mask to a course or part whose own assignment names another mask, and to a part whose
+/// assignment says that it prints without one.
 fn check_assignable(loaded: &LoadedProject, key: RowKey<'_>) -> Result<(), OpError> {
-    let other = loaded
-        .project
-        .own_assignment(key)
-        .and_then(|a| a.mask.as_deref());
-    match other {
-        Some(mask) => Err(OpError::CourseHasMask {
-            course: key.course.to_string(),
-            part: key.part,
-            mask: mask.to_string(),
+    let Some(row) = loaded.project.own_assignment(key) else {
+        return Ok(());
+    };
+    let course = key.course.to_string();
+    match (&row.mask, key.part) {
+        (Some(mask), part) => Err(OpError::CourseHasMask {
+            course,
+            part,
+            mask: mask.clone(),
         }),
-        None => Ok(()),
+        (None, Some(part)) if row.no_mask => Err(OpError::PartWithoutMask { course, part }),
+        _ => Ok(()),
     }
 }
 
@@ -494,6 +497,7 @@ mod tests {
             result.assigned,
             Some(Assigned {
                 course: "Training".into(),
+                part: None,
                 layout: "a4-4000".into()
             })
         );

@@ -20,7 +20,11 @@ pub(crate) fn mask_written_lines(
         match assigned {
             Some(a) => texts.get(
                 "masks-assigned",
-                Some(&args!("course" => printable(&a.course), "layout" => printable(&a.layout))),
+                Some(&args!(
+                    "course" => printable(&a.course),
+                    "part" => a.part.unwrap_or(0),
+                    "layout" => printable(&a.layout),
+                )),
             ),
             None => texts.get("masks-not-assigned", Some(&args!("id" => printable(id)))),
         },

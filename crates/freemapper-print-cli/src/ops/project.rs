@@ -5,15 +5,17 @@
 
 use std::path::PathBuf;
 
-use freemapper_print::courses::{MaskRef, layout_for, mask_for};
+use freemapper_print::course::Course;
+use freemapper_print::courses::{LoadedCourses, MaskRef, layout_for, mask_for};
+use freemapper_print::omap::MapCoord;
 use freemapper_print::overprint::control_count;
 use freemapper_print::print::{Orientation, Paper};
-use freemapper_print::project::{Assignment, ElementKind, ElementSpec};
+use freemapper_print::project::{Assignment, ElementKind, ElementSpec, Project};
 use freemapper_print::scale::MapKind;
 use freemapper_print::variations::CourseVariations;
 use serde::Serialize;
 
-use super::{OpError, load_project, read_courses, read_map};
+use super::{OpError, load_project, part_fields, read_courses, read_map};
 
 /// Which project to describe.
 #[derive(Debug, Clone)]
@@ -71,7 +73,14 @@ pub struct LayoutInfo {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CourseInfo {
     pub name: String,
-    /// Its numbered controls: start, finish, crossing points and ends of marked routes do not count.
+    /// The course a part was cut from, as the project file names it (`Gabel` for part 2 of `Gabel A`); `None` for a
+    /// whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_course: Option<String>,
+    /// The number of the part, from 1; `None` for a whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
+    /// Its numbered controls, for a part those on its sheet: start, finish, crossing points and ends of marked routes do not count.
     pub controls: usize,
     /// The layout it prints on.
     pub layout: String,
@@ -95,6 +104,24 @@ pub struct MaskInfo {
     pub id: String,
     pub source: MaskSource,
     pub polygons: usize,
+}
+
+fn course_info(project: &Project, courses: &LoadedCourses, c: &Course<MapCoord>) -> CourseInfo {
+    let key = courses.row_key(c);
+    let (base_course, part) = part_fields(key);
+    let masks = mask_for(project, courses, c);
+    let mask_ids = masks.iter().map(|m| match m {
+        MaskRef::Project(m) => m.id.clone(),
+        MaskRef::WhiteOut(m) => m.id.clone(),
+    });
+    CourseInfo {
+        name: c.name.clone(),
+        base_course,
+        part,
+        controls: control_count(c, &courses.event),
+        layout: layout_for(project, key).0.id.clone(),
+        masks: mask_ids.collect(),
+    }
 }
 
 /// Reads the project, its map and its course file, and says what they hold.
@@ -133,18 +160,7 @@ pub fn info(args: &InfoArgs) -> Result<ProjectInfo, OpError> {
             .event
             .courses
             .iter()
-            .map(|c| CourseInfo {
-                name: c.name.clone(),
-                controls: control_count(c, &courses.event),
-                layout: layout_for(project, courses.row_key(c)).0.id.clone(),
-                masks: mask_for(project, courses, c)
-                    .iter()
-                    .map(|m| match m {
-                        MaskRef::Project(m) => m.id.clone(),
-                        MaskRef::WhiteOut(m) => m.id.clone(),
-                    })
-                    .collect(),
-            })
+            .map(|c| course_info(project, courses, c))
             .collect();
     }
     Ok(ProjectInfo {
@@ -207,6 +223,8 @@ mod tests {
             info.courses,
             [CourseInfo {
                 name: "Training".into(),
+                base_course: None,
+                part: None,
                 controls: 11,
                 layout: "a4-4000".into(),
                 masks: vec![],

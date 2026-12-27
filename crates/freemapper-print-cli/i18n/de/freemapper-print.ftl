@@ -36,7 +36,7 @@ help-project = Die Projektdatei freemapper-print.toml oder der Ordner, in dem si
 export-about = Schreibt je Layout ein PDF, benannt nach der Layout-ID. Mit Bahndatei schreibt es je Bahn ein PDF, benannt nach der Bahn, auf dem Layout, das ihre Zuordnung nennt.
 export-after-exit-codes = Exit-Codes: 0, wenn alle PDFs geschrieben sind, auch mit Hinweisen, 1, wenn das Projekt oder seine Bahndatei nicht geladen werden kann, die Projektdatei eine Variante wählt, die nicht gedruckt werden kann, oder ein PDF nicht gezeichnet oder geschrieben werden kann, 2, wenn die Befehlszeile falsch ist oder ein unbekanntes Layout, eine unbekannte Bahn, einen unbekannten Variantencode oder eine Bahn mit Gabelungen oder Schleifen ohne gewählte Variante nennt.
 help-layout = Nur dieses Layout exportieren, ohne Bahnen. Für mehrere wiederholen. Ohne Angabe werden alle Layouts exportiert, bei einem Projekt mit Bahndatei alle Bahnen.
-help-course = Nur diese Bahn exportieren. Für mehrere wiederholen. Bei einer Bahn mit Gabelungen oder Schleifen sind das ihre gewählten Varianten, und „<Bahn> <Code>“ exportiert eine Variante. Ohne Angabe werden alle Bahnen der Bahndatei exportiert.
+help-course = Nur diese Bahn exportieren. Für mehrere wiederholen. Bei einer Bahn mit Gabelungen oder Schleifen sind das ihre gewählten Varianten, und „<Bahn> <Code>“ exportiert eine Variante. Bei einer Bahn mit Kartenwechseln oder Kartenwenden sind es alle Teile, und „<Bahn>-<n>“ exportiert Teil n. Ohne Angabe werden alle Bahnen der Bahndatei exportiert.
 help-variant = Nur diese Varianten der Bahn exportieren, die --course nennt, angegeben durch ihren Code. Braucht genau ein --course; für mehrere Codes wiederholen. Groß- und Kleinschreibung zählt. Die Codes ersetzen für diesen Export die der Projektdatei und der Staffelzuordnung.
 help-single-file = Alle Bahnen in ein PDF schreiben, eine Seite je Bahn, benannt nach dem Titel der Veranstaltung.
 help-out-dir = Ordner für die PDFs. Er muss existieren. Ohne Angabe gilt der Ordner out neben der Projektdatei, der bei Bedarf angelegt wird. Ein PDF gleichen Namens wird überschrieben.
@@ -56,6 +56,7 @@ error-load-project = Das Projekt { $path } konnte nicht geladen werden
 error-base-part-hidden = { $path }: Feld `{ $field }`: Der Kartenteil „base“ ist die Grundfläche der Sprintkarte (belaufbare Fläche) und wird immer gedruckt; „base“ aus hide_parts entfernen
 error-part-row-zero = { $path }: Feld `{ $field }`: Die Teile einer Bahn zählen ab 1
 error-part-row-twice = { $path }: Feld `{ $field }`: Teil { $part } der Bahn „{ $course }“ hat schon eine Zeile
+error-part-row-correction-twice = { $path }: Feld `{ $field }`: Teil { $part } der Bahn „{ $course }“ hat schon eine Korrektur für Posten { $control }
 error-part-row-split = { $path }: Feld `{ $field }`: split gilt für die ganze Bahn und gehört in ihre Zeile ohne part
 error-part-row-variations = { $path }: Feld `{ $field }`: variations gilt für die ganze Bahn und gehört in ihre Zeile ohne part
 error-part-row-no-mask-course = { $path }: Feld `{ $field }`: no_mask braucht part. Soll die ganze Bahn ohne diese Abdeckung gedruckt werden, mask weglassen
@@ -73,11 +74,19 @@ error-unknown-course = Die Bahndatei hat keine Bahn „{ $name }“; vorhanden s
 error-variant-needs-one-course = --variant braucht genau ein --course
 error-variant-empty = ein Variantencode ist leer
 error-needs-variation = die Bahn „{ $course }“ hat Gabelungen oder Schleifen, deshalb eine ihrer Varianten nennen, etwa „{ $course } { $code }“. Ihre ersten Codes sind { $codes }.
+error-needs-part = die Bahn „{ $course }“ wird in Teilen gedruckt, deshalb einen davon nennen: { $parts }.
+error-needs-part-taken = In Befehlen { $count ->
+        [one] meint { $names } eine andere Bahn. Schreiben Sie die Zeilen dieses Teils von Hand in die Projektdatei.
+       *[other] meinen { $names } andere Bahnen. Schreiben Sie die Zeilen dieser Teile von Hand in die Projektdatei.
+    }
 error-variations-plain-course = die Bahn „{ $course }“ hat keine Gabelungen oder Schleifen und damit keine Varianten zum Wählen
+error-variations-of-part = „{ $name }“ ist ein Teil der Bahn „{ $course }“. Varianten werden für die ganze Bahn gewählt.
+error-variations-part = { $code } nennt einen Teil einer Variante. Von einer gewählten Variante werden alle Teile gedruckt; geben Sie also { $whole } an.
 error-variations-too-many = für die Bahn „{ $course }“ sind { $count } Varianten angegeben, in einem Lauf werden aber höchstens { $max } gedruckt
 error-variant-plain-course = die Bahn „{ $course }“ hat keine Gabelungen oder Schleifen und damit keine Varianten für --variant
 error-variant-refused-course = die Bahn „{ $course }“ hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb kann keine ihrer Varianten gedruckt werden
 error-variant-unknown = die Bahn „{ $course }“ hat keine Variante { $code }; gültige Codes sind unter anderem { $valid }. Groß- und Kleinschreibung zählt.
+error-variant-part = --variant nimmt ganze Varianten, und { $code } nennt einen Teil davon. Um nur den Teil „{ $name }“ zu exportieren, nehmen Sie { $option } ohne --variant.{ $hint }
 error-variant-too-many = --variant verlangt { $count } Varianten der Bahn „{ $course }“, in einem Lauf werden aber höchstens { $max } gedruckt
 error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->
         [yes] mehr als 18 Trillionen
@@ -163,6 +172,7 @@ check-clean-info-only = { $count ->
     } geprüft, keine Hinweise außer den Informationen zur Kartendatei.
 check-with-notes = Layouts mit Hinweisen: { $count } von { $total }.
 report-course-summary = { $out } für Bahn „{ $course }“ auf Layout { $layout } geschrieben: { $paper } { $orientation }, Druckmaßstab 1:{ $print_scale }, Kartenmaßstab 1:{ $map_scale }, Geometriefaktor { $geometry }, Symbolfaktor { $symbol }.
+report-flip-pair = { $out } geschrieben: Vorderseite „{ $front }“, Rückseite „{ $back }“.
 report-course-page = Seite { $page }, Bahn „{ $course }“ auf Layout { $layout }: { $paper } { $orientation }, Druckmaßstab 1:{ $print_scale }, Kartenmaßstab 1:{ $map_scale }, Geometriefaktor { $geometry }, Symbolfaktor { $symbol }.
 report-single-file = { $out } mit { $count ->
         [one] 1 Seite
@@ -427,8 +437,8 @@ note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }“ lä
     } nur andere Teile der Bahn anlaufen: { $stops }. Das kann den Läufern den Verlauf der anderen Teile verraten. { $remedy }
 note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks window { $option } --assign auf und hängen Sie den Pfad des Projekts an.{ $hint }
 agent-note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks_window mit course „{ $name }“ und assign true auf.
-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks window { $option } mit einem kleineren --radius auf, oder mit --radius-for für einzelne Posten, und hängen Sie den Pfad des Projekts an. Tragen Sie danach ihre ID als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.{ $hint }
-agent-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks_window mit course „{ $name }“ und einem kleineren radius auf, oder mit radius_for für einzelne Posten. Tragen Sie danach ihre ID als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.
+note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks window { $option } mit einem kleineren --radius auf, oder mit --radius-for für einzelne Posten, und hängen Sie den Pfad des Projekts an. Tragen Sie danach die ID der neuen Abdeckung als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.{ $hint }
+agent-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks_window mit course „{ $name }“ und einem kleineren radius auf, oder mit radius_for für einzelne Posten. Rufen Sie danach assign_mask mit course „{ $name }“ und der ID der neuen Abdeckung auf.
 note-part-mask-row = Der Name „{ $name }“ meint in Befehlen eine andere Bahn, deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen. Er braucht in der Projektdatei eine eigene Zeile [[assignments]] mit der Bahn „{ $course }“ als course, mit part = { $n }, seinem layout und einer eigenen mask.
 note-part-mask-edit = Der Teil hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Verkleinern Sie in ihrem Eintrag [[masks]] der Projektdatei die Fenster oder den Korridor. Der Name „{ $name }“ meint in Befehlen eine andere Bahn, deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen.
 note-command-placeholder = { $placeholder } steht für „{ $value }“. Darin sind Zeichen, die eine Shell deuten kann. Setzen Sie den Text so ein, wie Ihre Shell ihn wörtlich nimmt.
@@ -552,6 +562,20 @@ note-stale-correction = Hinweis: Die Projektdatei korrigiert die Nummer von Post
 stale-scope-layout = Layout { $name }
 stale-scope-course = Bahn „{ $name }“
 stale-scope-part = Teil { $n } der Bahn „{ $name }“
+
+# Die Bahn oder der Teil, für den eine Zeile der Projektdatei gilt: im Satz, am Satzanfang und im Genitiv.
+row-owner = { $part ->
+        [0] die Bahn
+       *[other] Teil { $part } der Bahn
+    } „{ $course }“
+row-owner-start = { $part ->
+        [0] Die Bahn
+       *[other] Teil { $part } der Bahn
+    } „{ $course }“
+row-owner-of = { $part ->
+        [0] der Bahn
+       *[other] von Teil { $part } der Bahn
+    } „{ $course }“
 note-stale-changed-base = Hinweis: Die Bahndatei hat die Nummer von Posten { $control } verschoben, seit die Projektdatei sie korrigiert. Prüfen Sie, ob die Korrektur noch passt.
 note-stale-mask = Hinweis: Die Projektdatei gibt der Bahn „{ $course }“ die Abdeckung „{ $mask }“, aber die Bahndatei hat keine solche Abdeckfläche (White-out). Die Bahn wird ohne Abdeckung gedruckt; die Zuordnung bleibt in der Projektdatei.
 note-stale-variation-row = Hinweis: Die Projektdatei hat eine Zeile { $table } für „{ $course }“, eine Variante der Bahn „{ $base }“. Eine Variante hat keine eigenen Einträge, deshalb übergeht das Programm diese Zeile. Sie gehört zur Bahn „{ $base }“.
@@ -577,10 +601,10 @@ numbers-about = Ändert die Lage der Postennummern in der Projektdatei.
 numbers-accept-about = Fügt der Projektdatei eine Korrektur für eine Postennummer hinzu. Ohne --direction und --gap nimmt es den Vorschlag, den check für diesen Posten zeigt.
 numbers-accept-after-content = Die neue Tabelle [[numbers]] kommt als Text ans Ende der Datei. Alles davor bleibt unverändert, auch die Kommentare. Danach lädt das Programm die Datei neu; schlägt das fehl, stellt es den alten Inhalt wieder her.
 numbers-accept-after-exit-codes = Rückgabewerte: 0, wenn die Korrektur geschrieben ist; 1, wenn sich das Projekt oder seine Bahndatei nicht laden oder schreiben lässt oder die geänderte Datei nicht lädt (der alte Inhalt wird wiederhergestellt); 2, wenn die Befehlszeile falsch ist, die Bahn oder der Posten unbekannt ist, check für den Posten keinen Vorschlag zeigt oder die Datei für denselben Posten und Geltungsbereich schon eine Korrektur hat.
-help-numbers-course = Name der Bahn, wie in der Bahndatei.
+help-numbers-course = Name der Bahn, wie in der Bahndatei. Bei einer Bahn, die in Teilen gedruckt wird, einen Teil nennen: „<Bahn>-<n>“.
 help-numbers-control = Code des Postens.
 help-numbers-layout-wide = Die Korrektur gilt für alle Bahnen, die auf dem Layout dieser Bahn gedruckt werden.
-help-numbers-sheet = Die Korrektur gilt nur für das Blatt dieser Bahn. Sie geht einer Layout-Korrektur vor.
+help-numbers-sheet = Die Korrektur gilt nur für das Blatt dieser Bahn oder dieses Teils. Sie geht einer Layout-Korrektur vor.
 help-numbers-direction = Richtung in Grad, 0 ist Osten, gegen den Uhrzeigersinn. Braucht --gap. Wird mit einer Nachkommastelle geschrieben.
 help-numbers-gap = Abstand zwischen Nummer und Kreis in Druck-mm, größer als 0 und höchstens 10. Braucht --direction. Wird mit zwei Nachkommastellen geschrieben.
 init-courses-read = Bahndatei { $path } gelesen: { $count ->
@@ -617,8 +641,8 @@ descriptions-after-exit-codes = Exit-Codes: 0, wenn die Zeile geschrieben ist (m
 descriptions-accept-about = Ersetzt die automatische Lage einer Bahn durch eine feste Position an der nächsten Seitenecke. Das Blatt sieht gleich aus, springt aber nicht mehr, wenn sich Karte oder Bahn ändern.
 descriptions-accept-after-content = Die Bahn braucht eine Zeile mit at = "auto", für die die Automatik einen freien Platz gefunden hat. Die Zeile bekommt dann ein festes at (die Seite, die nächste Ecke und den Abstand von ihr) und die Zellgröße, die die Automatik verwendet hat. Ihre Ausweichregel bleibt.
 descriptions-accept-after-exit-codes = Exit-Codes: 0, wenn die Zeile geschrieben ist (mit --dry-run: ermittelt), 1, wenn sich das Projekt oder seine Bahndatei nicht laden oder schreiben lässt, 2, wenn die Befehlszeile falsch ist, die Bahn unbekannt ist, das Projekt keine Bahndatei hat oder es nichts zu übernehmen gibt (keine Zeile, eine feste Zeile oder kein freier Platz).
-help-descriptions-course = Name der Bahn, wie in der Bahndatei.
-help-descriptions-course-list = Nur diese Bahn. Voreinstellung: jede Bahn der Bahndatei.
+help-descriptions-course = Name der Bahn, wie in der Bahndatei, oder „<Bahn>-<n>“ für Teil n. set nimmt auch eine Bahn, die in Teilen gedruckt wird, accept braucht einen Teil davon.
+help-descriptions-course-list = Nur diese Bahn mit allen Teilen, oder nur den Teil „<Bahn>-<n>“. Voreinstellung: jede Bahn der Bahndatei.
 help-descriptions-at = Wohin die Beschreibung kommt: auto, oder ECKE[:X,Y][:page|:frame], zum Beispiel top_right:5,5:frame. X und Y sind mm von der Ecke nach innen, 0, wenn sie fehlen. Voreinstellung ist die Seite; frame ist der Kartenrahmen. Ecken: top_left, top, top_right, left, centre, right, bottom_left, bottom, bottom_right. Voreinstellung: auto für eine neue Zeile, sonst der Wert der Zeile.
 help-descriptions-fallback = Was auto tut, wenn kein Platz frei ist: warn druckt den Kasten trotzdem dort, wo er am wenigsten Kartendetail verdeckt, auch über der Bahn oder einem anderen Element, und warnt; omit lässt die Beschreibung weg; back druckt sie auf eine Rückseite.
 help-descriptions-cell-mm = Zellgröße, mit der die Suche beginnt, in mm auf dem Papier, 4 bis 10. Die Automatik geht von da aus herunter, wenn der Kasten nicht passt.
@@ -645,13 +669,13 @@ descriptions-row-columns = , { $count ->
        *[other] { $count } Spalten
     }
 descriptions-row = Lage { $at }, Ausweichregel { $fallback }{ $cell }{ $columns }
-descriptions-added = Platzierung der Bahn „{ $course }“ in { $path } eingetragen: { $row }. Mit check sehen Sie das Ergebnis.
-descriptions-changed = Platzierung der Bahn „{ $course }“ in { $path } geändert: { $row }. Mit check sehen Sie das Ergebnis.
-descriptions-unchanged = Die Bahn „{ $course }“ hat in { $path } schon diese Platzierung: { $row }.
-descriptions-dry-run-added = Probelauf, nichts geschrieben. Die Bahn „{ $course }“ bekäme in { $path } eine Platzierungszeile: { $row }.
-descriptions-dry-run-changed = Probelauf, nichts geschrieben. Die Platzierung der Bahn „{ $course }“ in { $path } würde so geändert: { $row }.
-descriptions-dry-run-unchanged = Probelauf, nichts geschrieben. Die Bahn „{ $course }“ hat in { $path } schon diese Platzierung: { $row }.
-descriptions-accepted = Beschreibung der Bahn „{ $course }“ in { $path } dort festgelegt, wo die Automatik sie hingesetzt hat: { $row }. Mit check sehen Sie das Ergebnis.
+descriptions-added = Platzierung { row-owner-of } in { $path } eingetragen: { $row }. Mit check sehen Sie das Ergebnis.
+descriptions-changed = Platzierung { row-owner-of } in { $path } geändert: { $row }. Mit check sehen Sie das Ergebnis.
+descriptions-unchanged = { row-owner-start } hat in { $path } schon diese Platzierung: { $row }.
+descriptions-dry-run-added = Probelauf, nichts geschrieben. { row-owner-start } bekäme in { $path } eine Platzierungszeile: { $row }.
+descriptions-dry-run-changed = Probelauf, nichts geschrieben. Die Platzierung { row-owner-of } in { $path } würde so geändert: { $row }.
+descriptions-dry-run-unchanged = Probelauf, nichts geschrieben. { row-owner-start } hat in { $path } schon diese Platzierung: { $row }.
+descriptions-accepted = Beschreibung { row-owner-of } in { $path } dort festgelegt, wo die Automatik sie hingesetzt hat: { $row }. Mit check sehen Sie das Ergebnis.
 descriptions-line-box = Bahn „{ $course }“ ({ $mode }): Kasten { $width } mal { $height } mm bei { $x } mm, { $y } mm von der linken oberen Ecke der Seite, Zellen von { $cell } mm.
 descriptions-line-box-warn = Bahn „{ $course }“ ({ $mode }): Kein Platz war frei, deshalb steht der Kasten trotzdem dort, wo er am wenigsten Kartendetail verdeckt, { $width } mal { $height } mm bei { $x } mm, { $y } mm von der linken oberen Ecke der Seite, Zellen von { $cell } mm.
 descriptions-line-no-row = Bahn „{ $course }“: keine Platzierungszeile, das Element control_descriptions des Layouts setzt den Kasten.
@@ -661,9 +685,9 @@ error-descriptions-no-project = descriptions braucht die Projektdatei oder ihren
 error-descriptions-cell = --cell-mm muss eine Zahl von { $min } bis { $max } mm sein
 error-descriptions-columns = --columns muss eine ganze Zahl von 1 bis { $max } sein
 error-descriptions-at = --at nimmt auto oder ECKE[:X,Y][:page|:frame], und „{ $text }“ ist keins von beiden. Die Ecken sind top_left, top, top_right, left, centre, right, bottom_left, bottom und bottom_right.
-error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn „{ $course }“. Rufen Sie zuerst descriptions set mit --at auto auf.
-error-descriptions-fixed = nichts zu übernehmen: Die Lage der Bahn „{ $course }“ ist schon fest
-error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung der Bahn „{ $course }“ keinen freien Platz gefunden. Mit descriptions sehen Sie die Hinweise.
+error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für { row-owner }. Rufen Sie zuerst descriptions set mit --at auto auf.
+error-descriptions-fixed = nichts zu übernehmen: Die Lage { row-owner-of } ist schon fest
+error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung { row-owner-of } keinen freien Platz gefunden. Mit descriptions sehen Sie die Hinweise.
 error-load-changed-project = das Projekt { $path } lässt sich mit der neuen Korrektur nicht laden, deshalb blieb es unverändert
 
 # ---- masks window, masks corridor (M4 Task 4) ----
@@ -673,7 +697,7 @@ masks-window-after-content = Der Radius ist in Druck-mm auf dem Blatt angegeben,
 masks-after-exit-codes = Rückgabewerte: 0, wenn die Abdeckung geschrieben ist; 1, wenn sich das Projekt, seine Karte oder seine Bahndatei nicht laden oder schreiben lässt oder die geänderte Datei nicht lädt (der alte Inhalt wird wiederhergestellt); 2, wenn die Befehlszeile falsch ist: eine unbekannte Bahn oder ein unbekannter Posten, ein Wert außerhalb des Bereichs, eine ID, die die Datei schon hat, eine Bahn mit einer anderen Abdeckung, zwei Fenster, die für den Abstand zu nah liegen, oder ein Korridor, der für seine Breite zu scharf abbiegt.
 masks-corridor-about = Fügt eine Abdeckung für Korridor-OL hinzu: Die Karte bleibt nur in einem Korridor entlang einer Linie sichtbar, die Sie angeben. Keine Regel legt fest, wo ein Korridor verläuft, deshalb zeichnet das Programm keinen von sich aus.
 masks-corridor-after-content = Die Punkte sind Karten-mm mit der y-Achse nach oben, wie die Statusleiste des Kartenprogramms sie zeigt, genau wie centre_map_mm und die Punkte unter [[masks]]. Die Breite ist in Druck-mm auf dem Blatt angegeben: mit --course im Druckmaßstab des Layouts dieser Bahn, sonst im Druckmaßstab, den alle Layouts gemeinsam haben. Die Abdeckung speichert sie aber in Karten-mm. Ändern Sie später den Druckmaßstab, löschen Sie die Abdeckung und rufen Sie den Befehl noch einmal auf. Der Korridor reicht die halbe Breite zu jeder Seite der Linie. Seine Enden sind gerade abgeschnitten; Knicke bis 120° behalten eine spitze Ecke, schärfere werden abgeschrägt. Das Programm lehnt einen Korridor ab, der auf sich selbst zurückläuft, ein Stück hat, das für den Knick an seinem Ende zu kurz ist, oder sich selbst kreuzt; vereinfachen Sie dann die Linie dort oder verringern Sie die Breite. Die neue Tabelle [[masks]] kommt als Text ans Ende der Datei, wie bei masks window.
-help-masks-window-course = Name der Bahn, wie in der Bahndatei. Ihre Posten bekommen die Fenster, und ihr Layout gibt den Druckmaßstab vor.
+help-masks-window-course = Name der Bahn, wie in der Bahndatei. Bei einer Bahn, die in Teilen gedruckt wird, einen Teil nennen: „<Bahn>-<n>“. Ihre Posten bekommen die Fenster, und ihr Layout gibt den Druckmaßstab vor.
 help-masks-controls = Welche Posten ein Fenster bekommen: Codes mit Kommas dazwischen (31,32,35) oder Postennummern als Bereich (3-6). Ohne Angabe jeder Posten. Start und Ziel bekommen ihr Fenster in jedem Fall.
 help-masks-radius = Radius jedes Fensters in Druck-mm, von 1 bis 100. Ohne Angabe 15.
 help-masks-radius-for = Radius für einen Posten, CODE=MM, etwa 35=20; der Start hat meist den Code STA1, das Ziel FIN1. Darf mehrmals angegeben werden.
@@ -681,12 +705,12 @@ help-masks-gap = Kleinster Abstand zwischen den Rändern zweier Fenster in Druck
 help-masks-no-start = Der Start bekommt kein Fenster.
 help-masks-no-finish = Das Ziel bekommt kein Fenster.
 help-masks-window-id = ID der neuen Abdeckung. Ohne Angabe window-<Bahn>, mit angehängter Nummer, wenn es die schon gibt.
-help-masks-window-assign = Die Bahn wird mit der neuen Abdeckung gedruckt: Ihre Zuordnung bekommt sie, oder eine neue Zuordnung kommt hinzu.
+help-masks-window-assign = Die Bahn oder der Teil wird mit der neuen Abdeckung gedruckt: Die Zuordnung bekommt sie, oder eine neue Zuordnung kommt hinzu.
 help-masks-points = Die Linie als x,y;x,y;… in Karten-mm mit y nach oben, Dezimalstellen mit Punkt, mindestens 2 Punkte.
 help-masks-width = Breite des Korridors in Druck-mm, von 1 bis 100. Ohne Angabe 10.
 help-masks-corridor-id = ID der neuen Abdeckung. Ohne Angabe corridor-<n> mit der ersten freien Nummer.
-help-masks-corridor-assign = Die Bahn aus --course wird mit der neuen Abdeckung gedruckt. Braucht --course.
-help-masks-corridor-course = Die Bahn, deren Layout den Druckmaßstab für die Breite vorgibt.
+help-masks-corridor-assign = Die Bahn oder der Teil aus --course wird mit der neuen Abdeckung gedruckt. Braucht --course.
+help-masks-corridor-course = Die Bahn, oder der Teil „<Bahn>-<n>“, deren Layout den Druckmaßstab für die Breite vorgibt.
 error-masks-no-course-file = masks window und masks corridor --course brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 error-bad-view-name = „{ $part }“ ist keine Ansicht. Erlaubt sind no-paths, brown-only, no-north-lines, no:<Code>,… und only:<Code>,….
 error-bad-view-empty = „{ $part }“ nennt keinen Symbolcode
@@ -701,6 +725,7 @@ error-masks-course-has-mask = { $part ->
         [0] ihre Zuordnung in der Projektdatei, wenn sie
        *[other] seine Zuordnung in der Projektdatei, wenn er
     } eine andere nutzen soll; das Programm ersetzt sie nicht.
+error-masks-part-no-mask = die Zuordnung von Teil { $part } der Bahn „{ $course }“ hat no_mask = true, dieser Teil wird also ohne Abdeckung gedruckt. Nehmen Sie no_mask in der Projektdatei aus dieser Zeile und rufen Sie den Befehl noch einmal auf.
 error-masks-assignment-inline = die Zuordnung { $part ->
         [0] der Bahn
        *[other] von Teil { $part } der Bahn
@@ -766,7 +791,7 @@ masks-no-start-finish = { $which ->
     }
 masks-corridor-comment = Korridor { $width } mm breit auf dem Papier bei 1:{ $scale }, erzeugt mit masks corridor aus diesen Punkten:
 masks-corridor-written = Abdeckung „{ $id }“ in { $path } eingetragen: ein Korridor { $width } mm breit auf dem Papier bei 1:{ $scale } entlang { $count } Punkten.
-masks-assigned = Die Bahn „{ $course }“ wird jetzt damit gedruckt, auf Layout { $layout }.
+masks-assigned = { row-owner-start } wird jetzt damit gedruckt, auf Layout { $layout }.
 masks-not-assigned = Noch nutzt keine Bahn sie. Nennen Sie sie in einer Zuordnung mit mask = "{ $id }", oder rufen Sie den Befehl noch einmal mit --assign auf.
 masks-run-check = Mit check sehen Sie das Ergebnis.
 
@@ -838,15 +863,15 @@ agent-error-numbers-layout-conflict = der Vorschlag für Posten { $control } (Ri
 agent-error-numbers-exists = die Projektdatei hat für Posten { $control } schon eine Korrektur für { $scope }. Ändern Sie sie in der Datei; numbers_accept legt nur neue an.
 agent-error-numbers-value = direction braucht eine endliche Zahl, und gap muss größer als 0 und höchstens { $max } mm sein
 agent-numbers-accepted = Korrektur für die Nummer von Posten { $control } für { $scope } in { $path } eingetragen: Richtung { $direction }° mit einem Abstand von { $gap } mm. Mit check_project sehen Sie das Ergebnis.
-agent-descriptions-added = Platzierung der Bahn „{ $course }“ in { $path } eingetragen: { $row }. Mit check_project sehen Sie das Ergebnis.
-agent-descriptions-changed = Platzierung der Bahn „{ $course }“ in { $path } geändert: { $row }. Mit check_project sehen Sie das Ergebnis.
-agent-descriptions-accepted = Beschreibung der Bahn „{ $course }“ in { $path } dort festgelegt, wo die Automatik sie hingesetzt hat: { $row }. Mit check_project sehen Sie das Ergebnis.
+agent-descriptions-added = Platzierung { row-owner-of } in { $path } eingetragen: { $row }. Mit check_project sehen Sie das Ergebnis.
+agent-descriptions-changed = Platzierung { row-owner-of } in { $path } geändert: { $row }. Mit check_project sehen Sie das Ergebnis.
+agent-descriptions-accepted = Beschreibung { row-owner-of } in { $path } dort festgelegt, wo die Automatik sie hingesetzt hat: { $row }. Mit check_project sehen Sie das Ergebnis.
 agent-error-descriptions-no-course-file = set_description_placement braucht eine Bahndatei, und das Projekt nennt keine unter [sources] courses
 agent-error-descriptions-cell = cell_mm muss eine Zahl von { $min } bis { $max } mm sein
 agent-error-descriptions-columns = columns muss eine ganze Zahl von 1 bis { $max } sein
 agent-error-descriptions-at = at nimmt „auto“, den Text ECKE[:X,Y][:page|:frame] oder ein Objekt mit to, corner und offset_mm, und „{ $text }“ ist nichts davon. Die Ecken sind top_left, top, top_right, left, centre, right, bottom_left, bottom und bottom_right.
-agent-error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für die Bahn „{ $course }“. Rufen Sie zuerst set_description_placement mit at auto auf.
-agent-error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung der Bahn „{ $course }“ keinen freien Platz gefunden. Mit check_project sehen Sie die Hinweise.
+agent-error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine Platzierungszeile für { row-owner }. Rufen Sie zuerst set_description_placement mit at auto auf.
+agent-error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung { row-owner-of } keinen freien Platz gefunden. Mit check_project sehen Sie die Hinweise.
 agent-error-masks-no-course-file = masks_window, und masks_corridor mit einer Bahn, brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 agent-error-masks-id-taken = die Projektdatei hat schon eine Abdeckung „{ $id }“. Wählen Sie eine andere id, oder ändern Sie die Abdeckung in der Datei.
 agent-error-masks-course-has-mask = { $part ->
@@ -856,6 +881,7 @@ agent-error-masks-course-has-mask = { $part ->
         [0] ihr
        *[other] ihm
     } eine andere; masks_window und masks_corridor ersetzen sie nicht.
+agent-error-masks-part-no-mask = die Zuordnung von Teil { $part } der Bahn „{ $course }“ hat no_mask = true, dieser Teil wird also ohne Abdeckung gedruckt. Rufen Sie das Werkzeug ohne assign auf und geben Sie dem Teil danach mit assign_mask die neue Abdeckung.
 agent-error-masks-radius-for = jeder Eintrag von radius_for hat die Form CODE=MM, etwa 35=20, und „{ $text }“ ist nicht so geschrieben
 agent-error-masks-selection = controls nimmt Postencodes mit Kommas dazwischen (31,32,35) oder einen Bereich von Postennummern (3-6), und „{ $text }“ ist keins von beidem
 agent-error-masks-radius-unselected = Posten { $control } bekommt kein Fenster, deshalb kann radius_for seinen Radius nicht setzen
@@ -1282,6 +1308,7 @@ agent-update-stale-scale = Hinweis: „{ $course }“ druckt auf { $layout } bei
 update-sources-added = Bahndatei unter [sources] courses eingetragen: { $path }.
 update-sources-would-add = Würde die Bahndatei unter [sources] courses eintragen: { $path }.
 agent-error-variant-needs-one-course = variants braucht genau einen Eintrag in courses
+agent-error-variant-part = variants nimmt ganze Varianten, und { $code } nennt einen Teil davon. Um nur diesen Teil zu exportieren, geben Sie „{ $name }“ in courses an und lassen Sie variants weg.
 agent-error-variant-plain-course = die Bahn „{ $course }“ hat keine Gabelungen oder Schleifen und damit keine Varianten für variants
 agent-error-variant-too-many = variants verlangt { $count } Varianten der Bahn „{ $course }“, in einem Lauf werden aber höchstens { $max } gedruckt
 agent-error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->

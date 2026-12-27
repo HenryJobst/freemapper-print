@@ -51,8 +51,8 @@ fn command_option(
     let safe = |c: char| c.is_alphanumeric() || " -_.+".contains(c);
     let plain = !value.is_empty() && value.chars().all(safe);
     let shown = if plain { value } else { placeholder };
-    // A value with a dash in front would count as an option.
-    let joint = if shown.starts_with('-') { '=' } else { ' ' };
+    // A value with a dash in front would count as an option, also the one the user enters for the placeholder.
+    let joint = if value.starts_with('-') { '=' } else { ' ' };
     let hint = || {
         let args = args!("placeholder" => placeholder.to_string(), "value" => printable(value));
         format!(" {}", texts.get("note-command-placeholder", Some(&args)))
@@ -84,14 +84,21 @@ pub(crate) fn control_option(texts: &Texts, control: &str) -> CommandOption {
     command_option(texts, "--control", control, "CONTROL", "")
 }
 
-/// "for course "A"", "for layout a4": the scope of a number correction.
+/// "course "A"", "part 2 of course "A"", "layout a4": the scope of a number correction.
 pub(crate) fn scope_text(texts: &Texts, scope: &ops::numbers::Scope) -> String {
     match scope {
-        ops::numbers::Scope::Course(name) => texts.get(
+        ops::numbers::Scope::Course {
+            name,
+            part: Some(part),
+        } => texts.get(
+            "stale-scope-part",
+            Some(&args!("name" => printable(name), "n" => *part)),
+        ),
+        ops::numbers::Scope::Course { name, part: None } => texts.get(
             "stale-scope-course",
             Some(&args!("name" => printable(name))),
         ),
-        ops::numbers::Scope::Layout(name) => texts.get(
+        ops::numbers::Scope::Layout { name } => texts.get(
             "stale-scope-layout",
             Some(&args!("name" => printable(name))),
         ),

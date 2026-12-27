@@ -193,7 +193,7 @@ fn finish(
     }
     kinds.push((FOOTER_ID.to_owned(), "footer"));
     let mut sheet = Sheet::new(
-        course,
+        course.zip(key),
         layout,
         report.clone(),
         loaded.project.map.kind,

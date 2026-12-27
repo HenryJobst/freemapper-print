@@ -22,7 +22,7 @@ pub use edit::{
     Additions, Change, check_additions, set_assignment, set_description_placement, set_element,
     set_layout, set_sources_courses, try_description_placement,
 };
-pub use parts::{PartRowProblem, RowKey};
+pub use parts::{CorrectedTwice, PartRowProblem, RowKey};
 
 /// The only format version this program reads and writes.
 pub const FORMAT: u32 = 1;
@@ -1318,11 +1318,7 @@ fn check_courses(
         parts::check_correction(file, &format!("numbers[{i}]"), n)?;
         let scope = (n.control.as_str(), n.layout.as_deref(), n.key());
         if !corrections.insert(scope) {
-            return Err(ProjectError::DuplicateId {
-                file: file.to_string(),
-                field: format!("numbers[{i}].control"),
-                id: n.control.clone(),
-            });
+            return Err(parts::correction_twice(file, &format!("numbers[{i}]"), n));
         }
         if !n.direction.is_finite() {
             return Err(invalid(file, at("direction"), "must be a finite number"));

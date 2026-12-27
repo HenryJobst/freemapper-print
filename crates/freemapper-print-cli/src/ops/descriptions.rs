@@ -11,7 +11,7 @@ use freemapper_print::export::{course_sheet_report, course_sheet_reports};
 use freemapper_print::project::ElementKind;
 use freemapper_print::project::{
     self, Anchor, AnchorTarget, Corner, DescriptionAt, DescriptionFallback, DescriptionPlacement,
-    MAX_DESCRIPTION_CELL_MM, MIN_DESCRIPTION_CELL_MM, RowKey,
+    MAX_DESCRIPTION_CELL_MM, MIN_DESCRIPTION_CELL_MM,
 };
 use freemapper_print::render::page::PaperBox;
 use freemapper_print::sheet::{
@@ -23,8 +23,8 @@ pub use freemapper_print::project::Change;
 
 use super::edit::edit_error;
 use super::{
-    Notice, OpError, load_project, read_courses, read_courses_for, read_map, settings_course,
-    sheet_course,
+    Notice, OpError, load_project, part_fields, read_courses, read_courses_for, read_map,
+    settings_course, sheet_course, unknown_course,
 };
 
 /// Where a description goes, as `set` takes it.
@@ -156,6 +156,13 @@ impl From<&DescriptionResult> for DescriptionPlaced {
 #[derive(Debug, Serialize)]
 pub struct DescriptionLine {
     pub course: String,
+    /// The course a part was cut from, as the project file names it (`Gabel` for part 2 of `Gabel A`); `None` for a
+    /// whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_course: Option<String>,
+    /// The number of the part, from 1; `None` for a whole course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
     /// The `[[description_placements]]` row of the course; `None` when the layout's element decides.
     pub row: Option<DescriptionPlacement>,
     /// Where the box went, as `check_project` reports it; `None` without a row and when the box is left out or goes
@@ -242,7 +249,8 @@ fn write_row(
     })
 }
 
-/// Sets the row of `args.course`: its position, fallback and start cell size.
+/// Sets the row of `args.course`: its position, fallback and start cell size. The new row of a part starts from the
+/// row of its course, which applied to the part until now.
 pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
@@ -250,7 +258,7 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
         return Err(OpError::DescriptionsNeedCourseFile);
     };
     // A variation has no row of its own: the row of its course with forks or loops places its box.
-    let course = settings_course(&courses, &args.course)?;
+    let key = settings_course(&courses, &args.course)?;
     check_cell(args.cell_mm)?;
     if args
         .columns
@@ -260,16 +268,17 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     }
     let mut row = loaded
         .project
-        .description_placement(RowKey::whole(&course))
+        .description_placement(key.key())
         .cloned()
         .unwrap_or(DescriptionPlacement {
-            course,
+            course: key.course,
             part: None,
             at: DescriptionAt::Auto,
             fallback: DescriptionFallback::default(),
             cell_mm: None,
             columns: None,
         });
+    row.part = key.part;
     if let Some(at) = args.at {
         row.at = at.into();
     }
@@ -326,6 +335,7 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
     let key = courses.row_key(course);
     let refuse = |reason| OpError::DescriptionNotAccepted {
         course: key.course.to_string(),
+        part: key.part,
         reason,
     };
     let Some(old) = loaded.project.description_placement(key) else {
@@ -367,6 +377,9 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
     let wanted: Vec<_> = match &course {
         // The name of a course with forks or loops lists its printed variations in the order chosen, that of a course
         // in parts its parts.
+        Some(name) if courses.named(name).is_none() => {
+            return Err(unknown_course(&courses, name));
+        }
         Some(name) => match courses.sheets_of(name) {
             sheets if sheets.is_empty() => vec![sheet_course(&courses, name)?],
             sheets => sheets,
@@ -380,8 +393,11 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
         let key = courses.row_key(c);
         let row = loaded.project.description_placement(key);
         let id = box_id(&loaded, layout_for(&loaded.project, key).0);
+        let (base_course, part) = part_fields(key);
         lines.push(DescriptionLine {
             course: c.name.clone(),
+            base_course,
+            part,
             row: row.cloned(),
             placed: report.description.as_ref().map(DescriptionPlaced::from),
             notes: report
@@ -478,7 +494,7 @@ mod tests {
         let loaded = project::load(&result.path).unwrap();
         let row = loaded
             .project
-            .description_placement(RowKey::whole("Training"))
+            .description_placement(freemapper_print::project::RowKey::whole("Training"))
             .unwrap();
         assert_eq!(row.at, DescriptionAt::Auto);
         assert_eq!(row.fallback, DescriptionFallback::Omit);
