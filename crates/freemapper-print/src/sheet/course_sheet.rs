@@ -1377,26 +1377,29 @@ impl FileStems {
     /// `stem`, or when it is taken the first free one of `<stem> (2)`, `<stem> (3)`, ….
     fn unique(&mut self, stem: String) -> String {
         let key = stem.to_lowercase();
-        if self.take(key.clone()) {
-            return stem;
-        }
-        let mut n = self.next.get(&key).copied().unwrap_or(2);
-        let mut unique = format!("{stem} ({n})");
-        while !self.take(unique.to_lowercase()) {
-            n += 1;
+        let mut unique = stem;
+        if !self.is_free(&key) {
+            let stem = unique;
+            let mut n = self.next.get(&key).copied().unwrap_or(2);
             unique = format!("{stem} ({n})");
+            // The search stores nothing, so a fault in it cannot use up the memory.
+            while !self.is_free(&unique.to_lowercase()) {
+                n += 1;
+                unique = format!("{stem} ({n})");
+            }
+            self.next.insert(key, n + 1);
         }
-        self.next.insert(key, n + 1);
+        self.taken.insert(unique.to_lowercase());
         unique
     }
 
-    /// Takes the lower-case stem `key`; false when it is taken already.
-    fn take(&mut self, key: String) -> bool {
+    /// Whether the lower-case stem `key` has not been given out.
+    fn is_free(&mut self, key: &str) -> bool {
         #[cfg(test)]
         {
             self.tried += 1;
         }
-        self.taken.insert(key)
+        !self.taken.contains(key)
     }
 }
 
@@ -2920,6 +2923,11 @@ pub(crate) mod tests {
             },
             Special::Boundary {
                 path: vec![up(70.0, -60.0)],
+                courses: kurz(),
+                id: None,
+            },
+            Special::Boundary {
+                path: vec![up(75.0, -60.0)],
                 courses: kurz(),
                 id: None,
             },

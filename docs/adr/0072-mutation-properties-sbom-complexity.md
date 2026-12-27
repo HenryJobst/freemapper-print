@@ -32,6 +32,8 @@ dropped by that number.
   gate tests everything, as before. cargo-mutants 27.1.0 counts `k` from 0, and the shards 0/16 to 15/16 together list
   exactly the mutants of the whole run. When the count fails, the planning job fails and `mutants` does not run. The
   price is one baseline build and test per shard. A diff of more than 800 mutants makes the shards longer, not more.
+  A mutant that uses up the memory takes the runner down before the timeout, and the shard ends without a result; the code
+  is then reworked so that no single mutant can do that, and the mutant is not excluded.
 - **Property tests: adopted at one place.** `proptest` checks `parse_points`, the `--points`
   parser: text written from any finite points reads back unchanged, and arbitrary text is read
   or refused with `BadPoints`, never a panic or a non-finite value. The parser is the one place
