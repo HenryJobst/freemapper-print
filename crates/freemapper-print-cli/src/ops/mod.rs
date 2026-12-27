@@ -133,7 +133,8 @@ pub fn read_courses_for(
 
 /// The event course `name` for a command that draws its sheet ([`LoadedCourses::named`]). The name of a course with
 /// forks or loops is [`OpError::NeedsVariation`], which names its first codes, that of a course in parts
-/// [`OpError::NeedsPart`]; any other name is a usage error that lists the sheets ([`sheet_names`]).
+/// [`OpError::NeedsPart`]; any other name is a usage error that lists the sheets, printed
+/// variations and parts included.
 pub fn sheet_course<'a>(
     courses: &'a LoadedCourses,
     name: &str,
@@ -142,10 +143,13 @@ pub fn sheet_course<'a>(
         Some(Named::Whole(course) | Named::Part(course)) => Ok(course),
         Some(Named::Variations(v)) => Err(needs_variation(courses, v)),
         Some(Named::Split(split)) => Err(needs_part(courses, split)),
-        None => Err(OpError::UnknownCourse {
-            name: name.to_string(),
-            known: sheet_names(courses, name),
-        }),
+        None => {
+            let sheets = courses.event.courses.iter();
+            Err(OpError::UnknownCourse {
+                name: name.to_string(),
+                known: sheets.map(|c| c.name.clone()).collect(),
+            })
+        }
     }
 }
 
@@ -176,16 +180,6 @@ fn needs_part(courses: &LoadedCourses, split: &SplitCourse) -> OpError {
         parts: split.parts.clone(),
         taken: taken.cloned().collect(),
     }
-}
-
-/// The sheets a message about `name` lists: the parts of a course that prints in parts, else every course of the event,
-/// printed variations and parts included.
-pub fn sheet_names(courses: &LoadedCourses, name: &str) -> Vec<String> {
-    if let Some(Named::Split(split)) = courses.named(name) {
-        return split.parts.clone();
-    }
-    let sheets = courses.event.courses.iter();
-    sheets.map(|c| c.name.clone()).collect()
 }
 
 /// A [`RowKey`] with a name of its own.
@@ -608,6 +602,23 @@ mod name_tests {
     }
 
     #[test]
+    fn the_request_for_a_variation_names_the_codes_whose_name_is_taken() {
+        let taken = |dir: tempfile::TempDir| {
+            let err = sheet_course(&read(&dir, "Gabel"), "Gabel").unwrap_err();
+            let OpError::NeedsVariation { taken, .. } = err else {
+                panic!("{err:?}");
+            };
+            taken
+        };
+        // Variation A prints in its own two parts, so its name is free for it.
+        let row = testing::variations_row("Gabel", &["A"]);
+        let own = testing::variations_copy("luebeck-parts.ppen", false, &row);
+        assert!(taken(own).is_empty());
+        // Another course has the name and prints in parts as well.
+        assert_eq!(taken(testing::parts_copy("Wende", "Gabel A")), ["Gabel A"]);
+    }
+
+    #[test]
     fn commands_find_the_part_of_a_course_named_like_one_with_forks() {
         let dir = testing::parts_copy("Wechsel", "Gabel lang");
         for (name, part) in [("Gabel lang-1", 1), ("Gabel lang-2", 2)] {
@@ -616,7 +627,13 @@ mod name_tests {
             assert_eq!(rows(&courses, name), ("Gabel lang".into(), Some(part)));
         }
         let err = sheet_course(&read(&dir, "Gabel lang-9"), "Gabel lang-9").unwrap_err();
-        assert!(matches!(err, OpError::UnknownCourse { .. }), "{err:?}");
+        let OpError::UnknownCourse { name, known } = err else {
+            panic!("{err:?}");
+        };
+        // The message lists the sheets, so the parts and not their course.
+        assert_eq!(name, "Gabel lang-9");
+        assert_eq!(known[..3], ["Gabel lang-1", "Gabel lang-2", "Wende-1"]);
+        assert_eq!(known.last().unwrap(), "Wechsel-2");
         let courses = read(&dir, "Gabel A-2");
         assert_eq!(rows(&courses, "Gabel A-2"), ("Gabel".into(), Some(2)));
     }
