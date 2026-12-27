@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_print::course::fit::FitOptions;
-use freemapper_print::course::{Course, fit, read_ppen};
+use freemapper_print::course::{Course, CourseFilter, Special, fit, read_ppen};
 use freemapper_print::courses::{
     CorrectionScope, LoadedCourses, MaskNote, RowTable, Stale, StopName, fit_course_file,
     layout_for, load_courses, mask_for, read_course_file,
@@ -22,7 +22,7 @@ use freemapper_print::omap::read::read_map_file;
 use freemapper_print::omap::{MapCoord, MapDocument};
 use freemapper_print::parts::{MAX_PARTS_PER_COURSE, Named, PartNote, SplitCourse, part_groups};
 use freemapper_print::print::Orientation;
-use freemapper_print::project::{self, FILE_NAME, LoadedProject, SheetLang};
+use freemapper_print::project::{self, FILE_NAME, LayoutSpec, LoadedProject, SheetLang};
 use freemapper_print::render::bounds::shape_bounds;
 use freemapper_print::render::page::{RenderedPage, Shape, SheetItem};
 use freemapper_print::sheet::{
@@ -1996,4 +1996,54 @@ fn the_note_about_the_mask_of_a_part_knows_what_helps() {
         p.uncovered_note("Gabel A", 1).1,
         remedy("Gabel", 1, false, true)
     );
+}
+
+/// What the sheets of `Wende` overflow (area, length) when both are drawn in `orientation`.
+fn drawn_overflow(p: &Printed, orientation: Orientation) -> (f64, f64) {
+    let mut sum = (0.0, 0.0);
+    for number in [1, 2] {
+        let course = p.part("Wende", number);
+        let (own, _) = layout_for(&p.project.project, p.courses.row_key(course));
+        let layout = LayoutSpec {
+            orientation,
+            ..own.clone()
+        };
+        let logos = LogoCache::new();
+        let (_, report) =
+            render_course_sheet(&p.project, &p.map, &p.courses, course, &layout, &logos).unwrap();
+        let [portrait, landscape] = report.print.orientation_overflow.unwrap();
+        let (area, length) = match orientation {
+            Orientation::Landscape => landscape,
+            _ => portrait,
+        };
+        sum = (sum.0 + area, sum.1 + length);
+    }
+    sum
+}
+
+#[test]
+fn a_pair_is_measured_as_it_is_drawn() {
+    // With these water points the frame of only one of the two orientations holds the course and the point, so the
+    // sheets centre differently in portrait and in landscape.
+    let mut p = printed(&fixture(), "");
+    for (x, y, together) in [
+        (40_000, 200_000, Orientation::Landscape),
+        (120_000, 140_000, Orientation::Landscape),
+        (200_000, 0, Orientation::Portrait),
+        (180_000, 120_000, Orientation::Portrait),
+    ] {
+        p.courses.event.specials = vec![Special::Water {
+            pt: MapCoord::new(x, y),
+            courses: CourseFilter::All,
+            id: None,
+        }];
+        let [portrait, landscape] =
+            [Orientation::Portrait, Orientation::Landscape].map(|o| drawn_overflow(&p, o).0);
+        assert_eq!(landscape < portrait, together == Orientation::Landscape);
+        for number in [1, 2] {
+            let side = p.part("Wende", number);
+            let layout = sheet_layout(&p.project, &p.map, &p.courses, side).unwrap();
+            assert_eq!(layout.orientation, together, "{x} {y}");
+        }
+    }
 }

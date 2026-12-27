@@ -10,7 +10,7 @@ use crate::course::Course;
 use crate::courses::{LoadedCourses, layout_for};
 use crate::export::TrackedPage;
 use crate::omap::{MapCoord, MapDocument};
-use crate::print::{Orientation, render_page};
+use crate::print::{Orientation, PrintOptions, render_page};
 use crate::project::{LayoutSpec, LoadedProject};
 
 /// The layout `course`, one of `courses`, is drawn on: its row's ([`layout_for`]), with the orientation its flip pair
@@ -19,7 +19,7 @@ use crate::project::{LayoutSpec, LoadedProject};
 ///
 /// Only a side of a pair whose layout says `auto` is turned: like the other side when that has a fixed orientation,
 /// else the way in which less of the map overflows on both sides together. For that the map page of each side is built
-/// once and dropped.
+/// once and dropped, or twice when its centre depends on the orientation.
 pub fn sheet_layout<'a>(
     project: &'a LoadedProject,
     map: &MapDocument,
@@ -128,7 +128,8 @@ impl<'a, 'r> SheetLayouts<'a, 'r> {
     }
 
     /// What the map of `course` on `layout` overflows in portrait and in landscape
-    /// ([`crate::print::PrintReport::orientation_overflow`]).
+    /// ([`crate::print::PrintReport::orientation_overflow`]). A special object can fit in the frame of one orientation
+    /// only, so each is measured around the centre its sheet would have ([`sheet_centre`]).
     fn overflow(
         &self,
         course: &Course<MapCoord>,
@@ -136,11 +137,25 @@ impl<'a, 'r> SheetLayouts<'a, 'r> {
     ) -> Result<Option<[(f64, f64); 2]>, SheetError> {
         // The sheet itself gives these notes.
         let shown = ShownMap::new(self.map, layout, &mut Vec::new());
-        let centre = sheet_centre(self.map, &self.courses.event, course, layout);
-        let options = print_options(self.project, layout, centre);
-        let (page, report) = render_page(&shown.map, &options)?;
-        drop(TrackedPage::new(page));
-        Ok(report.orientation_overflow)
+        let [portrait, landscape] = [Orientation::Portrait, Orientation::Landscape].map(|turn| {
+            let turned = LayoutSpec {
+                orientation: turn,
+                ..layout.clone()
+            };
+            let centre = sheet_centre(self.map, &self.courses.event, course, &turned);
+            print_options(self.project, &turned, centre)
+        });
+        let measure = |options: &PrintOptions| -> Result<_, SheetError> {
+            let (page, report) = render_page(&shown.map, options)?;
+            drop(TrackedPage::new(page));
+            Ok(report.orientation_overflow)
+        };
+        let upright = measure(&portrait)?;
+        if landscape.centre == portrait.centre {
+            return Ok(upright);
+        }
+        let turned = measure(&landscape)?;
+        Ok(upright.zip(turned).map(|([p, _], [_, l])| [p, l]))
     }
 }
 
