@@ -275,8 +275,8 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    /// The sheet of `layout` that `report` describes, with the name and the rows of its course, if any. `kind` is the project's map kind,
-    /// `map_scale` the scale of the map file.
+    /// The sheet of `layout` that `report` describes, with the name and the rows of its course, if any. `kind` is
+    /// the project's map kind, `map_scale` the scale of the map file.
     pub fn new(
         course: Option<(&str, RowKey<'_>)>,
         layout: &LayoutSpec,

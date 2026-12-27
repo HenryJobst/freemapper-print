@@ -4354,6 +4354,16 @@ fn variant_with_a_part_says_how_to_select_the_part() {
     assert!(text.contains("--course \"Gabel A-2\""), "{text}");
     let text = variant("en", "Z-2");
     assert!(text.contains("has no variation Z-2"), "{text}");
+    // Variation A has two parts.
+    for code in ["A-7", "A-0", "A-02"] {
+        let text = variant("en", code);
+        assert!(text.contains(&format!("has no variation {code}")), "{text}");
+    }
+    let whole =
+        parts_project("[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nsplit = false\n");
+    let args = ["export", "--course", "Gabel", "--variant", "A-2"];
+    let (_, text) = on_project("en", whole.path(), &args);
+    assert!(text.contains("has no variation A-2"), "{text}");
     // The name stands for another course, so the message does not send there.
     change_courses(dir.path(), "<name>Andere<", "<name>Gabel A-2<");
     let text = variant("en", "A-2");

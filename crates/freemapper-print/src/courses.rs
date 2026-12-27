@@ -285,6 +285,8 @@ pub struct CourseFile {
     pub descriptions: Result<DescriptionTexts, String>,
     /// What the file says about single parts of its courses; empty for an IOF XML file.
     pub parts: PartData,
+    /// The courses that the project file prints whole (`split = false`).
+    pub unsplit: BTreeSet<String>,
     pub teams: Option<TeamAssignments>,
 }
 
@@ -338,6 +340,8 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
         }
         None => None,
     };
+    let rows = project.project.assignments.iter();
+    let unsplit = rows.filter(|a| a.part.is_none() && !a.split);
     Ok(Some(CourseFile {
         file,
         raw,
@@ -346,6 +350,7 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
         appearance,
         descriptions,
         parts,
+        unsplit: unsplit.map(|a| a.course.clone()).collect(),
         teams,
     }))
 }

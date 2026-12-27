@@ -701,9 +701,13 @@ pub fn update(
         if !plan.courses.iter().any(|(n, _)| *n == assignment.course)
             && !plan.refused.contains(&assignment.course)
         {
-            stale.push(StaleEntry::NoCourse {
+            let entry = StaleEntry::NoCourse {
                 course: assignment.course.clone(),
-            });
+            };
+            // A course can have a row of its own and one per part.
+            if !stale.contains(&entry) {
+                stale.push(entry);
+            }
         }
     }
 
@@ -1263,12 +1267,18 @@ mod tests {
         let mut text = std::fs::read_to_string(&file).unwrap();
         text = text.replacen("print_scale = 4000", "print_scale = 5000", 1);
         text.push_str("\n[[assignments]]\ncourse = \"Gone\"\nlayout = \"a4-4000\"\n");
+        for part in [1, 2] {
+            let row = "\n[[assignments]]\ncourse = \"Gone\"\nlayout = \"a4-4000\"\npart = ";
+            text.push_str(&format!("{row}{part}\n"));
+        }
         std::fs::write(&file, &text).unwrap();
         let result = update(&up(&file), &mut |_| {}).unwrap();
         assert!(!result.written);
-        assert!(result.stale.contains(&StaleEntry::NoCourse {
-            course: "Gone".into()
-        }));
+        let gone = StaleEntry::NoCourse {
+            course: "Gone".into(),
+        };
+        let named = result.stale.iter().filter(|entry| **entry == gone);
+        assert_eq!(named.count(), 1, "{:?}", result.stale);
         assert!(result.stale.contains(&StaleEntry::ScaleDiffers {
             course: "A".into(),
             layout: "a4-4000".into(),

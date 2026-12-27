@@ -531,7 +531,8 @@ struct DescriptionsListIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
     /// Only this course of the course file, a variation such as "Gabel A" or a part such as "Mittel-2". The name of a
-    /// course with forks or loops gives its printed variations, that of a course in parts its parts. Default: every course.
+    /// course with forks or loops gives its printed variations, that of a course in parts its parts. Default: every
+    /// course.
     course: Option<String>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
     lang: Option<String>,
@@ -639,7 +640,8 @@ struct ExportIn {
     project: String,
     /// Absolute path of the folder for the PDFs. It must exist.
     out_dir: String,
-    /// Only these courses, by name; the name of a course in parts gives all parts, "Mittel-2" one of them. Default: every course of the course file.
+    /// Only these courses, by name; the name of a course in parts gives all parts, "Mittel-2" one of them. Default:
+    /// every course of the course file.
     #[serde(default)]
     courses: Vec<String>,
     /// These layouts by id, printed without courses. Does not go with courses or single_file.
@@ -1178,10 +1180,9 @@ impl PrintServer {
                        loops is not in courses under its own name; each of its printed variations is, \
                        named like \"Gabel A\". variation_courses lists the courses with forks or loops \
                        with course, count, count_saturated, first_codes and chosen (the codes that \
-                       print). At most 200 entries of each list come back; A course that \
-                       prints in parts is in courses as its parts, named like \"Mittel-2\", each with \
-                       base_course (the course whose rows apply) and part. more_courses, \
-                       more_variation_courses, \
+                       print). A course that prints in parts is in courses as its parts, named like \
+                       \"Mittel-2\", each with base_course (the course whose rows apply) and part. At most \
+                       200 entries of each list come back; more_courses, more_variation_courses, \
                        more_masks and more_assignments count the rest."
     )]
     async fn project_info(
@@ -1846,8 +1847,9 @@ impl PrintServer {
                        or a white-out area of the course file (whiteout-<n>); project_info lists them. \
                        Without mask the course prints without one. The name of a part, such as \
                        \"Mittel-2\", sets the row of the part, and without mask that row gets \
-                       no_mask = true, so the mask of the course does not apply to it. layout moves the course to another \
-                       layout as well. Returns the assignment and change: added, changed or unchanged."
+                       no_mask = true, so the mask of the course does not apply to it. layout moves the \
+                       course to another layout as well. Returns the assignment and change: added, \
+                       changed or unchanged."
     )]
     async fn assign_mask(
         &self,
@@ -1878,10 +1880,10 @@ impl PrintServer {
         description = "Choose the variations of a course with forks or loops that print: writes \
                        variations = [codes] on the course's [[assignments]] row, which keeps its mask. \
                        codes replace the codes the row has; an empty list takes the choice back. Each \
-                       code must be a variation of the course, and all parts of a chosen variation print; list_courses gives the count and the \
-                       first codes, and upper and lower case count. A team table under [sources] \
-                       assignments still adds its codes. layout moves the course to another layout as \
-                       well. Returns the assignment and change: added, changed or unchanged."
+                       code must be a variation of the course, and all parts of a chosen variation \
+                       print; list_courses gives the count and the first codes, and upper and lower \
+                       case count. A team table under [sources] assignments still adds its codes. \
+                       layout moves the course to another layout as well. Returns the assignment and change: added, changed or unchanged."
     )]
     async fn set_variations(
         &self,
@@ -1917,9 +1919,9 @@ impl PrintServer {
                        name in out_dir. courses also takes one variation of a course with forks or \
                        loops by its name, such as \"Gabel A\", or one part of a course, such as \
                        \"Mittel-2\". Parts that a map flip joins share one PDF: files has an entry per \
-                       part with the same path, base_course, part and page (1 or 2). variants names variations by code, \
-                       such as A or CAB: it needs exactly one entry in courses, and for this export \
-                       its codes replace those of the project file and the team table. A course \
+                       part with the same path, base_course, part and page (1 or 2). variants names \
+                       variations by code, such as A or CAB: it needs exactly one entry in courses, \
+                       and for this export its codes replace those of the project file and the team table. A course \
                        with forks or loops and no chosen variation is left out with a warning, and \
                        naming it in courses fails the call. views adds a training view for this \
                        export, as the layout's view key does (see set_layout). At most 200 files and \

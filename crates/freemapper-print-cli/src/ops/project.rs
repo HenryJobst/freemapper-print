@@ -80,7 +80,8 @@ pub struct CourseInfo {
     /// The number of the part, from 1; `None` for a whole course.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<u32>,
-    /// Its numbered controls, for a part those on its sheet: start, finish, crossing points and ends of marked routes do not count.
+    /// Its numbered controls, for a part those on its sheet: start, finish, crossing points and ends of marked
+    /// routes do not count.
     pub controls: usize,
     /// The layout it prints on.
     pub layout: String,

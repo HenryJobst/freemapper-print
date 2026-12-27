@@ -67,8 +67,8 @@ pub enum OpError {
         course: String,
         first_codes: Vec<String>,
     },
-    /// A command that draws one sheet was given the name of a course that prints in parts (usage). `parts` are the names
-    /// of all its parts, `taken` those that mean something else when a command is given them.
+    /// A command that draws one sheet was given the name of a course that prints in parts (usage). `parts` are the
+    /// names of all its parts, `taken` those that mean something else when a command is given them.
     NeedsPart {
         course: String,
         parts: Vec<String>,

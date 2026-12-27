@@ -13,8 +13,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::course::{TeamAssignments, VariationCourse, VariationError};
+use crate::course::{TeamAssignments, VariationCourse, VariationError, part_count};
 use crate::courses::CourseFile;
+use crate::parts::MAX_PARTS_PER_COURSE;
 use crate::project::Assignment;
 
 /// Most variations of one course that print in one run.
@@ -237,6 +238,17 @@ fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
     }
 }
 
+/// `code` without the number of a part, when it is `<code>-<n>` and the variation prints a part `n`.
+fn code_of_part<'a>(file: &CourseFile, course: &VariationCourse, code: &'a str) -> Option<&'a str> {
+    let whole = strip_part(code).filter(|whole| has_code(course, whole))?;
+    let number = &code[whole.len() + 1..];
+    let printed = course.expand(whole).ok()?;
+    let parts = part_count(&printed, &file.raw.controls);
+    let cut = (2..=MAX_PARTS_PER_COURSE).contains(&parts) && !file.unsplit.contains(&course.name);
+    // As the names of the parts write it, so without a zero in front.
+    (cut && (1..=parts).any(|n| n.to_string() == number)).then_some(whole)
+}
+
 /// The refusal of `code` as a variant when it is `<code>-<n>` and `<course> <code>-<n>` selects that part of the
 /// variation; `None` when that name stands for something else or for nothing.
 fn part_as_variant(
@@ -244,7 +256,7 @@ fn part_as_variant(
     course: &VariationCourse,
     code: &str,
 ) -> Option<SelectionError> {
-    let whole = strip_part(code).filter(|whole| has_code(course, whole))?;
+    let whole = code_of_part(file, course, code)?;
     let name = crate::course::variation_name(&course.name, code);
     let selection = resolve_selection(file, std::slice::from_ref(&name), &[]).ok()?;
     let selects = [(course.name.clone(), vec![whole.to_string()])];
@@ -659,6 +671,7 @@ mod tests {
             appearance: Default::default(),
             descriptions: Ok(Default::default()),
             parts: Default::default(),
+            unsplit: Default::default(),
             file: "c.ppen".into(),
             raw,
             variations,
