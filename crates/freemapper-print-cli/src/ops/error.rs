@@ -23,6 +23,13 @@ pub enum OpError {
         file: String,
         field: String,
     },
+    /// A key about the parts of a course has a wrong value or stands on the wrong row of the project file.
+    PartRow {
+        path: PathBuf,
+        file: String,
+        field: String,
+        problem: freemapper_print::project::PartRowProblem,
+    },
     /// The map file could not be read.
     ReadMap {
         path: PathBuf,
@@ -99,11 +106,16 @@ pub enum OpError {
     /// The mask id is taken (usage).
     MaskIdTaken { id: String },
     /// The course's assignment names another mask already (usage).
-    CourseHasMask { course: String, mask: String },
+    CourseHasMask {
+        course: String,
+        part: Option<u32>,
+        mask: String,
+    },
     /// The assignment of the course is written inline and cannot be changed by the program (usage). `new`: the
     /// course has no assignment yet, but the others are inline.
     AssignmentInline {
         course: String,
+        part: Option<u32>,
         mask: String,
         new: bool,
     },

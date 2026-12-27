@@ -85,16 +85,16 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
         });
     }
     // A variation has no rows of its own: its correction is the one of its course with forks or loops.
-    let settings = courses.settings_name(&course.name);
-    let layout = layout_for(&loaded.project, settings).0;
+    let key = courses.row_key(course);
+    let layout = layout_for(&loaded.project, key).0;
     let scope = match args.scope {
-        AcceptScope::Sheet => Scope::Course(settings.to_string()),
+        AcceptScope::Sheet => Scope::Course(key.course.to_string()),
         AcceptScope::Layout => Scope::Layout(layout.id.clone()),
     };
     let exists = loaded.project.numbers.iter().any(|n| {
         n.control == args.control
             && match &scope {
-                Scope::Course(c) => n.course.as_ref() == Some(c),
+                Scope::Course(_) => n.key() == Some(key),
                 Scope::Layout(l) => n.course.is_none() && n.layout.as_ref() == Some(l),
             }
     });
@@ -145,21 +145,22 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
         &courses.event,
         &loaded,
         &layout.id,
-        courses.settings_name(&course.name),
+        key,
         &Default::default(),
     )
     .into_iter()
     .find(|n| n.control == args.control)
     .and_then(|n| n.base)
     .map(freemapper_print::course::NumberPlacement::from);
-    let (scope_layout, scope_course) = match &scope {
-        Scope::Layout(l) => (Some(l.clone()), None),
-        Scope::Course(c) => (None, Some(c.clone())),
+    let (scope_layout, scope_course, part) = match &scope {
+        Scope::Layout(l) => (Some(l.clone()), None, None),
+        Scope::Course(c) => (None, Some(c.clone()), key.part),
     };
     let correction = project::NumberCorrection {
         control: args.control.clone(),
         layout: scope_layout,
         course: scope_course,
+        part,
         direction,
         gap_mm: Some(gap),
         base_seen,
@@ -209,14 +210,13 @@ fn layout_conflicts(
     let logos = LogoCache::new();
     let mut blocked = Vec::new();
     for c in &courses.event.courses {
-        let settings = courses.settings_name(&c.name);
-        let on_layout = layout_for(&loaded.project, settings).0.id == layout_id;
+        let key = courses.row_key(c);
+        let on_layout = layout_for(&loaded.project, key).0.id == layout_id;
         let visits = c.stops.iter().any(|s| s.control == correction.control);
         let own = loaded
             .project
-            .numbers
-            .iter()
-            .any(|n| n.control == correction.control && n.course.as_deref() == Some(settings));
+            .number_correction(key, &correction.control)
+            .is_some();
         if !on_layout || !visits || own {
             continue;
         }

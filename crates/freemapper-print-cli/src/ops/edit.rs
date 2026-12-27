@@ -9,7 +9,8 @@ use std::path::PathBuf;
 use freemapper_print::courses::layout_for;
 use freemapper_print::print::{Orientation, Paper};
 use freemapper_print::project::{
-    self, Assignment, ElementSpec, LayoutSpec, MapFrameSpec, NorthLines, ProjectError, ScorePoints,
+    self, Assignment, ElementSpec, LayoutSpec, MapFrameSpec, NorthLines, ProjectError, RowKey,
+    ScorePoints,
 };
 use serde::Serialize;
 
@@ -236,21 +237,16 @@ pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
             id.clone()
         }
         // The layout the course prints on now: its assignment's, else the first.
-        None => layout_for(&loaded.project, &course).0.id.clone(),
+        None => layout_for(&loaded.project, RowKey::whole(&course))
+            .0
+            .id
+            .clone(),
     };
-    // The row's variations stay: `assign` changes layout and mask only.
-    let variations = loaded
-        .project
-        .assignments
-        .iter()
-        .find(|a| a.course == course)
-        .map(|a| a.variations.clone())
-        .unwrap_or_default();
+    // The row's other keys stay: `assign` changes layout and mask only.
     let assignment = Assignment {
-        course,
         layout,
         mask: args.mask.clone(),
-        variations,
+        ..course_row(&loaded, course)
     };
     let (_, change) = project::set_assignment(&loaded.path, &assignment)
         .map_err(|source| edit_error(&loaded.path, source))?;
@@ -259,6 +255,22 @@ pub fn assign_mask(args: &AssignArgs) -> Result<AssignResult, OpError> {
         change,
         assignment,
     })
+}
+
+/// The assignment row of `course` as the project file has it, else an empty one whose `layout` the caller sets.
+fn course_row(loaded: &project::LoadedProject, course: String) -> Assignment {
+    match loaded.project.own_assignment(RowKey::whole(&course)) {
+        Some(row) => row.clone(),
+        None => Assignment {
+            course,
+            part: None,
+            layout: String::new(),
+            mask: None,
+            no_mask: false,
+            split: true,
+            variations: Vec::new(),
+        },
+    }
 }
 
 /// What `set_variations` takes.
@@ -319,11 +331,6 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
             .map(|(_, codes)| codes)
             .unwrap_or_default()
     };
-    let row = loaded
-        .project
-        .assignments
-        .iter()
-        .find(|a| a.course == course);
     let layout = match &args.layout {
         Some(id) => {
             if !loaded.project.layouts.iter().any(|l| &l.id == id) {
@@ -339,13 +346,15 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
             }
             id.clone()
         }
-        None => layout_for(&loaded.project, &course).0.id.clone(),
+        None => layout_for(&loaded.project, RowKey::whole(&course))
+            .0
+            .id
+            .clone(),
     };
     let assignment = Assignment {
-        mask: row.and_then(|a| a.mask.clone()),
-        course,
         layout,
         variations: codes,
+        ..course_row(&loaded, course)
     };
     let (_, change) = project::set_assignment(&loaded.path, &assignment)
         .map_err(|source| edit_error(&loaded.path, source))?;
@@ -406,6 +415,11 @@ mod tests {
             .map(|a| a.course.as_str())
             .collect();
         assert_eq!(rows, ["Gabel"]);
+        // `split = false` stays on the row as the variations do, and a row of a part is not the course's.
+        let file = dir.path().join(project::FILE_NAME);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let part = "[[assignments]]\ncourse = \"Gabel\"\npart = 2\nlayout = \"a4\"\n[[assignments]]\nsplit = false\n";
+        std::fs::write(&file, text.replacen("[[assignments]]\n", part, 1)).unwrap();
         // The name of the course with forks or loops works too.
         let result = assign_mask(&AssignArgs {
             project: dir.path().to_path_buf(),
@@ -415,6 +429,9 @@ mod tests {
         })
         .unwrap();
         assert_eq!(result.assignment.course, "Gabel");
+        assert_eq!(result.assignment.part, None);
+        assert_eq!(result.assignment.variations, ["A", "B"]);
+        assert!(!result.assignment.split);
     }
 
     #[test]

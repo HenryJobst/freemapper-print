@@ -331,7 +331,7 @@ fn course_stems(courses: &LoadedCourses) -> (Vec<String>, HashSet<String>) {
         .courses
         .iter()
         .map(|c| {
-            let base = courses.settings_name(&c.name);
+            let base = courses.row_key(c).course;
             match c.name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
                 // A printed variation keeps its code when the name is cut.
                 Some(code) if base != c.name => variation_file_stem(base, code, &mut taken),
@@ -370,7 +370,7 @@ pub fn single_file_path(
     out_dir.join(format!("{stem}.pdf"))
 }
 
-/// Draws `course` on the layout of its project rows ([`layout_for`], [`LoadedCourses::settings_name`]), counted by
+/// Draws `course` on the layout of its project rows ([`layout_for`], [`LoadedCourses::row_key`]), counted by
 /// [`live_pages`] while it exists.
 fn course_page<'a>(
     project: &'a LoadedProject,
@@ -379,7 +379,7 @@ fn course_page<'a>(
     course: &Course<MapCoord>,
     logos: &LogoCache,
 ) -> Result<(TrackedPage, &'a LayoutSpec, SheetReport), ExportError> {
-    let (layout, _) = layout_for(&project.project, courses.settings_name(&course.name));
+    let (layout, _) = layout_for(&project.project, courses.row_key(course));
     let (page, report) = render_course_sheet(project, map, courses, course, layout, logos)
         .map_err(|error| ExportError::CourseSheet {
             course: course.name.clone(),

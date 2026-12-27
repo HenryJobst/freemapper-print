@@ -167,7 +167,7 @@ mod tests {
             .iter()
             .find(|c| c.name == "Kurz")
             .unwrap();
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, crate::project::RowKey::whole("Kurz")).0;
         let (front, front_report) =
             render_course_sheet(&project, &map, &courses, course, layout, &LogoCache::new())
                 .unwrap();

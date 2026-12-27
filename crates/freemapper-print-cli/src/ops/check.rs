@@ -164,7 +164,7 @@ fn check_course(
         )),
         Err(error) => SheetCheck::Failed {
             course: Some(course.name.clone()),
-            layout: layout_for(&loaded.project, courses.settings_name(&course.name))
+            layout: layout_for(&loaded.project, courses.row_key(course))
                 .0
                 .id
                 .clone(),

@@ -9,7 +9,7 @@ use freemapper_print::courses::{StopName, layout_for};
 use freemapper_print::mask::Mask;
 use freemapper_print::mask_build::{self, Selection, WindowOptions};
 use freemapper_print::omap::MapDocument;
-use freemapper_print::project::{self, LayoutSpec, LoadedProject};
+use freemapper_print::project::{self, LayoutSpec, LoadedProject, RowKey};
 use serde::Serialize;
 use serde::ser::SerializeStruct;
 
@@ -168,8 +168,8 @@ pub fn window(
         per_control.insert(code, mm);
     }
     // A variation has no rows of its own: `--assign` writes the assignment of its course with forks or loops.
-    let settings = courses.settings_name(&course.name);
-    let layout = layout_for(&loaded.project, settings).0;
+    let key = courses.row_key(course);
+    let layout = layout_for(&loaded.project, key).0;
     let print_scale = layout.print_scale.unwrap_or(map.georef.scale_denominator);
     let options = WindowOptions {
         selection,
@@ -184,7 +184,7 @@ pub fn window(
         mask_build::window_id(&course.name, taken)
     })?;
     if args.assign {
-        check_assignable(&loaded, settings)?;
+        check_assignable(&loaded, key)?;
     }
     let (mask, windows) = mask_build::windows(
         &id,
@@ -241,12 +241,13 @@ pub fn window(
             .collect(),
         print_scale,
         assigned: args.assign.then(|| Assigned {
-            course: settings.to_string(),
+            course: key.course.to_string(),
             layout: layout.id.clone(),
         }),
         without_window,
     };
-    write_mask(&loaded, &mask, result.assigned.as_ref(), &comment(&result))?;
+    let assign = args.assign.then_some((key, layout.id.as_str()));
+    write_mask(&loaded, &mask, assign, &comment(&result))?;
     Ok(result)
 }
 
@@ -273,7 +274,7 @@ pub fn corridor(
             // The width follows the layout of the course; a variation's is the one of its course with forks or
             // loops, which `--assign` writes too.
             let course = super::settings_course(&courses, name)?;
-            let layout = layout_for(&loaded.project, &course).0;
+            let layout = layout_for(&loaded.project, RowKey::whole(&course)).0;
             (Some(course), layout)
         }
         None => {
@@ -293,7 +294,7 @@ pub fn corridor(
     if args.assign
         && let Some(course) = &course
     {
-        check_assignable(&loaded, course)?;
+        check_assignable(&loaded, RowKey::whole(course))?;
     }
     let polygon =
         mask_build::corridor(&points, width, k, mask_build::map_extent(&map)).map_err(|error| {
@@ -320,7 +321,11 @@ pub fn corridor(
             _ => None,
         },
     };
-    write_mask(&loaded, &mask, result.assigned.as_ref(), &comment(&result))?;
+    let assign = result
+        .assigned
+        .as_ref()
+        .map(|a| (RowKey::whole(&a.course), a.layout.as_str()));
+    write_mask(&loaded, &mask, assign, &comment(&result))?;
     Ok(result)
 }
 
@@ -357,17 +362,16 @@ fn new_mask_id(
     Ok(id.to_string())
 }
 
-/// Refuses to assign a mask to a course whose assignment names another mask.
-fn check_assignable(loaded: &LoadedProject, course: &str) -> Result<(), OpError> {
+/// Refuses to assign a mask to a course or part whose own assignment names another mask.
+fn check_assignable(loaded: &LoadedProject, key: RowKey<'_>) -> Result<(), OpError> {
     let other = loaded
         .project
-        .assignments
-        .iter()
-        .find(|a| a.course == course)
+        .own_assignment(key)
         .and_then(|a| a.mask.as_deref());
     match other {
         Some(mask) => Err(OpError::CourseHasMask {
-            course: course.to_string(),
+            course: key.course.to_string(),
+            part: key.part,
             mask: mask.to_string(),
         }),
         None => Ok(()),
@@ -378,20 +382,28 @@ fn check_assignable(loaded: &LoadedProject, course: &str) -> Result<(), OpError>
 fn write_mask(
     loaded: &LoadedProject,
     mask: &Mask,
-    assign: Option<&Assigned>,
+    assign: Option<(RowKey<'_>, &str)>,
     comment: &str,
 ) -> Result<(), OpError> {
-    let assign = assign.map(|a| (a.course.as_str(), a.layout.as_str()));
     project::append_mask(&loaded.path, mask, assign, comment).map_err(|err| {
         let path = loaded.path.clone();
         match err {
             project::ProjectError::DuplicateId { id, .. } => OpError::MaskIdTaken { id },
-            project::ProjectError::CourseHasMask { course, mask, .. } => {
-                OpError::CourseHasMask { course, mask }
-            }
+            project::ProjectError::CourseHasMask {
+                course, part, mask, ..
+            } => OpError::CourseHasMask { course, part, mask },
             project::ProjectError::AssignmentNotEditable {
-                course, mask, new, ..
-            } => OpError::AssignmentInline { course, mask, new },
+                course,
+                part,
+                mask,
+                new,
+                ..
+            } => OpError::AssignmentInline {
+                course,
+                part,
+                mask,
+                new,
+            },
             err @ project::ProjectError::Write { .. } => OpError::WriteFile {
                 path,
                 source: anyhow::Error::new(err),

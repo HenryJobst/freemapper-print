@@ -451,7 +451,12 @@ fn choose_capped(
         .collect();
     let teams = file.teams.as_ref().map(|t| team_codes(t, courses, &known));
     let rows_by_course: HashMap<&str, &Assignment> =
-        rows.iter().rev().map(|a| (a.course.as_str(), a)).collect();
+        // `variations` stands on the row of the course, never on the row of a part.
+        rows.iter()
+            .rev()
+            .filter(|a| a.part.is_none())
+            .map(|a| (a.course.as_str(), a))
+            .collect();
     let mut notes = Vec::new();
     let mut choice: Vec<Vec<String>> = courses
         .iter()
@@ -613,6 +618,9 @@ mod tests {
             course: course.into(),
             layout: "a4".into(),
             mask: None,
+            part: None,
+            no_mask: false,
+            split: true,
             variations: codes.iter().map(|c| c.to_string()).collect(),
         }
     }

@@ -54,6 +54,13 @@ error-out-is-map = --out zeigt auf die Kartendatei { $path }; einen PDF-Pfad wä
 error-print = Die Karte konnte nicht gedruckt werden
 error-load-project = Das Projekt { $path } konnte nicht geladen werden
 error-base-part-hidden = { $path }: Feld `{ $field }`: Der Kartenteil „base“ ist die Grundfläche der Sprintkarte (belaufbare Fläche) und wird immer gedruckt; „base“ aus hide_parts entfernen
+error-part-row-zero = { $path }: Feld `{ $field }`: Die Teile einer Bahn zählen ab 1
+error-part-row-twice = { $path }: Feld `{ $field }`: Teil { $part } der Bahn „{ $course }“ hat schon eine Zeile
+error-part-row-split = { $path }: Feld `{ $field }`: split gilt für die ganze Bahn und gehört in ihre Zeile ohne part
+error-part-row-variations = { $path }: Feld `{ $field }`: variations gilt für die ganze Bahn und gehört in ihre Zeile ohne part
+error-part-row-no-mask-course = { $path }: Feld `{ $field }`: no_mask braucht part. Soll die ganze Bahn ohne diese Abdeckung gedruckt werden, mask weglassen
+error-part-row-no-mask-mask = { $path }: Feld `{ $field }`: no_mask = true widerspricht mask; eines von beiden entfernen
+error-part-row-layout = { $path }: Feld `{ $field }`: part braucht course; eine Korrektur mit layout gilt für alle Blätter dieses Layouts
 error-project-exists = { $path } gibt es schon; init überschreibt die Datei nicht
 error-create-folder = Der Ordner { $path } konnte nicht angelegt werden
 error-title-control = --title darf keine Zeilenumbrüche, Tabulatoren oder anderen Steuer- oder unsichtbaren Formatzeichen enthalten
@@ -655,9 +662,21 @@ error-bad-view-code = „{ $part }“ ist kein Symbolcode wie 505 oder 501.6
 error-masks-map-scale = die Karte nennt keinen Maßstab, deshalb lassen sich Druck-mm nicht in Karten-mm umrechnen
 error-masks-id = eine Abdeckungs-ID braucht 1 bis { $max } Zeichen und keine Steuerzeichen
 error-masks-id-taken = die Projektdatei hat schon eine Abdeckung „{ $id }“. Wählen Sie mit --id eine andere ID, oder ändern Sie die Abdeckung in der Datei.
-error-masks-course-has-mask = die Bahn „{ $course }“ wird schon mit der Abdeckung „{ $mask }“ gedruckt. Ändern Sie ihre Zuordnung in der Projektdatei, wenn sie eine andere nutzen soll; das Programm ersetzt sie nicht.
-error-masks-assignment-inline = die Zuordnung der Bahn „{ $course }“ steht nicht als eigene Tabelle [[assignments]] in der Datei, deshalb kann das Programm ihr die Abdeckung nicht hinzufügen. Tragen Sie mask = "{ $id }" von Hand ein. Die Projektdatei blieb unverändert.
-error-masks-assignments-inline = die Zuordnungen stehen nicht als Tabellen [[assignments]] in der Datei, deshalb kann das Programm für die Bahn „{ $course }“ keine neue anhängen. Tragen Sie eine Zuordnung mit mask = "{ $id }" von Hand ein. Die Projektdatei blieb unverändert.
+error-masks-course-has-mask = { $part ->
+        [0] die Bahn
+       *[other] Teil { $part } der Bahn
+    } „{ $course }“ wird schon mit der Abdeckung „{ $mask }“ gedruckt. Ändern Sie { $part ->
+        [0] ihre Zuordnung in der Projektdatei, wenn sie
+       *[other] seine Zuordnung in der Projektdatei, wenn er
+    } eine andere nutzen soll; das Programm ersetzt sie nicht.
+error-masks-assignment-inline = die Zuordnung { $part ->
+        [0] der Bahn
+       *[other] von Teil { $part } der Bahn
+    } „{ $course }“ steht nicht als eigene Tabelle [[assignments]] in der Datei, deshalb kann das Programm ihr die Abdeckung nicht hinzufügen. Tragen Sie mask = "{ $id }" von Hand ein. Die Projektdatei blieb unverändert.
+error-masks-assignments-inline = die Zuordnungen stehen nicht als Tabellen [[assignments]] in der Datei, deshalb kann das Programm für { $part ->
+        [0] die Bahn
+       *[other] Teil { $part } der Bahn
+    } „{ $course }“ keine neue anhängen. Tragen Sie eine Zuordnung mit mask = "{ $id }" von Hand ein. Die Projektdatei blieb unverändert.
 error-masks-radius-for = --radius-for nimmt CODE=MM, etwa 35=20, und „{ $text }“ ist nicht so geschrieben
 error-masks-size = { $value } mm liegt außerhalb von { $min } bis { $max } mm; Radius, Breite und Abstand sind Druck-mm auf dem Blatt
 error-masks-selection = --controls nimmt Postencodes mit Kommas dazwischen (31,32,35) oder einen Bereich von Postennummern (3-6), und „{ $text }“ ist keins von beidem
@@ -740,8 +759,14 @@ error-not-editable-layout = Das Projekt { $path } wurde nicht geändert: Das Lay
 error-not-editable-elements = Das Projekt { $path } wurde nicht geändert: Die Elemente des Layouts „{ $name }“ stehen nicht als eigene Tabellen [[layouts.elements]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-shared = Das Projekt { $path } wurde nicht geändert: Die gemeinsamen Elemente stehen nicht als eigene Tabellen [[shared]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 error-not-editable-sources = Das Projekt { $path } wurde nicht geändert: [sources] steht nicht als eigene Tabelle in der Datei, deshalb kann das Programm die Bahndatei dort nicht eintragen. Tragen Sie courses von Hand ein.
-error-not-editable-assignment = Das Projekt { $path } wurde nicht geändert: Die Zuordnung der Bahn „{ $name }“ steht nicht als eigene Tabelle [[assignments]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
-error-not-editable-description-placement = Das Projekt { $path } wurde nicht geändert: Die Zeile, die die Beschreibung der Bahn „{ $name }“ platziert, steht nicht als eigene Tabelle [[description_placements]] in der Datei, etwa weil die Zeilen als Liste in eckigen Klammern stehen. Deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
+error-not-editable-assignment = Das Projekt { $path } wurde nicht geändert: Die Zuordnung { $part ->
+        [0] der Bahn
+       *[other] von Teil { $part } der Bahn
+    } „{ $name }“ steht nicht als eigene Tabelle [[assignments]] in der Datei, deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
+error-not-editable-description-placement = Das Projekt { $path } wurde nicht geändert: Die Zeile, die die Beschreibung { $part ->
+        [0] der Bahn
+       *[other] von Teil { $part } der Bahn
+    } „{ $name }“ platziert, steht nicht als eigene Tabelle [[description_placements]] in der Datei, etwa weil die Zeilen als Liste in eckigen Klammern stehen. Deshalb kann das Programm sie nicht ändern. Ändern Sie sie von Hand.
 mcp-error-corridor-assign = assign braucht eine Bahn; course muss die Bahn nennen, auf deren Blatt der Korridor gedruckt wird
 mcp-error-numbers-position = direction und gap gehören zusammen; beide angeben oder beide weglassen, dann gilt der Vorschlag von check_project
 mcp-error-descriptions-accept-alone = accept nimmt kein at, fallback, cell_mm oder columns; schicken Sie diese in einem eigenen Aufruf
@@ -792,7 +817,13 @@ agent-error-descriptions-no-row = nichts zu übernehmen: Das Projekt hat keine P
 agent-error-descriptions-no-spot = nichts zu übernehmen: Die Automatik hat für die Beschreibung der Bahn „{ $course }“ keinen freien Platz gefunden. Mit check_project sehen Sie die Hinweise.
 agent-error-masks-no-course-file = masks_window, und masks_corridor mit einer Bahn, brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 agent-error-masks-id-taken = die Projektdatei hat schon eine Abdeckung „{ $id }“. Wählen Sie eine andere id, oder ändern Sie die Abdeckung in der Datei.
-agent-error-masks-course-has-mask = die Bahn „{ $course }“ wird schon mit der Abdeckung „{ $mask }“ gedruckt. assign_mask gibt ihr eine andere; masks_window und masks_corridor ersetzen sie nicht.
+agent-error-masks-course-has-mask = { $part ->
+        [0] die Bahn
+       *[other] Teil { $part } der Bahn
+    } „{ $course }“ wird schon mit der Abdeckung „{ $mask }“ gedruckt. assign_mask gibt { $part ->
+        [0] ihr
+       *[other] ihm
+    } eine andere; masks_window und masks_corridor ersetzen sie nicht.
 agent-error-masks-radius-for = jeder Eintrag von radius_for hat die Form CODE=MM, etwa 35=20, und „{ $text }“ ist nicht so geschrieben
 agent-error-masks-selection = controls nimmt Postencodes mit Kommas dazwischen (31,32,35) oder einen Bereich von Postennummern (3-6), und „{ $text }“ ist keins von beidem
 agent-error-masks-radius-unselected = Posten { $control } bekommt kein Fenster, deshalb kann radius_for seinen Radius nicht setzen

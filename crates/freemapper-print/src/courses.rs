@@ -28,7 +28,7 @@ use crate::omap::MapCoord;
 use crate::omap::MapDocument;
 use crate::overprint::applies;
 use crate::project::{
-    CourseAppearance, LayoutSpec, LoadedProject, NumberCorrection, Project, white_out_id,
+    CourseAppearance, LayoutSpec, LoadedProject, NumberCorrection, Project, RowKey, white_out_id,
 };
 use crate::render::page::RasterImage;
 use crate::variations::{
@@ -428,17 +428,13 @@ pub fn fit_course_file(
         &refused,
         &variation_rows,
     );
-    let settings: Vec<&str> = fitted
+    let rows: Vec<RowKey<'_>> = fitted
         .event
         .courses
         .iter()
-        .map(|c| settings_name_in(&variations, &c.name))
+        .map(|c| row_key_in(&variations, c))
         .collect();
-    stale.extend(crate::numbers::changed_bases(
-        project,
-        &fitted.event,
-        &settings,
-    ));
+    stale.extend(crate::numbers::changed_bases(project, &fitted.event, &rows));
     let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
     let mut notes = fitted.event.notes.clone();
     let looks = SpecialLook::new(&fitted.event, styles);
@@ -570,18 +566,31 @@ fn not_visited(
 }
 
 impl LoadedCourses {
-    /// The course whose project rows (assignment, mask, description placement, number corrections) apply to
-    /// the event course `course`: the variation course for a printed variation, else `course` itself.
-    pub fn settings_name<'a>(&'a self, course: &'a str) -> &'a str {
-        settings_name_in(&self.variations, course)
+    /// The project rows (assignment, mask, description placement, number corrections) that apply to the event
+    /// course `course`: those of the variation course for a printed variation, else those of `course` itself. For
+    /// a part they are the part's rows of the course it was cut from, a variation's part included.
+    pub fn row_key<'a>(&'a self, course: &'a Course<MapCoord>) -> RowKey<'a> {
+        row_key_in(&self.variations, course)
     }
 }
 
-/// [`LoadedCourses::settings_name`] over `variations`. One call compares with every variation course (at most the
-/// reader's `MAX_COURSES`) and with the chosen codes of the one it matches (at most `MAX_CHOSEN_VARIATIONS`); the
-/// callers make one call per printed course, of which [`crate::variations::MAX_PRINTED_VARIATIONS`] bounds the
-/// variations.
-fn settings_name_in<'a>(variations: &'a [CourseVariations], course: &'a str) -> &'a str {
+/// [`LoadedCourses::row_key`] over `variations`.
+fn row_key_in<'a>(variations: &'a [CourseVariations], course: &'a Course<MapCoord>) -> RowKey<'a> {
+    let (uncut, part) = match &course.part {
+        Some(p) => (p.course.as_str(), Some(p.number)),
+        None => (course.name.as_str(), None),
+    };
+    RowKey {
+        course: base_course(variations, uncut),
+        part,
+    }
+}
+
+/// The variation course that the printed variation `course` belongs to, else `course`. One call compares with every
+/// variation course (at most the reader's `MAX_COURSES`) and with the chosen codes of the one it matches (at most
+/// `MAX_CHOSEN_VARIATIONS`); the callers make one call per printed course, of which
+/// [`crate::variations::MAX_PRINTED_VARIATIONS`] bounds the variations.
+fn base_course<'a>(variations: &'a [CourseVariations], course: &'a str) -> &'a str {
     variations
         .iter()
         .find(|v| {
@@ -775,17 +784,16 @@ impl LayoutNote {
     }
 }
 
-/// The layout a course prints on: the assignment's, otherwise the first layout (with the note).
+/// The layout a course or part prints on: its assignment's ([`Project::assignment`]), otherwise the first
+/// layout (with the note).
 /// Requires at least one layout in `project`; `project::load` guarantees that, and that assignments name
 /// known layouts.
 pub fn layout_for<'a>(
     project: &'a Project,
-    course_name: &str,
+    key: RowKey<'_>,
 ) -> (&'a LayoutSpec, Option<LayoutNote>) {
     let assigned = project
-        .assignments
-        .iter()
-        .find(|a| a.course == course_name)
+        .assignment(key)
         .and_then(|a| project.layouts.iter().find(|l| l.id == a.layout));
     match assigned {
         Some(l) => (l, None),
@@ -794,7 +802,7 @@ pub fn layout_for<'a>(
             (
                 first,
                 Some(LayoutNote::DefaultLayout {
-                    course: course_name.to_string(),
+                    course: key.course.to_string(),
                     layout: first.id.clone(),
                 }),
             )
@@ -889,9 +897,9 @@ impl MaskRef<'_> {
     }
 }
 
-/// The masks `course` prints with (ADR 0045, ruling R8). A printed variation takes the assignment of its
-/// variation course ([`LoadedCourses::settings_name`]); white-outs filter by the event course, whose name the
-/// variation shares with its course's specials. With a `mask` in its assignment, that one only: a
+/// The masks `course` prints with (ADR 0045, ruling R8). The assignment is that of [`LoadedCourses::row_key`];
+/// white-outs filter by [`Course::filter_name`], as every special object. With a `mask` in its assignment
+/// ([`Project::mask_id`], where `no_mask` on a part counts as none), that one only: a
 /// `[[masks]]` entry, or the named white-out (none when the course file lacks it, [`Stale::Mask`]). Otherwise
 /// every white-out whose filter names the course, read as for every special object (all courses, or the listed
 /// ones), in file order; a `[[masks]]` entry with a white-out's id (`whiteout-<n>`) stands in for it. Each entry is
@@ -901,16 +909,10 @@ impl MaskRef<'_> {
 pub fn mask_for<'a>(
     project: &'a Project,
     loaded: &LoadedCourses,
-    course: &str,
+    course: &Course<MapCoord>,
 ) -> Vec<MaskRef<'a>> {
     let own = |id: &str| project.masks.iter().find(|m| m.id == id);
-    let settings = loaded.settings_name(course);
-    let assigned = project
-        .assignments
-        .iter()
-        .find(|a| a.course == settings)
-        .and_then(|a| a.mask.as_deref());
-    if let Some(id) = assigned {
+    if let Some(id) = project.mask_id(loaded.row_key(course)) {
         return match own(id) {
             Some(m) => vec![MaskRef::Project(m)],
             None => loaded
@@ -921,10 +923,11 @@ pub fn mask_for<'a>(
                 .collect(),
         };
     }
+    let name = course.filter_name();
     loaded
         .white_outs
         .iter()
-        .filter(|w| applies(&w.courses, course))
+        .filter(|w| applies(&w.courses, &name))
         .map(|w| match own(&w.mask.id) {
             Some(m) => MaskRef::Project(m),
             None => MaskRef::WhiteOut(w.mask.clone()),
@@ -1014,7 +1017,7 @@ fn white_outs_of(event: &FittedEvent) -> Vec<WhiteOut> {
 /// The notes about masks: every `[[masks]]` entry that no assignment names and no white-out id matches, then a
 /// [`MaskNote::WhiteOutByNumber`] for each course whose assignment names a white-out, and for each course on which
 /// a `[[masks]]` entry stands in for one, in course order. A printed variation counts as its variation course
-/// (rows are looked up by [`LoadedCourses::settings_name`]), and a variation course is named once, however many
+/// (rows are looked up by [`LoadedCourses::row_key`]), and a variation course is named once, however many
 /// of its variations print.
 fn mask_notes(
     project: &Project,
@@ -1037,27 +1040,23 @@ fn mask_notes(
     let white_out = |id: &str| white_outs.iter().find(|w| w.mask.id == id);
     let mut bases_named = std::collections::HashSet::new();
     for course in &event.courses {
-        let settings = settings_name_in(variations, &course.name);
-        if settings != course.name && !bases_named.insert(settings) {
+        let key = row_key_in(variations, course);
+        if key.course != course.name && !bases_named.insert(key) {
             continue;
         }
-        let assigned = project
-            .assignments
-            .iter()
-            .find(|a| a.course == settings)
-            .and_then(|a| a.mask.as_deref());
-        let named: Vec<(&WhiteOut, bool)> = match assigned {
+        let name = course.filter_name();
+        let named: Vec<(&WhiteOut, bool)> = match project.mask_id(key) {
             Some(id) => white_out(id).map(|w| (w, false)).into_iter().collect(),
             None => white_outs
                 .iter()
-                .filter(|w| applies(&w.courses, &course.name))
+                .filter(|w| applies(&w.courses, &name))
                 .filter(|w| project.masks.iter().any(|m| m.id == w.mask.id))
                 .map(|w| (w, true))
                 .collect(),
         };
         for (w, stand_in) in named {
             notes.push(MaskNote::WhiteOutByNumber {
-                course: settings.to_string(),
+                course: key.course.to_string(),
                 id: w.mask.id.clone(),
                 centre: box_centre(&w.mask),
                 stand_in,
@@ -1170,6 +1169,7 @@ mod tests {
                 control: "32".into(),
                 layout: None,
                 course: Some("Gabel".into()),
+                part: None,
                 direction,
                 gap_mm: None,
                 base_seen: None,

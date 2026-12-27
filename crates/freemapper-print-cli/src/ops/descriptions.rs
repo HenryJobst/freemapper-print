@@ -11,7 +11,7 @@ use freemapper_print::export::course_sheet_report;
 use freemapper_print::project::ElementKind;
 use freemapper_print::project::{
     self, Anchor, AnchorTarget, Corner, DescriptionAt, DescriptionFallback, DescriptionPlacement,
-    MAX_DESCRIPTION_CELL_MM, MIN_DESCRIPTION_CELL_MM,
+    MAX_DESCRIPTION_CELL_MM, MIN_DESCRIPTION_CELL_MM, RowKey,
 };
 use freemapper_print::render::page::PaperBox;
 use freemapper_print::sheet::{
@@ -232,7 +232,7 @@ fn write_row(
     let (lp, change) =
         edit(&loaded.path, &row).map_err(|source| edit_error(&loaded.path, source))?;
     // The edit checks that the file reads back as the project with `row`.
-    debug_assert_eq!(lp.project.description_placement(&row.course), Some(&row));
+    debug_assert_eq!(lp.project.description_placement(row.key()), Some(&row));
     Ok(DescriptionSet {
         path: loaded.path.clone(),
         change,
@@ -259,10 +259,11 @@ pub fn set(args: &DescriptionArgs) -> Result<DescriptionSet, OpError> {
     }
     let mut row = loaded
         .project
-        .description_placement(&course)
+        .description_placement(RowKey::whole(&course))
         .cloned()
         .unwrap_or(DescriptionPlacement {
             course,
+            part: None,
             at: DescriptionAt::Auto,
             fallback: DescriptionFallback::default(),
             cell_mm: None,
@@ -321,12 +322,12 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
     };
     let course = sheet_course(&courses, course)?;
     // The spot is found on the sheet of `course`; the row is the one of its course with forks or loops.
-    let settings = courses.settings_name(&course.name).to_string();
+    let key = courses.row_key(course);
     let refuse = |reason| OpError::DescriptionNotAccepted {
-        course: settings.clone(),
+        course: key.course.to_string(),
         reason,
     };
-    let Some(old) = loaded.project.description_placement(&settings) else {
+    let Some(old) = loaded.project.description_placement(key) else {
         return Err(refuse(Refusal::NoRow));
     };
     if matches!(old.at, DescriptionAt::Fixed(_)) {
@@ -341,7 +342,8 @@ pub fn accept(project: &Path, course: &str, dry_run: bool) -> Result<Description
         .ok_or_else(|| refuse(Refusal::NoSpot))?;
     let anchor = page_anchor(found.rect, report.print.page_mm);
     let row = DescriptionPlacement {
-        course: settings.clone(),
+        course: key.course.to_string(),
+        part: key.part,
         at: DescriptionAt::Fixed(anchor),
         fallback: old.fallback,
         cell_mm: pinned_cell(found.cell_mm, loaded.project.print.min_cell_mm()),
@@ -387,9 +389,9 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
     for c in wanted {
         let (_, report) =
             course_sheet_report(&loaded, &map, &courses, c, &logos).map_err(OpError::Export)?;
-        let settings = courses.settings_name(&c.name);
-        let row = loaded.project.description_placement(settings);
-        let id = box_id(&loaded, layout_for(&loaded.project, settings).0);
+        let key = courses.row_key(c);
+        let row = loaded.project.description_placement(key);
+        let id = box_id(&loaded, layout_for(&loaded.project, key).0);
         lines.push(DescriptionLine {
             course: c.name.clone(),
             row: row.cloned(),
@@ -486,7 +488,10 @@ mod tests {
         assert_eq!(result.change, Change::Added);
         assert!(!result.dry_run);
         let loaded = project::load(&result.path).unwrap();
-        let row = loaded.project.description_placement("Training").unwrap();
+        let row = loaded
+            .project
+            .description_placement(RowKey::whole("Training"))
+            .unwrap();
         assert_eq!(row.at, DescriptionAt::Auto);
         assert_eq!(row.fallback, DescriptionFallback::Omit);
         assert_eq!(row.cell_mm, Some(5.0));

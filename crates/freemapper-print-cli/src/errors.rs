@@ -62,6 +62,16 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             "error-load-project",
             Some(&args!("path" => path.display().to_string())),
         )),
+        // As above: which row a key about parts belongs on is a rule of this program.
+        E::PartRow {
+            path,
+            file,
+            field,
+            problem,
+        } => anyhow!(part_row_error(texts, file, field, &problem)).context(texts.get(
+            "error-load-project",
+            Some(&args!("path" => path.display().to_string())),
+        )),
         E::ReadMap { path, source } => localized_read_error(texts, source).context(texts.get(
             "error-read-map",
             Some(&args!("path" => path.display().to_string())),
@@ -178,18 +188,31 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             UsageError(texts.get("error-masks-id-taken", Some(&args!("id" => printable(&id)))))
                 .into()
         }
-        E::CourseHasMask { course, mask } => UsageError(texts.get(
+        E::CourseHasMask { course, part, mask } => UsageError(texts.get(
             "error-masks-course-has-mask",
-            Some(&args!("course" => printable(&course), "mask" => printable(&mask))),
+            Some(&args!(
+                "course" => printable(&course),
+                "part" => part.unwrap_or(0),
+                "mask" => printable(&mask),
+            )),
         ))
         .into(),
-        E::AssignmentInline { course, mask, new } => UsageError(texts.get(
+        E::AssignmentInline {
+            course,
+            part,
+            mask,
+            new,
+        } => UsageError(texts.get(
             if new {
                 "error-masks-assignments-inline"
             } else {
                 "error-masks-assignment-inline"
             },
-            Some(&args!("course" => printable(&course), "id" => printable(&mask))),
+            Some(&args!(
+                "course" => printable(&course),
+                "part" => part.unwrap_or(0),
+                "id" => printable(&mask),
+            )),
         ))
         .into(),
         E::Serve { source } => source.context(texts.plain("error-serve")),
@@ -354,19 +377,27 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
         .into(),
         E::NotEditable { path, target } => {
             use project::EditTarget as T;
-            let (id, name) = match &target {
-                T::Layout(id) => ("error-not-editable-layout", id.as_str()),
-                T::LayoutElements(id) => ("error-not-editable-elements", id.as_str()),
-                T::SharedElements => ("error-not-editable-shared", ""),
-                T::SourcesCourses => ("error-not-editable-sources", ""),
-                T::Assignment(course) => ("error-not-editable-assignment", course.as_str()),
-                T::DescriptionPlacement(course) => {
-                    ("error-not-editable-description-placement", course.as_str())
+            let (id, name, part) = match &target {
+                T::Layout(id) => ("error-not-editable-layout", id.as_str(), None),
+                T::LayoutElements(id) => ("error-not-editable-elements", id.as_str(), None),
+                T::SharedElements => ("error-not-editable-shared", "", None),
+                T::SourcesCourses => ("error-not-editable-sources", "", None),
+                T::Assignment { course, part } => {
+                    ("error-not-editable-assignment", course.as_str(), *part)
                 }
+                T::DescriptionPlacement { course, part } => (
+                    "error-not-editable-description-placement",
+                    course.as_str(),
+                    *part,
+                ),
             };
             anyhow!(texts.get(
                 id,
-                Some(&args!("path" => path.display().to_string(), "name" => printable(name))),
+                Some(&args!(
+                    "path" => path.display().to_string(),
+                    "name" => printable(name),
+                    "part" => part.unwrap_or(0),
+                )),
             ))
         }
         E::EditProject { path, source } => anyhow::Error::new(source).context(texts.get(
@@ -655,4 +686,29 @@ pub(crate) fn chain(err: &dyn std::error::Error) -> anyhow::Error {
         source = cause.source();
     }
     anyhow::Error::msg(text)
+}
+
+/// The sentence for a key about the parts of a course that the project file has wrong.
+fn part_row_error(
+    texts: &Texts,
+    file: String,
+    field: String,
+    problem: &project::PartRowProblem,
+) -> String {
+    use project::PartRowProblem as P;
+    let mut args = args!("path" => file, "field" => field);
+    let id = match problem {
+        P::Zero => "error-part-row-zero",
+        P::Twice { course, part } => {
+            args.set("course", printable(course));
+            args.set("part", *part);
+            "error-part-row-twice"
+        }
+        P::SplitOnPart => "error-part-row-split",
+        P::VariationsOnPart => "error-part-row-variations",
+        P::NoMaskOnCourse => "error-part-row-no-mask-course",
+        P::NoMaskWithMask => "error-part-row-no-mask-mask",
+        P::PartWithLayout => "error-part-row-layout",
+    };
+    texts.get(id, Some(&args))
 }

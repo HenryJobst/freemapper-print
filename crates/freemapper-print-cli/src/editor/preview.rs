@@ -9,7 +9,9 @@ use std::path::Path;
 
 use freemapper_print::courses::layout_for;
 use freemapper_print::export::ExportError;
-use freemapper_print::project::{DescriptionPlacement, ElementKind, LayoutSpec, LoadedProject};
+use freemapper_print::project::{
+    DescriptionPlacement, ElementKind, LayoutSpec, LoadedProject, RowKey,
+};
 use freemapper_print::render::page::{MapClip, PaperBox, RenderedPage};
 use freemapper_print::render::svg::{SvgError, SvgView, write_svg};
 use freemapper_print::sheet::{
@@ -120,7 +122,7 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
         (None, Some(_)) => None,
         (None, None) => first_course(),
     };
-    let (page, report, shown_layout, shown_course, settings) = match course {
+    let (page, report, shown_layout, shown_course, key) = match course {
         Some(name) => {
             let courses = courses.as_ref().ok_or_else(|| OpError::UnknownCourse {
                 name: name.to_owned(),
@@ -141,10 +143,10 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                         .collect(),
                 })?;
             // A printed variation takes the rows of its variation course.
-            let settings = courses.settings_name(name);
+            let key = courses.row_key(found);
             let chosen = match layout {
                 Some(id) => find_layout(id)?,
-                None => layout_for(&loaded.project, settings).0,
+                None => layout_for(&loaded.project, key).0,
             };
             let (page, report) = render_course_sheet(&loaded, &map, courses, found, chosen, &logos)
                 .map_err(|error| {
@@ -153,7 +155,7 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                         error,
                     })
                 })?;
-            (page, report, chosen, Some(name), Some(settings))
+            (page, report, chosen, Some(name), Some(key))
         }
         None => {
             let chosen = match layout {
@@ -176,7 +178,7 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
         report,
         shown_layout,
         shown_course,
-        settings,
+        key,
     ))
 }
 
@@ -187,7 +189,7 @@ fn finish(
     report: SheetReport,
     layout: &LayoutSpec,
     course: Option<&str>,
-    settings: Option<&str>,
+    key: Option<RowKey<'_>>,
 ) -> Drawn {
     let mut kinds: Vec<(String, &'static str)> = layout_elements(loaded, layout)
         .map(|e| (e.id.clone(), kind_name(e.kind)))
@@ -218,10 +220,10 @@ fn finish(
         sheet,
         kinds,
         description_id,
-        description_row: settings
-            .and_then(|c| loaded.project.description_placement(c))
+        description_row: key
+            .and_then(|k| loaded.project.description_placement(k))
             .cloned(),
-        course_layout: settings.map(|c| layout_for(&loaded.project, c).0.id.clone()),
+        course_layout: key.map(|k| layout_for(&loaded.project, k).0.id.clone()),
         min_cell_mm: loaded.project.print.min_cell_mm(),
     }
 }

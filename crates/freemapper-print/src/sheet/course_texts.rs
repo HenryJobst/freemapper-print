@@ -85,7 +85,7 @@ impl CourseTextValues {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default()
         };
-        let base = courses.settings_name(&course.name);
+        let base = courses.row_key(course).course;
         let sources = &project.project.sources;
         CourseTextValues {
             event_title: one_line(&courses.event.source.event_name),

@@ -9,7 +9,7 @@ use freemapper_print::courses::{fit_course_file, read_course_file};
 use freemapper_print::omap::MapDocument;
 use freemapper_print::output;
 use freemapper_print::print::Paper;
-use freemapper_print::project::{self, KeyComment, LayoutSpec, LoadedProject, SheetLang};
+use freemapper_print::project::{self, KeyComment, LayoutSpec, LoadedProject, RowKey, SheetLang};
 use freemapper_print::scale::{MapKind, infer_kind, read_sidecar};
 use freemapper_print::sheet::LogoCache;
 use freemapper_print::variations::VariantRequest;
@@ -293,8 +293,11 @@ pub fn init(
                 .0;
             new.assignments.push(project::Assignment {
                 course: name.clone(),
+                part: None,
                 layout: layout.id.clone(),
                 mask: None,
+                no_mask: false,
+                split: true,
                 variations: Vec::new(),
             });
         }
@@ -654,12 +657,7 @@ pub fn update(
     // Courses that need a layout of their own scale: (course, scale).
     let mut needing: Vec<(String, u32)> = Vec::new();
     for (name, scale) in &plan.courses {
-        match loaded
-            .project
-            .assignments
-            .iter()
-            .find(|a| &a.course == name)
-        {
+        match loaded.project.own_assignment(RowKey::whole(name)) {
             Some(assignment) => {
                 present += 1;
                 if let Some(layout) = loaded
@@ -772,8 +770,11 @@ pub fn update(
         .iter()
         .map(|added| project::Assignment {
             course: added.course.clone(),
+            part: None,
             layout: added.layout.clone(),
             mask: None,
+            no_mask: false,
+            split: true,
             variations: Vec::new(),
         })
         .collect();
@@ -877,7 +878,7 @@ fn write_additions(
                 .project
                 .assignments
                 .iter()
-                .any(|a| a.course == assignment.course && a != assignment)
+                .any(|a| a.key() == assignment.key() && a != assignment)
             {
                 return Err(changed());
             }
@@ -1463,8 +1464,11 @@ mod tests {
     fn assignment(course: &str, layout: &str) -> project::Assignment {
         project::Assignment {
             course: course.into(),
+            part: None,
             layout: layout.into(),
             mask: None,
+            no_mask: false,
+            split: true,
             variations: Vec::new(),
         }
     }

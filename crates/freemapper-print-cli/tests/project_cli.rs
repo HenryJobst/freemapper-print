@@ -457,6 +457,66 @@ fn hiding_the_base_part_is_refused_in_both_languages() {
 }
 
 #[test]
+fn a_wrong_row_of_a_part_is_refused_in_both_languages() {
+    let ws = Workspace::new(LUEBECK);
+    let part = "[[assignments]]\ncourse = \"X\"\npart = 2\nlayout = \"a\"\n";
+    let number = "[[numbers]]\ncontrol = \"31\"\nlayout = \"a\"\npart = 2\ndirection = 1.0\n";
+    for (rows, field, en, de) in [
+        (
+            part.replace("= 2", "= 0"),
+            "assignments[0].part",
+            "count from 1",
+            "zählen ab 1",
+        ),
+        (
+            format!("{part}{part}"),
+            "assignments[1].part",
+            "part 2 of course \"X\" has a row already",
+            "Teil 2 der Bahn „X“ hat schon eine Zeile",
+        ),
+        (
+            format!("{part}split = false\n"),
+            "assignments[0].split",
+            "split is for the whole course",
+            "split gilt für die ganze Bahn",
+        ),
+        (
+            format!("{part}variations = [\"A\"]\n"),
+            "assignments[0].variations",
+            "variations is for the whole course",
+            "variations gilt für die ganze Bahn",
+        ),
+        (
+            part.replace("part = 2", "no_mask = true"),
+            "assignments[0].no_mask",
+            "no_mask needs part",
+            "no_mask braucht part",
+        ),
+        (
+            format!("{part}no_mask = true\nmask = \"whiteout-1\"\n"),
+            "assignments[0].no_mask",
+            "contradicts mask",
+            "widerspricht mask",
+        ),
+        (
+            number.to_string(),
+            "numbers[0].part",
+            "part needs course",
+            "part braucht course",
+        ),
+    ] {
+        let path = ws.write_project("sprint", "", &format!("[[layouts]]\nid = \"a\"\n{rows}"));
+        for (lang, words) in [("en", en), ("de", de)] {
+            let o = run(lang, &["check", path.to_str().unwrap()]);
+            let err = stderr(&o);
+            assert_eq!(o.status.code(), Some(1), "{err}");
+            assert!(err.contains(&format!("`{field}`")), "{lang}: {err}");
+            assert!(err.contains(words), "{lang}: {err}");
+        }
+    }
+}
+
+#[test]
 fn check_fails_on_a_broken_project() {
     let ws = Workspace::new(LUEBECK);
     let path = ws.write_project("sprint", "", "[[layouts]]\nid = \"a\"\npaperr = \"A4\"\n");
@@ -2687,7 +2747,10 @@ fn descriptions_set_list_and_accept() {
     );
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     let loaded = project::load(&file).unwrap();
-    let row = loaded.project.description_placement("Training").unwrap();
+    let row = loaded
+        .project
+        .description_placement(project::RowKey::whole("Training"))
+        .unwrap();
     assert_eq!(row.fallback, project::DescriptionFallback::Back);
     let auto = stdout(&run("en", &["descriptions", p]));
     assert!(

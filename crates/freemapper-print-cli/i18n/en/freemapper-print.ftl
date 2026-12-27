@@ -54,6 +54,13 @@ error-out-is-map = --out points at the map file { $path }; choose a PDF path so 
 error-print = could not print the map
 error-load-project = could not load the project { $path }
 error-base-part-hidden = { $path }: field `{ $field }`: the map part "base" is the base area of a sprint map (walkable area) and is always printed; remove "base" from hide_parts
+error-part-row-zero = { $path }: field `{ $field }`: the parts of a course count from 1
+error-part-row-twice = { $path }: field `{ $field }`: part { $part } of course "{ $course }" has a row already
+error-part-row-split = { $path }: field `{ $field }`: split is for the whole course; write it in the course's row without part
+error-part-row-variations = { $path }: field `{ $field }`: variations is for the whole course; write it in the course's row without part
+error-part-row-no-mask-course = { $path }: field `{ $field }`: no_mask needs part; to print the whole course without this mask, leave out mask
+error-part-row-no-mask-mask = { $path }: field `{ $field }`: no_mask = true contradicts mask; remove one of the two
+error-part-row-layout = { $path }: field `{ $field }`: part needs course; a correction with layout is for every sheet on that layout
 error-project-exists = { $path } exists already; init does not overwrite it
 error-create-folder = could not create the folder { $path }
 error-title-control = --title must not contain line breaks, tabs or other control or invisible formatting characters
@@ -656,9 +663,18 @@ error-bad-view-code = "{ $part }" is no symbol code such as 505 or 501.6
 error-masks-map-scale = the map states no scale, so print mm cannot be turned into map mm
 error-masks-id = a mask id needs 1 to { $max } characters and no control characters
 error-masks-id-taken = the project file has a mask "{ $id }" already. Choose another id with --id, or change the mask in the file.
-error-masks-course-has-mask = course "{ $course }" prints with the mask "{ $mask }" already. Change its assignment in the project file to use another one; the program does not replace it.
-error-masks-assignment-inline = the assignment of course "{ $course }" is not written as a table [[assignments]] of its own, so the program cannot add the mask to it. Add mask = "{ $id }" to it by hand. The project file was left unchanged.
-error-masks-assignments-inline = the assignments are not written as tables [[assignments]] in the file, so the program cannot add one for course "{ $course }". Add an assignment with mask = "{ $id }" by hand. The project file was left unchanged.
+error-masks-course-has-mask = { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $course }" prints with the mask "{ $mask }" already. Change its assignment in the project file to use another one; the program does not replace it.
+error-masks-assignment-inline = the assignment of { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $course }" is not written as a table [[assignments]] of its own, so the program cannot add the mask to it. Add mask = "{ $id }" to it by hand. The project file was left unchanged.
+error-masks-assignments-inline = the assignments are not written as tables [[assignments]] in the file, so the program cannot add one for { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $course }". Add an assignment with mask = "{ $id }" by hand. The project file was left unchanged.
 error-masks-radius-for = --radius-for takes CODE=MM, such as 35=20, and "{ $text }" is not written that way
 error-masks-size = { $value } mm is outside { $min } to { $max } mm; radius, width and gap are print mm on the sheet
 error-masks-selection = --controls takes control codes separated by commas (31,32,35) or a range of control numbers (3-6), and "{ $text }" is neither
@@ -741,8 +757,14 @@ error-not-editable-layout = the project { $path } was not changed: layout "{ $na
 error-not-editable-elements = the project { $path } was not changed: the elements of layout "{ $name }" are not written as tables [[layouts.elements]] of their own, so the program cannot change them. Change them by hand.
 error-not-editable-shared = the project { $path } was not changed: the shared elements are not written as tables [[shared]] of their own, so the program cannot change them. Change them by hand.
 error-not-editable-sources = the project { $path } was not changed: [sources] is not written as a table of its own, so the program cannot add the course file there. Add courses by hand.
-error-not-editable-assignment = the project { $path } was not changed: the assignment of course "{ $name }" is not written as a table [[assignments]] of its own, so the program cannot change it. Change it by hand.
-error-not-editable-description-placement = the project { $path } was not changed: the placement row of course "{ $name }" is not written as a table [[description_placements]] of its own (the rows may be a list in square brackets), so the program cannot change it. Change it by hand.
+error-not-editable-assignment = the project { $path } was not changed: the assignment of { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $name }" is not written as a table [[assignments]] of its own, so the program cannot change it. Change it by hand.
+error-not-editable-description-placement = the project { $path } was not changed: the placement row of { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $name }" is not written as a table [[description_placements]] of its own (the rows may be a list in square brackets), so the program cannot change it. Change it by hand.
 mcp-error-corridor-assign = assign needs a course; give the course whose sheet prints the corridor
 mcp-error-numbers-position = direction and gap go together; give both, or leave both out to take the proposal of check_project
 mcp-error-descriptions-accept-alone = accept takes no at, fallback, cell_mm or columns; send those in a call of their own
@@ -793,7 +815,10 @@ agent-error-descriptions-no-row = nothing to accept: the project has no placemen
 agent-error-descriptions-no-spot = nothing to accept: the automatic found no free spot for the description of course "{ $course }". Call check_project to see the notes.
 agent-error-masks-no-course-file = masks_window, and masks_corridor with a course, need a course file, and the project names none under [sources] courses
 agent-error-masks-id-taken = the project file has a mask "{ $id }" already. Choose another id, or change the mask in the file.
-agent-error-masks-course-has-mask = course "{ $course }" prints with the mask "{ $mask }" already. assign_mask gives it another one; masks_window and masks_corridor do not replace it.
+agent-error-masks-course-has-mask = { $part ->
+        [0] course
+       *[other] part { $part } of course
+    } "{ $course }" prints with the mask "{ $mask }" already. assign_mask gives it another one; masks_window and masks_corridor do not replace it.
 agent-error-masks-radius-for = each entry of radius_for is CODE=MM, such as 35=20, and "{ $text }" is not written that way
 agent-error-masks-selection = controls takes control codes separated by commas (31,32,35) or a range of control numbers (3-6), and "{ $text }" is neither
 agent-error-masks-radius-unselected = control { $control } gets no window, so radius_for cannot set its radius

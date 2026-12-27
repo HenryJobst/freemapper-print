@@ -136,11 +136,8 @@ pub fn info(args: &InfoArgs) -> Result<ProjectInfo, OpError> {
             .map(|c| CourseInfo {
                 name: c.name.clone(),
                 controls: control_count(c, &courses.event),
-                layout: layout_for(project, courses.settings_name(&c.name))
-                    .0
-                    .id
-                    .clone(),
-                masks: mask_for(project, courses, &c.name)
+                layout: layout_for(project, courses.row_key(c)).0.id.clone(),
+                masks: mask_for(project, courses, c)
                     .iter()
                     .map(|m| match m {
                         MaskRef::Project(m) => m.id.clone(),

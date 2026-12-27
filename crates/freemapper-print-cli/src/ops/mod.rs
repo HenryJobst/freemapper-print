@@ -63,6 +63,16 @@ pub fn load_project(arg: &Path) -> Result<LoadedProject, OpError> {
         freemapper_print::project::ProjectError::BasePartHidden { file, field } => {
             OpError::BasePartHidden { path, file, field }
         }
+        freemapper_print::project::ProjectError::PartRow {
+            file,
+            field,
+            problem,
+        } => OpError::PartRow {
+            path,
+            file,
+            field,
+            problem,
+        },
         other => OpError::LoadProject {
             path,
             source: anyhow::Error::new(other),
@@ -184,7 +194,7 @@ pub fn settings_course(courses: &LoadedCourses, name: &str) -> Result<String, Op
     if courses.variations.iter().any(|v| v.course == name) {
         return Ok(name.to_string());
     }
-    event_course(courses, name).map(|c| courses.settings_name(&c.name).to_string())
+    event_course(courses, name).map(|c| courses.row_key(c).course.to_string())
 }
 
 /// The page size, scales and factors of a printed page: what the first line about a sheet names.

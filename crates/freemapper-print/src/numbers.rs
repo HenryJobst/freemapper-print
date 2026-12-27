@@ -22,7 +22,7 @@ use crate::overprint::{
 use crate::placement::{
     self, GapRange, Legs, OUTSIDE, Obstacle, ObstacleShape, Placement, Rect, Score, Target, Tier,
 };
-use crate::project::LoadedProject;
+use crate::project::{LoadedProject, RowKey};
 use crate::render::bounds::shape_bounds;
 use crate::render::page::{PaperBox, Pt, RenderedPage, Shape, SymbolClass};
 use crate::rules::{PlacementWeights, RuleSet};
@@ -128,14 +128,14 @@ fn r_outer(sizes: &DrawnSizes, factor: f64) -> f64 {
 
 /// The numbers of `course` printed with the layout `layout_id`, with their positions resolved on levels 2 to 4
 /// (spec §5.7); level 1 numbers keep [`automatic_start`] until [`place_on_sheet`]. Sheet corrections are those of
-/// `settings`, the course whose project rows apply ([`crate::courses::LoadedCourses::settings_name`]): the
-/// variation course for a printed variation, else the course itself.
+/// `key`, the project rows that apply to the course ([`crate::courses::LoadedCourses::row_key`]); a correction for a
+/// part wins over one for its course.
 pub fn resolve(
     course: &Course<MapCoord>,
     event: &FittedEvent,
     project: &LoadedProject,
     layout_id: &str,
-    settings: &str,
+    key: RowKey<'_>,
     appearance: &Appearance,
 ) -> Vec<ResolvedNumber> {
     let sizes = appearance.sizes(&project.rules, project.project.map.kind);
@@ -159,9 +159,7 @@ pub fn resolve(
             let layout = corrections.iter().find(|n| {
                 &n.control == code && n.course.is_none() && n.layout.as_deref() == Some(layout_id)
             });
-            let sheet = corrections
-                .iter()
-                .find(|n| &n.control == code && n.course.as_deref() == Some(settings));
+            let sheet = project.project.number_correction(key, code);
             for (n, l) in [(layout, Level::Layout), (sheet, Level::Sheet)] {
                 if let Some(n) = n {
                     placement = Placement {
@@ -187,38 +185,41 @@ pub fn resolve(
 /// ([`base_changed`]) any placement the course file now gives its control in the courses it applies to: its own
 /// course, or every course printed with its layout ([`layout_for`]). A layout correction stands over several
 /// courses whose file positions may differ, and `base_seen` holds only the one it was made against; so one
-/// course still matching counts as unchanged. One entry per correction. `settings` holds, for each course of
-/// `event` in order, the course whose project rows apply to it
-/// ([`crate::courses::LoadedCourses::settings_name`]), so that a correction of a variation course stands over its
-/// printed variations.
+/// course still matching counts as unchanged. One entry per correction. `rows` holds, for each course of
+/// `event` in order, the project rows that apply to it ([`crate::courses::LoadedCourses::row_key`]), so that a
+/// correction of a variation course stands over its printed variations. A correction for a part stands over the whole
+/// course as well when that prints uncut.
 ///
 /// Both sides are measured from the symbols of the standard, so that a changed setting of the course file does not
 /// count as a moved number.
 pub fn changed_bases(
     project: &LoadedProject,
     event: &FittedEvent,
-    settings: &[&str],
+    rows: &[RowKey<'_>],
 ) -> Vec<Stale> {
-    debug_assert_eq!(settings.len(), event.courses.len());
+    debug_assert_eq!(rows.len(), event.courses.len());
     let sizes = Appearance::default().sizes(&project.rules, project.project.map.kind);
     let mut out = Vec::new();
     for n in &project.project.numbers {
         let Some(seen) = &n.base_seen else { continue };
-        let applies = |name: &str| match (&n.course, &n.layout) {
-            (Some(course), _) => name == course,
-            (None, Some(layout)) => &layout_for(&project.project, name).0.id == layout,
+        let applies = |key: RowKey<'_>| match (n.key(), &n.layout) {
+            (Some(own), _) => {
+                own.course == key.course
+                    && (own.part.is_none() || key.part.is_none() || own.part == key.part)
+            }
+            (None, Some(layout)) => &layout_for(&project.project, key).0.id == layout,
             (None, None) => false,
         };
         let mut applied = event
             .courses
             .iter()
-            .zip(settings)
-            .filter(|(_, name)| applies(name));
-        let unchanged = applied.any(|(c, name)| {
+            .zip(rows)
+            .filter(|(_, key)| applies(**key));
+        let unchanged = applied.any(|(c, key)| {
             labels_styled(
                 c,
                 event,
-                layout_for(&project.project, name)
+                layout_for(&project.project, *key)
                     .0
                     .score_points
                     .label_style(),

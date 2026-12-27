@@ -19,7 +19,8 @@ use crate::omap::{MapCoord, MapDocument};
 use crate::overprint::{SpecialLooks, applies, control_count, on_map, overprint_with_course_look};
 use crate::print::Orientation;
 use crate::project::{
-    Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec, LoadedProject,
+    Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec,
+    LoadedProject, RowKey,
 };
 use crate::render::page::{MapClip, PaperBox, Pt, RenderedPage};
 use crate::scale::geometry_factor;
@@ -67,16 +68,16 @@ impl<'a> DescriptionSource<'a> {
         course: &'a Course<MapCoord>,
         values: &CourseValues,
     ) -> Self {
-        let settings = courses.settings_name(&course.name);
+        let key = courses.row_key(course);
         DescriptionSource {
             course,
             event: &courses.event,
             header: description_header(project, course, values),
             descriptions: &courses.descriptions,
-            plan: box_plan(project, layout, course, settings, courses),
+            plan: box_plan(project, layout, course, key, courses),
             row_columns: project
                 .project
-                .description_placement(settings)
+                .description_placement(key)
                 .and_then(|row| row.columns),
         }
     }
@@ -111,19 +112,19 @@ pub enum BoxPlan {
     },
 }
 
-/// The plan for the description box of `course` on `layout`, by the row of `settings`, the course whose project
-/// rows apply ([`LoadedCourses::settings_name`]). A row's size is its `cell_mm`, else that of the layout's first
+/// The plan for the description box of `course` on `layout`, by the row of `key`, the project rows
+/// that apply to it ([`LoadedCourses::row_key`]). A row's size is its `cell_mm`, else that of the layout's first
 /// `control_descriptions` element, else the rule profile's. A course from IOF XML or without any descriptions keeps
 /// [`BoxPlan::Element`]: its row is ignored and the sheet notes why it has no box, as before.
 pub(super) fn box_plan(
     project: &LoadedProject,
     layout: &LayoutSpec,
     course: &Course<MapCoord>,
-    settings: &str,
+    key: RowKey<'_>,
     courses: &LoadedCourses,
 ) -> BoxPlan {
     let event = &courses.event;
-    let Some(row) = project.project.description_placement(settings) else {
+    let Some(row) = project.project.description_placement(key) else {
         return BoxPlan::Element;
     };
     if event.source.format == SourceFormat::IofXml
@@ -253,7 +254,7 @@ pub fn render_course_sheet(
 ) -> Result<(RenderedPage, SheetReport), SheetError> {
     let event = &courses.event;
     // A printed variation takes the rows of its variation course.
-    let settings = courses.settings_name(&course.name);
+    let key = courses.row_key(course);
     let lang = project.project.event.lang;
     let values = CourseValues::new(
         &course.name,
@@ -295,14 +296,7 @@ pub fn render_course_sheet(
     let placed = place_on_sheet(
         course,
         event,
-        resolve(
-            course,
-            event,
-            project,
-            &layout.id,
-            settings,
-            &courses.appearance,
-        ),
+        resolve(course, event, project, &layout.id, key, &courses.appearance),
         &page,
         to_page,
         &rects,
@@ -352,7 +346,7 @@ pub fn render_course_sheet(
     // Each mask of the course clips the map on its own (ADR 0045, ruling R8): page x of a map point in mm, as
     // `to_page` places a course coordinate.
     let map_to_page = move |p: Pt| map_to_page_mm(page_mm, centre_mm, gf, p);
-    let masks = mask_for(&project.project, courses, &course.name);
+    let masks = mask_for(&project.project, courses, course);
     page.map_clips = masks
         .iter()
         .take(MAX_APPLIED_MASKS)
@@ -526,7 +520,7 @@ pub fn render_course_sheet(
     // A box element that could not draw has noted why already; a row draws a box without an element, so a row
     // for a course without descriptions says that instead of the missing element.
     if source.plan == BoxPlan::Element && description_element(project, layout).is_none() {
-        let row = project.project.description_placement(settings).is_some();
+        let row = project.project.description_placement(key).is_some();
         notes.push(SheetNote::NoDescriptionBox {
             course: course.name.clone(),
             reason: if event.source.format == SourceFormat::IofXml {
@@ -538,20 +532,20 @@ pub fn render_course_sheet(
             },
         });
     }
-    // The note is about the assignment row of `settings`, so of the variations of a course with forks or loops only
+    // The note is about the assignment row of `key`, so of the variations of a course with forks or loops only
     // the first chosen one says it; the others would repeat the same line.
     let first_of_its_course = courses
         .variations
         .iter()
-        .find(|v| v.course == settings)
+        .find(|v| v.course == key.course)
         .and_then(|v| v.chosen.first())
-        .is_none_or(|code| crate::course::variation_name(settings, code) == course.name);
-    if let (default, Some(_)) = layout_for(&project.project, settings)
+        .is_none_or(|code| crate::course::variation_name(key.course, code) == course.name);
+    if let (default, Some(_)) = layout_for(&project.project, key)
         && default.id == layout.id
         && first_of_its_course
     {
         notes.push(SheetNote::DefaultLayout {
-            course: settings.to_string(),
+            course: key.course.to_string(),
             layout: layout.id.clone(),
         });
     }
@@ -1363,7 +1357,7 @@ pub(crate) mod tests {
 
     fn sheet(body: &str, name: &str) -> (RenderedPage, SheetReport, LoadedCourses) {
         let (_dir, project, map, courses) = course_project(body);
-        let layout = layout_for(&project.project, name).0;
+        let layout = layout_for(&project.project, RowKey::whole(name)).0;
         let (page, report) = render_course_sheet(
             &project,
             &map,
@@ -1464,7 +1458,7 @@ pub(crate) mod tests {
             (1_200_000, 900_000),
         );
         based.parts.insert(0, part);
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let draw = |m: &MapDocument| {
             render_course_sheet(
                 &project,
@@ -1822,7 +1816,7 @@ pub(crate) mod tests {
     ) -> (RenderedPage, SheetReport) {
         let (_dir, project, map, mut courses) = course_project(body);
         change(&mut courses);
-        let layout = layout_for(&project.project, name).0;
+        let layout = layout_for(&project.project, RowKey::whole(name)).0;
         render_course_sheet(
             &project,
             &map,
@@ -2153,7 +2147,7 @@ pub(crate) mod tests {
             },
         ]);
         let course = course(&courses, "K");
-        let layout = layout_for(&project.project, "K").0;
+        let layout = layout_for(&project.project, RowKey::whole("K")).0;
         let (page, report) =
             render_course_sheet(&project, &map, &courses, course, layout, &LogoCache::new())
                 .unwrap();
@@ -2441,7 +2435,7 @@ pub(crate) mod tests {
             (1_200_000, 900_000),
         );
         based.parts.insert(0, part);
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let (page, report) = render_course_sheet(
             &project,
             &based,
@@ -2527,9 +2521,14 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(list.len(), 2);
         assert!(list.iter().all(|w| w.radius_mm == 8.5), "{list:?}");
-        let project =
-            crate::project::append_mask(&project.path, &mask, Some(("Kurz", "a4")), "").unwrap();
-        let layout = layout_for(&project.project, "Kurz").0;
+        let project = crate::project::append_mask(
+            &project.path,
+            &mask,
+            Some((RowKey::whole("Kurz"), "a4")),
+            "",
+        )
+        .unwrap();
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let (page, report) = render_course_sheet(
             &project,
             &map,
@@ -2603,7 +2602,7 @@ pub(crate) mod tests {
                 courses: crate::course::CourseFilter::All,
             });
         }
-        let layout = layout_for(&project.project, "Kurz").0;
+        let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
         let (page, report) = render_course_sheet(
             &project,
             &map,
@@ -2655,7 +2654,7 @@ pub(crate) mod tests {
                     courses: crate::course::CourseFilter::All,
                 });
             }
-            let layout = layout_for(&project.project, "Kurz").0;
+            let layout = layout_for(&project.project, RowKey::whole("Kurz")).0;
             let (page, report) = render_course_sheet(
                 &project,
                 &map,
@@ -3130,7 +3129,13 @@ pub(crate) mod tests {
             courses: crate::course::CourseFilter::All,
             id: None,
         });
-        let assigned = mask_for(&project.project, &courses, "Kurz");
+        let kurz = courses
+            .event
+            .courses
+            .iter()
+            .find(|c| c.name == "Kurz")
+            .unwrap();
+        let assigned = mask_for(&project.project, &courses, kurz);
         let masks: Vec<Applied<'_>> = assigned
             .iter()
             .map(|m| Applied {
@@ -3195,7 +3200,7 @@ pub(crate) mod tests {
             .iter()
             .find(|c| c.name == "Fenster")
             .unwrap();
-        let (layout, _) = crate::courses::layout_for(&loaded.project, &course.name);
+        let (layout, _) = crate::courses::layout_for(&loaded.project, RowKey::whole(&course.name));
         let (page, report) = render_course_sheet(
             &loaded,
             &map,

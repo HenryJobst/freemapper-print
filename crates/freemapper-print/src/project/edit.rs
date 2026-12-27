@@ -227,7 +227,7 @@ pub fn set_element(
     finish(path, &file, &old, edits, &expected, not_editable).map(|lp| (lp, change))
 }
 
-/// Sets the assignment of `assignment.course` to `assignment`: its layout and mask. A course without an assignment
+/// Sets the assignment of `assignment`'s course, or of its part, to `assignment`. One without a row of its own
 /// gets a new `[[assignments]]` table. Returns the project as it reads back and what changed.
 pub fn set_assignment(
     path: &Path,
@@ -254,7 +254,7 @@ fn plan_assignment(
         .project
         .assignments
         .iter()
-        .position(|a| a.course == assignment.course);
+        .position(|a| a.key() == assignment.key());
     if at.is_some_and(|i| before.project.assignments[i] == *assignment) {
         return Ok(None);
     }
@@ -266,7 +266,10 @@ fn plan_assignment(
     check(&file, before, &expected)?;
     let not_editable = || ProjectError::NotEditable {
         file: file.clone(),
-        target: EditTarget::Assignment(assignment.course.clone()),
+        target: EditTarget::Assignment {
+            course: assignment.course.clone(),
+            part: assignment.part,
+        },
     };
     let doc = Doc::new(text_of(old).ok_or_else(not_editable)?);
     let assignments = doc.arrays(&["assignments"], 0..doc.lines.len());
@@ -440,8 +443,9 @@ pub fn check_additions(path: &Path, additions: &Additions<'_>) -> Result<(), Pro
     Ok(())
 }
 
-/// Sets the placement row of `row.course` to `row`: its position, fallback and start size. A course without a row
-/// gets a new `[[description_placements]]` table. Returns the project as it reads back and what changed.
+/// Sets the placement row of `row`'s course, or of its part, to `row`: its position, fallback and start size. One
+/// without a row of its own gets a new `[[description_placements]]` table. Returns the project as it reads back and
+/// what changed.
 pub fn set_description_placement(
     path: &Path,
     row: &DescriptionPlacement,
@@ -466,7 +470,7 @@ fn description_placement(
     let file = path.display().to_string();
     let (old, before) = read(path)?;
     let rows = &before.project.description_placements;
-    let at = rows.iter().position(|d| d.course == row.course);
+    let at = rows.iter().position(|d| d.key() == row.key());
     if at.is_some_and(|i| rows[i] == *row) {
         return Ok((before, Change::Unchanged));
     }
@@ -478,7 +482,10 @@ fn description_placement(
     check(&file, &before, &expected)?;
     let not_editable = || ProjectError::NotEditable {
         file: file.clone(),
-        target: EditTarget::DescriptionPlacement(row.course.clone()),
+        target: EditTarget::DescriptionPlacement {
+            course: row.course.clone(),
+            part: row.part,
+        },
     };
     let doc = Doc::new(text_of(&old).ok_or_else(not_editable)?);
     let tables = doc.arrays(&["description_placements"], 0..doc.lines.len());
@@ -782,14 +789,20 @@ fn element_keys(e: &ElementSpec) -> Result<Keys, ProjectError> {
 fn assignment_keys(a: &Assignment) -> Result<Keys, ProjectError> {
     let Assignment {
         course,
+        part,
         layout,
         mask,
+        no_mask,
+        split,
         variations,
     } = a;
     Ok(vec![
         ("course", Some(value(course)?)),
+        ("part", part.map(|v| value(&v)).transpose()?),
         ("layout", Some(value(layout)?)),
         ("mask", mask.as_ref().map(value).transpose()?),
+        ("no_mask", no_mask.then(|| value(no_mask)).transpose()?),
+        ("split", (!split).then(|| value(split)).transpose()?),
         (
             "variations",
             (!variations.is_empty())
@@ -802,6 +815,7 @@ fn assignment_keys(a: &Assignment) -> Result<Keys, ProjectError> {
 fn placement_keys(d: &DescriptionPlacement) -> Result<Keys, ProjectError> {
     let DescriptionPlacement {
         course,
+        part,
         at,
         fallback,
         cell_mm,
@@ -809,6 +823,7 @@ fn placement_keys(d: &DescriptionPlacement) -> Result<Keys, ProjectError> {
     } = d;
     Ok(vec![
         ("course", Some(value(course)?)),
+        ("part", part.map(|v| value(&v)).transpose()?),
         ("at", Some(value(at)?)),
         (
             "fallback",
@@ -1462,6 +1477,9 @@ layout = "a4"
             course: "A".into(),
             layout: "a4".into(),
             mask: Some("whiteout-1".into()),
+            no_mask: false,
+            split: true,
+            part: None,
             variations: Vec::new(),
         };
         let (_, change) = set_assignment(&path, &with_mask).unwrap();
@@ -1471,6 +1489,9 @@ layout = "a4"
             course: "B".into(),
             layout: "a4".into(),
             mask: None,
+            no_mask: false,
+            split: true,
+            part: None,
             variations: Vec::new(),
         };
         let (lp, change) = set_assignment(&path, &b).unwrap();
@@ -1518,6 +1539,9 @@ layout = "a4"
             course: "A".into(),
             layout: "a4".into(),
             mask: Some("whiteout-1".into()),
+            no_mask: false,
+            split: true,
+            part: None,
             variations: vec!["B".into(), "A".into()],
         };
         let (lp, change) = set_assignment(&path, &a).unwrap();
@@ -1550,6 +1574,7 @@ layout = "a4"
     fn placement(course: &str) -> DescriptionPlacement {
         DescriptionPlacement {
             course: course.into(),
+            part: None,
             at: DescriptionAt::Auto,
             fallback: DescriptionFallback::Omit,
             cell_mm: None,
@@ -1746,7 +1771,7 @@ layout = "a4"
                     matches!(
                         &err,
                         ProjectError::NotEditable {
-                            target: EditTarget::DescriptionPlacement(c),
+                            target: EditTarget::DescriptionPlacement { course: c, part: None },
                             ..
                         } if *c == row.course
                     ),
@@ -1771,6 +1796,9 @@ layout = "a4"
             course: "A".into(),
             layout: "a4".into(),
             mask: None,
+            no_mask: false,
+            split: true,
+            part: None,
             variations: Vec::new(),
         };
         set_assignment(&path, &a).unwrap();
@@ -1932,6 +1960,9 @@ layout = "a4"
             course: "A".into(),
             layout: "a4".into(),
             mask: Some("whiteout-1".into()),
+            no_mask: false,
+            split: true,
+            part: None,
             variations: Vec::new(),
         };
         set_assignment(&path, &a).unwrap();
@@ -2085,6 +2116,9 @@ layout = "a4"
             course: course.into(),
             layout: layout.into(),
             mask: None,
+            no_mask: false,
+            split: true,
+            part: None,
             variations: Vec::new(),
         }
     }
@@ -2128,7 +2162,7 @@ layout = "a4"
             matches!(
                 err,
                 ProjectError::NotEditable {
-                    target: EditTarget::Assignment(_),
+                    target: EditTarget::Assignment { .. },
                     ..
                 }
             ),
