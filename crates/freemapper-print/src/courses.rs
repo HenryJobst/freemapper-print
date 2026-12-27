@@ -624,11 +624,15 @@ impl LoadedCourses {
     pub fn sheet_rows(&self, course: &Course<MapCoord>) -> SheetRows {
         let key = self.row_key(course);
         let named = self.course(&course.name);
-        // The rows of a whole course count for the parts of another one of its name too.
+        // A variation has the rows of its course, so two of them with the same rows are sheets of one course. The rows
+        // of a whole course count for the parts of another one of its name too.
+        let is_variation = |c: &Course<MapCoord>| self.row_key(c).course != uncut_name(c);
         let also_mine = |c: &Course<MapCoord>| {
+            let other = self.row_key(c);
             !std::ptr::eq(c, course)
-                && uncut_name(c) == uncut_name(course)
-                && (key.part.is_none() || self.row_key(c).part == key.part)
+                && other.course == key.course
+                && (key.part.is_none() || other.part == key.part)
+                && !(is_variation(c) && is_variation(course))
         };
         SheetRows {
             course: key.course.to_string(),
@@ -654,6 +658,8 @@ pub struct SheetRows {
     /// the sheet of an earlier course of the same name.
     pub taken: bool,
     /// Another course of the same name prints a sheet that these rows apply to as well, so a change of them changes both.
+    /// The name is the one in the course file: a plain course `Gabel` shares its rows with the variation `Gabel A` of a
+    /// course `Gabel` with forks. The variations of one course do not count as courses of one name.
     pub shared: bool,
 }
 

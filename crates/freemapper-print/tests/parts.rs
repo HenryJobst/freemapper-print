@@ -2177,6 +2177,54 @@ fn the_second_course_of_one_name_is_not_reached_by_it() {
     assert!(!p.courses.sheet_rows(p.part("Wende", 1)).shared);
 }
 
+/// A course with forks prints as `<course> <code>`, and its rows still have the name of the course.
+#[test]
+fn a_plain_course_shares_the_rows_of_a_forked_one_of_its_name() {
+    let shared = |p: &Printed| -> Vec<(String, bool)> {
+        let courses = p.courses.event.courses.iter();
+        courses
+            .map(|c| (c, p.courses.sheet_rows(c)))
+            .filter(|(_, rows)| rows.course == "Gabel")
+            .map(|(c, rows)| (c.name.clone(), rows.shared))
+            .collect()
+    };
+    let expect = |sheets: &[(&str, bool)]| -> Vec<(String, bool)> {
+        sheets.iter().map(|(n, s)| (n.to_string(), *s)).collect()
+    };
+    // Two variations are one course, whole or in parts.
+    let whole = GABEL.to_string() + "split = false\n";
+    let sheets = [("Gabel A", false), ("Gabel B", false)];
+    assert_eq!(shared(&printed(&fixture(), &whole)), expect(&sheets));
+    let parts = ["Gabel A-1", "Gabel A-2", "Gabel B-1", "Gabel B-2"].map(|n| (n, false));
+    assert_eq!(shared(&printed(&fixture(), GABEL)), expect(&parts));
+
+    // `Wechsel-2` prints whole. With its new name its row is that of the variations too, and the other way round.
+    let namesake = renamed("Wechsel-2", "Gabel");
+    let mut found = shared(&printed(&namesake, &whole));
+    found.sort();
+    let sheets = [("Gabel", true), ("Gabel A", true), ("Gabel B", true)];
+    assert_eq!(found, expect(&sheets));
+    // The row of a part does not reach the course that prints whole, whose own row counts for the parts.
+    let mut found = shared(&printed(&namesake, GABEL));
+    found.sort();
+    let mut sheets = vec![("Gabel", true)];
+    sheets.extend(parts);
+    assert_eq!(found, expect(&sheets));
+
+    // Both print in parts: they share the parts that both have.
+    let p = printed(&renamed("Dreifach", "Gabel"), GABEL);
+    let of_part = |n: u32| {
+        let courses = p.courses.event.courses.iter();
+        let of = courses.map(|c| p.courses.sheet_rows(c));
+        let of = of.filter(|rows| rows.course == "Gabel" && rows.part == Some(n));
+        of.map(|rows| rows.shared).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        [1, 2, 3].map(of_part),
+        [vec![true; 3], vec![true; 3], vec![false]]
+    );
+}
+
 #[test]
 fn a_correction_says_what_it_applies_to() {
     let (course, part) = ("Wende".to_string(), 2);
