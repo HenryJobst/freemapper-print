@@ -130,10 +130,10 @@ project folder or the file `freemapper-print.toml` in it.
 
 | Tool | Like | Required | Optional | Result |
 |---|---|---|---|---|
-| `project_info` | | `project` | | title, map kind and scale, map and course file, layouts with their elements, courses with layout and masks, the masks and the assignments; `variation_courses` lists the courses with forks or loops (chapter 8) |
-| `check_project` | `check` | `project` | | the notes of each sheet with `kind`, `severity` (`info`, `warning`, `error`), `course` and `message`; `needs_attention` is true when `check` would end with exit code 1. A course with a `[[description_placements]]` row also gets `description`: the box as `rect_mm` (`x`, `y`, `width`, `height` in mm from the top left of the page), `cell_mm`, `auto` and `fallback` (true when `warn` placed the box). `variations` lists the courses with forks or loops with `course`, `count`, `count_saturated`, `first_codes` and `chosen` |
-| `list_courses` | | `project` | | the courses that print with number of controls, layout and masks, printed variations included; `variation_courses` lists each course with forks or loops with `course`, `count` (number of variations), `count_saturated`, `first_codes` (at most ten) and `chosen` (the codes that print) |
-| `list_descriptions` | `descriptions` | `project` | `course` | per course its `row` from `[[description_placements]]` (`null` when the layout's element places the box), `placed` (the box as `check_project` reports it under `description`, or `null`) and the notes about the box; `messages` holds the lines `descriptions` prints |
+| `project_info` | | `project` | | title, map kind and scale, map and course file, layouts with their elements, courses with layout and masks, the masks and the assignments; `variation_courses` lists the courses with forks or loops (chapter 8). A course that prints in parts comes as its parts, each with `base_course` and `part` |
+| `check_project` | `check` | `project` | | the notes of each sheet with `kind`, `severity` (`info`, `warning`, `error`), `course` and `message`; `needs_attention` is true when `check` would end with exit code 1. A course with a `[[description_placements]]` row also gets `description`: the box as `rect_mm` (`x`, `y`, `width`, `height` in mm from the top left of the page), `cell_mm`, `auto` and `fallback` (true when `warn` placed the box). `variations` lists the courses with forks or loops with `course`, `count`, `count_saturated`, `first_codes` and `chosen`. The sheet of a part has `base_course` and `part` |
+| `list_courses` | | `project` | | the courses that print with number of controls, layout and masks, printed variations included; `variation_courses` lists each course with forks or loops with `course`, `count` (number of variations), `count_saturated`, `first_codes` (at most ten) and `chosen` (the codes that print). A course that prints in parts comes as its parts, each with `base_course`, `part` and as `controls` the number of controls on its own sheet. The control where the map is exchanged counts on both sheets |
+| `list_descriptions` | `descriptions` | `project` | `course` | per course or part its `row` from `[[description_placements]]` (`null` when the layout's element places the box), `placed` (the box as `check_project` reports it under `description`, or `null`) and the notes about the box; `messages` holds the lines `descriptions` prints |
 | `init_project` | `init` | `folder`, `map` | `title`, `kind`, `courses` | the layouts written, where the map kind came from, and the messages of `init` |
 | `update_project` | `init --update` | `project` | `courses`, `dry_run` | the layouts and assignments added (with `dry_run`: that would be), the courses already present, the stale entries and the messages of `init --update` |
 | `masks_window` | `masks window` | `project`, `course` | `controls`, `radius`, `radius_for`, `gap`, `no_start`, `no_finish`, `id`, `assign` | the mask id, the windows and the messages |
@@ -145,7 +145,7 @@ project folder or the file `freemapper-print.toml` in it.
 | `assign_mask` | | `project`, `course` | `mask`, `layout` | the assignment and `change` |
 | `set_variations` | | `project`, `course` | `codes`, `layout` | writes `variations` on the assignment of a course with forks or loops (chapter 8); the assignment and `change` |
 | `set_description_placement` | `descriptions set`, `descriptions accept` | `project`, `course` | `at`, `fallback`, `cell_mm`, `columns`, `accept`, `dry_run` | the row as the file now holds it (or would hold it, with `dry_run`), `change` and the message |
-| `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | the PDFs written with their size, the notes of the sheets and the reminder to print at actual size |
+| `export_project` | `export` | `project`, `out_dir` | `courses`, `layouts`, `single_file`, `views`, `variants` | the PDFs written with their size, the notes of the sheets and the reminder to print at actual size. The two parts on one sheet of paper are two entries with the same `path` and `page` 1 or 2 |
 | `check_update` | `update --check` | | | whether a newer version exists, with the version numbers and the release notes |
 | `install_update` | `update --yes` | | `confirm` | Installs only with `confirm` set to `true`; without it the tool returns an error. Installs the newest release and says that the running server keeps the old version until it is restarted |
 
@@ -159,8 +159,13 @@ defaults for them. `null` for `print_scale` prints at the map scale again, and f
 map frame again. Only `set_element` changes the elements of a layout. It replaces the element with the same id as
 a whole; without `layout` the element is shared by all layouts (`[[shared]]`). A logo names its `file` by absolute
 path, and the project file stores it relative to itself. `assign_mask` sets the mask of a course even when it has
-one already; without `mask` the course prints without one. `masks_window` and `masks_corridor` with `assign`
+one already; without `mask` the course prints without one. For a part without `mask` it writes `no_mask = true`, so that
+the part does not take the mask of its course. `masks_window` and `masks_corridor` with `assign`
 replace no mask.
+
+Every `course` also takes the name of a part, such as `Wende-2` or `Gabel A-2`. The exception is `set_variations`,
+because variations are chosen for a whole course. `masks_window`, `numbers_accept` and `set_description_placement` with
+`accept` need one part of a course that prints in parts (chapter 8, "Map exchanges and map flips").
 
 `set_description_placement` writes the row of one course under `[[description_placements]]` (chapter 8). `at` is
 `"auto"`, an anchor `{ "to": "page", "corner": "top_right", "offset_mm": [5, 5] }`, or the text that `--at` takes,
@@ -249,13 +254,15 @@ The session ran with a build after version 0.8.0 that already keeps the gap betw
 
 Each event has a folder with a project file, `freemapper-print.toml`. It names the event, the map, the layouts
 and the sheet elements. Without a course file the program prints the map with title, logos and scale check bar.
-With one, it prints a sheet for every course, with the course overprint (chapter 8).
+With one, it prints a sheet for every course, with the course overprint, and several for a course with map exchanges
+(chapter 8).
 
 The work takes three commands:
 
 1. `init` creates the project file.
 2. You edit the file in a text editor and run `check` until the sheets look as they should.
-3. `export` writes one PDF per layout, or one per course when the project has a course file.
+3. `export` writes one PDF per layout, or one per course when the project has a course file. A course with map
+   exchanges gets several (chapter 8).
 
 The example [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.en.md)
 shows the whole way with every command and its output.
@@ -387,7 +394,10 @@ print_scale = 4000
 | | `min_cell_mm` | the smallest cell of the description box that the automatic placement may use, 4 to 7 mm. Default: 4. See "Placing the description per course" in chapter 8. |
 | `[[shared]]` | | one shared sheet element; the section may appear many times |
 | `[[layouts]]` | | one layout; at least one, any number |
-| `[[description_placements]]` | | where the control description of one course goes; at most one per course (chapter 8) |
+| `[[assignments]]` | | the layout and mask of one course, or of one part of it; at most one per course and part (chapter 8) |
+| `[[numbers]]` | | a correction of a control number, for a layout, a course or a part of a course (chapter 8) |
+| `[[masks]]` | | a mask (chapter 11) |
+| `[[description_placements]]` | | where the control description of one course, or of one part of it, goes; at most one per course and part (chapter 8) |
 
 ### Checking: `check`
 
@@ -460,11 +470,12 @@ and may change, so a program reads the other fields.
 | `needs_attention` | `true` when a note is not Info or a sheet could not be drawn. The exit code is 1 then. |
 | `course_file` | The notes about the course file as a whole, a list of notes; `null` without a course file. |
 | `map_file` | The import notes about the map file, a list of notes. Only for an OCAD file that has such notes; otherwise left out, so the document of an `.omap` project does not change. A note with severity `warning` sets `needs_attention`. |
-| `courses` | One sheet per course. |
+| `courses` | One sheet per course, or per part of a course with map exchanges. |
 | `layouts` | Each layout once as a sheet without a course, as `export --layout` writes it. With a course file the courses are drawn on their layouts as well, in `courses`. |
 | `variations` | The courses with forks or loops, each with `course`, `count` (the number of variations), `count_saturated`, `first_codes` (at most ten) and `chosen` (the codes that print, in the order chosen). An empty list without such courses. `count_saturated` is `true` when there are more variations than a 64-bit number holds; `count` is then 18446744073709551615, which a JavaScript reader cannot hold exactly. `variation_courses` of `project_info` and `list_courses` has the same fields. |
 
-A sheet has `outcome` (`drawn`, or `failed` when it could not be drawn), `course` (`null` for a layout), `layout`,
+A sheet has `outcome` (`drawn`, or `failed` when it could not be drawn), `course` (`null` for a layout), `base_course` and
+`part` (only for a part of a course, see below), `layout`,
 `paper` and `print` (both left out when `failed`; `paper` is also left out when the layout sets its own `page_mm`, because a nominal paper would name the wrong size), `needs_attention`, `description` (only for a course with a
 `[[description_placements]]` row) and `notes`. `print` has `page_mm` (an array `[width, height]` in mm, the real size of the page in the orientation printed), `print_scale`,
 `geometry_factor` and `symbol_factor`. `description` has `rect_mm` (`x`, `y`, `width`, `height` in mm from the top
@@ -486,9 +497,21 @@ left of the page), `cell_mm`, `auto` and `fallback`. A note has `kind` (a stable
 `paper` and `print`, and `course` unless it is a layout without a course. The single file of `--single-file` has
 `pages` instead: its pages may use several layouts, so it names none.
 
+A part of a course (chapter 8, "Map exchanges and map flips") has its printed name in `course`, for example `Wende-2`.
+Two more fields say what it belongs to, on a sheet in `courses` and on a file in `files`:
+
+| Field | Meaning |
+|---|---|
+| `base_course` | The course whose rows in the project file apply: `Wende` for `Wende-2`, `Gabel` for `Gabel A-2`. |
+| `part` | The number of the part, from 1. |
+| `page` | Only on a file: 1 for the front and 2 for the back when two parts share one PDF. Both entries then have the same `path` and `bytes`, so add up the sizes per `path`. |
+
+A course that prints whole has none of the three. A note on the sheet of a part has the printed name of the part in
+`course`. A note in `course_file` about the parts of a course has the name of the whole course.
+
 Notes of a sheet that has no course carry `course: null`, so in a project without a course file all notes do. The texts of `message` and `reminder` use the wording of the command line, with its switches (`--out-dir`, say), not the wording of the MCP tools.
 
-The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from an OCAD file (`map_file` in `check`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (chapter 10, "Notes about OCAD files"). Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Notes about the appearance settings of the course file: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Notes about the texts of the control description: `description_texts_unread` (warning), `description_text_language` (info). Notes about placeholders in texts from Purple Pen: `course_text_placeholder_unknown` (warning), `course_text_value_unknown` and `course_text_relay` (info). Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
+The `kind` of a note is one of these names. Notes from the print: `non_standard_scale`, `overflow`, `skipped_objects`, `unknown_type_objects`, `truncated_objects`, `page_limit`, `dropped_pattern_objects`, `substituted_fonts`, `missing_glyphs`. Notes from the sheet: `element_outside_page`, `element_overlaps_map`, `larger_than_a3`, `missing_scale_or_contour`, `footer_overlaps_map`, `footer_outside_page`, `footer_covers_element`, `missing_scale_check_bar`, `map_cropped`, `map_cropped_to_course`, `north_lines_added`, `north_lines_without_symbol`, `copyright_truncated`, `copyright_line_cut`, `logo_skipped`, `logo_simplified`, `unknown_placeholder`, `unknown_part`, `credit_line_moved`, `course_outside_frame`, `default_layout`, `element_covers_course`, `no_description_box`, `description_below_standard`, `description_below_minimum`, `description_omitted`, `description_on_back_page`, `description_covers_element`, `description_covers_number`, `unknown_description_symbol`, `overprint_cut`, `masks_capped`, `overprint_in_masked_area`, `control_in_masked_area`, `mask_covers_nothing`, `white_outs_cover_nothing`, `element_covers_window`, `mask_leaves_no_window`, `mask_check_limited`, `course_value_unknown`, `course_placeholder_not_filled`, `number_conflict`, `number_gap_out_of_range`, `number_search_limited`, and `sheet_failed` for a sheet that could not be drawn. Notes from an OCAD file (`map_file` in `check`): `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut`, `ocd_forest_symbols`, `ocd_template_ignored`, `ocd_hidden_ignored`, `ocd_sheet_objects_ignored` (chapter 10, "Notes about OCAD files"). Notes from the course file: `course_unknown_element`, `course_forked`, `course_alternative_controls`, `course_notes_truncated`, `course_white_out`, `course_no_descriptions`, `course_variations`. Notes about the appearance settings of the course file: `course_appearance`, `course_appearance_unused`, `course_appearance_range`, `course_appearance_unread`. Notes about the texts of the control description: `description_texts_unread` (warning), `description_text_language` (info). Notes about placeholders in texts from Purple Pen: `course_text_placeholder_unknown` (warning), `course_text_value_unknown` and `course_text_relay` (info). Notes about courses with forks or loops: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_assignments_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `variation_team_rows_unmatched`, `variation_too_many_in_all` (chapter 8, "Forks and loops"). Notes about the parts of a course: `course_parts` (info), `parts_too_many`, `part_flip_page_differs`, `part_flip_third_side`, `part_back_taken`, `part_mask_uncovers` (chapter 8, "Map exchanges and map flips"). Notes about the course fit: `fit_y_up_detected`, `fit_orientation_assumed`, `fit_axis_against_format`, `fit_scale_unchecked`, `fit_georef_checked`, `fit_georef_skipped`, `fit_georef_check_off`, `fit_placed_by_georef`. Notes about leftovers in the project file: `stale_assignment`, `stale_correction`, `stale_changed_base`, `stale_mask`, `stale_variation_row`, `stale_variations`, `stale_part_row`. Notes about masks: `mask_unused`, `white_out_by_number`. A new version may add kinds, so a program treats a name it does not know as a note of unknown meaning and shows the `message`.
 
 Three kinds mean that a course is left out of the print: `course_variations` (a course with forks or loops and no variation chosen), `course_variations_unreadable` (forks or loops the program cannot read) and `course_alternative_controls` (alternative controls at one stop). They come as notes with severity `warning` and the name of the course in `course`. With a course file they are in `course_file` of `check` and in `notes` of `export`; the course has no sheet in `courses`, and no file in `files`. A chosen variation prints as a course of its own named `<course> <code>`, with a sheet in `courses` and a file in `files`. `course_forked` only informs: the variants of a fork in IOF XML each print as a sheet of their own.
 
@@ -804,7 +827,7 @@ says so. The credit line is drawn after everything else on the sheet, so no elem
 
 A course sheet is a layout with the course drawn on the map in purple. The project file links to the file from
 your course-setting program, and `check` and `export` do the rest: one sheet per course, with control numbers and,
-for Purple Pen files, the control descriptions. The example
+for Purple Pen files, the control descriptions. A course with map exchanges gets a sheet for each of its parts. The example
 [examples/rummelsburg-competition-courses](../../examples/rummelsburg-competition-courses/README.en.md) goes through
 all of it with every command and its output. [examples/gleisdreieck-training](../../examples/gleisdreieck-training/README.en.md)
 is a smaller one, a club training with two courses.
@@ -831,6 +854,8 @@ Not everything in a file is printed yet:
   is left out, and `check` says how to choose (see "Forks and loops" below).
 - A course with alternative controls at one stop is left out. `check` says which.
 - An element the program does not know is skipped, with a note.
+- The print areas set in Purple Pen, for a course or for one part of it, are not read. The sheet centres on the course or
+  part; `map_frame.centre_map_mm` of the layout moves it.
 
 Special objects from Purple Pen look on the sheet as they do there. Lines, rectangles, ellipses and texts have the
 colour, width and line kind of the file, and texts are bold, italic and as large as in the file. The font is always
@@ -843,13 +868,13 @@ In text objects from Purple Pen the program fills in the placeholders for each s
 | Placeholder | Becomes |
 |---|---|
 | `$(EventTitle)` | event title from the course file |
-| `$(CourseName)` | course name, for a variation without its code |
+| `$(CourseName)` | course name, for a variation without its code and for a part without its number |
 | `$(Variation)` | code of the variation, else empty |
-| `$(CourseLength)` | length in km as in the control description, without the unit |
+| `$(CourseLength)` | length in km as in the control description, without the unit; on a part that of the whole course |
 | `$(CourseClimb)` | climb in metres, rounded to 5 m, without the unit |
 | `$(ClassList)` | secondary title of the course |
 | `$(PrintScale)` | scale the sheet prints at, for example `1:4000` |
-| `$(CoursePart)` | empty, because a sheet always shows the whole course |
+| `$(CoursePart)` | number of the part, from 1; empty on a sheet that shows the whole course |
 | `$(FileName)`, `$(MapFileName)` | file names of the course file and of the printed map |
 | `$(RelayTeam)`, `$(RelayLeg)` | `--` and `-`, because there is one sheet per variation and not one per team |
 
@@ -914,6 +939,9 @@ The project file keeps only what the course file does not know. Two kinds of ent
 - `[[numbers]]` corrects the position of a control number, either for a layout or for one course (see "Number
   positions" below). It names the control by its code.
 
+On both, `part = 2` next to `course` makes the entry count for part 2 of a course with map exchanges only (see "Map
+exchanges and map flips" below).
+
 When the course file changes, these entries can name something that no longer exists, for example a renamed course
 or a deleted control. The program does not drop them. It reports each one with a note and keeps it in the project
 file, so a renamed course does not cost you its settings. The other courses load as usual. Fix the name in the
@@ -976,10 +1004,11 @@ bad file never produces a sheet. The exit code is 1.
 
 *The sheet of course "A" (2.4 km, eight controls) at 1:4000 with overprint, numbers, title block and description box. The course was made with freemapper-courseplan 0.14.1. Map: Remo Madella, MOO Challenge Berlin 2025.*
 
-With a course file, `export` writes one PDF per course instead of one per layout (see "Export" below). A course
+With a course file, `export` writes one PDF per course, or several for a course with map exchanges, instead of one per
+layout (see "Export" below). A course
 sheet is the layout the course is assigned to, with these changes:
 
-- The map frame centres on the course, unless the layout sets `map_frame.centre_map_mm`. The program centres on
+- The map frame centres on the course, or on the part the sheet shows, unless the layout sets `map_frame.centre_map_mm`. The program centres on
   the controls and bends and widens the frame for a special object only if the object still fits. Course sheets are
   usually cut from a larger map, so set `map_frame.crop = true`, as `init --courses` does. A map larger than the
   frame is expected on a course sheet and is only an Info line. A control that lies outside the frame or across its
@@ -1002,7 +1031,8 @@ sheet is the layout the course is assigned to, with these changes:
   kilometres, without unit), `{climb_m}` (the climb in metres, without unit) and `{controls}` (the number of
   controls). A placeholder stays empty, with an Info line, if the file has no value for the course or if the sheet
   has no course. For example `"{event} · Course {course}"` names the course in the title block.
-  `init --courses` writes `{event} · {course}`.
+  `init --courses` writes `{event} · {course}`. On the sheet of a part, `{course}` is the name with the number of the
+  part (`Wende-2`), and the other three have the values of the whole course.
 - If the course's assignment names a mask, or the course has white-out areas from Purple Pen, the map is missing
   in the masked area. The overprint and the sheet elements stay (chapter 11).
 
@@ -1092,6 +1122,7 @@ at = { to = "map_frame", corner = "top_right", offset_mm = [5.0, 5.0] }
 | Key | Meaning |
 |---|---|
 | `course` | the course, named as in the course file. One row per course; a second row is an error. |
+| `part` | optional: the row counts only for this part of a course with map exchanges, from 1. One row per part. |
 | `at` | `"auto"` (default) or an anchor as for elements (chapter 7): `to` (`page` or `map_frame`), `corner` and `offset_mm`. |
 | `fallback` | what `auto` does when no spot is free: `warn` (default), `omit` or `back`. A fixed `at` ignores it. |
 | `cell_mm` | the cell size to start from, 4 to 10 mm. Without it the element's `cell_mm` applies, else the 6 mm of the rule profile. |
@@ -1138,7 +1169,8 @@ choice. A row's `cell_mm` below `min_cell_mm` is an error that names both keys.
   same size: the sheet, then a white page with the box at the top left (inside the layout's `margin_mm`) and the
   credit line. When the margin is too narrow for the credit line below it, the line sits inside the margin and the
   box stays above it, with smaller cells if need be. With `export --single-file` the back page follows the course's sheet. `check` says so as Info. Print
-  the PDF double-sided if the description belongs on the back of the map.
+  the PDF double-sided if the description belongs on the back of the map. Where the back already holds another part of the
+  course (after a map flip), `back` acts like `warn`, and `check` says so.
 
 **A fixed position** (`at` with an anchor) is your decision. The box keeps its size and never falls back. If it
 reaches past the page edge, the sheet leaves it out, as for the element. If it covers the course or another element,
@@ -1166,7 +1198,7 @@ These lines come from a copy of the example `rummelsburg-competition-courses` af
 (the commands change the project file, so try them on a copy). Both boxes have the 6 mm cells of the rule profile
 and are 48.3 mm wide.
 
-`--course` limits it to one course. The position is the top left corner of the box, in mm from the top left of the
+`--course` limits it to one course, with all its parts if it prints in parts, or to one part. The position is the top left corner of the box, in mm from the top left of the
 page, to 0.001 mm. A box that `warn` put down says so in its line. A project folder named `list`, `set` or `accept`
 needs `./` in front (`descriptions ./set`), or the command takes it for the subcommand.
 
@@ -1193,14 +1225,16 @@ written.
 ### Number positions
 
 Where a control number sits matters on a crowded sprint map, and several people may want to decide. The program
-looks at four levels, and the more specific one wins:
+looks at five levels, and the more specific one wins:
 
 1. Automatic placement. It applies only to a numbered control for which the course file gives no position.
 2. The course file. Purple Pen stores the position per course, relative to the control. For a `.ppen`, the
    program converts the offset at the course's print scale and with Purple Pen's setting for scaling course
    objects ("Scale sizes of items"). For IOF XML, it takes `MapTextPosition`.
 3. A correction for the layout: a `[[numbers]]` table with `layout`.
-4. A correction for the sheet of one course: a `[[numbers]]` table with `course`.
+4. A correction for one course: a `[[numbers]]` table with `course`. For a course with map exchanges it counts on the
+   sheet of every part that shows the control.
+5. A correction for one part of a course: a `[[numbers]]` table with `course` and `part`.
 
 A correction names the control, a direction in degrees (0 is east, counter-clockwise) and optionally a gap:
 
@@ -1249,7 +1283,8 @@ To take a proposal:
 freemapper-print numbers accept citysprint --course A --control 49 --sheet
 ```
 
-`--sheet` makes the correction for this course's sheet (level 4). `--layout-wide` makes it for every course that
+`--sheet` makes the correction for this course's sheet (level 4), or for the sheet of a part when `--course` names one
+(level 5). `--layout-wide` makes it for every course that
 prints on the course's layout (level 3). Exactly one of the two is needed. Without `--direction` and `--gap`, the
 command takes the proposal from `check`. With both, it writes your values. If `check` has no proposal because the
 number has no conflict, the command stops and asks for the two values.
@@ -1276,14 +1311,17 @@ freemapper-print export citysprint --layout a4-4000
 ```
 
 With a course file, `export` writes one PDF per course into the folder `out`, named after the course: `A.pdf`.
+A course with map exchanges gives several PDFs, and the two sides of a map flip share one (see "Map exchanges and map
+flips" below).
 Characters that a file name cannot hold become `-`. Names that differ only in case get " (2)".
 
 - `--course <NAME>` exports only the named course. It can be repeated. A name the file does not have is an error
   that lists the courses it does have, with exit code 2. For a course with forks or loops it exports the chosen
-  variations, and `--course "<NAME> <CODE>"` exports one variation.
+  variations, and `--course "<NAME> <CODE>"` exports one variation. For a course that prints in parts it exports all
+  parts, and `--course "<NAME>-<N>"` exports part N.
 - `--variant <CODE>` exports only these variations of the one course that `--course` names (see "Forks and loops"
   below).
-- `--single-file` writes all courses into one PDF, one page per course, each on the paper of its layout. The file
+- `--single-file` writes all courses into one PDF, one page per course or part, each on the paper of its layout. The file
   is named after the event title with " - all courses" ("- alle Bahnen" on German sheets). It cannot be combined
   with `--layout`. A course whose description goes on a back page takes two pages there, as in its own PDF.
 - `--layout <ID>` exports a layout as before, without any course, the map alone with title and scale check bar.
@@ -1416,6 +1454,127 @@ The notes about courses with forks or loops, with their `kind` for `--json` and 
 | `variation_control_not_visited` | info | A number correction of the course names a control this variation does not visit. |
 | `stale_variation_row` | warning | A row of the project file (`[[assignments]]`, `[[numbers]]`, `[[description_placements]]`) names a variation; it has no effect. Write it for the course. |
 | `stale_variations` | warning | The assignment of a course without forks or loops lists `variations`; they have no effect. |
+
+### Map exchanges and map flips: parts of a course
+
+In Purple Pen a course can contain map exchanges (the runner takes a new map) and map flips (the runner turns the map
+over). The program divides such a course there and prints one sheet per part. Each sheet shows only its own controls and
+legs, its own section of the map and its own control description, so nobody sees a later part early. This needs no
+setting. It applies to `.ppen` files; IOF XML has no exchanges, and score courses are not divided.
+
+A part is named after its course and its number, `Wechsel-1` and `Wechsel-2`. A part of a variation is named
+`Gabel A-2`. Parts count from 1. `init` writes one `[[assignments]]` row for the whole course.
+
+**What a sheet shows.** The control numbers run on: when part 1 ends at control 5, part 2 begins at control 5, and its
+next control is number 6. The control where the map is exchanged is on both sheets. The map frame centres on the part. If
+Purple Pen is set to show the finish on a part, the sheet shows it and keeps room for it. Special objects that
+Purple Pen limits to a part print on that part only. The header of the control description, `{length_km}`, `{climb_m}` and
+`{controls}` have the values of the whole course.
+
+**Which files come out.** The two sides of a map flip belong on one sheet of paper, so they share a PDF of two pages.
+At a map exchange the runner gets another sheet, and that gets its own PDF:
+
+| Course | Files |
+|---|---|
+| "Wechsel" with one map exchange | `Wechsel-1.pdf`, `Wechsel-2.pdf` |
+| "Wende" with one map flip | `Wende.pdf`: page 1 is part 1 (front), page 2 is part 2 (back) |
+| "Dreifach": exchange, then flip | `Dreifach-1.pdf` and `Dreifach-2+3.pdf` with two pages |
+| "Doppelwende": two flips in a row | `Doppelwende-1+2.pdf` with two pages and `Doppelwende-3.pdf`; `check` warns, because a sheet of paper has only two sides |
+| Variation "Gabel A" with one map exchange | `Gabel A-1.pdf`, `Gabel A-2.pdf` |
+
+`check` and `export` list the files of each divided course as Info. If the course file has another course whose name is
+the name of a part, that course keeps the file name and the part gets " (2)".
+
+**Printing double-sided.** Print the PDFs with two pages double-sided at actual size (chapter 9), and the others
+single-sided. The printer dialog sets on which edge the sheet turns; test it with one sheet. Both sides need the same page size and orientation. With `orientation = "auto"` the program picks one
+orientation for both; if you give the two parts layouts that differ, `check` warns.
+
+With `--single-file` the parts are pages one after another. Do not print that file double-sided when it has an odd number
+of pages before a flip pair: the front of the pair would then land on the back of another sheet. Export such a course
+into its own PDF.
+
+After an update from version 0.22.1 or older, the folder may still hold the `Wechsel.pdf` of an earlier export. It shows
+the whole course, and the program does not remove it. Delete it, so that nobody prints it.
+
+**Rows for one part.** Without further rows, every part uses the rows of its course. To treat one part differently, add
+`part`:
+
+```toml
+[[assignments]]
+course = "Wechsel"
+layout = "a4-4000"
+mask = "forest-edge"
+
+[[assignments]]
+course = "Wechsel"
+part = 2
+layout = "a3-4000"
+no_mask = true
+
+[[numbers]]
+course = "Wechsel"
+part = 2
+control = "33"
+direction = 90.0
+
+[[description_placements]]
+course = "Wechsel"
+part = 2
+at = "auto"
+```
+
+- `course` is the whole course, never `"Wechsel-2"`. For a course with forks or loops, a row with `part` counts for that
+  part of every variation.
+- A row with `part` replaces the row of the course for this part. Keys are not combined, so repeat what should stay.
+  Only the mask carries over: without `mask` the part keeps the mask of the course, and `no_mask = true` takes it away.
+  White-out areas of the course file still apply then.
+- For a number correction, the part comes before the course and the course before the layout.
+- `variations` and `split` belong in the row of the course. In a row with `part` they are an error, and so are `no_mask`
+  without `part` and `no_mask = true` together with `mask`.
+- If Purple Pen centres a part differently from what you want, give that part a layout with `map_frame.centre_map_mm`.
+  The print areas from Purple Pen are not read.
+
+**One sheet as before.** `split = false` in the row of the course prints the whole course on one sheet:
+
+```toml
+[[assignments]]
+course = "Wechsel"
+layout = "a4-4000"
+split = false
+```
+
+**Naming a part in a command.** `--course` takes the course or one part:
+
+```sh
+freemapper-print export citysprint --course Wechsel       # all parts
+freemapper-print export citysprint --course Wechsel-2     # part 2 only
+freemapper-print export relay --course "Gabel A-2"        # part 2 of variation A
+```
+
+One side of a flip pair, exported alone, goes to a file of its own (`Wende-2.pdf`) and leaves `Wende.pdf` as it is.
+`--variant` takes only whole variations and exports all their parts.
+
+`masks window`, `numbers accept` and `descriptions accept` work on one sheet and need a part. Given the whole course, they
+stop with exit code 2 and name its parts. `descriptions set` and `masks corridor` take both. A command that is given a
+part writes a row with `part` and leaves the row of the course as it is.
+
+If the course file has a real course "Wechsel-2", that name always means the real course. Part 2 of "Wechsel" still
+prints with `--course Wechsel`. Write its rows by hand, or use the editor (chapter 12), which tells the two apart.
+
+**Limits.** One run prints at most 50 parts of a course and 2000 parts in all. A course beyond that prints whole on one
+sheet, with a warning. A map exchange at the very first stop divides nothing.
+
+The notes about parts, with their `kind` for `--json` and MCP:
+
+| `kind` | Severity | Meaning |
+|---|---|---|
+| `course_parts` | info | The course prints in parts; the note lists the files. |
+| `parts_too_many` | warning | The course has more than 50 parts, or the run more than 2000, so it prints whole. |
+| `part_flip_page_differs` | warning | Front and back have different page sizes or orientations. |
+| `part_flip_third_side` | warning | A map flip follows a sheet that is printed on both sides already, so a new sheet begins. |
+| `part_back_taken` | warning | The description finds no spot and should go on a back page, but the back holds another part. `warn` applies. |
+| `part_mask_uncovers` | warning | The mask of the part shows the map at a control, the start or the finish that only other parts visit. |
+| `stale_part_row` | warning | A row names a part the course does not have, or a course that prints whole; it has no effect. |
 
 ### Starting from a course file: `init --courses`
 
@@ -1726,6 +1885,11 @@ the exit code.
 | "the project file has a … row for …, a variation of course …. …" | Rows belong to the course, not to a variation. Move the keys to the row of the course and delete the row of the variation. |
 | "the [[assignments]] row of course … has variations = […], but the course has no forks or loops …" | Delete the `variations` key of that course. |
 | "Info: variation … does not visit control …, so the number correction of its course for that control has no effect on it." | For information only. The correction applies to the variations that visit the control. |
+| "Info: course … has map exchanges or map flips and prints in … parts. Files: …" | For information only. For one sheet with the whole course, set `split = false` in its `[[assignments]]` row (chapter 8, "Map exchanges and map flips"). |
+| "parts … and … of course … are front and back of one sheet of paper, but their layouts have different page sizes or orientations. …" | Give both parts layouts with the same page size and orientation. The PDF is written all the same. |
+| "a map flip comes before part … of course …, but the sheet of paper before it is already printed on both sides. …" | Runners get a new sheet there. Make it a map exchange in Purple Pen if that is what you want. |
+| "course … has … parts (map exchanges and map flips both count). …" | The course prints whole, on one sheet. Check the exchanges in Purple Pen. If all courses together have too many parts, divide them over several course files. |
+| "the project file has a … row for part … of course …, but …" | The course has fewer parts, or it prints whole. Correct `part`, or delete the row. |
 | "course … offers alternative controls at one stop … the course is left out" | This version cannot print them. Split the course in the course-setting program. |
 | "Info: courses … are the variants of fork …. Each prints as a sheet of its own." | For information only. |
 | "Info: the course file gave more notes than are listed here." | The file is unusual or damaged. The notes shown are the first ones. |
@@ -1752,7 +1916,9 @@ Notes about one course sheet:
 | "Info: no spot on the sheet of course … fits the description box, so the sheet leaves it out." | For information only: the row says `fallback = "omit"`. |
 | "Info: no spot on the sheet of course … fits the description box, so it prints on a back page." | For information only: the row says `fallback = "back"`, and the PDF of the course has a second page. |
 | "on the sheet of course …, the description box covers the element …. Move the description or the element." | A fixed position puts the box over a logo, text, title block, scale check bar or the footer, or `warn` had to put it there. On a back page the element is the credit line: the page is too low for the box even at the smallest size. Move one of them, or set `at = "auto"`. |
-| "no spot on the sheet of course … was free, so the description box covers the number of control … ." | `warn` had to put the box over control numbers. Move the description with a fixed `at`, or set `fallback = "back"` to print it on a back page. |
+| "no spot on the sheet of course … was free, so the description box covers the number of control … ." | `warn` had to put the box over control numbers. Move the description with a fixed `at`, or set `fallback = "back"` to print it on a back page (not possible on a sheet whose back holds another part). |
+| "no spot on the sheet of part … fits the description box, and its fallback is back. The other side of the paper already holds another part …" | After a map flip there is no free back page, so the box was printed as with `warn`. Make room, choose smaller cells, or set a fixed `at` for the part. |
+| "on the sheet of part … the mask leaves the map visible at … that only other parts of the course visit: …" | Runners could see where the other parts go. Usually the part prints with the mask of the whole course. Make one for the part with `masks window --course "Wende-1" --assign`. If the part has a mask of its own already, make the windows smaller. If you accept it, you can leave the note. |
 | "no control of course … has descriptions in the course file, so its sheet has no description box. Enter them in Purple Pen." | Enter the descriptions in Purple Pen. |
 | "the element … covers control …. Move the element with its anchor so that runners can see the course." | A title block, logo, text, footer line or the box sits on a control, the start or the finish. Move it. |
 | "the descriptions of course … use symbol …, which the course file's description standard does not have. Its cell … stays empty." | The symbol id does not exist in the standard of the file (2004, 2018 or 2024). Pick another symbol in Purple Pen. |
@@ -1815,6 +1981,11 @@ Errors of `export`, `numbers accept`, `masks window` and `descriptions` about na
 - "course … has forks or loops, so name one of its variations, such as …": `numbers accept`, `masks window` and
   `descriptions accept` draw a sheet, and a course with forks or loops has one per variation. Give a variation,
   such as `--course "Gabel A"`.
+- "course … prints in parts, so name one of them: …": `numbers accept`, `masks window` and `descriptions accept` work on
+  one sheet. Give a part, such as `--course "Wende-1"`. When the message adds that a name means another course in
+  commands, write the row of that part into the project file by hand (chapter 8).
+- "--variant takes whole variations, and … names a part of one. …": give the code without the number, or export the one
+  part with `--course "Gabel A-2"`.
 - "… Nothing was exported.": the project file chooses a variation that cannot print (see the notes about courses).
   The exit code is 1.
 - "--course and --single-file need a course file, and the project names none under [sources] courses": add the
@@ -1899,6 +2070,8 @@ leaves two square windows open in it.
   then usually reports that the mask hides the whole map frame, or nothing.
 - In `[[assignments]]`, `mask` names the mask the course prints with. A course has at most one mask, and several
   courses may share one. A course without `mask` gets the white-out areas of its course file, see below.
+- For a course that prints in parts, a row with `part` gives one part a mask of its own. A part whose row has no `mask`
+  keeps the mask of the course; `no_mask = true` in its row takes it away (chapter 8, "Map exchanges and map flips").
 
 `check` reports a mask that no course uses, once, as information.
 
@@ -1912,7 +2085,7 @@ freemapper-print masks window stadtsprint --course A --radius 15 --assign
 
 | Option | Meaning |
 |---|---|
-| `--course <NAME>` | the course, as in the course file. Its controls get the windows, and its layout gives the print scale. Required. |
+| `--course <NAME>` | the course, as in the course file. Its controls get the windows, and its layout gives the print scale. For a course that prints in parts, one part, such as `Wende-1`. Required. |
 | `--controls <LIST\|RANGE>` | which controls get a window: codes separated by commas (`31,32,35`) or the control numbers on the sheet as a range (`3-6`). The range does not count the start and the finish. Default: every control. The start and the finish get their window either way. |
 | `--radius <MM>` | radius of every window, 1 to 100 mm. Default: 15. |
 | `--radius-for <CODE=MM>` | a radius of its own for one control, such as `35=20`. The start usually has the code `STA1`, the finish `FIN1`. Can be given more than once, only for controls that get a window. |
@@ -1920,7 +2093,7 @@ freemapper-print masks window stadtsprint --course A --radius 15 --assign
 | `--no-start` | the start gets no window |
 | `--no-finish` | the finish gets no window |
 | `--id <ID>` | id of the new mask. Default: `window-<course>`, with a number added (`-2`, `-3` …) when that is taken. |
-| `--assign` | the course prints with the new mask: its assignment gets `mask`, or a new assignment is added. |
+| `--assign` | the course or part prints with the new mask: its assignment gets `mask`, or a new assignment is added. |
 
 The radius counts in millimetres on paper, at the print scale of the layout the course prints on. A window
 therefore looks the same size at every scale and shows less ground at a larger scale: 15 mm are 60 m at 1:4000 and
@@ -1983,8 +2156,8 @@ freemapper-print masks corridor stadtsprint --points "-92,2.3;-60,4.4;-28,-2.5;-
 |---|---|
 | `--points <X,Y;X,Y;…>` | the line as points in map mm with the y axis up, as the status bar of the mapping program shows them, decimals with a point. At least 2 different points, at most 1000. Required. |
 | `--width <MM>` | width of the corridor, 1 to 100 mm. Default: 10. |
-| `--course <NAME>` | the course whose layout gives the print scale for the width |
-| `--assign` | the course of `--course` prints with the corridor. Needs `--course`. |
+| `--course <NAME>` | the course or part whose layout gives the print scale for the width |
+| `--assign` | the course or part of `--course` prints with the corridor. Needs `--course`. |
 | `--id <ID>` | id of the new mask. Default: `corridor-<n>`, the first number not taken. |
 
 Find the points in OOM: point at a spot on the street and read the two numbers in the status bar, as for
@@ -2058,6 +2231,8 @@ when they come:
 - The mask hides nothing in the map frame (information). White-out areas from Purple Pen that hide nothing come in
   one line per course.
 - The check reached its limit, at most 200 000 points and 50 million steps per sheet (note). Look at the sheet.
+- The mask of a part leaves the map visible at a control, the start or the finish that only other parts of the course
+  visit (note). Runners could see where the other parts go. A window mask made for the part alone avoids it.
 - No course uses a mask (information, once per run).
 
 ### Limits
@@ -2100,6 +2275,7 @@ These messages end `masks window` and `masks corridor` with exit code 2, and the
 
 - "the project file has a mask … already": choose another id with `--id`.
 - "course … prints with the mask … already": change the assignment by hand; the program does not replace a mask.
+- "the assignment of part … of course … has no_mask = true …": remove `no_mask` from this row and run the command again.
 - "the assignment of course … is not written as a table [[assignments]] of its own …": add `mask = "…"` by hand.
   "the assignments are not written as tables [[assignments]] …" comes for a course without an assignment when the
   file writes its assignments as `assignments = [...]`: add the assignment with `mask = "…"` by hand.
@@ -2190,6 +2366,7 @@ real machine.
   "Elements of layout X" for the layout on screen. Click an entry to select it.
 - **Sheet preview** (middle): the sheet drawn exactly as `export` draws it, with the course overprint, masks and
   control numbers. Above it you choose the course and the layout. A course shows on its assigned layout.
+  A course that prints in parts is in the list once per part, for example "Wende-1" and "Wende-2".
 - **Properties** (right): the form of what you selected, and the answer to a click on the sheet: "Element …",
   "Number of control …", "Map object no. … in the sheet" or "Mask …". Under the sheet the notes of the sheet
   appear, each with its severity as a word (Info, Warning, Error), and below them the list "Control numbers in
@@ -2218,6 +2395,11 @@ editor.", with a button, Reload. Reload reads the file again and redraws the she
 page is refused with "The project file changed after this page last read it. Load it again before you change
 anything." Undo and Redo then stop as well ("The project file was changed outside the editor, so undo and redo
 stop here. Load it again."); the editor never writes an old state over your outside change.
+
+The map, the course file or a logo can change too while the editor is open, for example when you save in Purple Pen.
+Moving an element or a number, and adding a mask, depend on the sheet you see. If a file changed after that sheet was
+drawn, the editor writes nothing and says "The map, the course file or another file of the project changed after this
+sheet was drawn. Nothing was written. The sheet is drawn again now, so make the change once more."
 
 ### What you can do
 
@@ -2250,6 +2432,18 @@ says which one to choose, because a position measured on a page of another size 
 export. The buttons and fields of the form still work there: they change the course's row, which counts on every
 layout. On a layout sheet without a course, the box is the layout's element and moves as before.
 
+**Parts of a course.** A course with map exchanges or map flips (chapter 8) is in the course list once per part.
+A label in brackets tells sheets with the same name apart: "Wechsel-2 (part 2 of Wechsel)" next to a course "Wechsel-2",
+or "(no. 2 of this name)" when the course file has two courses of one name. In the tree, "Assignments" lists the parts
+under their course, for example "Wende, part 2 to a4, from the course's row". Those words mean that the part has no row
+of its own.
+
+What you change on the sheet of a part counts for that part, and the form says so: "This changes part 2 of course Wende
+only." The first change writes a row for the part, and the row of the course stays as it is. For the control description
+the form then reads "The part takes this placement from the course's row. Your first change here writes a row for the
+part. The row of the course stays as it is." A part uses the mask of its course until you give it another one or click
+"Print the part without a mask", which writes `no_mask = true`. `split = false` is set only in the project file.
+
 **Window mask.** Masks menu, Window mask. Click the number of a control on the sheet to add or remove its
 control, or type codes (`31,32`) or places (`2-5`) into the field. Empty means every control. Then radius,
 own radii (`35=20`), the gap between windows, "No window at the start", "No window at the finish", an id, and
@@ -2269,7 +2463,8 @@ Escape throws away the line drawn so far; a second Escape ends the mode. Drawing
 mask can be made with the fields alone.
 
 **Assign a mask.** Select a mask in the tree. "Assign to the course" gives it to a course, "Print the course
-without a mask" takes it away.
+without a mask" takes it away. On the sheet of a part the buttons read "Assign to the part" and "Print the part without
+a mask".
 
 **Control numbers.** Notes about a number that sits badly show under the sheet in "Control numbers in conflict".
 "Accept the proposal" writes the proposal of `check`. "Enter a position" opens a form with the direction (degrees,
@@ -2277,7 +2472,7 @@ without a mask" takes it away.
 You can also drag a number on the course sheet. Either way the page asks "Where does the position apply?":
 "All sheets of layout a4" or "Only this sheet", the same as `--layout-wide` and `--sheet`. On the sheet of a
 printed variation the second choice reads "Every printed variation of Gabel", because all variations share the rows
-of their course. Every control number can be selected with M, not only the ones in conflict.
+of their course. On part 2 of a variation it reads "Part 2 of every printed variation of Gabel". Every control number can be selected with M, not only the ones in conflict.
 
 **Check.** File menu, Check all sheets. It draws every sheet and lists the notes of `check`, with the line
 "All sheets are fine." or "Some sheets need a look.".
@@ -2330,6 +2525,8 @@ The editor itself sends nothing. The program contacts GitHub only for the update
 | "The project file changed outside the editor." | Click Reload. Your own changes are in the file already. |
 | "There is nothing to undo." | No step is left to undo, for example right after you opened the project. |
 | "The change was not made." | The change was refused; the message names the reason, for example an id that exists already. Change the entry and try again. |
+| "The map, the course file or another file of the project changed after this sheet was drawn. …" | Nothing was written. Wait until the sheet is drawn again and repeat the change. |
+| "The project has no sheet … any more." | The course file or the project file no longer has this course, variation or part. Choose another sheet. |
 | "The sheet could not be drawn." | The map or course file cannot be read or does not fit. `check` on the command line names the cause. |
 | "A window mask needs a course file." | The project has no course file; use a corridor or add one with `init --courses`. |
 | "the folder … for the PDFs does not exist; create it first" | Create the folder, then export again. |
