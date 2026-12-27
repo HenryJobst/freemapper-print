@@ -1792,3 +1792,24 @@ fn the_lists_of_courses_name_the_course_of_a_part() {
         assert!(plain.get("base_course").is_none() && plain.get("part").is_none());
     }
 }
+
+#[test]
+fn export_project_refuses_variants_of_a_sheet() {
+    let dir = variation_project("");
+    let out = dir.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let mut server = Server::start(&[]);
+    let (error, texts) = server.call_all(
+        "export_project",
+        json!({ "project": dir.path(), "out_dir": out, "courses": ["Gabel A"], "variants": ["B"] }),
+    );
+    let message = texts.join(" ");
+    assert!(error, "{message}");
+    assert!(
+        message.contains("give \"Gabel A\" in courses and leave out variants"),
+        "{message}"
+    );
+    assert!(message.contains("give \"Gabel\" in courses"), "{message}");
+    assert!(!message.contains("--"), "{message}");
+    assert!(names_in(&out).is_empty());
+}

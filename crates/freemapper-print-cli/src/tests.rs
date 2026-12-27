@@ -1235,8 +1235,13 @@ fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
             whole: "A".into(),
             name: name.into(),
         };
+        let sheet = |name: &str, course: Option<&str>| SelectionError::VariantOnSheet {
+            name: name.into(),
+            course: course.map(String::from),
+        };
         vec![
             crate::errors::selection_error(texts, &part),
+            crate::errors::selection_error(texts, &sheet(name, None)),
             sheet_note_line(texts, &uncovers(name, vec![], false, true)),
             sheet_note_line(texts, &uncovers(name, vec![], true, true)),
             sheet_note_line(texts, &conflict),

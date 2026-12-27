@@ -87,6 +87,8 @@ error-variant-plain-course = die Bahn „{ $course }“ hat keine Gabelungen ode
 error-variant-refused-course = die Bahn „{ $course }“ hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb kann keine ihrer Varianten gedruckt werden
 error-variant-unknown = die Bahn „{ $course }“ hat keine Variante { $code }; gültige Codes sind unter anderem { $valid }. Groß- und Kleinschreibung zählt.
 error-variant-part = --variant nimmt ganze Varianten, und { $code } nennt einen Teil davon. Um nur den Teil „{ $name }“ zu exportieren, nehmen Sie { $option } ohne --variant.{ $hint }
+error-variant-sheet = --variant braucht eine Bahn mit Gabelungen oder Schleifen, und „{ $name }“ ist nur ein Teil oder eine Variante. Zum Exportieren nehmen Sie { $option } ohne --variant.{ $hint }
+error-variant-sheet-course = Einzelne Varianten der Bahn „{ $course }“ wählen Sie mit { $option } --variant CODE.{ $hint }
 error-variant-too-many = --variant verlangt { $count } Varianten der Bahn „{ $course }“, in einem Lauf werden aber höchstens { $max } gedruckt
 error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->
         [yes] mehr als 18 Trillionen
@@ -1348,6 +1350,8 @@ update-sources-added = Bahndatei unter [sources] courses eingetragen: { $path }.
 update-sources-would-add = Würde die Bahndatei unter [sources] courses eintragen: { $path }.
 agent-error-variant-needs-one-course = variants braucht genau einen Eintrag in courses
 agent-error-variant-part = variants nimmt ganze Varianten, und { $code } nennt einen Teil davon. Um nur diesen Teil zu exportieren, geben Sie „{ $name }“ in courses an und lassen Sie variants weg.
+agent-error-variant-sheet = variants braucht eine Bahn mit Gabelungen oder Schleifen, und „{ $name }“ ist nur ein Teil oder eine Variante. Zum Exportieren geben Sie „{ $name }“ in courses an und lassen Sie variants weg.
+agent-error-variant-sheet-course = Einzelne Varianten der Bahn „{ $course }“ wählen Sie mit „{ $course }“ in courses und ihren Codes in variants.
 agent-error-variant-plain-course = die Bahn „{ $course }“ hat keine Gabelungen oder Schleifen und damit keine Varianten für variants
 agent-error-variant-too-many = variants verlangt { $count } Varianten der Bahn „{ $course }“, in einem Lauf werden aber höchstens { $max } gedruckt
 agent-error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->

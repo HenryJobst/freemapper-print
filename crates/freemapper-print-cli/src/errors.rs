@@ -686,6 +686,28 @@ pub(crate) fn selection_error(
                 )),
             )
         }
+        S::VariantOnSheet { name, course } => {
+            let sheet = course_option(texts, name);
+            let mut message = texts.get(
+                "error-variant-sheet",
+                Some(&args!(
+                    "name" => printable(name),
+                    "option" => sheet.text,
+                    "hint" => sheet.hint,
+                )),
+            );
+            if let Some(course) = course {
+                let option = course_option(texts, course);
+                let args = args!(
+                    "course" => printable(course),
+                    "option" => option.text,
+                    "hint" => option.hint,
+                );
+                message.push(' ');
+                message.push_str(&texts.get("error-variant-sheet-course", Some(&args)));
+            }
+            message
+        }
         S::TooManyVariants { course, given, max } => texts.get(
             "error-variant-too-many",
             Some(&args!("course" => printable(course), "count" => *given, "max" => *max)),

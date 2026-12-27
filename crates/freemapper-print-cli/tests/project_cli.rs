@@ -4525,6 +4525,37 @@ fn the_advice_for_a_number_never_names_another_course() {
 }
 
 #[test]
+fn variant_with_the_name_of_a_sheet_is_refused() {
+    let dir = parts_project("");
+    let export = |lang: &str, course: &str, code: &str| {
+        let args = ["export", "--course", course, "--variant", code];
+        let (exit, text) = on_project(lang, dir.path(), &args);
+        assert_eq!(exit, Some(2), "{course}: {text}");
+        text
+    };
+    for lang in ["en", "de"] {
+        let text = export(lang, "Wende-1", "B");
+        assert!(text.contains("--course \"Wende-1\""), "{text}");
+        for (course, code) in [("Gabel A", "B"), ("Gabel A", "A"), ("Gabel A-2", "A")] {
+            let text = export(lang, course, code);
+            assert!(text.contains(&format!("--course \"{course}\"")), "{text}");
+            assert!(text.contains("--course \"Gabel\" --variant"), "{text}");
+        }
+    }
+    let text = export("en", "Wende-7", "A");
+    assert!(text.contains("has no course \"Wende-7\""), "{text}");
+    let text = export("en", "Gabel Z", "A");
+    assert!(text.contains("has no variation Z"), "{text}");
+    assert!(!dir.path().join("out").exists());
+    // A real course with forks that has the name of a part keeps its variants.
+    change_courses(dir.path(), "<name>Gabel<", "<name>Wende-1<");
+    let args = ["export", "--course", "Wende-1", "--variant", "A"];
+    let (exit, text) = on_project("en", dir.path(), &args);
+    assert_eq!(exit, Some(0), "{text}");
+    assert!(dir.path().join("out/Wende-1 A-1.pdf").exists(), "{text}");
+}
+
+#[test]
 fn an_export_of_some_courses_names_only_their_files() {
     let dir = parts_project("");
     let infos = |args: &[&str]| -> Vec<String> {

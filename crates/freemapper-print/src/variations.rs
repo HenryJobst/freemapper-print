@@ -13,7 +13,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::course::{TeamAssignments, VariationCourse, VariationError, part_count};
+use crate::course::{
+    Course, RawPoint, TeamAssignments, VariationCourse, VariationError, part_count,
+};
 use crate::courses::CourseFile;
 use crate::parts::MAX_PARTS_PER_COURSE;
 use crate::project::Assignment;
@@ -185,6 +187,13 @@ pub enum SelectionError {
         /// The name that selects the part.
         name: String,
     },
+    #[error("{name} is one sheet or variation, and variants need a course with forks or loops")]
+    VariantOnSheet {
+        /// The name given: a part, or a variation or one of its parts.
+        name: String,
+        /// The course with forks or loops, when `name` is a variation of it or part of one.
+        course: Option<String>,
+    },
     #[error("{given} variants of course {course} are asked for; at most {max} print in one run")]
     TooManyVariants {
         course: String,
@@ -241,12 +250,42 @@ fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
 /// `code` without the number of a part, when it is `<code>-<n>` and the variation prints a part `n`.
 fn code_of_part<'a>(file: &CourseFile, course: &VariationCourse, code: &'a str) -> Option<&'a str> {
     let whole = strip_part(code).filter(|whole| has_code(course, whole))?;
-    let number = &code[whole.len() + 1..];
     let printed = course.expand(whole).ok()?;
-    let parts = part_count(&printed, &file.raw.controls);
-    let cut = (2..=MAX_PARTS_PER_COURSE).contains(&parts) && !file.unsplit.contains(&course.name);
+    prints_part(file, &course.name, &printed, &code[whole.len() + 1..]).then_some(whole)
+}
+
+/// Whether `course`, to which the project rows of `settings` apply, prints a part with the number `number`.
+fn prints_part(file: &CourseFile, settings: &str, course: &Course<RawPoint>, number: &str) -> bool {
+    let parts = part_count(course, &file.raw.controls);
+    let cut = (2..=MAX_PARTS_PER_COURSE).contains(&parts) && !file.unsplit.contains(settings);
     // As the names of the parts write it, so without a zero in front.
-    (cut && (1..=parts).any(|n| n.to_string() == number)).then_some(whole)
+    cut && (1..=parts).any(|n| n.to_string() == number)
+}
+
+/// The refusal of variants for `name`, which is no course of the file: [`SelectionError::VariantOnSheet`] for a
+/// variation or a part, the error of `name` itself when its code is wrong, `None` for any other name.
+fn variant_on_sheet(file: &CourseFile, name: &str) -> Option<SelectionError> {
+    let of_plain = strip_part(name).is_some_and(|uncut| {
+        let number = &name[uncut.len() + 1..];
+        let mut courses = file.raw.courses.iter().filter(|c| c.name == uncut);
+        courses.any(|c| prints_part(file, uncut, c, number))
+    });
+    let course = match resolve_selection(file, &[name.to_string()], &[]) {
+        Err(error) => return Some(error),
+        Ok(_) if of_plain => None,
+        Ok(selection) => {
+            let (course, _) = selection.request.add.into_iter().next()?;
+            let (vc, code) = split_variation_name(&file.variations.courses, name)?;
+            if !has_code(vc, code) && code_of_part(file, vc, code).is_none() {
+                return None;
+            }
+            Some(course)
+        }
+    };
+    Some(SelectionError::VariantOnSheet {
+        name: name.to_string(),
+        course,
+    })
 }
 
 /// The refusal of `code` as a variant when it is `<code>-<n>` and `<course> <code>-<n>` selects that part of the
@@ -272,15 +311,16 @@ fn part_as_variant(
 
 /// Reads the course names and variants of a run against the course file.
 ///
-/// With `variants`, `courses` must hold exactly one name, of a variation course, and each code must exist; the
-/// codes replace the choice of the project file and the team table for that course, and `names` are the
-/// variation names in the order given (each once). A plain course is [`SelectionError::VariantOnPlainCourse`], a
-/// course with forks or loops the reader refused [`SelectionError::VariantOnRefusedCourse`], and a name the file
-/// does not have stays as given, without variants, for the selection to report as unknown. Without `variants`, every
-/// name stays as given: a plain course's name selects it (also when it looks like `<course> <code>`), a variation
-/// course's name selects its chosen variations, and `<course> <code>` of a variation course adds `code` to its choice
-/// after checking it, and so does `<course> <code>-<n>`, part `n` of the variation, unless `<course> <code>` is a
-/// plain course, whose part it is then. Any other name is left for the selection to report as unknown.
+/// With `variants`, `courses` must hold exactly one name, of a variation course, and each code must exist; the codes
+/// replace the choice of the project file and the team table for that course, and `names` are the variation names in
+/// the order given (each once). A plain course is [`SelectionError::VariantOnPlainCourse`], a course with forks or
+/// loops the reader refused [`SelectionError::VariantOnRefusedCourse`], the name of a part or of a variation
+/// [`SelectionError::VariantOnSheet`], and a name the file does not have stays as given, without variants, for the
+/// selection to report as unknown. Without `variants`, every name stays as given: a plain course's name selects it
+/// (also when it looks like `<course> <code>`), a variation course's name selects its chosen variations, and `<course>
+/// <code>` of a variation course adds `code` to its choice after checking it, and so does `<course> <code>-<n>`, part
+/// `n` of the variation, unless `<course> <code>` is a plain course, whose part it is then. Any other name is left for
+/// the selection to report as unknown.
 pub fn resolve_selection(
     file: &CourseFile,
     courses: &[String],
@@ -304,6 +344,9 @@ pub fn resolve_selection(
                 return Err(SelectionError::VariantOnPlainCourse {
                     course: course.clone(),
                 });
+            }
+            if let Some(error) = variant_on_sheet(file, course) {
+                return Err(error);
             }
             // A course the file does not have: the selection reports it as unknown.
             return Ok(Selection {

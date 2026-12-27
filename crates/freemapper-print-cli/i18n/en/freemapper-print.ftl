@@ -87,6 +87,8 @@ error-variant-plain-course = course "{ $course }" has no forks or loops, so it h
 error-variant-refused-course = course "{ $course }" has forks or loops that this program cannot read, so none of its variations can print
 error-variant-unknown = course "{ $course }" has no variation { $code }; valid codes include { $valid }. Upper and lower case count.
 error-variant-part = --variant takes whole variations, and { $code } names a part of one. To export part "{ $name }" alone, use { $option } without --variant.{ $hint }
+error-variant-sheet = --variant needs a course with forks or loops, and "{ $name }" is only a part or a variation. To export it, use { $option } without --variant.{ $hint }
+error-variant-sheet-course = For chosen variations of course "{ $course }", use { $option } --variant CODE.{ $hint }
 error-variant-too-many = --variant asks for { $count } variations of course "{ $course }", and at most { $max } print in one run
 error-nothing-chosen = course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion
@@ -1343,6 +1345,8 @@ update-sources-added = Entered the course file under [sources] courses: { $path 
 update-sources-would-add = Would enter the course file under [sources] courses: { $path }.
 agent-error-variant-needs-one-course = variants needs exactly one entry in courses
 agent-error-variant-part = variants takes whole variations, and { $code } names a part of one. To export that part alone, give "{ $name }" in courses and leave out variants.
+agent-error-variant-sheet = variants needs a course with forks or loops, and "{ $name }" is only a part or a variation. To export it, give "{ $name }" in courses and leave out variants.
+agent-error-variant-sheet-course = For chosen variations of course "{ $course }", give "{ $course }" in courses and their codes in variants.
 agent-error-variant-plain-course = course "{ $course }" has no forks or loops, so it has no variations for variants
 agent-error-variant-too-many = variants asks for { $count } variations of course "{ $course }", and at most { $max } print in one run
 agent-error-nothing-chosen = course "{ $course }" has { $saturated ->
