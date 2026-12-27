@@ -454,10 +454,16 @@ note-command-placeholder = { $placeholder } steht für „{ $value }“. Darin s
 note-mask-check-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Prüfung gegen die Abdeckung ihre Grenze erreicht, ein Teil des Bahnaufdrucks blieb ungeprüft. Suchen Sie auf dem Blatt nach Bahnsymbolen ohne Karte darunter.
 note-course-value-unknown = Zur Information: Der Text { $id } nutzt { $name }, die Bahndatei hat für die Bahn „{ $course }“ aber keinen Wert. Der Platzhalter bleibt leer.
 note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit { $option } und --sheet oder --layout-wide auf.{ $hint }
-note-number-conflict-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Der Name „{ $course }“ meint in Befehlen eine andere Bahn. Um diese Lage zu nutzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
+note-number-conflict-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } { $twin ->
+        [yes] Eine andere Bahn hat denselben Namen, und Befehle meinen nur diese.
+       *[no] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
+    } Um diese Lage zu nutzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
-    }„{ $control }“ als control, direction = { $direction } und gap_mm = { $gap }. Gibt es diese Zeile schon, ändern Sie sie.
+    }„{ $control }“ als control, direction = { $direction } und gap_mm = { $gap }. Gibt es diese Zeile schon, ändern Sie sie.{ $twin ->
+        [yes] {" "}Die Zeile gilt für alle Bahnen dieses Namens.
+       *[no] {""}
+    }
 note-number-gap-out-of-range = Hinweis: Auf dem Blatt der Bahn „{ $course }“ steht die Nummer von Posten { $control } { $gap } mm vom Kreis entfernt. Das Regelprofil erlaubt { $min } bis { $max } mm. Sie wird trotzdem mit diesem Abstand gedruckt; eine Korrektur unter [[numbers]] in der Projektdatei kann ihn ändern.
 number-conflict-symbol = das Symbol von Posten { $control }
 number-conflict-leg = die Strecke von { $from } nach { $to }
@@ -473,10 +479,16 @@ number-conflict-line-symbol = { $count ->
        *[other] { $count } Objekte des Liniensymbols { $code }
     } der Karte
 note-number-conflict-unsearched = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. Eine Lage setzen Sie mit numbers accept, --direction und --gap.
-note-number-conflict-unsearched-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. Der Name „{ $course }“ meint in Befehlen eine andere Bahn. Um eine Lage zu setzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
+note-number-conflict-unsearched-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. { $twin ->
+        [yes] Eine andere Bahn hat denselben Namen, und Befehle meinen nur diese.
+       *[no] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
+    } Um eine Lage zu setzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
-    }„{ $control }“ als control und Werten für direction und gap_mm.
+    }„{ $control }“ als control und Werten für direction und gap_mm.{ $twin ->
+        [yes] {" "}Die Zeile gilt für alle Bahnen dieses Namens.
+       *[no] {""}
+    }
 note-number-search-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Suche nach Plätzen für die Postennummern ihre Grenze erreicht. Die Nummern, zu denen sie nicht mehr kam, bleiben, wo ihre Ebene sie hinsetzt, automatisch gesetzte rechts oben am Kreis, und bekommen keinen Vorschlag. Prüfen Sie das Blatt.
 number-proposal-free = Frei ist Richtung { $direction }° mit { $gap } mm Abstand.
 number-proposal-none = Einen freien Platz gibt es nicht; am wenigsten verdeckt Richtung { $direction }° mit { $gap } mm Abstand.

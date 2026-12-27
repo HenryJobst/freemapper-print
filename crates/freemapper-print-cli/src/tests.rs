@@ -1200,6 +1200,53 @@ fn a_number_whose_course_has_a_taken_name_gets_the_row_to_write() {
     }
 }
 
+/// Two courses with exactly one name share the row, so the note must not promise a change of one sheet.
+#[test]
+fn the_row_for_one_of_two_courses_of_one_name_applies_to_both() {
+    let line = |texts: &Texts, base: &str, part, searched| {
+        let conflict = NumberConflict {
+            course: "Wende".into(),
+            rows: rows(base, part, false),
+            control: "31".into(),
+            conflicts: vec![Conflict::OutsideFrame],
+            proposal: freemapper_print::course::NumberPlacement {
+                direction: 45.0,
+                gap_mm: 1.25,
+            },
+            free: true,
+            searched,
+        };
+        sheet_note_line(texts, &SheetNote::NumberConflict(conflict))
+    };
+    for lang in text::available() {
+        let (same, all, other) = if lang.code().as_str() == "de" {
+            (
+                "Eine andere Bahn hat denselben Namen, und Befehle meinen nur diese. ",
+                " Die Zeile gilt für alle Bahnen dieses Namens.",
+                "Der Name „Wende“ meint in Befehlen eine andere Bahn. ",
+            )
+        } else {
+            (
+                "Another course has the same name, and commands take only that one. ",
+                " The row applies to every course of this name.",
+                "In commands the name \"Wende\" means another course. ",
+            )
+        };
+        for texts in [Texts::new(&lang), Texts::for_agent(&lang)] {
+            for searched in [true, false] {
+                let twin = line(&texts, "Wende", None, searched);
+                assert!(twin.contains(same) && twin.ends_with(all), "{twin}");
+                assert!(!twin.contains(other), "{twin}");
+                for (base, part) in [("Wende", Some(2)), ("Gabel", None)] {
+                    let single = line(&texts, base, part, searched);
+                    assert!(single.contains(other), "{single}");
+                    assert!(!single.contains(same) && !single.contains(all), "{single}");
+                }
+            }
+        }
+    }
+}
+
 /// A course file may be anyone's, and people copy the commands of the notes into a shell.
 #[test]
 fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {

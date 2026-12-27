@@ -455,10 +455,16 @@ note-command-placeholder = { $placeholder } stands for "{ $value }". That text h
 note-mask-check-limited = Note: on the sheet of course "{ $course }" the check against the mask reached its limit, so part of the overprint was not checked. Look at the sheet for course symbols with no map under them.
 note-course-value-unknown = Info: the text { $id } uses { $name }, but the course file has no value for course "{ $course }", so it prints empty.
 note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, run numbers accept with { $option } and --sheet or --layout-wide.{ $hint }
-note-number-conflict-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } In commands the name "{ $course }" means another course. To use that position, write a [[numbers]] row into the project file with "{ $base }" as course, { $n ->
+note-number-conflict-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } { $twin ->
+        [yes] Another course has the same name, and commands take only that one.
+       *[no] In commands the name "{ $course }" means another course.
+    } To use that position, write a [[numbers]] row into the project file with "{ $base }" as course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
-    }"{ $control }" as control, direction = { $direction } and gap_mm = { $gap }. If the file has such a row already, change it.
+    }"{ $control }" as control, direction = { $direction } and gap_mm = { $gap }. If the file has such a row already, change it.{ $twin ->
+        [yes] {" "}The row applies to every course of this name.
+       *[no] {""}
+    }
 note-number-gap-out-of-range = Note: on the sheet of course "{ $course }" the number of control { $control } is { $gap } mm from its circle. The rule profile allows { $min } to { $max } mm. It is printed with this gap all the same; a correction under [[numbers]] in the project file can change it.
 number-conflict-symbol = the symbol of control { $control }
 number-conflict-leg = the leg from { $from } to { $to }
@@ -474,10 +480,16 @@ number-conflict-line-symbol = { $count ->
        *[other] { $count } objects of the line symbol { $code }
     } of the map
 note-number-conflict-unsearched = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. Set a position with numbers accept, --direction and --gap.
-note-number-conflict-unsearched-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. In commands the name "{ $course }" means another course. To set a position, write a [[numbers]] row into the project file with "{ $base }" as course, { $n ->
+note-number-conflict-unsearched-row = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. The sheet reached its search limit, so there is no proposal. { $twin ->
+        [yes] Another course has the same name, and commands take only that one.
+       *[no] In commands the name "{ $course }" means another course.
+    } To set a position, write a [[numbers]] row into the project file with "{ $base }" as course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
-    }"{ $control }" as control, and values for direction and gap_mm.
+    }"{ $control }" as control, and values for direction and gap_mm.{ $twin ->
+        [yes] {" "}The row applies to every course of this name.
+       *[no] {""}
+    }
 note-number-search-limited = Note: on the sheet of course "{ $course }" the search for number positions reached its limit. The numbers it did not get to stay where their level puts them, automatic ones to the upper right of their circle, and get no proposal. Check the sheet.
 number-proposal-free = A free position is direction { $direction }° with a gap of { $gap } mm.
 number-proposal-none = There is no free place; the least covered one is direction { $direction }° with a gap of { $gap } mm.

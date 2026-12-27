@@ -732,6 +732,12 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
         })
         .collect();
     let rows = &c.rows;
+    // Another course has exactly this name, so the row to write applies to both.
+    let twin = if rows.part.is_none() && rows.course == c.course {
+        "yes"
+    } else {
+        "no"
+    };
     if !c.searched {
         return texts.get(
             if rows.by_name {
@@ -745,6 +751,7 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
                 "conflicts" => parts.join(", "),
                 "base" => printable(&rows.course),
                 "n" => rows.part.unwrap_or(0),
+                "twin" => twin,
             )),
         );
     }
@@ -769,6 +776,7 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
                 "proposal" => proposal,
                 "base" => printable(&rows.course),
                 "n" => rows.part.unwrap_or(0),
+                "twin" => twin,
                 // As the project file writes them, with a point in every language.
                 "direction" => format!("{:.1}", c.proposal.direction),
                 "gap" => format!("{:.2}", c.proposal.gap_mm),

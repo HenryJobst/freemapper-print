@@ -492,6 +492,7 @@ mod tests {
             "max",
             "max_all",
             "proposal",
+            "twin",
             "courses",
             "set",
             "mask",
