@@ -2912,6 +2912,17 @@ pub(crate) mod tests {
                 courses: kurz(),
                 id: None,
             },
+            // Lines of one point, which draw nothing.
+            Special::MarkedRoute {
+                path: vec![up(-60.0, -60.0)],
+                courses: kurz(),
+                id: None,
+            },
+            Special::Boundary {
+                path: vec![up(70.0, -60.0)],
+                courses: kurz(),
+                id: None,
+            },
             Special::OutOfBounds {
                 rings: vec![square_ring(60.0, -100.0, 80.0, -80.0)],
                 courses: kurz(),
@@ -2930,6 +2941,26 @@ pub(crate) mod tests {
                 id: None,
             },
         ]);
+    }
+
+    /// [`specials_of_every_kind`] and the same objects once more for another course.
+    fn specials_of_two_courses(courses: &mut LoadedCourses) {
+        specials_of_every_kind(courses);
+        let mut others = courses.event.specials.clone();
+        for special in &mut others {
+            match special {
+                Special::MarkedRoute { courses, .. }
+                | Special::ForbiddenRoute { courses, .. }
+                | Special::Boundary { courses, .. }
+                | Special::OutOfBounds { courses, .. }
+                | Special::Dangerous { courses, .. }
+                | Special::Text { courses, .. } => {
+                    *courses = crate::course::CourseFilter::Only(vec!["D/H 12".into()]);
+                }
+                _ => {}
+            }
+        }
+        courses.event.specials.extend(others);
     }
 
     /// The stops of Kurz as `ControlInMaskedArea` names them: the start and the finish by kind.
@@ -3042,6 +3073,9 @@ pub(crate) mod tests {
         ];
         assert_eq!(notes, want.iter().collect::<Vec<_>>());
         assert!(want.iter().all(|n| !n.is_info()));
+        // The objects of another course do not count.
+        let (_, two) = ppen_sheet(&hidden_but(AROUND_31), "Kurz", specials_of_two_courses);
+        assert_eq!(mask_check_notes(&two), want.iter().collect::<Vec<_>>());
         // Masked or not, every object is drawn.
         let (plain, _) = ppen_sheet(A4, "Kurz", specials_of_every_kind);
         assert_eq!(plain.overprint.upper, page.overprint.upper);

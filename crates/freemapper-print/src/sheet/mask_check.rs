@@ -518,35 +518,31 @@ pub(super) fn mask_notes(
         let path = |p: &[MapCoord]| -> Vec<Pt> { p.iter().map(|c| to_page(*c)).collect() };
         let filter_name = course.filter_name();
         for special in &event.specials {
+            if !applies(special.courses(), &filter_name) {
+                continue;
+            }
+            // A line of one point draws nothing.
             let (kind, hidden) = match special {
-                Special::MarkedRoute {
-                    path: p, courses, ..
-                } if applies(courses, &filter_name) && p.len() > 1 => (
+                Special::MarkedRoute { path: p, .. } if p.len() > 1 => (
                     MaskedObject::MarkedRoute,
                     hider.path_hidden(&path(p), false),
                 ),
-                Special::ForbiddenRoute {
-                    path: p, courses, ..
-                } if applies(courses, &filter_name) => (
+                Special::ForbiddenRoute { path: p, .. } => (
                     MaskedObject::ForbiddenRoute,
                     hider.path_hidden(&path(p), false),
                 ),
-                Special::Boundary {
-                    path: p, courses, ..
-                } if applies(courses, &filter_name) && p.len() > 1 => {
+                Special::Boundary { path: p, .. } if p.len() > 1 => {
                     (MaskedObject::Boundary, hider.path_hidden(&path(p), false))
                 }
-                Special::OutOfBounds { rings, courses, .. } if applies(courses, &filter_name) => {
+                Special::OutOfBounds { rings, .. } => {
                     let rings: Vec<Vec<Pt>> = rings.iter().map(|r| path(r)).collect();
                     (MaskedObject::OutOfBoundsArea, hider.area_hidden(&rings))
                 }
-                Special::Dangerous { rings, courses, .. } if applies(courses, &filter_name) => {
+                Special::Dangerous { rings, .. } => {
                     let rings: Vec<Vec<Pt>> = rings.iter().map(|r| path(r)).collect();
                     (MaskedObject::DangerousArea, hider.area_hidden(&rings))
                 }
-                Special::Text { pt, courses, .. } if applies(courses, &filter_name) => {
-                    (MaskedObject::Text, hider.hidden(to_page(*pt)))
-                }
+                Special::Text { pt, .. } => (MaskedObject::Text, hider.hidden(to_page(*pt))),
                 _ => continue,
             };
             match hidden {
@@ -664,6 +660,62 @@ mod tests {
             min: (0.0, 0.0),
             max: (100.0, 100.0),
         }
+    }
+
+    #[test]
+    fn a_map_issue_point_counts_only_before_the_start() {
+        use crate::course::{CourseKind, ScoreColumn, Stop};
+        let stop = |kind| Stop {
+            control: "K1".into(),
+            kind,
+            number: None,
+            number_text_at: None,
+            circle_gaps: Vec::new(),
+            map_flip: false,
+            points: None,
+        };
+        let drawn = |kind, map_issue| {
+            let course = Course {
+                id: None,
+                name: "A".into(),
+                family: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
+                score_column: ScoreColumn::A,
+                part: None,
+                kind: CourseKind::Normal,
+                legs: Vec::new(),
+                stops: vec![stop(kind)],
+                climb_m: None,
+                length_m: None,
+                print_scale_hint: None,
+                course_obj_ratio: None,
+                secondary_title: None,
+            };
+            let control = Control {
+                id: None,
+                code: "K1".into(),
+                kind: ControlKind::Start,
+                position: None,
+                geo: None,
+                description: None,
+                map_issue,
+            };
+            drawn_stop(&course, 0, &control)
+        };
+        let code = || StopName::Control("K1".into());
+        // A start; a map issue point, which the sheet draws before the start only; and one that the course visits as
+        // a control, where the place says nothing.
+        let start = Some((ControlKind::Start, StopName::Start("K1".into())));
+        assert_eq!(drawn(None, None), start);
+        let before = Some((ControlKind::Start, code()));
+        assert_eq!(drawn(None, Some(MapIssueAt::Beginning)), before);
+        assert_eq!(drawn(None, Some(MapIssueAt::Middle)), None);
+        assert_eq!(drawn(None, Some(MapIssueAt::End)), None);
+        let visited = Some((ControlKind::Control, code()));
+        let normal = Some(ControlKind::Control);
+        assert_eq!(drawn(normal, Some(MapIssueAt::Middle)), visited);
     }
 
     #[test]
