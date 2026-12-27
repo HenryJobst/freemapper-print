@@ -11,10 +11,11 @@ use std::collections::{BTreeSet, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use crate::course::{Course, variation_name};
+use crate::course::Course;
 use crate::courses::{LoadedCourses, layout_for};
 use crate::omap::{MapCoord, MapDocument};
 use crate::output::{OutputError, write_project_pdf};
+use crate::parts::Named;
 use crate::project::{LayoutSpec, LoadedProject, SheetLang};
 use crate::render::page::RenderedPage;
 use crate::render::pdf::{MultiPagePdf, PdfError, PdfMeta, write_pdf};
@@ -258,9 +259,9 @@ pub fn export_layouts<'a, R: Proceed>(
 }
 
 /// The courses named in `names`, in that order and each once; every course in file order when `names` is
-/// empty, the printed variations among them. Names match exactly. A course of the event wins; the name of a
-/// variation course selects its printed variations in the order chosen ([`SelectError::NothingChosen`] when none
-/// prints). A course or variation that prints in parts selects all its parts ([`LoadedCourses::sheets_of`]).
+/// empty, the printed variations among them. Names match exactly, in the order of [`LoadedCourses::named`]. A course
+/// or variation that prints in parts selects all its parts, and a variation course its printed variations in the
+/// order chosen ([`SelectError::NothingChosen`] when none prints).
 pub fn select_courses<'a>(
     courses: &'a LoadedCourses,
     names: &[String],
@@ -277,28 +278,21 @@ pub fn select_courses<'a>(
         }
     };
     for name in names {
-        let sheets = courses.sheets_of(name);
-        if !sheets.is_empty() {
-            sheets.into_iter().for_each(&mut add);
-            continue;
-        }
-        let Some(v) = courses.variations.iter().find(|v| &v.course == name) else {
-            return Err(SelectError::Unknown(UnknownCourse {
-                name: name.clone(),
-                known: known_courses(courses),
-            }));
-        };
-        if v.chosen.is_empty() {
-            return Err(SelectError::NothingChosen {
-                course: v.course.clone(),
-                count: v.count,
-                first_codes: v.first_codes.clone(),
-            });
-        }
-        for code in &v.chosen {
-            let variation = variation_name(&v.course, code);
-            // `chosen` lists only codes that print, so each is a course of the event.
-            courses.sheets_of(&variation).into_iter().for_each(&mut add);
+        match courses.named(name) {
+            None => {
+                return Err(SelectError::Unknown(UnknownCourse {
+                    name: name.clone(),
+                    known: known_courses(courses),
+                }));
+            }
+            Some(Named::Variations(v)) if v.chosen.is_empty() => {
+                return Err(SelectError::NothingChosen {
+                    course: v.course.clone(),
+                    count: v.count,
+                    first_codes: v.first_codes.clone(),
+                });
+            }
+            Some(_) => courses.sheets_of(name).into_iter().for_each(&mut add),
         }
     }
     Ok(selected)
@@ -322,22 +316,25 @@ fn known_courses(courses: &LoadedCourses) -> Vec<String> {
 
 /// The file stem of each course of the course file, in file order ([`course_file_stem`]), and the lower-case
 /// stems taken. Stems are made unique over all courses, so a course keeps its file name when `--course` picks
-/// only some.
+/// only some. Whole courses and variations take theirs before the parts, so of a course and a part with one name
+/// the part gets the number.
 fn course_stems(courses: &LoadedCourses) -> (Vec<String>, HashSet<String>) {
     let mut taken = HashSet::new();
-    let stems = courses
-        .event
-        .courses
-        .iter()
-        .map(|c| {
+    let all = &courses.event.courses;
+    let mut stems = vec![String::new(); all.len()];
+    for parts in [false, true] {
+        for (c, stem) in all.iter().zip(&mut stems) {
+            if c.part.is_some() != parts {
+                continue;
+            }
             let base = courses.row_key(c).course;
-            match c.name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
+            *stem = match c.name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
                 // A printed variation keeps its code when the name is cut.
                 Some(code) if base != c.name => variation_file_stem(base, code, &mut taken),
                 _ => course_file_stem(&c.name, &mut taken),
-            }
-        })
-        .collect();
+            };
+        }
+    }
     (stems, taken)
 }
 

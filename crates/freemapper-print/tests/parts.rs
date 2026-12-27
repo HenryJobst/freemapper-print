@@ -12,11 +12,11 @@ use freemapper_print::courses::{
 use freemapper_print::describe::{
     BoxShape, BoxSource, Cell, DescriptionHeader, Row, description_box,
 };
-use freemapper_print::export::{course_pdf_paths, course_sheet_pdf, select_courses};
+use freemapper_print::export::{SelectError, course_pdf_paths, course_sheet_pdf, select_courses};
 use freemapper_print::numbers::{Conflict, Level, resolve};
 use freemapper_print::omap::read::read_map_file;
 use freemapper_print::omap::{MapCoord, MapDocument};
-use freemapper_print::parts::{MAX_PARTS_PER_COURSE, PartNote, SplitCourse};
+use freemapper_print::parts::{MAX_PARTS_PER_COURSE, Named, PartNote, SplitCourse};
 use freemapper_print::project::{self, FILE_NAME, LoadedProject, SheetLang};
 use freemapper_print::render::bounds::shape_bounds;
 use freemapper_print::render::page::{RenderedPage, Shape, SheetItem};
@@ -267,12 +267,12 @@ fn the_parts_take_the_place_of_their_course() {
     assert!(p.courses.course("Wechsel-2").unwrap().part.is_none());
     assert!(p.courses.course("Wechsel-1").unwrap().part.is_some());
     assert!(p.courses.course("Wechsel").is_none());
-    // Each part has a file of its own.
+    // Each part has a file of its own; a part whose name a whole course has gets the number.
     let files = course_pdf_paths(&p.courses, &PathBuf::from("out"));
     let files: Vec<_> = files.iter().map(|f| f.file_name().unwrap()).collect();
-    assert_eq!(files[1], "Wechsel-2.pdf");
+    assert_eq!(files[1], "Wechsel-2 (2).pdf");
     assert_eq!(files[11], "Gabel A-2.pdf");
-    assert_eq!(files[14], "Wechsel-2 (2).pdf");
+    assert_eq!(files[14], "Wechsel-2.pdf");
     // The name of a course that prints in parts selects them all.
     let select = |name: &str| -> Vec<(String, bool)> {
         let found = select_courses(&p.courses, &[name.to_string()]).unwrap();
@@ -288,6 +288,67 @@ fn the_parts_take_the_place_of_their_course() {
         ["Gabel A-1", "Gabel A-2", "Gabel B-1", "Gabel B-2"].map(part)
     );
     assert_eq!(select("Gabel B"), [part("Gabel B-1"), part("Gabel B-2")]);
+}
+
+/// The fixture with the course `from` renamed to `to`.
+fn renamed(from: &str, to: &str) -> String {
+    let name = |n: &str| format!("<name>{n}</name>");
+    swap(&fixture(), &name(from), &name(to))
+}
+
+#[test]
+fn a_real_course_wins_over_a_part_of_its_name_however_it_prints() {
+    let select = |p: &Printed, name: &str| -> Result<Vec<String>, SelectError> {
+        let found = select_courses(&p.courses, &[name.to_string()])?;
+        let uncut = |c: &&Course<MapCoord>| c.part.as_ref().unwrap().course.clone();
+        Ok(found
+            .iter()
+            .map(|c| format!("{} of {}", c.name, uncut(c)))
+            .collect())
+    };
+    // The real Wechsel-1 has a fork, beside part 1 of Wechsel.
+    let forked = renamed("Gabel", "Wechsel-1");
+    let p = printed(&forked, "");
+    assert!(p.names().contains(&"Wechsel-1"));
+    assert!(p.courses.course("Wechsel-1").is_none());
+    assert!(p.courses.sheets_of("Wechsel-1").is_empty());
+    let err = select(&p, "Wechsel-1").unwrap_err();
+    assert!(
+        matches!(&err, SelectError::NothingChosen { course, .. } if course == "Wechsel-1"),
+        "{err:?}"
+    );
+    let p = printed(&forked, &GABEL.replace("Gabel", "Wechsel-1"));
+    let of = |code: &str, n: u32| format!("Wechsel-1 {code}-{n} of Wechsel-1 {code}");
+    assert_eq!(
+        select(&p, "Wechsel-1").unwrap(),
+        [of("A", 1), of("A", 2), of("B", 1), of("B", 2)]
+    );
+    // The real Wende-2 is cut itself, beside part 2 of Wende.
+    let p = printed(&renamed("Dreifach", "Wende-2"), "");
+    assert_eq!(p.names().iter().filter(|n| **n == "Wende-2").count(), 1);
+    assert!(p.courses.course("Wende-2").is_none());
+    assert_eq!(
+        select(&p, "Wende-2").unwrap(),
+        [1, 2, 3].map(|n| format!("Wende-2-{n} of Wende-2"))
+    );
+    assert_eq!(select(&p, "Wende-1").unwrap(), ["Wende-1 of Wende"]);
+}
+
+#[test]
+fn a_course_with_forks_wins_over_a_printed_variation_of_its_name() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/courses/luebeck-variations.ppen"
+    );
+    let body = std::fs::read_to_string(path).unwrap();
+    let body = swap(&body, "<name>Schleife</name>", "<name>Gabel A</name>");
+    let p = printed(&body, GABEL);
+    assert!(p.names().contains(&"Gabel A"));
+    let named = |name: &str| p.courses.named(name);
+    assert!(matches!(named("Gabel A"), Some(Named::Variations(v)) if v.course == "Gabel A"));
+    assert!(matches!(named("Gabel B"), Some(Named::Whole(c)) if c.name == "Gabel B"));
+    assert!(matches!(named("Gabel"), Some(Named::Variations(_))));
+    assert!(named("Gabel C").is_none());
 }
 
 #[test]

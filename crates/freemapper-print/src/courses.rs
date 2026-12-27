@@ -626,7 +626,7 @@ pub(crate) fn row_key_in<'a>(
 /// variation course (at most the reader's `MAX_COURSES`) and with the chosen codes of the one it matches (at most
 /// `MAX_CHOSEN_VARIATIONS`); the callers make one call per printed course, of which
 /// [`crate::variations::MAX_PRINTED_VARIATIONS`] bounds the variations.
-fn base_course<'a>(variations: &'a [CourseVariations], course: &'a str) -> &'a str {
+pub(crate) fn base_course<'a>(variations: &'a [CourseVariations], course: &'a str) -> &'a str {
     variations
         .iter()
         .find(|v| {

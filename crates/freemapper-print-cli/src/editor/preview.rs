@@ -19,7 +19,7 @@ use freemapper_print::sheet::{
 };
 use serde::Serialize;
 
-use crate::ops::{Notice, OpError, Sheet, load_project, read_courses, read_map};
+use crate::ops::{Notice, OpError, Sheet, load_project, read_courses, read_map, sheet_names};
 
 /// How near (mm on paper) a click must be to the centre of a control number to pick it, unless it is on the number.
 const NUMBER_REACH_MM: f64 = 2.5;
@@ -111,32 +111,22 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                 known: layouts.iter().map(|l| l.id.clone()).collect(),
             })
     };
-    let first_course = || {
-        courses
-            .as_ref()
-            .and_then(|c| c.event.courses.first())
-            .map(|c| c.name.as_str())
-    };
     let course = match (course, layout) {
-        (Some(name), _) => Some(name),
+        (Some(name), _) => {
+            let known = |c| sheet_names(c, name);
+            let found = courses.as_ref().and_then(|c| c.course(name));
+            Some(found.ok_or_else(|| OpError::UnknownCourse {
+                name: name.to_owned(),
+                known: courses.as_ref().map(known).unwrap_or_default(),
+            })?)
+        }
         (None, Some(_)) => None,
-        (None, None) => first_course(),
+        // Not by its name, which may stand for another course.
+        (None, None) => courses.as_ref().and_then(|c| c.event.courses.first()),
     };
-    let (page, report, shown_layout, shown_course, key) = match course {
-        Some(name) => {
-            let courses = courses.as_ref().ok_or_else(|| OpError::UnknownCourse {
-                name: name.to_owned(),
-                known: Vec::new(),
-            })?;
-            let found = courses.course(name).ok_or_else(|| OpError::UnknownCourse {
-                name: name.to_owned(),
-                known: courses
-                    .event
-                    .courses
-                    .iter()
-                    .map(|c| c.name.clone())
-                    .collect(),
-            })?;
+    let (page, report, shown_layout, shown_course, key) = match courses.as_ref().zip(course) {
+        Some((courses, found)) => {
+            let name = found.name.as_str();
             // A printed variation takes the rows of its variation course.
             let key = courses.row_key(found);
             let chosen = match layout {
@@ -555,5 +545,22 @@ mod tests {
         }
         assert!(kinds.contains("mask"), "{kinds:?}");
         assert!(kinds.contains("map_object"), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_part_is_not_shown_for_a_real_course_of_its_name() {
+        use crate::ops::testing::parts_copy;
+        for (from, to) in [("Gabel", "Wechsel-1"), ("Dreifach", "Wende-2")] {
+            let dir = parts_copy(from, to);
+            assert!(matches!(
+                draw(dir.path(), Some(to), None),
+                Err(OpError::UnknownCourse { .. })
+            ));
+            // The first sheet is a part; it shows without its name being looked up.
+            let first = draw(dir.path(), None, None).unwrap();
+            assert_eq!(first.sheet.course.as_deref(), Some("Wechsel-1"));
+        }
+        let dir = parts_copy("Gabel", "Wechsel-1");
+        assert!(draw(dir.path(), Some("Wechsel-2"), None).is_ok());
     }
 }

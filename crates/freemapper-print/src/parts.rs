@@ -10,9 +10,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use crate::course::model::{MAX_TOTAL_POINTS, MAX_TOTAL_TEXT_BYTES};
 use crate::course::{
     Control, ControlKind, Course, CourseError, CourseFilter, FittedEvent, PartData, SourceFormat,
-    Special, Stop, course_parts, part_count, share_part_specials,
+    Special, Stop, course_parts, part_count, share_part_specials, variation_name,
 };
-use crate::courses::{LoadedCourses, RowTable, row_key_in};
+use crate::courses::{LoadedCourses, RowTable, base_course, row_key_in};
 use crate::numbers::sheet_budget;
 use crate::omap::MapCoord;
 use crate::overprint::control_count;
@@ -321,27 +321,80 @@ impl Objects {
     }
 }
 
+/// What a name stands for ([`LoadedCourses::named`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Named<'a> {
+    /// A course that prints whole, or a printed variation that does.
+    Whole(&'a Course<MapCoord>),
+    /// A course that prints in parts, or a printed variation that does.
+    Split(&'a SplitCourse),
+    /// A course with forks or loops.
+    Variations(&'a CourseVariations),
+    /// A part.
+    Part(&'a Course<MapCoord>),
+}
+
 impl LoadedCourses {
-    /// The event course `name`; a whole course wins over a part of the same name.
-    pub fn course(&self, name: &str) -> Option<&Course<MapCoord>> {
-        let named = || self.event.courses.iter().filter(|c| c.name == name);
-        named()
-            .find(|c| c.part.is_none())
-            .or_else(|| named().next())
+    /// What `name` stands for. Several things may share a name; the first of these wins: a course that prints whole, a
+    /// course that prints in parts, a course with forks or loops, a printed variation, a part. Every lookup by name
+    /// goes through here.
+    pub fn named(&self, name: &str) -> Option<Named<'_>> {
+        let courses = &self.event.courses;
+        let whole = courses
+            .iter()
+            .find(|c| c.part.is_none() && c.name == name)
+            .map(Named::Whole);
+        let sheets = whole.or_else(|| {
+            let split = self.split.iter().find(|s| s.course == name);
+            split.map(Named::Split)
+        });
+        let forked = self.variations.iter().find(|v| v.course == name);
+        let forked = forked.map(Named::Variations);
+        // A printed variation never has the name of another course of the event.
+        let is_variation = base_course(&self.variations, name) != name;
+        let found = if is_variation {
+            forked.or(sheets)
+        } else {
+            sheets.or(forked)
+        };
+        let part = || {
+            let part = courses.iter().find(|c| c.part.is_some() && c.name == name);
+            part.map(Named::Part)
+        };
+        found.or_else(part)
     }
 
-    /// The sheets that `name` stands for: the whole course of that name, else all parts of the course of that name,
-    /// else the part of that name. Empty for any other name, that of a variation course included.
-    pub fn sheets_of(&self, name: &str) -> Vec<&Course<MapCoord>> {
-        let whole = self.course(name);
-        if whole.is_none_or(|c| c.part.is_some()) {
-            let is_part = |c: &&Course<MapCoord>| c.part.as_ref().is_some_and(|p| p.course == name);
-            let parts: Vec<_> = self.event.courses.iter().filter(is_part).collect();
-            if !parts.is_empty() {
-                return parts;
-            }
+    /// The sheet `name` stands for: a whole course, a printed variation or a part. `None` for a name of several sheets
+    /// (a course that prints in parts or has forks or loops), also when a part has that name too.
+    pub fn course(&self, name: &str) -> Option<&Course<MapCoord>> {
+        match self.named(name)? {
+            Named::Whole(course) | Named::Part(course) => Some(course),
+            Named::Split(_) | Named::Variations(_) => None,
         }
-        whole.into_iter().collect()
+    }
+
+    /// The sheets that `name` stands for: one for a whole course or a part, all parts of a course that prints in
+    /// parts, and for a course with forks or loops those of its printed variations in the order chosen. Empty for any
+    /// other name.
+    pub fn sheets_of(&self, name: &str) -> Vec<&Course<MapCoord>> {
+        match self.named(name) {
+            Some(Named::Whole(course) | Named::Part(course)) => vec![course],
+            Some(Named::Split(split)) => self.printed_as(&split.course),
+            Some(Named::Variations(v)) => {
+                let names = v.chosen.iter().map(|code| variation_name(&v.course, code));
+                names.flat_map(|name| self.printed_as(&name)).collect()
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// The course `name` of the event, or its parts.
+    fn printed_as(&self, name: &str) -> Vec<&Course<MapCoord>> {
+        let uncut = |c: &Course<MapCoord>| match &c.part {
+            Some(part) => part.course == name,
+            None => c.name == name,
+        };
+        self.event.courses.iter().filter(|c| uncut(c)).collect()
     }
 
     /// The most candidate evaluations the number searches on the sheet of `course` may take ([`sheet_budget`]). A
