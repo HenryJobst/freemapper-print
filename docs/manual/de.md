@@ -1487,8 +1487,8 @@ Wenn eine Wahl nicht passt:
   die keine Variante ergeben (ein Name ohne Code oder eine Bahn, die die Datei nicht hat), sind ebenfalls eine
   Warnung, mit ihrer Zahl und den ersten zehn Namen. Bahnfamilien in der Staffelzuordnung, die die Bahndatei nicht
   hat, ergeben eine Zeile zur Information, die die ersten zehn nennt.
-- `--variant` mit einem Code, den die Bahn nicht hat, bei einer Bahn ohne Gabelungen oder Schleifen oder ohne
-  genau ein `--course` endet mit Exit-Code 2.
+- `--variant` mit einem Code, den die Bahn nicht hat, bei einer Bahn ohne Gabelungen oder Schleifen, mit einer
+  Variante wie „Gabel A“ in `--course` oder ohne genau ein `--course` endet mit Exit-Code 2.
 
 Eine Bahn druckt höchstens 500 Varianten je Lauf, alle Bahnen zusammen höchstens 2000. Mehr als 2000 sind ein
 Fehler: Davon wird nichts gedruckt, und `export` hält an. Die Beispieldateien von Purple Pen selbst sind der Test der
@@ -1527,10 +1527,12 @@ Ein Teil heißt nach seiner Bahn und seiner Nummer, `Wechsel-1` und `Wechsel-2`.
 `Gabel A-2`. Die Teile zählen ab 1. `init` schreibt eine Zeile `[[assignments]]` für die ganze Bahn.
 
 **Was ein Blatt zeigt.** Die Postennummern laufen weiter: Endet Teil 1 an Posten 5, beginnt Teil 2 an Posten 5, und sein
-nächster Posten hat die Nummer 6. Der Posten, an dem die Karte gewechselt wird, steht auf beiden Blättern. Der
-Kartenausschnitt zentriert sich auf den Teil. Soll nach Purple Pen auf einem Teil das Ziel zu sehen sein, zeigt das
-Blatt es und lässt Platz dafür. Sonderobjekte, die Purple Pen auf einen Teil beschränkt, stehen nur auf diesem Teil. Der
-Kopf der Postenbeschreibung, `{length_km}`, `{climb_m}` und `{controls}` haben die Werte der ganzen Bahn.
+nächster Posten hat die Nummer 6. Der Posten, an dem die Karte gewechselt wird, steht auf beiden Blättern. Ein
+Kartenwechsel kann auch ein eigener Punkt abseits der Posten sein. Das Blatt, das dort endet, zeigt diesen Punkt nicht,
+nur die markierte Strecke dorthin; das nächste Blatt beginnt dort mit dem Startdreieck. Der Kartenausschnitt zentriert
+sich auf den Teil. Soll nach Purple Pen auf einem Teil das Ziel zu sehen sein, zeigt das Blatt es und lässt Platz dafür.
+Sonderobjekte, die Purple Pen auf einen Teil beschränkt, stehen nur auf diesem Teil. Der Kopf der Postenbeschreibung,
+`{length_km}`, `{climb_m}` und `{controls}` haben die Werte der ganzen Bahn.
 
 **Welche Dateien entstehen.** Die beiden Seiten einer Kartenwende gehören auf ein Blatt Papier und stehen deshalb in
 einem PDF mit zwei Seiten. Bei einem Kartenwechsel bekommt der Läufer ein weiteres Blatt, und das bekommt ein eigenes
@@ -1544,17 +1546,19 @@ PDF:
 | „Doppelwende“: zwei Wenden nacheinander | `Doppelwende-1+2.pdf` mit zwei Seiten und `Doppelwende-3.pdf`; `check` warnt, weil ein Blatt Papier nur zwei Seiten hat |
 | Variante „Gabel A“ mit einem Kartenwechsel | `Gabel A-1.pdf`, `Gabel A-2.pdf` |
 
-`check` und `export` nennen die Dateien jeder geteilten Bahn zur Information. Hat die Bahndatei eine andere Bahn, die
-wie ein Teil heißt, behält diese Bahn den Dateinamen, und der Teil bekommt „ (2)“.
+`check` und `export` nennen die Dateien jeder geteilten Bahn zur Information. Ein Export mit `--course` nennt nur die
+Bahnen und Dateien, die er schreibt. Hat die Bahndatei eine andere Bahn, die wie ein Teil heißt, behält diese Bahn den
+Dateinamen, und der Teil bekommt „ (2)“.
 
 **Beidseitig drucken.** Drucken Sie die PDFs mit zwei Seiten beidseitig in Originalgröße (Kapitel 9) und die übrigen
 einseitig. Über welche Kante das Blatt gewendet wird, stellen Sie im Druckdialog ein; probieren Sie es mit einem Blatt.
 Beide Seiten brauchen dieselbe Seitengröße und Ausrichtung. Bei `orientation = "auto"` nimmt das Programm für beide
 dieselbe Ausrichtung; geben Sie den beiden Teilen Layouts, die sich darin unterscheiden, warnt `check`.
 
-Mit `--single-file` stehen die Teile als Seiten hintereinander. Drucken Sie diese Datei nicht beidseitig, wenn vor einem
-Wendepaar eine ungerade Zahl von Seiten steht: Die Vorderseite des Paars käme dann auf die Rückseite eines anderen
-Blatts. Exportieren Sie eine solche Bahn in ihr eigenes PDF.
+Mit `--single-file` stehen die Teile als Seiten hintereinander. Drucken Sie diese Datei nur dann beidseitig, wenn jedes
+Blatt Papier darin ein Paar aus Vorder- und Rückseite ist; exportieren Sie sonst einzelne PDFs. Nach einer ungeraden Zahl
+von Seiten kommt die Vorderseite eines Paars auf die Rückseite eines anderen Blatts. Auch eine gerade Zahl kann
+schiefgehen: Steht „Wechsel“ vor „Wende“, kommt Teil 2 von „Wechsel“ auf die Rückseite seines Teils 1.
 
 Nach dem Umstieg von Version 0.22.1 oder älter liegt im Ordner vielleicht noch die `Wechsel.pdf` eines früheren Exports.
 Sie zeigt die ganze Bahn, und das Programm entfernt sie nicht. Löschen Sie sie, damit niemand sie druckt.
@@ -1615,7 +1619,8 @@ freemapper-print export staffel --course "Gabel A-2"      # Teil 2 der Variante 
 ```
 
 Eine Seite eines Wendepaars, allein exportiert, bekommt eine eigene Datei (`Wende-2.pdf`) und lässt `Wende.pdf`, wie sie
-ist. `--variant` nimmt nur ganze Varianten und exportiert alle ihre Teile.
+ist. `--variant` nimmt nur ganze Varianten und exportiert alle ihre Teile. In `--course` steht dazu die Bahn mit
+Gabelungen oder Schleifen; ein Teil oder eine Variante dort (`--course Wende-1 --variant B`) endet mit Exit-Code 2.
 
 `masks window`, `numbers accept` und `descriptions accept` arbeiten auf einem Blatt und brauchen einen Teil. Mit der
 ganzen Bahn enden sie mit Exit-Code 2 und nennen ihre Teile. `descriptions set` und `masks corridor` nehmen beides. Ein
@@ -1623,7 +1628,8 @@ Befehl, dem Sie einen Teil nennen, schreibt eine Zeile mit `part` und lässt die
 
 Hat die Bahndatei eine echte Bahn „Wechsel-2“, meint dieser Name immer die echte Bahn. Teil 2 von „Wechsel“ wird
 weiterhin mit `--course Wechsel` gedruckt. Seine Zeilen schreiben Sie von Hand, oder Sie nehmen den Editor (Kapitel 12),
-der beide auseinanderhält.
+der beide auseinanderhält. Braucht eine Nummer auf diesem Teil einen besseren Platz, nennt der Hinweis die Zeile
+`[[numbers]]`, die Sie schreiben.
 
 **Grenzen.** Ein Lauf druckt höchstens 50 Teile einer Bahn und 2000 Teile insgesamt. Eine Bahn darüber hinaus kommt
 ungeteilt auf ein Blatt, mit einer Warnung. Ein Kartenwechsel gleich an der ersten Station teilt nichts.
@@ -2013,7 +2019,7 @@ Hinweise zum Blatt einer Bahn:
 | „Auf dem Blatt der Bahn … hat die Prüfung gegen die Abdeckung ihre Grenze erreicht …“ | `check` prüft je Blatt höchstens 200 000 Punkte und 50 Millionen Rechenschritte. Eine Bahn mit sehr langen Pflichtstrecken oder Tausenden Abdeckflächen kommt darüber; was danach kommt, bleibt ungeprüft. Sehen Sie sich das Blatt an. |
 | „Zur Information: Der Text … nutzt …, die Bahndatei hat für die Bahn … aber keinen Wert. Der Platzhalter bleibt leer.“ | Die Datei hat für die Bahn keine Länge oder keinen Anstieg. Tragen Sie sie im Bahnlegungsprogramm ein oder lassen Sie den Platzhalter aus dem Text weg. |
 | „Zur Information: Der Text … nutzt …, der nur auf Bahnblättern gefüllt wird. Auf diesem Blatt bleibt er leer.“ | Ein gemeinsamer Text mit `{course}` oder ähnlichem steht auf einem Blatt ohne Bahn. Blenden Sie den Text auf diesem Layout mit `hide_shared` aus. |
-| „Auf dem Blatt der Bahn … überdeckt die Nummer von Posten … Sie wird trotzdem dort gedruckt. …“ | Die Nummer liegt auf dem Bahnaufdruck, einem Blattelement, dem Rand des Kartenausschnitts oder einem Punkt- oder Liniensymbol der Karte. Der Hinweis schlägt eine freie Richtung und einen Abstand vor. Übernehmen Sie sie mit `numbers accept` (siehe Kapitel 8). |
+| „Auf dem Blatt der Bahn … überdeckt die Nummer von Posten … Sie wird trotzdem dort gedruckt. …“ | Die Nummer liegt auf dem Bahnaufdruck, einem Blattelement, dem Rand des Kartenausschnitts oder einem Punkt- oder Liniensymbol der Karte. Der Hinweis schlägt eine freie Richtung und einen Abstand vor. Übernehmen Sie sie mit `numbers accept` (siehe Kapitel 8). Meint der Name des Blatts in Befehlen eine andere Bahn, nennt der Hinweis stattdessen die Zeile `[[numbers]]`, die Sie schreiben. |
 | „… Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. …“ | Die Nummer hat einen Konflikt, aber die Suche nach Plätzen war schon beendet. Setzen Sie eine Lage mit `numbers accept --direction … --gap …`. |
 | „Auf dem Blatt der Bahn … hat die Suche nach Plätzen für die Postennummern ihre Grenze erreicht. …“ | Die Bahn hat Hunderte Posten dicht beieinander. Die Nummern, zu denen die Suche nicht mehr kam, bleiben, wo ihre Ebene sie hinsetzt. Sehen Sie sich das Blatt an und korrigieren Sie Nummern von Hand. |
 | „… steht die Nummer von Posten … mm vom Kreis entfernt. Das Regelprofil erlaubt … bis … mm.“ | Der Abstand aus der Datei oder einer Korrektur liegt außerhalb der Spanne des Regelprofils. Die Nummer wird so gedruckt. Ändern Sie ihn unter `[[numbers]]`. |
@@ -2058,13 +2064,17 @@ Fehler von `export`, `numbers accept`, `masks window` und `descriptions` zu Name
 - „ein Variantencode ist leer“: ein leeres `--variant ""` oder ein leerer Code für `set_variations`.
 - „die Bahn … hat Gabelungen oder Schleifen, deshalb eine ihrer Varianten nennen, etwa …“: `numbers accept`,
   `masks window` und `descriptions accept` zeichnen ein Blatt, und eine Bahn mit Gabelungen oder Schleifen hat eines
-  je Variante. Nennen Sie eine Variante, etwa `--course "Gabel A"`.
+  je Variante. Nennen Sie eine Variante, etwa `--course "Gabel A"`. Sagt die Meldung dazu, dass ein Name in Befehlen
+  eine andere Bahn meint, benennen Sie eine der beiden in Purple Pen um; vorher lässt sich die Variante nicht drucken.
 - „die Bahn … wird in Teilen gedruckt, deshalb einen davon nennen: …“: `numbers accept`, `masks window` und
   `descriptions accept` arbeiten auf einem Blatt. Nennen Sie einen Teil, etwa `--course "Wende-1"`. Sagt die Meldung
   dazu, dass ein Name in Befehlen eine andere Bahn meint, schreiben Sie die Zeile dieses Teils von Hand in die
   Projektdatei (Kapitel 8).
 - „--variant nimmt ganze Varianten, und … nennt einen Teil davon. …“: Geben Sie den Code ohne die Nummer an, oder
   exportieren Sie den einen Teil mit `--course "Gabel A-2"`.
+- „--variant braucht eine Bahn mit Gabelungen oder Schleifen, und … ist nur ein Teil oder eine Variante. …“: Soll dieser
+  Teil oder diese Variante exportiert werden, lassen Sie `--variant` weg. Um Varianten nach ihrem Code zu wählen, nennen
+  Sie in `--course` die Bahn selbst.
 - „… Es wurde nichts exportiert.“: Die Projektdatei wählt eine Variante, die sich nicht drucken lässt (siehe die
   Hinweise zu den Bahnen). Der Exit-Code ist 1.
 - „--course und --single-file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses“:
@@ -2326,7 +2336,8 @@ Kapitel 10; hier, wann sie kommen:
   (Hinweis). Sehen Sie sich das Blatt an.
 - Die Abdeckung eines Teils lässt die Karte an einem Posten, dem Start oder dem Ziel sichtbar, die nur andere Teile der
   Bahn anlaufen (Hinweis). Läufer könnten sehen, wohin die anderen Teile führen. Eine Fensterabdeckung, die nur für den
-  Teil gemacht ist, vermeidet das.
+  Teil gemacht ist, vermeidet das meistens. Zeigt eines ihrer Fenster trotzdem eine solche Stelle, verkleinern Sie die
+  Fenster (`--radius`, `--radius-for`).
 - Keine Bahn nutzt eine Abdeckung (Information, einmal je Lauf).
 
 ### Grenzen

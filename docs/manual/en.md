@@ -1428,8 +1428,8 @@ What happens when a choice does not fit:
   file; export it again from Purple Pen. Rows of the team table that give no variation (a name without a code, or
   a course the file does not have) are a warning too, with their number and the first ten names. Course families
   in the team table that the course file does not have give one Info line, which names the first ten.
-- `--variant` with a code the course does not have, on a course without forks or loops, or without exactly one
-  `--course` ends with exit code 2.
+- `--variant` with a code the course does not have, on a course without forks or loops, with a variation such as
+  "Gabel A" in `--course`, or without exactly one `--course` ends with exit code 2.
 
 A course prints at most 500 variations per run, and all courses together at most 2000. More than 2000 is an
 error: nothing of it prints, and `export` stops. Purple Pen's own sample files are the test of the letters.
@@ -1466,10 +1466,12 @@ A part is named after its course and its number, `Wechsel-1` and `Wechsel-2`. A 
 `Gabel A-2`. Parts count from 1. `init` writes one `[[assignments]]` row for the whole course.
 
 **What a sheet shows.** The control numbers run on: when part 1 ends at control 5, part 2 begins at control 5, and its
-next control is number 6. The control where the map is exchanged is on both sheets. The map frame centres on the part. If
-Purple Pen is set to show the finish on a part, the sheet shows it and keeps room for it. Special objects that
-Purple Pen limits to a part print on that part only. The header of the control description, `{length_km}`, `{climb_m}` and
-`{controls}` have the values of the whole course.
+next control is number 6. The control where the map is exchanged is on both sheets. A map exchange can also be a point
+of its own, away from any control. The sheet that ends there does not show that point, only the marked route to it, and
+the next sheet begins there with the start triangle. The map frame centres on the part. If Purple Pen is set to show the
+finish on a part, the sheet shows it and keeps room for it. Special objects that Purple Pen limits to a part print on
+that part only. The header of the control description, `{length_km}`, `{climb_m}` and `{controls}` have the values of
+the whole course.
 
 **Which files come out.** The two sides of a map flip belong on one sheet of paper, so they share a PDF of two pages.
 At a map exchange the runner gets another sheet, and that gets its own PDF:
@@ -1482,16 +1484,18 @@ At a map exchange the runner gets another sheet, and that gets its own PDF:
 | "Doppelwende": two flips in a row | `Doppelwende-1+2.pdf` with two pages and `Doppelwende-3.pdf`; `check` warns, because a sheet of paper has only two sides |
 | Variation "Gabel A" with one map exchange | `Gabel A-1.pdf`, `Gabel A-2.pdf` |
 
-`check` and `export` list the files of each divided course as Info. If the course file has another course whose name is
-the name of a part, that course keeps the file name and the part gets " (2)".
+`check` and `export` list the files of each divided course as Info. An export with `--course` lists only the courses and
+files it writes. If the course file has another course whose name is the name of a part, that course keeps the file name
+and the part gets " (2)".
 
 **Printing double-sided.** Print the PDFs with two pages double-sided at actual size (chapter 9), and the others
 single-sided. The printer dialog sets on which edge the sheet turns; test it with one sheet. Both sides need the same page size and orientation. With `orientation = "auto"` the program picks one
 orientation for both; if you give the two parts layouts that differ, `check` warns.
 
-With `--single-file` the parts are pages one after another. Do not print that file double-sided when it has an odd number
-of pages before a flip pair: the front of the pair would then land on the back of another sheet. Export such a course
-into its own PDF.
+With `--single-file` the parts are pages one after another. Print that file double-sided only when every sheet of paper
+in it is a front and back pair; otherwise export separate PDFs. After an odd number of pages, the front of a pair lands on
+the back of another sheet. An even number can go wrong too: when "Wechsel" comes before "Wende", part 2 of "Wechsel" lands
+on the back of its part 1.
 
 After an update from version 0.22.1 or older, the folder may still hold the `Wechsel.pdf` of an earlier export. It shows
 the whole course, and the program does not remove it. Delete it, so that nobody prints it.
@@ -1531,8 +1535,8 @@ at = "auto"
 - For a number correction, the part comes before the course and the course before the layout.
 - `variations` and `split` belong in the row of the course. In a row with `part` they are an error, and so are `no_mask`
   without `part` and `no_mask = true` together with `mask`.
-- If Purple Pen centres a part differently from what you want, give that part a layout with `map_frame.centre_map_mm`.
-  The print areas from Purple Pen are not read.
+- To centre a part differently, give it a layout with `map_frame.centre_map_mm`. The program does not read the print
+  areas from Purple Pen.
 
 **One sheet as before.** `split = false` in the row of the course prints the whole course on one sheet:
 
@@ -1552,14 +1556,16 @@ freemapper-print export relay --course "Gabel A-2"        # part 2 of variation 
 ```
 
 One side of a flip pair, exported alone, goes to a file of its own (`Wende-2.pdf`) and leaves `Wende.pdf` as it is.
-`--variant` takes only whole variations and exports all their parts.
+`--variant` takes only whole variations and exports all their parts. Beside it, `--course` names the course with forks or
+loops; a part or a variation there (`--course Wende-1 --variant B`) ends with exit code 2.
 
 `masks window`, `numbers accept` and `descriptions accept` work on one sheet and need a part. Given the whole course, they
 stop with exit code 2 and name its parts. `descriptions set` and `masks corridor` take both. A command that is given a
 part writes a row with `part` and leaves the row of the course as it is.
 
 If the course file has a real course "Wechsel-2", that name always means the real course. Part 2 of "Wechsel" still
-prints with `--course Wechsel`. Write its rows by hand, or use the editor (chapter 12), which tells the two apart.
+prints with `--course Wechsel`. Write its rows by hand, or use the editor (chapter 12), which tells the two apart. When a
+number on that part needs a better place, the note gives the `[[numbers]]` row to write.
 
 **Limits.** One run prints at most 50 parts of a course and 2000 parts in all. A course beyond that prints whole on one
 sheet, with a warning. A map exchange at the very first stop divides nothing.
@@ -1938,7 +1944,7 @@ Notes about one course sheet:
 | "on the sheet of course … the check against the mask reached its limit …" | `check` tests at most 200 000 points and 50 million steps per sheet. A course with very long marked routes or thousands of white-out areas gets past that, and what comes after is not checked. Look at the sheet. |
 | "Info: the text … uses …, but the course file has no value for course …, so it prints empty." | The file has no length or climb for the course. Enter them in the course-setting program, or leave the placeholder out of the text. |
 | "Info: the text … uses …, which is only filled on course sheets. On this sheet it stays empty." | A shared text with `{course}` or the like prints on a sheet without course. Hide the text on that layout with `hide_shared`. |
-| "on the sheet of course … the number of control … covers …. It is printed there all the same. …" | The number lies on the overprint, a sheet element, the edge of the frame or a point or line symbol of the map. The note proposes a free direction and gap. Take it with `numbers accept` (see chapter 8). |
+| "on the sheet of course … the number of control … covers …. It is printed there all the same. …" | The number lies on the overprint, a sheet element, the edge of the frame or a point or line symbol of the map. The note proposes a free direction and gap. Take it with `numbers accept` (see chapter 8). When the name of the sheet means another course in commands, the note gives the `[[numbers]]` row to write instead. |
 | "… The sheet reached its search limit, so there is no proposal. …" | The number has a conflict, but the search for places had stopped. Set a position with `numbers accept --direction … --gap …`. |
 | "on the sheet of course … the search for number positions reached its limit. …" | The course has hundreds of controls close together. The numbers the search did not get to stay where their level puts them. Look at the sheet and correct numbers by hand. |
 | "… the number of control … is … mm from its circle. The rule profile allows … to … mm." | The gap from the file or a correction lies outside the range of the rule profile. The number is printed that way. Change it under `[[numbers]]`. |
@@ -1980,12 +1986,15 @@ Errors of `export`, `numbers accept`, `masks window` and `descriptions` about na
 - "a variation code is empty": an empty `--variant ""` or an empty code for `set_variations`.
 - "course … has forks or loops, so name one of its variations, such as …": `numbers accept`, `masks window` and
   `descriptions accept` draw a sheet, and a course with forks or loops has one per variation. Give a variation,
-  such as `--course "Gabel A"`.
+  such as `--course "Gabel A"`. When the message adds that a name means another course in commands, rename one of the two
+  in Purple Pen; until then the variation cannot print.
 - "course … prints in parts, so name one of them: …": `numbers accept`, `masks window` and `descriptions accept` work on
   one sheet. Give a part, such as `--course "Wende-1"`. When the message adds that a name means another course in
   commands, write the row of that part into the project file by hand (chapter 8).
 - "--variant takes whole variations, and … names a part of one. …": give the code without the number, or export the one
   part with `--course "Gabel A-2"`.
+- "--variant needs a course with forks or loops, and … is only a part or a variation. …": to export that part or
+  variation, leave out `--variant`. To choose variations by code, name the course itself in `--course`.
 - "… Nothing was exported.": the project file chooses a variation that cannot print (see the notes about courses).
   The exit code is 1.
 - "--course and --single-file need a course file, and the project names none under [sources] courses": add the
@@ -2232,7 +2241,8 @@ when they come:
   one line per course.
 - The check reached its limit, at most 200 000 points and 50 million steps per sheet (note). Look at the sheet.
 - The mask of a part leaves the map visible at a control, the start or the finish that only other parts of the course
-  visit (note). Runners could see where the other parts go. A window mask made for the part alone avoids it.
+  visit (note). Runners could see where the other parts go. A window mask made for the part alone usually avoids it. If one
+  of its windows still shows such a place, make the windows smaller (`--radius`, `--radius-for`).
 - No course uses a mask (information, once per run).
 
 ### Limits

@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=Version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1313-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-70k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1321-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-70k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-99-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -273,8 +273,8 @@ setzen Sie einen eigenen Platz.
 Programm sucht, und eine Rückseite, wenn keiner frei ist. `descriptions` zeigt, wohin der Kasten jeder Bahn kam, und
 `descriptions accept` hält die gefundene Stelle fest.
 
-`export` schreibt je Bahn ein PDF in den Ordner `out`, benannt nach der Bahn. `--course <NAME>` (wiederholbar)
-exportiert nur diese Bahnen, `--single-file` schreibt alle Bahnen in ein PDF mit einer Seite je Bahn, und
+`export` schreibt je Bahn oder Teil ein PDF in den Ordner `out`, benannt nach der Bahn oder dem Teil. `--course <NAME>` (wiederholbar)
+exportiert nur diese Bahnen, `--single-file` schreibt alle Bahnen in ein PDF mit einer Seite je Bahn oder Teil, und
 `--layout` exportiert ein Layout ohne Bahnen. Bei einer Bahn mit Gabelungen oder Schleifen exportiert
 `--course Gabel --variant A --variant B` diese beiden Varianten; `check` nennt die Codes. Eine Bahn mit
 Kartenwechseln ergibt ein PDF je Teil, etwa `Wechsel-1.pdf` und `Wechsel-2.pdf`, und `--course Wechsel-2` exportiert

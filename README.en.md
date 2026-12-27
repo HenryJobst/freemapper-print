@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1313-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-70k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1321-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-70k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-99-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -264,8 +264,8 @@ everything before it left unchanged. `--direction` and `--gap` set your own plac
 program searches, and a back page when none is free. `descriptions` shows where the box of each course went, and
 `descriptions accept` keeps the spot it found.
 
-`export` writes one PDF per course into the folder `out`, named after the course. `--course <NAME>` (repeatable)
-exports only those courses, `--single-file` writes all courses into one PDF with a page per course, and `--layout`
+`export` writes one PDF per course or part into the folder `out`, named after it. `--course <NAME>` (repeatable)
+exports only those courses, `--single-file` writes all courses into one PDF with a page per course or part, and `--layout`
 exports a layout without courses. For a course with forks or loops, `--course Gabel --variant A --variant B`
 exports those two variations; `check` lists the codes. A course with map exchanges gives one PDF per part, such as
 `Wechsel-1.pdf` and `Wechsel-2.pdf`, and `--course Wechsel-2` exports one of them. The [manual](docs/manual/en.md#8-courses) goes through the

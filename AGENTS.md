@@ -239,10 +239,11 @@ A Purple Pen course with map exchanges or map flips prints in parts, named `<cou
 `split = false` on the course's `[[assignments]]` row prints the whole course on one sheet. Suggest it only when the
 person wants that, because runners then see the whole course from the start.
 
-`--course X` means all parts and `--course "X-2"` one part. `--variant` takes whole codes; for one part of a variation use
-`--course "Gabel A-2"`. `masks window`, `numbers accept` and `descriptions accept` refuse a course that prints in parts
-(exit 2, the message names its parts); `descriptions set` and `masks corridor` take both. A command given a part writes
-a row for that part.
+`--course X` means all parts and `--course "X-2"` one part. `--variant` takes whole codes; for one part of a variation
+use `--course "Gabel A-2"`. `--variant` beside a part or a variation (`--course "Gabel A" --variant B`, over MCP
+`variants`) is an error, exit 2: name the course with forks or loops, or leave out `--variant`. `masks window`,
+`numbers accept` and `descriptions accept` refuse a course that prints in parts (exit 2, the message names its parts);
+`descriptions set` and `masks corridor` take both. A command given a part writes a row for that part.
 
 Rows for one part in the project file: `course` is the whole course (`"Wechsel"`, or `"Gabel"` for part n of every
 variation, never `"Wechsel-2"`), with `part = 2` beside it, in `[[assignments]]`, `[[numbers]]` or
@@ -250,7 +251,8 @@ variation, never `"Wechsel-2"`), with `part = 2` beside it, in `[[assignments]]`
 stays the course's until the row has `mask` or `no_mask = true`. `split` and `variations` belong on the course's row.
 
 A real course named `Wechsel-2` wins over part 2 of `Wechsel` in every command. Export that part with
-`--course Wechsel`, and write its rows by hand.
+`--course Wechsel`, and write its rows by hand; the note `number_conflict` then gives the `[[numbers]]` row instead of a
+command. An export of selected courses has the note `course_parts` for those only, with the files it writes.
 
 In JSON `course` is the printed name, `base_course` the course whose rows apply and `part` the number. Warnings:
 `part_flip_page_differs` (front and back have different page sizes or orientations), `part_flip_third_side` (a second
@@ -396,9 +398,11 @@ Rules:
 - For a course with forks or loops, say which variations got a PDF and which courses were left out because no
   variation was chosen.
 - For a course with map exchanges or flips, say which PDFs belong to it and which are duplex: a PDF with front and back
-  is printed double-sided, `X-1.pdf` and `X-2.pdf` are separate sheets. If the output folder holds an `X.pdf` from an
-  earlier export, say that it still shows the whole course and ask whether to delete it. A `single_file` PDF with an odd
-  number of pages before a flip pair is not for double-sided printing.
+  is printed double-sided, `X-1.pdf` and `X-2.pdf` are separate sheets. If the output folder holds an old `X.pdf` beside
+  them, say that it still shows the whole course and ask whether to delete it (a course with a single flip keeps the name
+  `X.pdf`, and the export replaces the file). A `single_file` PDF is for double-sided printing only when every sheet of
+  paper in it is a front and back pair, so not after an odd number of pages, and not with the parts of a map exchange in
+  it. Otherwise export separate PDFs.
 - A course whose description went to a back page has a PDF of two pages. Tell them to print it double-sided if the
   description belongs on the back of the map. A description with cells under 5 mm is below the standard; say so.
 
@@ -424,6 +428,8 @@ Rules:
 - "course … prints in parts, so name one of them": give a part, such as `X-1`. If the message says that a name means
   another course, write the row with `part = n` into the project file by hand.
 - "--variant takes whole variations": give the code without the part number, or `--course "<course> <code>-<n>"`.
+- "--variant needs a course with forks or loops, and … is only a part or a variation" ("variants needs …" over MCP): leave
+  out the variant to export that sheet, or name the course itself.
 - "the project file has a correction for control … already": `numbers_accept` only adds. Edit the file to change.
 - macOS "cannot be opened" or "killed": remove the quarantine flag (install step 4).
 - "This freemapper-print was built from source, or by a release without signed updates": `update` cannot install
