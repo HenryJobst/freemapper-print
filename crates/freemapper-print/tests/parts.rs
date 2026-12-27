@@ -7,12 +7,15 @@ use std::path::{Path, PathBuf};
 use freemapper_print::course::fit::FitOptions;
 use freemapper_print::course::{Course, fit, read_ppen};
 use freemapper_print::courses::{
-    CorrectionScope, LoadedCourses, MaskNote, Stale, layout_for, load_courses, mask_for,
+    CorrectionScope, LoadedCourses, MaskNote, Stale, fit_course_file, layout_for, load_courses,
+    mask_for, read_course_file,
 };
 use freemapper_print::describe::{
     BoxShape, BoxSource, Cell, DescriptionHeader, Row, description_box,
 };
-use freemapper_print::export::{SelectError, course_pdf_paths, course_sheet_pdf, select_courses};
+use freemapper_print::export::{
+    SelectError, course_pdf_paths, course_sheet_pdf, select_courses, select_for_run,
+};
 use freemapper_print::numbers::{Conflict, Level, resolve};
 use freemapper_print::omap::read::read_map_file;
 use freemapper_print::omap::{MapCoord, MapDocument};
@@ -23,6 +26,7 @@ use freemapper_print::render::page::{RenderedPage, Shape, SheetItem};
 use freemapper_print::sheet::{
     LogoCache, SheetNote, SheetReport, course_event_notes, map_to_page_mm, render_course_sheet,
 };
+use freemapper_print::variations::resolve_selection;
 
 const GABEL: &str =
     "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nvariations = [\"A\", \"B\"]\n";
@@ -899,4 +903,51 @@ fn rows_of_a_missing_course_are_stale_once() {
             },
         ]
     );
+}
+
+#[test]
+fn a_part_of_an_unchosen_variation_can_be_selected() {
+    let select = |body: &str, rows: &str, name: &str| -> Result<Vec<String>, String> {
+        let p = printed(body, rows);
+        let file = read_course_file(&p.project).unwrap().unwrap();
+        let selection =
+            resolve_selection(&file, &[name.to_string()], &[]).map_err(|e| e.to_string())?;
+        let courses = fit_course_file(&p.project, &p.map, file, &selection.request).unwrap();
+        let found = select_for_run(&courses, &selection).map_err(|e| e.to_string())?;
+        Ok(found
+            .iter()
+            .map(|c| {
+                let uncut = c.part.as_ref().map_or("-", |p| p.course.as_str());
+                format!("{} of {uncut}", c.name)
+            })
+            .collect())
+    };
+    let ok = |names: &[&str]| Ok(names.iter().map(|n| n.to_string()).collect());
+    assert_eq!(
+        select(&fixture(), "", "Gabel A-2"),
+        ok(&["Gabel A-2 of Gabel A"])
+    );
+    // Chosen or not, a part the variation lacks and a code the course lacks are refused.
+    for rows in ["", GABEL] {
+        let err = select(&fixture(), rows, "Gabel A-9").unwrap_err();
+        assert!(
+            err.contains("Gabel A-9") && err.contains("Gabel A-2"),
+            "{err}"
+        );
+        let err = select(&fixture(), rows, "Gabel Q-1").unwrap_err();
+        assert!(err.contains('Q'), "{err}");
+        assert!(select(&fixture(), rows, "Gabel A-").is_err());
+    }
+    // A real course of that name wins, and so does one that prints whole under the name of the variation.
+    let real = renamed("Wechsel-2", "Gabel A-2");
+    assert_eq!(select(&real, "", "Gabel A-2"), ok(&["Gabel A-2 of -"]));
+    let real = renamed("Wende", "Gabel A");
+    assert_eq!(
+        select(&real, "", "Gabel A-2"),
+        ok(&["Gabel A-2 of Gabel A"])
+    );
+    let p = printed(&real, "");
+    let file = read_course_file(&p.project).unwrap().unwrap();
+    let selection = resolve_selection(&file, &["Gabel A-2".into()], &[]).unwrap();
+    assert!(selection.request.add.is_empty(), "{selection:?}");
 }

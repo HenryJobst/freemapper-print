@@ -212,6 +212,13 @@ pub fn split_variation_name<'a>(
         .max_by_key(|(c, _)| c.name.len())
 }
 
+/// The code in `<code>-<n>`, the end of the name of part `n` of a variation.
+fn code_of_part(code: &str) -> Option<&str> {
+    let (whole, number) = code.rsplit_once('-')?;
+    let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+    digits.then_some(whole)
+}
+
 fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
     SelectionError::UnknownVariant {
         course: course.name.clone(),
@@ -229,7 +236,7 @@ fn unknown_variant(course: &VariationCourse, code: &str) -> SelectionError {
 /// does not have stays as given, without variants, for the selection to report as unknown. Without `variants`, every
 /// name stays as given: a plain course's name selects it (also when it looks like `<course> <code>`), a variation
 /// course's name selects its chosen variations, and `<course> <code>` of a variation course adds `code` to its choice
-/// after checking it. Any other name is left for the selection to report as unknown.
+/// after checking it, and so does `<course> <code>-<n>`, part `n` of the variation. Any other name is left for the selection to report as unknown.
 pub fn resolve_selection(
     file: &CourseFile,
     courses: &[String],
@@ -296,9 +303,18 @@ pub fn resolve_selection(
         let Some((vc, code)) = split_variation_name(&file.variations.courses, name) else {
             continue;
         };
-        if !has_code(vc, code) {
-            return Err(unknown_variant(vc, code));
-        }
+        let code = match code_of_part(code) {
+            _ if has_code(vc, code) => code,
+            Some(whole) if has_code(vc, whole) => {
+                // Part `n` of a course that has the name of the variation, which then cannot print.
+                let uncut = crate::course::variation_name(&vc.name, whole);
+                if file.raw.courses.iter().any(|c| c.name == uncut) {
+                    continue;
+                }
+                whole
+            }
+            _ => return Err(unknown_variant(vc, code)),
+        };
         match request.add.iter_mut().find(|(c, _)| *c == vc.name) {
             Some((_, codes)) => {
                 if !codes.iter().any(|c| c == code) {
