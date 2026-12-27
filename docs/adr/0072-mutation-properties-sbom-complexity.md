@@ -22,6 +22,14 @@ dropped by that number.
   with a test, not with an exclusion; `mutants.out/missed.txt` names it. A mutant that ends in
   the timeout (exit code 3, for example an endless loop) counts as caught, as in the other three
   repositories; exit codes 2 (missed) and 4 (baseline failed) fail the gate.
+  *Amended 2026-12-27:* CI splits the run, because its time grows with the diff. The branch of ADR 0099 has 863 mutants
+  at about 65 s each with two jobs, some 15 hours, and the job was cancelled at 90 min with only a part tested. A job
+  `mutants-plan` counts the mutants of the same diff (`scripts/check.sh mutants-plan`) and hands `mutants` a matrix: one
+  shard per started 50 mutants, at least 1 and at most 16, with 120 min each. At 863 mutants that is 16 shards of at most
+  55, about an hour each. Each shard runs `scripts/check.sh mutants` with `MUTANTS_SHARD=k/n`; without the variable the
+  gate tests everything, as before. cargo-mutants 27.1.0 counts `k` from 0, and the shards 0/16 to 15/16 together list
+  exactly the mutants of the whole run. When the count fails, the planning job fails and `mutants` does not run. The
+  price is one baseline build and test per shard. A diff of more than 800 mutants makes the shards longer, not more.
 - **Property tests: adopted at one place.** `proptest` checks `parse_points`, the `--points`
   parser: text written from any finite points reads back unchanged, and arbitrary text is read
   or refused with `BadPoints`, never a panic or a non-finite value. The parser is the one place
@@ -49,7 +57,7 @@ dropped by that number.
 
 ## Consequences
 
-- Three new CI jobs (`mutants`, `hack`, `complexity`), one new cheap gate (`sbom`), and the
+- Three new CI jobs (`mutants`, `hack`, `complexity`; `mutants-plan` came with the shards), one new cheap gate (`sbom`), and the
   badge for the number of checks counts them.
 - A change of `Cargo.lock` changes `docs/sbom.cdx.json` in the same commit.
 - Tool versions are pinned in `ci.yml`: cargo-mutants 27.1.0, cargo-hack 0.6.46, cargo-cyclonedx

@@ -14,6 +14,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 - `$(CoursePart)` in Texten aus Purple Pen druckt die Nummer des Teils. Auf einem Blatt mit der ganzen Bahn bleibt es leer (#35, ADR 0099).
 - Der Editor verschiebt kein Element und keine Nummer und legt keine Maske an, wenn sich die Karte, die Bahndatei oder eine andere Datei des Projekts geändert hat, seit das Blatt gezeichnet wurde. Er zeichnet das Blatt neu, und Sie wiederholen die Änderung (#35, ADR 0099).
 - freemapper-core steigt auf v0.56.0.
+- CI teilt die Mutationstests eines Pull Requests auf bis zu 16 parallele Jobs auf, einen je angefangene 50 Mutanten (Ergänzung zu ADR 0072).
 
 ### Hinzugefügt
 
