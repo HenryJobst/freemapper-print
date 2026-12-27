@@ -9,7 +9,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Changed
 
-- Existing projects change: a Purple Pen course with map exchanges or map flips now prints several sheets, one per part, and `X.pdf` becomes `X-1.pdf` and `X-2.pdf`. Until now the whole course was on one sheet. `split = false` in the `[[assignments]]` row of the course goes back to that. An `X.pdf` from an earlier export stays in the folder and still shows the whole course, so delete it (#35, ADR 0099).
+- Existing projects change: a Purple Pen course with map exchanges or map flips now prints in parts, one page per part. Until now the whole course was on one sheet; `split = false` in the `[[assignments]]` row of the course goes back to that. With a map exchange or more than one map flip, several files take the place of `X.pdf`, such as `X-1.pdf` and `X-2.pdf`. An `X.pdf` from an earlier export then stays in the folder and still shows the whole course, so delete it. A course with a single map flip keeps `X.pdf`, now with front and back, and a new export replaces the old file (#35, ADR 0099).
+- `export --variant` and `variants` of `export_project` need the course with forks or loops itself. A variation or a part in `--course` or `courses` is an error, on the command line with exit code 2. Until now `--course "Gabel A" --variant B` printed variation A and dropped the B (#35, ADR 0099).
 - `$(CoursePart)` in texts from Purple Pen prints the number of the part. It stays empty on a sheet with the whole course (#35, ADR 0099).
 - The editor refuses to move an element or a number, or to add a mask, when the map, the course file or another file of the project changed after the sheet was drawn. It draws the sheet again, and you repeat the change (#35, ADR 0099).
 - freemapper-core moves to v0.56.0.
