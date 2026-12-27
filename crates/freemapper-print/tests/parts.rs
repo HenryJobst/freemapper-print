@@ -1441,6 +1441,17 @@ fn a_pair_on_auto_shares_one_orientation() {
 }
 
 #[test]
+fn a_pair_wholly_beside_the_map_turns_towards_it() {
+    // Both orientations lose the whole map, so the area ties and the lengths over the edges decide.
+    let p = printed(&fixture(), &centred([-3000.0, 0.0], [-2500.0, 0.0]));
+    for number in [1, 2] {
+        let side = p.part("Wende", number);
+        let layout = sheet_layout(&p.project, &p.map, &p.courses, side).unwrap();
+        assert_eq!(layout.orientation, Orientation::Landscape);
+    }
+}
+
+#[test]
 fn each_pair_of_a_run_has_its_own_orientation() {
     // Water west of the map for Wende and north of it for Dreifach moves the centre of their sheets.
     let water = |id: u32, course: u32, (x, y): (i32, i32)| {
