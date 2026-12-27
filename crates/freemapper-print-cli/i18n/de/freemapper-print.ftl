@@ -448,20 +448,32 @@ note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufe
 agent-note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks_window mit course „{ $name }“ und assign true auf.
 note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks window { $option } mit einem kleineren --radius auf, oder mit --radius-for für einzelne Posten, und hängen Sie den Pfad des Projekts an. Tragen Sie danach die ID der neuen Abdeckung als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.{ $hint }
 agent-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks_window mit course „{ $name }“ und einem kleineren radius auf, oder mit radius_for für einzelne Posten. Rufen Sie danach assign_mask mit course „{ $name }“ und der ID der neuen Abdeckung auf.
-note-part-mask-row = Der Name „{ $name }“ meint in Befehlen eine andere Bahn, deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen. Er braucht in der Projektdatei eine eigene Zeile [[assignments]] mit der Bahn „{ $course }“ als course, mit part = { $n }, seinem layout und einer eigenen mask.
-note-part-mask-edit = Der Teil hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Verkleinern Sie in ihrem Eintrag [[masks]] der Projektdatei die Fenster oder den Korridor. Der Name „{ $name }“ meint in Befehlen eine andere Bahn, deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen.
+note-part-mask-row = { $shared ->
+        [yes] Es gibt eine weitere Bahn „{ $course }“, und Befehle meinen nur diese,
+       *[no] Der Name „{ $name }“ meint in Befehlen eine andere Bahn,
+    } deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen. Er braucht in der Projektdatei eine eigene Zeile [[assignments]] mit der Bahn „{ $course }“ als course, mit part = { $n }, seinem layout und einer eigenen mask.{ $shared ->
+        [yes] {" "}Die Zeile gilt für alle Bahnen mit dem Namen „{ $course }“.
+       *[no] {""}
+    }
+note-part-mask-edit = Der Teil hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Verkleinern Sie in ihrem Eintrag [[masks]] der Projektdatei die Fenster oder den Korridor. { $shared ->
+        [yes] Es gibt eine weitere Bahn „{ $course }“, und Befehle meinen nur diese,
+       *[no] Der Name „{ $name }“ meint in Befehlen eine andere Bahn,
+    } deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen.{ $shared ->
+        [yes] {" "}Die Abdeckung gilt für alle Bahnen mit dem Namen „{ $course }“.
+       *[no] {""}
+    }
 note-command-placeholder = { $placeholder } steht für „{ $value }“. Darin sind Zeichen, die eine Shell deuten kann. Setzen Sie den Text so ein, wie Ihre Shell ihn wörtlich nimmt.
 note-mask-check-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Prüfung gegen die Abdeckung ihre Grenze erreicht, ein Teil des Bahnaufdrucks blieb ungeprüft. Suchen Sie auf dem Blatt nach Bahnsymbolen ohne Karte darunter.
 note-course-value-unknown = Zur Information: Der Text { $id } nutzt { $name }, die Bahndatei hat für die Bahn „{ $course }“ aber keinen Wert. Der Platzhalter bleibt leer.
 note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit { $option } und --sheet oder --layout-wide auf.{ $hint }
-note-number-conflict-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } { $twin ->
-        [yes] Eine andere Bahn hat denselben Namen, und Befehle meinen nur diese.
+note-number-conflict-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } { $shared ->
+        [yes] Es gibt eine weitere Bahn „{ $base }“, und Befehle meinen nur diese.
        *[no] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
     } Um diese Lage zu nutzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
-    }„{ $control }“ als control, direction = { $direction } und gap_mm = { $gap }. Gibt es diese Zeile schon, ändern Sie sie.{ $twin ->
-        [yes] {" "}Die Zeile gilt für alle Bahnen dieses Namens.
+    }„{ $control }“ als control, direction = { $direction } und gap_mm = { $gap }. Gibt es diese Zeile schon, ändern Sie sie.{ $shared ->
+        [yes] {" "}Die Zeile gilt für alle Bahnen mit dem Namen „{ $base }“.
        *[no] {""}
     }
 note-number-gap-out-of-range = Hinweis: Auf dem Blatt der Bahn „{ $course }“ steht die Nummer von Posten { $control } { $gap } mm vom Kreis entfernt. Das Regelprofil erlaubt { $min } bis { $max } mm. Sie wird trotzdem mit diesem Abstand gedruckt; eine Korrektur unter [[numbers]] in der Projektdatei kann ihn ändern.
@@ -479,14 +491,14 @@ number-conflict-line-symbol = { $count ->
        *[other] { $count } Objekte des Liniensymbols { $code }
     } der Karte
 note-number-conflict-unsearched = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. Eine Lage setzen Sie mit numbers accept, --direction und --gap.
-note-number-conflict-unsearched-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. { $twin ->
-        [yes] Eine andere Bahn hat denselben Namen, und Befehle meinen nur diese.
+note-number-conflict-unsearched-row = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. { $shared ->
+        [yes] Es gibt eine weitere Bahn „{ $base }“, und Befehle meinen nur diese.
        *[no] Der Name „{ $course }“ meint in Befehlen eine andere Bahn.
     } Um eine Lage zu setzen, schreiben Sie in die Projektdatei eine Zeile [[numbers]] mit „{ $base }“ als course, { $n ->
         [0] {""}
        *[other] part = { $n },{" "}
-    }„{ $control }“ als control und Werten für direction und gap_mm.{ $twin ->
-        [yes] {" "}Die Zeile gilt für alle Bahnen dieses Namens.
+    }„{ $control }“ als control und Werten für direction und gap_mm.{ $shared ->
+        [yes] {" "}Die Zeile gilt für alle Bahnen mit dem Namen „{ $base }“.
        *[no] {""}
     }
 note-number-search-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Suche nach Plätzen für die Postennummern ihre Grenze erreicht. Die Nummern, zu denen sie nicht mehr kam, bleiben, wo ihre Ebene sie hinsetzt, automatisch gesetzte rechts oben am Kreis, und bekommen keinen Vorschlag. Prüfen Sie das Blatt.

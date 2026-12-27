@@ -2018,12 +2018,38 @@ fn the_second_course_of_one_name_is_not_reached_by_it() {
         .filter(|c| c.name == "Wende")
         .map(|c| p.courses.sheet_rows(c))
         .collect();
-    let rows = |by_name| SheetRows {
-        course: "Wende".into(),
-        part: None,
+    let rows = |course: &str, part, by_name, shared| SheetRows {
+        course: course.into(),
+        part,
         by_name,
+        shared,
     };
-    assert_eq!(found, [rows(true), rows(false)]);
+    assert_eq!(
+        found,
+        [
+            rows("Wende", None, true, false),
+            rows("Wende", None, false, true)
+        ]
+    );
+
+    // Two courses in parts: the first two parts have the name and the row of the other course's, the third does not.
+    let p = printed(&renamed("Dreifach", "Wende"), "");
+    let second = |c: &&Course<MapCoord>| c.part.as_ref().is_some_and(|p| p.count == 3);
+    let found: Vec<_> = p.courses.event.courses.iter().filter(second).collect();
+    let found: Vec<_> = found.iter().map(|c| p.courses.sheet_rows(c)).collect();
+    let others = [
+        rows("Wende", Some(1), false, true),
+        rows("Wende", Some(2), false, true),
+        rows("Wende", Some(3), true, false),
+    ];
+    assert_eq!(found[..3], others);
+
+    // The name of part 2 means the real `Wechsel-2`, which has rows of its own.
+    let p = printed(&fixture(), "");
+    assert_eq!(
+        p.courses.sheet_rows(p.part("Wechsel", 2)),
+        rows("Wechsel", Some(2), false, false)
+    );
 }
 
 #[test]
@@ -2081,6 +2107,7 @@ fn the_note_about_the_mask_of_a_part_knows_what_helps() {
             course: course.into(),
             part: Some(part),
             by_name,
+            shared: false,
         },
         own_mask,
     };

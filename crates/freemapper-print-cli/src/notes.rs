@@ -419,6 +419,11 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
     }
 }
 
+/// A flag as the catalogs select on it.
+fn yes_no(flag: bool) -> &'static str {
+    if flag { "yes" } else { "no" }
+}
+
 /// What to do about the mask of the part with the printed name `name`.
 fn part_mask_remedy(texts: &Texts, name: &str, remedy: &PartMaskRemedy) -> String {
     let id = match (remedy.own_mask, remedy.rows.by_name) {
@@ -436,6 +441,7 @@ fn part_mask_remedy(texts: &Texts, name: &str, remedy: &PartMaskRemedy) -> Strin
             "hint" => option.hint,
             "course" => printable(&remedy.rows.course),
             "n" => remedy.rows.part.unwrap_or(0),
+            "shared" => yes_no(remedy.rows.shared),
         )),
     )
 }
@@ -732,12 +738,6 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
         })
         .collect();
     let rows = &c.rows;
-    // Another course has exactly this name, so the row to write applies to both.
-    let twin = if rows.part.is_none() && rows.course == c.course {
-        "yes"
-    } else {
-        "no"
-    };
     if !c.searched {
         return texts.get(
             if rows.by_name {
@@ -751,7 +751,7 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
                 "conflicts" => parts.join(", "),
                 "base" => printable(&rows.course),
                 "n" => rows.part.unwrap_or(0),
-                "twin" => twin,
+                "shared" => yes_no(rows.shared),
             )),
         );
     }
@@ -776,7 +776,7 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
                 "proposal" => proposal,
                 "base" => printable(&rows.course),
                 "n" => rows.part.unwrap_or(0),
-                "twin" => twin,
+                "shared" => yes_no(rows.shared),
                 // As the project file writes them, with a point in every language.
                 "direction" => format!("{:.1}", c.proposal.direction),
                 "gap" => format!("{:.2}", c.proposal.gap_mm),

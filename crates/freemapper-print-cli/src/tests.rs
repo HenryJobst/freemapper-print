@@ -1028,6 +1028,15 @@ fn rows(course: &str, part: Option<u32>, by_name: bool) -> SheetRows {
         course: course.into(),
         part,
         by_name,
+        shared: false,
+    }
+}
+
+/// The rows of the second of two courses named `course`.
+fn shared_rows(course: &str, part: Option<u32>) -> SheetRows {
+    SheetRows {
+        shared: true,
+        ..rows(course, part, false)
     }
 }
 
@@ -1200,13 +1209,13 @@ fn a_number_whose_course_has_a_taken_name_gets_the_row_to_write() {
     }
 }
 
-/// Two courses with exactly one name share the row, so the note must not promise a change of one sheet.
+/// Two courses with exactly one name share the row, so the notes must not promise a change of one sheet.
 #[test]
 fn the_row_for_one_of_two_courses_of_one_name_applies_to_both() {
-    let line = |texts: &Texts, base: &str, part, searched| {
-        let conflict = NumberConflict {
-            course: "Wende".into(),
-            rows: rows(base, part, false),
+    let number = |name: &str, rows, searched| {
+        SheetNote::NumberConflict(NumberConflict {
+            course: name.into(),
+            rows,
             control: "31".into(),
             conflicts: vec![Conflict::OutsideFrame],
             proposal: freemapper_print::course::NumberPlacement {
@@ -1215,33 +1224,53 @@ fn the_row_for_one_of_two_courses_of_one_name_applies_to_both() {
             },
             free: true,
             searched,
-        };
-        sheet_note_line(texts, &SheetNote::NumberConflict(conflict))
+        })
     };
+    let mask = |rows, own_mask| SheetNote::PartMaskUncovers {
+        course: "Wende-1".into(),
+        controls: vec![StopName::Control("33".into())],
+        remedy: freemapper_print::sheet::PartMaskRemedy { rows, own_mask },
+    };
+    let part = || shared_rows("Wende", Some(1));
+    let shared = [
+        number("Wende", shared_rows("Wende", None), true),
+        number("Wende", shared_rows("Wende", None), false),
+        number("Wende-1", part(), true),
+        number("Wende-1", part(), false),
+        mask(part(), false),
+        mask(part(), true),
+    ];
+    let single = || rows("Wende", Some(1), false);
+    let alone = [
+        number("Wende-1", single(), true),
+        number("Wende-1", single(), false),
+        mask(single(), false),
+        mask(single(), true),
+    ];
     for lang in text::available() {
         let (same, all, other) = if lang.code().as_str() == "de" {
             (
-                "Eine andere Bahn hat denselben Namen, und Befehle meinen nur diese. ",
-                " Die Zeile gilt für alle Bahnen dieses Namens.",
-                "Der Name „Wende“ meint in Befehlen eine andere Bahn. ",
+                "Es gibt eine weitere Bahn „Wende“, und Befehle meinen nur diese",
+                "gilt für alle Bahnen mit dem Namen „Wende“.",
+                "Der Name „Wende-1“ meint in Befehlen eine andere Bahn",
             )
         } else {
             (
-                "Another course has the same name, and commands take only that one. ",
-                " The row applies to every course of this name.",
-                "In commands the name \"Wende\" means another course. ",
+                "There is another course \"Wende\", and commands take only that one",
+                "applies to every course named \"Wende\".",
+                "In commands the name \"Wende-1\" means another course",
             )
         };
         for texts in [Texts::new(&lang), Texts::for_agent(&lang)] {
-            for searched in [true, false] {
-                let twin = line(&texts, "Wende", None, searched);
-                assert!(twin.contains(same) && twin.ends_with(all), "{twin}");
-                assert!(!twin.contains(other), "{twin}");
-                for (base, part) in [("Wende", Some(2)), ("Gabel", None)] {
-                    let single = line(&texts, base, part, searched);
-                    assert!(single.contains(other), "{single}");
-                    assert!(!single.contains(same) && !single.contains(all), "{single}");
-                }
+            for note in &shared {
+                let line = sheet_note_line(&texts, note);
+                assert!(line.contains(same) && line.ends_with(all), "{line}");
+                assert!(!line.contains(other), "{line}");
+            }
+            for note in &alone {
+                let line = sheet_note_line(&texts, note);
+                assert!(line.contains(other), "{line}");
+                assert!(!line.contains(same) && !line.contains(all), "{line}");
             }
         }
     }

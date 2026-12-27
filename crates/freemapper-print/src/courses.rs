@@ -624,10 +624,12 @@ impl LoadedCourses {
     pub fn sheet_rows(&self, course: &Course<MapCoord>) -> SheetRows {
         let key = self.row_key(course);
         let named = self.course(&course.name);
+        let by_name = named.is_some_and(|c| std::ptr::eq(c, course));
         SheetRows {
             course: key.course.to_string(),
             part: key.part,
-            by_name: named.is_some_and(|c| std::ptr::eq(c, course)),
+            by_name,
+            shared: !by_name && named.is_some_and(|c| self.row_key(c) == key),
         }
     }
 }
@@ -642,6 +644,9 @@ pub struct SheetRows {
     /// The printed name means this sheet where a command takes a course ([`LoadedCourses::named`]). Otherwise a command
     /// with that name would change another course, so a message gives the row to write.
     pub by_name: bool,
+    /// The printed name means another sheet with the same rows, one of an earlier course of the same name, so a change
+    /// of the rows changes both. Never together with `by_name`.
+    pub shared: bool,
 }
 
 /// [`LoadedCourses::row_key`] over `variations`.
