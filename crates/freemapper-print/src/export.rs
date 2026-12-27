@@ -260,7 +260,7 @@ pub fn export_layouts<'a, R: Proceed>(
 /// The courses named in `names`, in that order and each once; every course in file order when `names` is
 /// empty, the printed variations among them. Names match exactly. A course of the event wins; the name of a
 /// variation course selects its printed variations in the order chosen ([`SelectError::NothingChosen`] when none
-/// prints).
+/// prints). A course or variation that prints in parts selects all its parts ([`LoadedCourses::sheets_of`]).
 pub fn select_courses<'a>(
     courses: &'a LoadedCourses,
     names: &[String],
@@ -277,8 +277,9 @@ pub fn select_courses<'a>(
         }
     };
     for name in names {
-        if let Some(course) = all.iter().find(|c| &c.name == name) {
-            add(course);
+        let sheets = courses.sheets_of(name);
+        if !sheets.is_empty() {
+            sheets.into_iter().for_each(&mut add);
             continue;
         }
         let Some(v) = courses.variations.iter().find(|v| &v.course == name) else {
@@ -297,9 +298,7 @@ pub fn select_courses<'a>(
         for code in &v.chosen {
             let variation = variation_name(&v.course, code);
             // `chosen` lists only codes that print, so each is a course of the event.
-            if let Some(course) = all.iter().find(|c| c.name == variation) {
-                add(course);
-            }
+            courses.sheets_of(&variation).into_iter().for_each(&mut add);
         }
     }
     Ok(selected)

@@ -19,6 +19,7 @@ use crate::omap::MapCoord;
 use crate::overprint::{
     FullStrength, full_strength, labels_styled, leg_lines, stop_symbols_with_look,
 };
+use crate::parts::shown_finish;
 use crate::placement::{
     self, GapRange, Legs, OUTSIDE, Obstacle, ObstacleShape, Placement, Rect, Score, Target, Tier,
 };
@@ -366,7 +367,8 @@ pub struct GapOutOfRange {
 }
 
 /// The course drawn on a sheet, as the obstacles of its numbers: stop symbols (stop index, centre, outer
-/// radius), leg lines (leg index and points) and half the line width, all in page mm.
+/// radius), leg lines (leg index and points) and half the line width, all in page mm. The finish a part shows has the
+/// index after the last stop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CourseShapes {
     pub symbols: Vec<(usize, Pt, f64)>,
@@ -827,10 +829,13 @@ fn conflicts(
     elements: &[(String, PaperBox)],
     symbol_code: &dyn Fn(u32) -> String,
 ) -> Vec<Conflict> {
+    // The finish a part shows comes after its stops, as in `CourseShapes`.
     let code = |stop: usize| {
         course
             .stops
-            .get(stop)
+            .iter()
+            .chain(shown_finish(course))
+            .nth(stop)
             .map(|s| s.control.clone())
             .unwrap_or_default()
     };

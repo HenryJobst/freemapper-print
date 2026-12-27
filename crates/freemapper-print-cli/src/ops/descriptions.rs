@@ -366,21 +366,18 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
     let wanted: Vec<_> = match &course {
         // The name of a course with forks or loops lists its printed variations, in the order chosen.
         Some(name) => match courses.variations.iter().find(|v| &v.course == name) {
-            Some(v)
-                if !v.chosen.is_empty()
-                    && !courses.event.courses.iter().any(|c| &c.name == name) =>
-            {
+            Some(v) if !v.chosen.is_empty() && courses.course(name).is_none() => {
                 let names: Vec<String> = v
                     .chosen
                     .iter()
                     .map(|code| freemapper_print::course::variation_name(name, code))
                     .collect();
-                names
-                    .iter()
-                    .filter_map(|n| courses.event.courses.iter().find(|c| &c.name == n))
-                    .collect()
+                names.iter().flat_map(|n| courses.sheets_of(n)).collect()
             }
-            _ => vec![sheet_course(&courses, name)?],
+            _ => match courses.sheets_of(name) {
+                sheets if sheets.is_empty() => vec![sheet_course(&courses, name)?],
+                sheets => sheets,
+            },
         },
         None => courses.event.courses.iter().collect(),
     };
@@ -782,5 +779,19 @@ mod tests {
         assert_eq!(fixed.cell_mm, 4.5);
         assert!((fixed.rect_mm.width - placed.rect_mm.width).abs() < 1e-9);
         assert!((fixed.rect_mm.x - placed.rect_mm.x).abs() < 0.002);
+    }
+
+    #[test]
+    fn the_name_of_a_course_in_parts_lists_its_parts() {
+        let rows = crate::ops::testing::variations_row("Gabel", &["A"]);
+        let dir = crate::ops::testing::variations_copy("luebeck-parts.ppen", false, &rows);
+        let listed = |course: &str| -> Vec<String> {
+            let lines = list(dir.path(), Some(course.into())).unwrap();
+            lines.into_iter().map(|l| l.course).collect()
+        };
+        assert_eq!(listed("Wende"), ["Wende-1", "Wende-2"]);
+        assert_eq!(listed("Wende-2"), ["Wende-2"]);
+        assert_eq!(listed("Gabel"), ["Gabel A-1", "Gabel A-2"]);
+        assert_eq!(listed("Wechsel-2"), ["Wechsel-2"]);
     }
 }

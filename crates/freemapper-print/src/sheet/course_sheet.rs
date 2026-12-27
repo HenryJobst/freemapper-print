@@ -16,7 +16,8 @@ use crate::describe::{
 use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
-use crate::overprint::{SpecialLooks, applies, control_count, on_map, overprint_with_course_look};
+use crate::overprint::{SpecialLooks, applies, on_map, overprint_with_course_look};
+use crate::parts::{is_hidden_end, shown_finish, total_controls};
 use crate::print::Orientation;
 use crate::project::{
     Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec,
@@ -260,7 +261,7 @@ pub fn render_course_sheet(
         &course.name,
         course_length_m(course, event, map.georef.scale_denominator),
         course.climb_m,
-        control_count(course, event),
+        total_controls(course, event),
         lang,
     );
     let centre = course_centre(course, event, |w, h| {
@@ -309,7 +310,7 @@ pub fn render_course_sheet(
                 .code_of(id)
                 .map_or_else(|| format!("#{id}"), str::to_string)
         },
-        crate::numbers::sheet_budget(courses.event.courses.len()),
+        courses.number_budget(course),
     );
     let centres: Vec<(String, Pt)> = placed
         .numbers
@@ -323,7 +324,9 @@ pub fn render_course_sheet(
         &source.header,
         report.print.print_scale,
     );
-    let (with_texts, text_notes) = fill_course_texts(event, &course.name, &text_values);
+    let filter_name = course.filter_name();
+    let (with_texts, text_notes) =
+        fill_course_texts(event, &course.name, &filter_name, &text_values);
     page.overprint = on_map(
         overprint_with_course_look(
             course,
@@ -353,7 +356,7 @@ pub fn render_course_sheet(
         .map(|m| map_clip(m.mask(), page.clip, map_to_page))
         .collect();
 
-    for font in courses.looks.replaced_fonts(event, &course.name) {
+    for font in courses.looks.replaced_fonts(event, &filter_name) {
         if !report.print.substituted_fonts.contains(&font) {
             report.print.substituted_fonts.push(font);
         }
@@ -445,7 +448,7 @@ pub fn render_course_sheet(
     let r = (sizes.circle_diameter_mm / 2.0 + sizes.line_width_mm / 2.0) * cf;
     let frame = page.clip;
     let mut outside: Vec<String> = Vec::new();
-    for stop in &course.stops {
+    for stop in course.stops.iter().chain(shown_finish(course)) {
         let Some(at) = event
             .controls
             .iter()
@@ -532,17 +535,9 @@ pub fn render_course_sheet(
             },
         });
     }
-    // The note is about the assignment row of `key`, so of the variations of a course with forks or loops only
-    // the first chosen one says it; the others would repeat the same line.
-    let first_of_its_course = courses
-        .variations
-        .iter()
-        .find(|v| v.course == key.course)
-        .and_then(|v| v.chosen.first())
-        .is_none_or(|code| crate::course::variation_name(key.course, code) == course.name);
     if let (default, Some(_)) = layout_for(&project.project, key)
         && default.id == layout.id
-        && first_of_its_course
+        && notes_default_layout(project, courses, course, key)
     {
         notes.push(SheetNote::DefaultLayout {
             course: key.course.to_string(),
@@ -550,6 +545,22 @@ pub fn render_course_sheet(
         });
     }
     Ok((page, report))
+}
+
+/// Whether the sheet of `course` is the one that notes the default layout for `key.course`. The note is about the rows
+/// of that course, so of its variations and parts only the first that takes the default layout says it; the others would
+/// repeat the same line.
+fn notes_default_layout(
+    project: &LoadedProject,
+    courses: &LoadedCourses,
+    course: &Course<MapCoord>,
+    key: RowKey<'_>,
+) -> bool {
+    let first = courses.event.courses.iter().find(|c| {
+        let other = courses.row_key(c);
+        other.course == key.course && layout_for(&project.project, other).1.is_some()
+    });
+    first.is_none_or(|c| c.filter_name() == course.filter_name())
 }
 
 /// The clip of `mask` in `frame`: its outlines and holes, written in map mm with y up, on the page by `to_page`
@@ -862,9 +873,10 @@ impl AutoSheet<'_> {
     }
 }
 
-/// The control circles, start (or map exchange) triangles and finish circles of `course` on the page: the code of
-/// the stop, the centre and the radius out to the outer edge of the line at the size factor `sf`. A triangle
-/// counts as the circle through its corners; crossing points and ends of marked routes are left out.
+/// The control circles, start (or map exchange) triangles and finish circles of `course` on the page, the finish a part
+/// shows included: the code of the stop, the centre and the radius out to the outer edge of the line at the size factor
+/// `sf`. A triangle counts as the circle through its corners; crossing points, ends of marked routes and an exchange
+/// point that ends a part are left out.
 fn course_circles<'a>(
     course: &'a Course<MapCoord>,
     event: &FittedEvent,
@@ -880,8 +892,13 @@ fn course_circles<'a>(
     course
         .stops
         .iter()
-        .filter_map(|stop| {
+        .chain(shown_finish(course))
+        .enumerate()
+        .filter_map(|(i, stop)| {
             let control = event.controls.iter().find(|c| c.code == stop.control)?;
+            if is_hidden_end(course, i, control) {
+                return None;
+            }
             let at = to_page(control.position?);
             let kind = match stop.kind {
                 None | Some(ControlKind::MapExchange) => control.kind,
@@ -963,7 +980,7 @@ pub fn page_to_map_mm(page_mm: Pt, centre_mm: Pt, factor: f64, (x, y): Pt) -> Pt
 
 /// The notes of the course file as a whole, once per run: what the reader left out or found, what the fit
 /// found, the entries of the project file that no longer match the course file, the masks no course uses, and
-/// what the choice of course variations found.
+/// what the choice of course variations and the cutting into parts found.
 pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
     // The reader looks at the symbols alone; a file with texts for its controls has descriptions too.
     let texts = courses.descriptions.any();
@@ -981,6 +998,7 @@ pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
         .iter()
         .cloned()
         .map(SheetNote::Variation);
+    let parts = courses.part_notes.iter().cloned().map(SheetNote::Part);
     let appearance = courses
         .appearance_notes
         .iter()
@@ -996,17 +1014,19 @@ pub fn course_event_notes(courses: &LoadedCourses) -> Vec<SheetNote> {
         .chain(stale)
         .chain(masks)
         .chain(variations)
+        .chain(parts)
         .chain(appearance)
         .chain(descriptions)
         .collect()
 }
 
-/// The map positions of the stops of `course` and the bends of its legs.
+/// The map positions of the stops of `course`, of the finish a part shows and of the bends of its legs.
 fn stops_and_bends<'a>(
     course: &'a Course<MapCoord>,
     event: &'a FittedEvent,
 ) -> impl Iterator<Item = MapCoord> + 'a {
-    let stops = course.stops.iter().filter_map(|s| {
+    let drawn = course.stops.iter().chain(shown_finish(course));
+    let stops = drawn.filter_map(|s| {
         event
             .controls
             .iter()
@@ -1017,7 +1037,7 @@ fn stops_and_bends<'a>(
     stops.chain(bends)
 }
 
-/// The points of `special` when it applies to the course named `course`. A white-out does not count: it is no
+/// The points of `special` when it applies to the course of the [`Course::filter_name`] `course`. A white-out does not count: it is no
 /// overprint shape but a mask, which hides the map and never widens the frame (ADR 0045).
 fn special_points(special: &Special<MapCoord>, course: &str) -> Vec<MapCoord> {
     match special {
@@ -1104,8 +1124,9 @@ pub fn course_centre(
     fits: impl Fn(f64, f64) -> bool,
 ) -> Option<MapCoord> {
     let mut b = MapBox::around(stops_and_bends(course, event), None)?;
+    let filter_name = course.filter_name();
     for special in &event.specials {
-        if let Some(wider) = MapBox::around(special_points(special, &course.name), Some(b)) {
+        if let Some(wider) = MapBox::around(special_points(special, &filter_name), Some(b)) {
             let (w, h) = wider.size_mm();
             if fits(w, h) {
                 b = wider;
@@ -1129,16 +1150,16 @@ fn fits_frame(layout: &LayoutSpec, map_scale: u32, w: f64, h: f64) -> bool {
     }
 }
 
-/// The length of `course` in metres: the file's when it gives one, else the legs through their bends (a marked
-/// route counts like any leg), map mm times `map_scale` ÷ 1000. `None` for a score course or a course with a
-/// stop that has no map position.
+/// The length of `course` in metres: for a part that of its whole course, else the file's when it gives one, else the
+/// legs through their bends (a marked route counts like any leg), map mm times `map_scale` ÷ 1000. `None` for a score
+/// course or a course with a stop that has no map position.
 pub fn course_length_m(
     course: &Course<MapCoord>,
     event: &FittedEvent,
     map_scale: u32,
 ) -> Option<f64> {
-    if let Some(m) = course.length_m {
-        return Some(m);
+    if course.length_m.is_some() || course.part.is_some() {
+        return course.length_m;
     }
     if course.kind == CourseKind::Score || course.legs.is_empty() {
         return None;

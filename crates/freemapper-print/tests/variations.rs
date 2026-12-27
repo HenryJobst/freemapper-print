@@ -995,6 +995,8 @@ fn plain_courses_render_the_same_through_the_variation_loader() {
             mask_notes: new.mask_notes.clone(),
             variations: Vec::new(),
             variation_notes: Vec::new(),
+            split: Vec::new(),
+            part_notes: Vec::new(),
             looks: new.looks.clone(),
             appearance: new.appearance.clone(),
             appearance_notes: new.appearance_notes.clone(),

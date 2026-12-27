@@ -497,7 +497,12 @@ fn plan_courses(
         .event
         .courses
         .iter()
-        .map(|c| (c.name.clone(), scale_of(c.print_scale_hint)))
+        // The rows are for whole courses, so the first part stands for its course.
+        .filter_map(|c| match &c.part {
+            None => Some((c.name.clone(), scale_of(c.print_scale_hint))),
+            Some(p) if p.number == 1 => Some((p.course.clone(), scale_of(c.print_scale_hint))),
+            Some(_) => None,
+        })
         .collect();
     for (inserted, (name, index, hint)) in places.into_iter().enumerate() {
         let at = (index + inserted).min(planned.len());
@@ -1570,6 +1575,12 @@ mod tests {
 
     /// `init` of a new project in a temporary folder on the Lübeck map with `luebeck-variations.ppen`.
     fn init_variations() -> (tempfile::TempDir, InitResult) {
+        init_on_luebeck("luebeck-variations.ppen")
+    }
+
+    /// `init` of a new project in a temporary folder on the Lübeck map with the course file `ppen` of the library's
+    /// fixtures.
+    fn init_on_luebeck(ppen: &str) -> (tempfile::TempDir, InitResult) {
         let dir = tempfile::tempdir().unwrap();
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let input = InitArgs {
@@ -1578,7 +1589,8 @@ mod tests {
             title: None,
             kind: Some(MapKind::Sprint),
             courses: Some(
-                root.join("freemapper-print/tests/fixtures/courses/luebeck-variations.ppen"),
+                root.join("freemapper-print/tests/fixtures/courses")
+                    .join(ppen),
             ),
             sheet_lang: SheetLang::En,
         };
@@ -1614,6 +1626,30 @@ mod tests {
         );
         assert_eq!(result.course_file.as_ref().unwrap().count, 3);
         assert_eq!(result.assignments, 3);
+    }
+
+    #[test]
+    fn a_course_that_prints_in_parts_gets_one_row() {
+        let (_dir, result) = init_on_luebeck("luebeck-parts.ppen");
+        let loaded = project::load(&result.path).unwrap();
+        let rows = loaded.project.assignments.iter();
+        let rows: Vec<_> = rows.map(|a| (a.course.as_str(), a.part)).collect();
+        assert_eq!(
+            rows,
+            [
+                "Wechsel",
+                "Wende",
+                "Dreifach",
+                "Doppelwende",
+                "Gabel",
+                "Wechsel-2"
+            ]
+            .map(|c| (c, None))
+        );
+        let updated = update(&up(&result.path), &mut |_| {}).unwrap();
+        assert!(updated.stale.is_empty(), "{:?}", updated.stale);
+        assert!(updated.assignments_added.is_empty());
+        assert_eq!(updated.present, 6);
     }
 
     #[test]

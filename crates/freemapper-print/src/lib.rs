@@ -15,6 +15,7 @@ pub mod mask;
 pub mod mask_build;
 pub mod numbers;
 pub mod output;
+pub mod parts;
 pub mod print;
 pub mod project;
 pub mod scale;

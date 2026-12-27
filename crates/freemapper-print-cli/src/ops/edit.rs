@@ -435,6 +435,24 @@ mod tests {
     }
 
     #[test]
+    fn assign_mask_on_a_course_in_parts_writes_the_row_of_the_course() {
+        let dir = crate::ops::testing::variations_copy("luebeck-parts.ppen", false, "");
+        let assigned = |course: &str| {
+            let result = assign_mask(&AssignArgs {
+                project: dir.path().to_path_buf(),
+                course: course.into(),
+                mask: None,
+                layout: Some("a4".into()),
+            });
+            result.unwrap().assignment
+        };
+        assert_eq!(assigned("Wechsel").course, "Wechsel");
+        assert_eq!(assigned("Gabel A").course, "Gabel");
+        // The course of that name, not part 2 of Wechsel.
+        assert_eq!(assigned("Wechsel-2").course, "Wechsel-2");
+    }
+
+    #[test]
     fn set_variations_writes_the_codes_and_keeps_layout_and_mask() {
         use crate::ops::testing::variations_copy;
         use freemapper_print::variations::SelectionError as S;

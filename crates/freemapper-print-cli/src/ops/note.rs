@@ -10,6 +10,7 @@ use freemapper_print::courses::{CorrectionScope, MaskNote, Stale};
 use freemapper_print::export::ExportError;
 use freemapper_print::omap::ocd::{OCD_MOSTLY_UNMAPPED, OCD_SYMBOL_UNMAPPED};
 use freemapper_print::omap::{ImportNote, ImportSeverity, MapDocument};
+use freemapper_print::parts::PartNote;
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
 use freemapper_print::sheet::{PlaceholderProblem, SheetNote};
@@ -350,7 +351,18 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::Stale(stale) => stale_kind(stale),
         N::Mask(note) => mask_note_kind(note),
         N::Variation(note) => variation_note_kind(note),
+        N::Part(note) => (part_note_kind(note), Some(note.course())),
         N::Appearance(note) => (appearance_note_kind(note), None),
+    }
+}
+
+fn part_note_kind(note: &PartNote) -> &'static str {
+    match note {
+        PartNote::Parts { .. } => "course_parts",
+        PartNote::TooMany { .. } => "parts_too_many",
+        PartNote::FlipPageDiffers { .. } => "part_flip_page_differs",
+        PartNote::FlipThirdSide { .. } => "part_flip_third_side",
+        PartNote::StaleRow { .. } => "stale_part_row",
     }
 }
 
@@ -572,6 +584,62 @@ mod tests {
             let json = serde_json::to_value(&notice).unwrap();
             assert_eq!(json["kind"], kind);
             assert_eq!(json["severity"], serde_json::to_value(severity).unwrap());
+        }
+    }
+
+    #[test]
+    fn part_notes_have_their_kind_course_and_severity() {
+        let c = || "X".to_string();
+        let cases = [
+            (
+                PartNote::Parts {
+                    course: c(),
+                    parts: 2,
+                    files: vec!["X.pdf".into()],
+                },
+                "course_parts",
+                Severity::Info,
+            ),
+            (
+                PartNote::TooMany {
+                    course: c(),
+                    parts: 51,
+                },
+                "parts_too_many",
+                Severity::Warning,
+            ),
+            (
+                PartNote::FlipPageDiffers {
+                    course: c(),
+                    front: 1,
+                    back: 2,
+                },
+                "part_flip_page_differs",
+                Severity::Warning,
+            ),
+            (
+                PartNote::FlipThirdSide {
+                    course: c(),
+                    part: 3,
+                },
+                "part_flip_third_side",
+                Severity::Warning,
+            ),
+            (
+                PartNote::StaleRow {
+                    table: freemapper_print::courses::RowTable::Assignment,
+                    course: c(),
+                    part: Some(3),
+                },
+                "stale_part_row",
+                Severity::Warning,
+            ),
+        ];
+        for (note, kind, severity) in cases {
+            let notice = Notice::sheet(None, SheetNote::Part(note));
+            assert_eq!(notice.kind(), kind);
+            assert_eq!(notice.course.as_deref(), Some("X"));
+            assert_eq!(notice.severity(), severity, "{kind}");
         }
     }
 

@@ -133,7 +133,7 @@ pub fn sheet_course<'a>(
     courses: &'a LoadedCourses,
     name: &str,
 ) -> Result<&'a freemapper_print::course::Course<freemapper_print::omap::MapCoord>, OpError> {
-    if let Some(course) = courses.event.courses.iter().find(|c| c.name == name) {
+    if let Some(course) = courses.course(name) {
         return Ok(course);
     }
     if let Some(v) = courses.variations.iter().find(|v| v.course == name) {
@@ -175,24 +175,22 @@ pub fn event_course<'a>(
     courses: &'a LoadedCourses,
     name: &str,
 ) -> Result<&'a freemapper_print::course::Course<freemapper_print::omap::MapCoord>, OpError> {
-    courses
-        .event
-        .courses
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| OpError::UnknownCourse {
-            name: name.to_string(),
-            known: known_course_names(courses),
-        })
+    courses.course(name).ok_or_else(|| OpError::UnknownCourse {
+        name: name.to_string(),
+        known: known_course_names(courses),
+    })
 }
 
 /// The course whose project rows a command given `name` writes: for a printed variation its course with forks
-/// or loops, for such a course its own name, else the event course `name`. Any other name is a usage error that
-/// lists the courses. Load `courses` with [`read_courses_for`], so that a variation the project does not choose
+/// or loops, for such a course and for one that prints in parts its own name, else the event course `name`. Any other
+/// name is a usage error that lists the courses. Load `courses` with [`read_courses_for`], so that a variation the project does not choose
 /// counts too.
 pub fn settings_course(courses: &LoadedCourses, name: &str) -> Result<String, OpError> {
     if courses.variations.iter().any(|v| v.course == name) {
         return Ok(name.to_string());
+    }
+    if let Some(split) = courses.split.iter().find(|s| s.course == name) {
+        return Ok(split.settings.clone());
     }
     event_course(courses, name).map(|c| courses.row_key(c).course.to_string())
 }

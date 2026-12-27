@@ -15,8 +15,8 @@ use crate::course::model::{
     ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS, NumberPlacement,
 };
 use crate::course::{
-    CourseError, CourseNote, DescriptionTexts, fit, read_iof_xml, read_ppen_descriptions,
-    read_ppen_with_appearance, read_ppen_with_variations,
+    CourseError, CourseNote, DescriptionTexts, PartData, fit, read_iof_xml, read_ppen_descriptions,
+    read_ppen_parts, read_ppen_with_appearance, read_ppen_with_variations,
 };
 use crate::course::{CourseFilter, RawEvent, Special, SpecialStyles};
 use crate::course::{
@@ -27,6 +27,7 @@ use crate::mask::{Mask, MaskPolygon};
 use crate::omap::MapCoord;
 use crate::omap::MapDocument;
 use crate::overprint::applies;
+use crate::parts::{PartNote, SplitCourse, split_courses};
 use crate::project::{
     CourseAppearance, LayoutSpec, LoadedProject, NumberCorrection, Project, RowKey, white_out_id,
 };
@@ -58,6 +59,10 @@ pub struct LoadedCourses {
     pub variations: Vec<CourseVariations>,
     /// What the choice of variations found.
     pub variation_notes: Vec<VariationNote>,
+    /// The courses that print in parts; the parts stand in `event` in their place.
+    pub split: Vec<SplitCourse>,
+    /// What cutting the courses into parts found.
+    pub part_notes: Vec<PartNote>,
     /// The look of the special objects of `event` and their images.
     pub looks: SpecialLook,
     /// How the courses look compared with the standard, from the settings of the course file.
@@ -95,7 +100,8 @@ impl SpecialLook {
         SpecialLook { styles, images }
     }
 
-    /// The fonts of the texts on the sheet of `course` that the embedded font replaces, sorted.
+    /// The fonts of the texts on the sheet of the course whose [`Course::filter_name`] is `course` that the embedded
+    /// font replaces, sorted.
     pub(crate) fn replaced_fonts(&self, event: &FittedEvent, course: &str) -> BTreeSet<String> {
         self.styles
             .texts
@@ -156,7 +162,7 @@ pub enum Stale {
 }
 
 /// The table of the project file a row is in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RowTable {
     /// `[[assignments]]`
     Assignment,
@@ -271,6 +277,8 @@ pub struct CourseFile {
     pub appearance: FileAppearance,
     /// The description texts of the file, or why they could not be read.
     pub descriptions: Result<DescriptionTexts, String>,
+    /// What the file says about single parts of its courses; empty for an IOF XML file.
+    pub parts: PartData,
     pub teams: Option<TeamAssignments>,
 }
 
@@ -298,15 +306,16 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
             let (styles, look) = styles_and_appearance(&bytes)?;
             // The texts cost the file nothing else when they cannot be read.
             let texts = read_ppen_descriptions(&bytes).map_err(|e| e.to_string());
-            Ok((raw, variations, styles, look, texts))
+            let parts = read_ppen_parts(&bytes)?;
+            Ok((raw, variations, styles, look, texts, parts))
         })
     } else {
         read_iof_xml(&bytes).map(|raw| {
-            let (variations, styles, look) = Default::default();
-            (raw, variations, styles, look, Ok(Default::default()))
+            let (variations, styles, look, parts) = Default::default();
+            (raw, variations, styles, look, Ok(Default::default()), parts)
         })
     };
-    let (raw, variations, styles, appearance, descriptions) =
+    let (raw, variations, styles, appearance, descriptions, parts) =
         read.map_err(|source| CourseLoadError::Read {
             file: file.clone(),
             source,
@@ -330,6 +339,7 @@ pub fn read_course_file(project: &LoadedProject) -> Result<Option<CourseFile>, C
         styles,
         appearance,
         descriptions,
+        parts,
         teams,
     }))
 }
@@ -347,13 +357,14 @@ fn styles_and_appearance(bytes: &[u8]) -> Result<(SpecialStyles, FileAppearance)
 
 /// Chooses the variations that print (see [`crate::variations`]), expands them into the event at the place of
 /// their course, fits the event to `map` and lists the stale entries of the project file, corrections over a
-/// changed course file placement included ([`crate::numbers::changed_bases`]).
+/// changed course file placement included ([`crate::numbers::changed_bases`]). Last it puts the parts of every course
+/// with map exchanges in the place of the course ([`crate::parts`]); the notes before that look at whole courses.
 ///
 /// Each variation is inserted where its course would stand, in the order chosen, and the special objects of the
 /// course apply to it. A variation whose name a course of the event has is left out ([`VariationNote::NameTaken`]).
 /// The copies are paid from the point budget of a read: more than `MAX_TOTAL_POINTS` points in all is
-/// [`CourseError::Limit`]. The reader's [`CourseNote::Variations`] is dropped for every course the variation
-/// notes speak of or that prints a variation.
+/// [`CourseError::Limit`], and so are more in all with the parts. The reader's [`CourseNote::Variations`] is dropped for
+/// every course the variation notes speak of or that prints a variation.
 pub fn fit_course_file(
     project: &LoadedProject,
     map: &MapDocument,
@@ -370,6 +381,7 @@ pub fn fit_course_file(
         styles,
         appearance,
         descriptions,
+        parts,
         ..
     } = file;
     let mut descriptions = match descriptions {
@@ -416,42 +428,63 @@ pub fn fit_course_file(
         y_axis: s.course_y_axis,
         check_georef: s.course_georef_check,
     };
-    let fitted = fit(raw, map, &options).map_err(|source| CourseLoadError::Fit { file, source })?;
+    let fitted = fit(raw, map, &options).map_err(|source| CourseLoadError::Fit {
+        file: file.clone(),
+        source,
+    })?;
+    let mut event = fitted.event;
     let refused: Vec<String> = read.refused.iter().map(|r| r.name.clone()).collect();
-    variation_notes.extend(not_visited(&project.project, &fitted.event, &variations));
-    let white_outs = white_outs_of(&fitted.event);
+    variation_notes.extend(not_visited(&project.project, &event, &variations));
+    let mut white_outs = white_outs_of(&event);
     let mut stale = stale_entries(
         &project.project,
-        &fitted.event,
+        &event,
         &white_outs,
         &variations,
         &refused,
         &variation_rows,
     );
-    let rows: Vec<RowKey<'_>> = fitted
-        .event
+    let rows: Vec<RowKey<'_>> = event
         .courses
         .iter()
         .map(|c| row_key_in(&variations, c))
         .collect();
-    stale.extend(crate::numbers::changed_bases(project, &fitted.event, &rows));
-    let mask_notes = mask_notes(&project.project, &fitted.event, &white_outs, &variations);
-    let mut notes = fitted.event.notes.clone();
-    let looks = SpecialLook::new(&fitted.event, styles);
-    for note in undrawn_specials(&fitted.event, &looks) {
+    stale.extend(crate::numbers::changed_bases(project, &event, &rows));
+    // The parts come last: everything above looks at whole courses.
+    let (split, part_notes) = split_courses(
+        &project.project,
+        &mut event,
+        &variations,
+        &parts,
+        map.georef.scale_denominator,
+    )
+    .map_err(|source| CourseLoadError::Read {
+        file: file.clone(),
+        source,
+    })?;
+    if !split.is_empty() {
+        // The filters of the special objects name the parts now.
+        white_outs = white_outs_of(&event);
+    }
+    let mask_notes = mask_notes(&project.project, &event, &white_outs, &variations);
+    let mut notes = event.notes.clone();
+    let looks = SpecialLook::new(&event, styles);
+    for note in undrawn_specials(&event, &looks) {
         if !notes.contains(&note) {
             notes.push(note);
         }
     }
     Ok(LoadedCourses {
         notes,
-        event: fitted.event,
+        event,
         fit_notes: fitted.notes,
         stale,
         white_outs,
         mask_notes,
         variations,
         variation_notes,
+        split,
+        part_notes,
         looks,
         appearance,
         appearance_notes,
@@ -575,7 +608,10 @@ impl LoadedCourses {
 }
 
 /// [`LoadedCourses::row_key`] over `variations`.
-fn row_key_in<'a>(variations: &'a [CourseVariations], course: &'a Course<MapCoord>) -> RowKey<'a> {
+pub(crate) fn row_key_in<'a>(
+    variations: &'a [CourseVariations],
+    course: &'a Course<MapCoord>,
+) -> RowKey<'a> {
     let (uncut, part) = match &course.part {
         Some(p) => (p.course.as_str(), Some(p.number)),
         None => (course.name.as_str(), None),
@@ -700,14 +736,18 @@ fn stale_entries(
             base: base.clone(),
         })
     };
+    // The table, the course and the control or mask of each row looked at. The rows of a course and of its parts would
+    // repeat one note.
+    let mut seen: HashSet<(RowTable, &str, &str)> = HashSet::new();
     let mut stale = Vec::new();
     for a in &project.assignments {
+        let first = seen.insert((RowTable::Assignment, &a.course, ""));
         if let Some(row) = variation_row(RowTable::Assignment, &a.course) {
-            stale.push(row);
+            stale.extend(first.then_some(row));
         } else if !has_course(&a.course) {
-            stale.push(Stale::Assignment {
+            stale.extend(first.then(|| Stale::Assignment {
                 course: a.course.clone(),
-            });
+            }));
         } else if !a.variations.is_empty()
             && variation(&a.course).is_none()
             && !refused.contains(a.course.as_str())
@@ -722,6 +762,7 @@ fn stale_entries(
         if let Some(m) = &a.mask
             && !project.masks.iter().any(|own| &own.id == m)
             && !white_outs.iter().any(|w| &w.mask.id == m)
+            && seen.insert((RowTable::Assignment, &a.course, m))
         {
             stale.push(Stale::Mask {
                 course: a.course.clone(),
@@ -730,6 +771,11 @@ fn stale_entries(
         }
     }
     for n in &project.numbers {
+        if let Some(course) = &n.course
+            && !seen.insert((RowTable::Correction, course, &n.control))
+        {
+            continue;
+        }
         if let Some(row) = n
             .course
             .as_deref()
@@ -759,6 +805,9 @@ fn stale_entries(
         }
     }
     for d in &project.description_placements {
+        if !seen.insert((RowTable::DescriptionPlacement, &d.course, "")) {
+            continue;
+        }
         stale.extend(variation_row(RowTable::DescriptionPlacement, &d.course));
     }
     stale
@@ -1018,7 +1067,7 @@ fn white_outs_of(event: &FittedEvent) -> Vec<WhiteOut> {
 /// [`MaskNote::WhiteOutByNumber`] for each course whose assignment names a white-out, and for each course on which
 /// a `[[masks]]` entry stands in for one, in course order. A printed variation counts as its variation course
 /// (rows are looked up by [`LoadedCourses::row_key`]), and a variation course is named once, however many
-/// of its variations print.
+/// of its variations print. A course that prints in parts is named once per white-out.
 fn mask_notes(
     project: &Project,
     event: &FittedEvent,
@@ -1038,7 +1087,8 @@ fn mask_notes(
         .map(|m| MaskNote::MaskUnused { id: m.id.clone() })
         .collect();
     let white_out = |id: &str| white_outs.iter().find(|w| w.mask.id == id);
-    let mut bases_named = std::collections::HashSet::new();
+    let mut bases_named = HashSet::new();
+    let mut parts_named = HashSet::new();
     for course in &event.courses {
         let key = row_key_in(variations, course);
         if key.course != course.name && !bases_named.insert(key) {
@@ -1055,6 +1105,10 @@ fn mask_notes(
                 .collect(),
         };
         for (w, stand_in) in named {
+            // The parts of a course name it, so they would repeat one note.
+            if key.part.is_some() && !parts_named.insert((key.course, &w.mask.id, stand_in)) {
+                continue;
+            }
             notes.push(MaskNote::WhiteOutByNumber {
                 course: key.course.to_string(),
                 id: w.mask.id.clone(),

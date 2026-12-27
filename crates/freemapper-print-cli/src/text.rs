@@ -482,6 +482,7 @@ mod tests {
             "to",
             "min",
             "max",
+            "max_all",
             "proposal",
             "courses",
             "set",

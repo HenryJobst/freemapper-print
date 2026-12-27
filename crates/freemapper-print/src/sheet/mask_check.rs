@@ -15,6 +15,7 @@ use crate::courses::StopName;
 use crate::mask::{self, Mask, MaskPolygon, to_internal};
 use crate::omap::MapCoord;
 use crate::overprint::{applies, flagged_lines};
+use crate::parts::is_hidden_end;
 use crate::render::page::{PaperBox, Pt};
 use crate::rules::CourseSymbolSizes;
 
@@ -457,8 +458,8 @@ pub(super) fn mask_notes(
         if hider.limited {
             break 'check;
         }
-        // Stops by their centres, as their effective kind draws them.
-        for stop in &course.stops {
+        // Stops by their centres, as their effective kind draws them. The finish a part shows is none of them.
+        for (i, stop) in course.stops.iter().enumerate() {
             let Some(control) = event.controls.iter().find(|c| c.code == stop.control) else {
                 continue;
             };
@@ -468,6 +469,7 @@ pub(super) fn mask_notes(
             let kind = stop.kind.unwrap_or(control.kind);
             let issue = control.map_issue.filter(|_| kind == ControlKind::Start);
             if kind == ControlKind::EndOfMarkedRoute
+                || is_hidden_end(course, i, control)
                 || issue.is_some_and(|at| at != MapIssueAt::Beginning)
             {
                 // Nothing is drawn there.

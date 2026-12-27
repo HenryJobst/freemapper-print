@@ -488,6 +488,9 @@ note-variation-too-many-in-all = Fehler: Über alle Bahnen zusammen sind { $coun
 note-variation-name-taken = Fehler: Die Variante „{ $name }“ der Bahn „{ $course }“ heißt wie eine andere Bahn der Bahndatei und wird deshalb nicht gedruckt. Eine der beiden in Purple Pen umbenennen.
 note-variation-control-not-visited = Zur Information: Die Variante „{ $course }“ läuft Posten { $control } nicht an, deshalb wirkt die Nummernkorrektur ihrer Bahn für diesen Posten bei ihr nicht.
 
+# Teile einer Bahn
+note-parts-too-many = Hinweis: Die Bahn „{ $course }“ hat { $count } Teile (Kartenwechsel und Kartenwenden zählen beide). In einem Lauf werden höchstens { $max } Teile einer Bahn und { $max_all } Teile insgesamt gedruckt, deshalb kommt diese Bahn ungeteilt auf ein Blatt.
+
 # Darstellungseinstellungen der Bahndatei (ADR 0096)
 note-appearance = Zur Information: Die Bahndatei weicht mit ihren Darstellungseinstellungen von der Norm ab, und die Blätter folgen ihr: { $differences }. Für die Norm setzen Sie course_appearance = "standard" unter [sources].
 note-appearance-unused = Zur Information: Die Bahndatei hat eigene Darstellungseinstellungen ({ $differences }). Die Blätter folgen der Norm, weil in der Projektdatei course_appearance = "standard" steht.

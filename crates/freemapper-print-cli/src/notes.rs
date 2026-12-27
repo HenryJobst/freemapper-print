@@ -10,6 +10,7 @@ use freemapper_print::course::fit::{SkipReason, YAxis};
 use freemapper_print::course::{CourseNote, FitNote};
 use freemapper_print::courses::{CorrectionScope, MaskNote, Stale};
 use freemapper_print::numbers::{Conflict, NumberConflict};
+use freemapper_print::parts::{MAX_PARTS_PER_COURSE, MAX_PRINTED_PARTS, PartNote};
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::{MapKind, is_standard};
 use freemapper_print::sheet::{
@@ -391,7 +392,28 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
         SheetNote::Stale(stale) => stale_line(texts, stale),
         SheetNote::Mask(note) => mask_note_line(texts, note),
         SheetNote::Variation(note) => variation_note_line(texts, note),
+        SheetNote::Part(note) => part_note_line(texts, note),
         SheetNote::Appearance(note) => appearance_note_line(texts, note),
+    }
+}
+
+/// The message for a note about the parts of a course.
+pub(crate) fn part_note_line(texts: &Texts, note: &PartNote) -> String {
+    match note {
+        PartNote::TooMany { course, parts } => texts.get(
+            "note-parts-too-many",
+            Some(&args!(
+                "course" => printable(course),
+                "count" => *parts,
+                "max" => MAX_PARTS_PER_COURSE,
+                "max_all" => MAX_PRINTED_PARTS,
+            )),
+        ),
+        // The library gives none of these yet, so they have no text.
+        PartNote::Parts { .. }
+        | PartNote::FlipPageDiffers { .. }
+        | PartNote::FlipThirdSide { .. }
+        | PartNote::StaleRow { .. } => format!("{note:?}"),
     }
 }
 

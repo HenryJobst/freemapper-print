@@ -29,6 +29,7 @@ use crate::course::{CourseNote, FitNote};
 use crate::courses::{MaskNote, Stale};
 use crate::omap::view::NORTH_LINE_CODE;
 use crate::omap::{MapCoord, MapDocument, OmapError, SymbolColours, View};
+use crate::parts::PartNote;
 use crate::print::Orientation;
 use crate::print::{BASE_PART, PrintError, PrintOptions, PrintReport, render_page};
 use crate::project::{
@@ -306,6 +307,8 @@ pub enum SheetNote {
     /// A remark about the choice of course variations: some are errors that stop the export
     /// ([`SheetNote::is_error`]).
     Variation(VariationNote),
+    /// A remark about the parts of the courses.
+    Part(PartNote),
     /// What the appearance settings of the course file do to the sheets.
     Appearance(AppearanceNote),
     /// The description texts of the course file could not be read, for this reason: the descriptions print symbols.
@@ -366,6 +369,7 @@ impl SheetNote {
             SheetNote::Mask(note) => !note.is_warning(),
             SheetNote::MaskCoversNothing { .. } | SheetNote::WhiteOutsCoverNothing { .. } => true,
             SheetNote::Variation(note) => note.is_info(),
+            SheetNote::Part(note) => note.is_info(),
             SheetNote::Appearance(note) => !note.is_warning(),
             _ => false,
         }

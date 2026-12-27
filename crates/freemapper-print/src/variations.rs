@@ -606,6 +606,7 @@ mod tests {
             styles: Default::default(),
             appearance: Default::default(),
             descriptions: Ok(Default::default()),
+            parts: Default::default(),
             file: "c.ppen".into(),
             raw,
             variations,

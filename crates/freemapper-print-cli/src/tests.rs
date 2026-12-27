@@ -999,6 +999,25 @@ fn every_variation_note_has_its_own_text() {
     }
 }
 
+#[test]
+fn the_note_about_too_many_parts_names_course_count_and_limits() {
+    use freemapper_print::parts::PartNote;
+    let note = SheetNote::Part(PartNote::TooMany {
+        course: "Viele".into(),
+        parts: 51,
+    });
+    for lang in text::available() {
+        let line = sheet_note_line(&Texts::new(&lang), &note);
+        let words = match lang.code().as_str() {
+            "de" => ["Hinweis: ", "Viele", "51 Teile", "50 Teile", "2000 Teile"],
+            _ => ["Note: ", "Viele", "51 parts", "50 parts", "2000 parts"],
+        };
+        for w in words {
+            assert!(line.contains(w), "{w} missing in {line}");
+        }
+    }
+}
+
 /// Every logo reason, with details that name themselves.
 fn all_logo_reasons() -> Vec<LogoSkipReason> {
     use LogoSkipReason::*;

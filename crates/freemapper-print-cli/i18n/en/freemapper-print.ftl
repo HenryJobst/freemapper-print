@@ -489,6 +489,9 @@ note-variation-too-many-in-all = Error: { $count } variations are chosen over al
 note-variation-name-taken = Error: variation "{ $name }" of course "{ $course }" has the same name as another course of the course file, so it does not print. Rename one of them in Purple Pen.
 note-variation-control-not-visited = Info: variation "{ $course }" does not visit control { $control }, so the number correction of its course for that control has no effect on it.
 
+# Parts of a course
+note-parts-too-many = Note: course "{ $course }" has { $count } parts (map exchanges and map flips both count). One run prints at most { $max } parts of a course and { $max_all } parts in all, so this course prints whole, on one sheet.
+
 # Appearance settings of the course file (ADR 0096)
 note-appearance = Info: the appearance settings of the course file differ from the standard, and the sheets follow them: { $differences }. For the standard, set course_appearance = "standard" under [sources].
 note-appearance-unused = Info: the course file has appearance settings of its own ({ $differences }). The sheets follow the standard, because the project file says course_appearance = "standard".

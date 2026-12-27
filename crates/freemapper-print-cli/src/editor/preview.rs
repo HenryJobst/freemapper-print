@@ -128,20 +128,15 @@ pub fn draw(project: &Path, course: Option<&str>, layout: Option<&str>) -> Resul
                 name: name.to_owned(),
                 known: Vec::new(),
             })?;
-            let found = courses
-                .event
-                .courses
-                .iter()
-                .find(|c| c.name == name)
-                .ok_or_else(|| OpError::UnknownCourse {
-                    name: name.to_owned(),
-                    known: courses
-                        .event
-                        .courses
-                        .iter()
-                        .map(|c| c.name.clone())
-                        .collect(),
-                })?;
+            let found = courses.course(name).ok_or_else(|| OpError::UnknownCourse {
+                name: name.to_owned(),
+                known: courses
+                    .event
+                    .courses
+                    .iter()
+                    .map(|c| c.name.clone())
+                    .collect(),
+            })?;
             // A printed variation takes the rows of its variation course.
             let key = courses.row_key(found);
             let chosen = match layout {
