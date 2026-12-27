@@ -1020,6 +1020,95 @@ fn the_note_about_too_many_parts_names_course_count_and_limits() {
     }
 }
 
+/// A course file may be anyone's, and people copy the commands of the notes into a shell.
+#[test]
+fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
+    let lines = |texts: &Texts, name: &str| -> Vec<String> {
+        let conflict = SheetNote::NumberConflict(NumberConflict {
+            course: name.into(),
+            control: "31".into(),
+            conflicts: vec![Conflict::OutsideFrame],
+            proposal: freemapper_print::course::NumberPlacement {
+                direction: 45.0,
+                gap_mm: 1.0,
+            },
+            free: true,
+            searched: true,
+        });
+        let unchosen = |codes: Vec<String>| VariationNote::Unchosen {
+            course: name.into(),
+            count: 2,
+            codes,
+        };
+        let error = crate::errors::op_error(
+            texts,
+            crate::ops::OpError::NothingChosen {
+                course: name.into(),
+                count: 2,
+                first_codes: vec!["A".into()],
+            },
+        );
+        vec![
+            sheet_note_line(texts, &conflict),
+            variation_note_line(texts, &unchosen(vec!["A".into()])),
+            variation_note_line(texts, &unchosen(vec![])),
+            error.to_string(),
+        ]
+    };
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        for name in ["Wende-1", "Grüne Bahn 2", "Öl_1.5+", "Łódź"] {
+            for line in lines(&texts, name) {
+                let quoted = [
+                    format!("--course \"{name}\""),
+                    format!("--course \"{name} CODE\""),
+                ];
+                assert!(quoted.iter().any(|q| line.contains(q)), "{line}");
+                assert!(!line.contains("NAME"), "{line}");
+            }
+        }
+        for line in lines(&texts, "-Wende-1") {
+            assert!(line.contains("--course=\"-Wende-1"), "{line}");
+        }
+        for bad in [
+            "&", "%", "'", "\"", "$", "`", "\n", "\u{201c}", "\u{201d}", "\u{201e}", "\u{2019}",
+            "\\", "!", ";", "|",
+        ] {
+            let name = format!("A{bad}calc");
+            for line in lines(&texts, &name) {
+                let (_, option) = line.split_once("--course ").unwrap();
+                assert!(
+                    option.starts_with("\"NAME\"") || option.starts_with("\"NAME CODE\""),
+                    "{line}"
+                );
+                assert!(!line.contains('\n'), "{line}");
+                // The text tells which name the placeholder stands for.
+                let (_, hint) = line.rsplit_once("NAME ").unwrap();
+                assert!(hint.contains(&printable(&name)), "{line}");
+            }
+        }
+        // A control code comes from the course file too.
+        let conflict = |control: &str| {
+            sheet_note_line(
+                &texts,
+                &SheetNote::NumberConflict(NumberConflict {
+                    course: "A".into(),
+                    control: control.into(),
+                    conflicts: vec![Conflict::OutsideFrame],
+                    proposal: freemapper_print::course::NumberPlacement {
+                        direction: 45.0,
+                        gap_mm: 1.0,
+                    },
+                    free: true,
+                    searched: true,
+                }),
+            )
+        };
+        assert!(conflict("31").contains("--course \"A\" --control 31 "));
+        assert!(conflict("3$x").contains("--course \"A\" --control \"CONTROL\" "));
+    }
+}
+
 #[test]
 fn the_notes_about_the_paper_of_parts_have_their_texts() {
     use freemapper_print::parts::PartNote;
@@ -1558,9 +1647,9 @@ fn the_notes_about_the_rows_and_masks_of_parts_say_what_to_do() {
         ),
         (
             covers(true),
-            "Hinweis: Auf dem Blatt der Bahn „X-1“ war kein Platz frei, deshalb deckt die Postenbeschreibung die \
+            "Hinweis: Auf dem Blatt des Teils „X-1“ war kein Platz frei, deshalb deckt die Postenbeschreibung die \
              Nummer des Postens 31 ab. Verschieben Sie die Beschreibung.",
-            "Note: no spot on the sheet of course \"X-1\" was free, so the description box covers the number of \
+            "Note: no spot on the sheet of part \"X-1\" was free, so the description box covers the number of \
              control 31. Move the description.",
         ),
         (

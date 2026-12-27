@@ -387,8 +387,11 @@ mod tests {
     fn sample_args() -> FluentArgs<'static> {
         let mut args = FluentArgs::new();
         for name in [
-            "argument",
             "back",
+            "option",
+            "hint",
+            "argument",
+            "placeholder",
             "symbols",
             "percent",
             "differences",

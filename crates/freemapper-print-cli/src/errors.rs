@@ -16,7 +16,7 @@ use crate::notes::variation_note_line;
 use crate::text::Texts;
 use crate::words::{
     code_list, join_and, printable, quoted_list, scope_text, shape_text, short_decimal,
-    stops_phrase, stops_with_codes, variation_count,
+    stops_phrase, stops_with_codes, variation_count, variation_option,
 };
 use crate::{import_text, ops};
 
@@ -127,9 +127,12 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             first_codes,
         } => {
             let (count, saturated) = variation_count(count);
+            let option = variation_option(texts, &course);
             UsageError(texts.get(
                 "error-nothing-chosen",
                 Some(&args!(
+                    "option" => option.text,
+                    "hint" => option.hint,
                     "course" => printable(&course),
                     "count" => count,
                     "saturated" => saturated,

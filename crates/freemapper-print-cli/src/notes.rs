@@ -22,8 +22,8 @@ use freemapper_print::variations::VariationNote;
 use crate::errors::{export_error, variation_error_text};
 use crate::text::Texts;
 use crate::words::{
-    code_list, cut_text, footer_content, join_and, kind_word_id, printable, quoted_list,
-    shell_argument, short_decimal, stops_phrase, variation_count,
+    code_list, control_option, course_option, cut_text, footer_content, join_and, kind_word_id,
+    printable, quoted_list, shell_argument, short_decimal, stops_phrase, variation_count,
 };
 use crate::{import_text, ops};
 
@@ -548,11 +548,14 @@ pub(crate) fn variation_note_line(texts: &Texts, note: &VariationNote) -> String
             codes,
         } => {
             let (count, saturated) = variation_count(*count);
+            let option = course_option(texts, course);
             if codes.is_empty() {
                 texts.get(
                     "note-course-variations-many",
                     Some(&args!(
                         "course" => printable(course),
+                        "option" => option.text,
+                        "hint" => option.hint,
                         "count" => count,
                         "saturated" => saturated,
                     )),
@@ -562,6 +565,8 @@ pub(crate) fn variation_note_line(texts: &Texts, note: &VariationNote) -> String
                     "note-course-variations",
                     Some(&args!(
                         "course" => printable(course),
+                        "option" => option.text,
+                        "hint" => option.hint,
                         "count" => count,
                         "codes" => code_list(codes),
                     )),
@@ -722,9 +727,13 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
             "gap" => short_decimal(texts, c.proposal.gap_mm, 2),
         )),
     );
+    let course = course_option(texts, &c.course);
+    let control = control_option(texts, &c.control);
     texts.get(
         "note-number-conflict",
         Some(&args!(
+            "option" => format!("{} {}", course.text, control.text),
+            "hint" => course.hint + &control.hint,
             "course" => printable(&c.course),
             "control" => printable(&c.control),
             "conflicts" => parts.join(", "),

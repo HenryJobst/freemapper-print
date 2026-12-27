@@ -82,7 +82,7 @@ error-variant-too-many = --variant verlangt { $count } Varianten der Bahn „{ $
 error-nothing-chosen = die Bahn „{ $course }“ hat { $saturated ->
         [yes] mehr als 18 Trillionen
        *[other] { $count }
-    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit --variant CODE, mit „{ $course } CODE“ als --course oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].
+    } Varianten, und keine ist gewählt; die ersten Codes sind { $codes }. Gewählt wird mit --variant CODE, mit { $option } oder mit variations = ["…"] in ihrer Zuordnung [[assignments]].{ $hint }
 error-variation-choice = { $notes } Es wurde nichts exportiert.
 error-no-course-file = --course und --single-file brauchen eine Bahndatei, das Projekt nennt aber keine unter [sources] courses
 error-disk-full = nicht genug Speicherplatz für { $path }: Nötig sind { $needed } MB samt 50 MB Reserve, frei sind { $available } MB
@@ -344,7 +344,10 @@ note-description-omitted = Zur Information: Auf dem Blatt der Bahn „{ $course 
 note-description-on-back-page = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.
 note-part-back-taken = Hinweis: Auf dem Blatt des Teils „{ $course }“ findet die Postenbeschreibung keinen Platz, und ihre Ausweichregel ist back. Die andere Seite des Papiers ist aber mit einem anderen Teil der Bahn bedruckt, deshalb gilt hier die Ausweichregel warn.
 note-description-covers-element = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt die Postenbeschreibung das Element { $id } ab. Verschieben Sie die Beschreibung oder das Element.
-note-description-covers-number = Hinweis: Auf dem Blatt der Bahn „{ $course }“ war kein Platz frei, deshalb deckt die Postenbeschreibung { $count ->
+note-description-covers-number = Hinweis: Auf dem Blatt { $back ->
+        [taken] des Teils
+       *[free] der Bahn
+    } „{ $course }“ war kein Platz frei, deshalb deckt die Postenbeschreibung { $count ->
         [one] die Nummer des Postens { $controls }
        *[other] die Nummern der Posten { $controls }
     } ab. { $back ->
@@ -426,9 +429,10 @@ agent-note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }�
         [one] am Posten { $controls } sichtbar, den nur andere Teile der Bahn anlaufen.
        *[other] an den Posten { $controls } sichtbar, die nur andere Teile der Bahn anlaufen.
     } Das kann den Läufern den Verlauf der anderen Teile verraten. Für eine Abdeckung nur für diesen Teil rufen Sie masks_window mit course „{ $course }“ und assign true auf.
+note-command-placeholder = { $placeholder } steht für „{ $value }“. Darin sind Zeichen, die eine Shell deuten kann. Setzen Sie den Text so ein, wie Ihre Shell ihn wörtlich nimmt.
 note-mask-check-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Prüfung gegen die Abdeckung ihre Grenze erreicht, ein Teil des Bahnaufdrucks blieb ungeprüft. Suchen Sie auf dem Blatt nach Bahnsymbolen ohne Karte darunter.
 note-course-value-unknown = Zur Information: Der Text { $id } nutzt { $name }, die Bahndatei hat für die Bahn „{ $course }“ aber keinen Wert. Der Platzhalter bleibt leer.
-note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit --course „{ $course }“, --control { $control } und --sheet oder --layout-wide auf.
+note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit { $option } und --sheet oder --layout-wide auf.{ $hint }
 note-number-gap-out-of-range = Hinweis: Auf dem Blatt der Bahn „{ $course }“ steht die Nummer von Posten { $control } { $gap } mm vom Kreis entfernt. Das Regelprofil erlaubt { $min } bis { $max } mm. Sie wird trotzdem mit diesem Abstand gedruckt; eine Korrektur unter [[numbers]] in der Projektdatei kann ihn ändern.
 number-conflict-symbol = das Symbol von Posten { $control }
 number-conflict-leg = die Strecke von { $from } nach { $to }
@@ -457,11 +461,11 @@ note-course-notes-truncated = Zur Information: Die Bahndatei hat mehr Hinweise e
 note-course-white-out = Zur Information: Die Bahndatei hat Abdeckflächen (White-out). Jede deckt die Karte auf den Bahnen ab, für die sie gilt, außer wenn die Zuordnung einer Bahn eine eigene Abdeckung nennt.
 note-course-no-descriptions = Zur Information: Die Bahndatei hat keine Postenbeschreibungen.
 note-course-map-issue-as-start = Zur Information: Die Kartenausgabe { $code } dient als Start.
-note-course-variations = Hinweis: Die Bahn „{ $course }“ hat { $count } Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. Ihre Codes sind { $codes }. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export --course "{ $course }" --variant CODE oder mit einer Staffelzuordnung unter [sources] assignments.
+note-course-variations = Hinweis: Die Bahn „{ $course }“ hat { $count } Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. Ihre Codes sind { $codes }. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export { $option } --variant CODE oder mit einer Staffelzuordnung unter [sources] assignments.{ $hint }
 note-course-variations-many = Hinweis: Die Bahn „{ $course }“ hat { $saturated ->
         [yes] mehr als 18 Trillionen
        *[other] { $count }
-    } Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. check zeigt die ersten Codes. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export --course "{ $course }" --variant CODE oder mit einer Staffelzuordnung unter [sources] assignments.
+    } Varianten (Gabelungen oder Schleifen in Purple Pen), und keine ist gewählt, deshalb wird sie nicht gedruckt. check zeigt die ersten Codes. Gewählt wird mit variations = ["…"] in der Zuordnung [[assignments]] der Bahn, mit export { $option } --variant CODE oder mit einer Staffelzuordnung unter [sources] assignments.{ $hint }
 note-course-variations-left-out = Hinweis: Die Bahn „{ $course }“ hat Gabelungen oder Schleifen (Varianten in Purple Pen) und fehlt deshalb.
 note-course-variations-unreadable = Hinweis: Die Bahn „{ $course }“ hat Gabelungen oder Schleifen, die das Programm nicht lesen kann, deshalb wird sie nicht gedruckt: { $reason }.
 note-variation-reason-unknown-kind = ein Bahnposten hat die Variantenart „{ $value }“, die weder Gabelung noch Schleife ist

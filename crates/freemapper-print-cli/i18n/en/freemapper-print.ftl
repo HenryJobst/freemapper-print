@@ -82,7 +82,7 @@ error-variant-too-many = --variant asks for { $count } variations of course "{ $
 error-nothing-chosen = course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion
        *[other] { $count }
-    } variations and none is chosen; the first codes are { $codes }. Give --variant CODE, or "{ $course } CODE" as --course, or list codes as variations = ["…"] on its [[assignments]] row.
+    } variations and none is chosen; the first codes are { $codes }. Give --variant CODE or { $option }, or list codes as variations = ["…"] on its [[assignments]] row.{ $hint }
 error-variation-choice = { $notes } Nothing was exported.
 error-no-course-file = --course and --single-file need a course file, and the project names none under [sources] courses
 error-disk-full = not enough disk space for { $path }: it needs { $needed } MB including a 50 MB reserve, and { $available } MB are free
@@ -345,7 +345,10 @@ note-description-omitted = Info: no spot on the sheet of course "{ $course }" fi
 note-description-on-back-page = Info: no spot on the sheet of course "{ $course }" fits the description box, so it prints on a back page.
 note-part-back-taken = Note: no spot on the sheet of part "{ $course }" fits the description box, and its fallback is back. The other side of the paper already holds another part of the course, so the fallback warn applies here.
 note-description-covers-element = Note: on the sheet of course "{ $course }", the description box covers the element { $id }. Move the description or the element.
-note-description-covers-number = Note: no spot on the sheet of course "{ $course }" was free, so the description box covers the { $count ->
+note-description-covers-number = Note: no spot on the sheet of { $back ->
+        [taken] part
+       *[free] course
+    } "{ $course }" was free, so the description box covers the { $count ->
         [one] number of control { $controls }
        *[other] numbers of controls { $controls }
     }. { $back ->
@@ -427,9 +430,10 @@ agent-note-part-mask-uncovers = Note: on the sheet of part "{ $course }" the mas
         [one] control { $controls }, which only other parts of the course visit.
        *[other] controls { $controls }, which only other parts of the course visit.
     } This can show runners where the other parts go. For a mask for this part alone, call masks_window with course "{ $course }" and assign true.
+note-command-placeholder = { $placeholder } stands for "{ $value }". That text has characters a shell may act on. Enter it so that your shell takes it literally.
 note-mask-check-limited = Note: on the sheet of course "{ $course }" the check against the mask reached its limit, so part of the overprint was not checked. Look at the sheet for course symbols with no map under them.
 note-course-value-unknown = Info: the text { $id } uses { $name }, but the course file has no value for course "{ $course }", so it prints empty.
-note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, run numbers accept with --course "{ $course }", --control { $control } and --sheet or --layout-wide.
+note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, run numbers accept with { $option } and --sheet or --layout-wide.{ $hint }
 note-number-gap-out-of-range = Note: on the sheet of course "{ $course }" the number of control { $control } is { $gap } mm from its circle. The rule profile allows { $min } to { $max } mm. It is printed with this gap all the same; a correction under [[numbers]] in the project file can change it.
 number-conflict-symbol = the symbol of control { $control }
 number-conflict-leg = the leg from { $from } to { $to }
@@ -458,11 +462,11 @@ note-course-notes-truncated = Info: the course file gave more notes than are lis
 note-course-white-out = Info: the course file has white-out areas. Each one hides the map on the courses it belongs to, unless a course's assignment names a mask of its own.
 note-course-no-descriptions = Info: the course file has no control descriptions.
 note-course-map-issue-as-start = Info: the map issue point { $code } is used as the start.
-note-course-variations = Note: course "{ $course }" has { $count } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. Its codes are { $codes }. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export --course "{ $course }" --variant CODE, or with a team table under [sources] assignments.
+note-course-variations = Note: course "{ $course }" has { $count } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. Its codes are { $codes }. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export { $option } --variant CODE, or with a team table under [sources] assignments.{ $hint }
 note-course-variations-many = Note: course "{ $course }" has { $saturated ->
         [yes] more than 18 quintillion
        *[other] { $count }
-    } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. check shows its first codes. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export --course "{ $course }" --variant CODE, or with a team table under [sources] assignments.
+    } variations (forks or loops in Purple Pen) and none is chosen, so it does not print. check shows its first codes. Choose codes with variations = ["…"] on the course's [[assignments]] row, with export { $option } --variant CODE, or with a team table under [sources] assignments.{ $hint }
 note-course-variations-left-out = Note: course "{ $course }" has forks or loops (Purple Pen variations), so it is left out.
 note-course-variations-unreadable = Note: course "{ $course }" has forks or loops that this program cannot read, so it does not print: { $reason }.
 note-variation-reason-unknown-kind = a course control has the variation type "{ $value }", which is neither fork nor loop
