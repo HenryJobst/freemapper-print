@@ -99,7 +99,7 @@ struct WindowIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
     /// The course whose controls get a window; for a course with forks or loops one of its variations, such as
-    /// "Gabel A".
+    /// "Gabel A", for a course in parts one of the parts, such as "Mittel-2".
     course: String,
     /// The controls with a window, by code ("31,32") or by place in the course ("2-5"). Default: all.
     controls: Option<String>,
@@ -119,7 +119,7 @@ struct WindowIn {
     no_finish: bool,
     /// The mask id. Default: one made from the course name.
     id: Option<String>,
-    /// Print the course with the new mask.
+    /// Print the course, or the part, with the new mask.
     #[serde(default)]
     assign: bool,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
@@ -141,7 +141,7 @@ struct CorridorIn {
     /// Print the course named in course with the new mask; needs course.
     #[serde(default)]
     assign: bool,
-    /// The course whose layout gives the print scale for the width. Without it, all layouts must print at
+    /// The course or part whose layout gives the print scale for the width. Without it, all layouts must print at
     /// one scale.
     course: Option<String>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
@@ -164,11 +164,12 @@ enum ScopeIn {
 struct AcceptIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// The course; for a course with forks or loops one of its variations, such as "Gabel A".
+    /// The course; for a course with forks or loops one of its variations, such as "Gabel A", for a course in
+    /// parts one of the parts, such as "Mittel-2".
     course: String,
     /// The control code.
     control: String,
-    /// sheet: this course's sheet; layout_wide: every course on its layout.
+    /// sheet: the sheet of this course or part; layout_wide: every course on its layout.
     scope: ScopeIn,
     /// Direction of the number in degrees (0 is east, counter-clockwise). Goes with gap.
     direction: Option<f64>,
@@ -502,7 +503,8 @@ enum AtIn {
 struct DescriptionIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// The course of the course file.
+    /// The course of the course file, or a part of it, such as "Mittel-2". accept needs one sheet, so for a course in
+    /// parts it takes a part only.
     course: String,
     /// "auto", the text `CORNER[:X,Y][:page|:frame]` (as descriptions set --at), or {to, corner, offset_mm}: page or map_frame, a corner or edge of it, and the offset in mm inward from it. A new row starts with "auto".
     at: Option<AtIn>,
@@ -528,8 +530,8 @@ struct DescriptionIn {
 struct DescriptionsListIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// Only this course of the course file, a variation such as "Gabel A", or the printed variations of a
-    /// course with forks or loops. Default: every course.
+    /// Only this course of the course file, a variation such as "Gabel A" or a part such as "Mittel-2". The name of a
+    /// course with forks or loops gives its printed variations, that of a course in parts its parts. Default: every course.
     course: Option<String>,
     /// Language of the messages: "de" or "en". Default: the language the server started with.
     lang: Option<String>,
@@ -539,6 +541,11 @@ struct DescriptionsListIn {
 #[derive(Serialize)]
 struct DescriptionCourseOut {
     course: String,
+    /// As in `check_project`: both only for a part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    base_course: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<u32>,
     /// The `[[description_placements]]` row; null when the layout's control_descriptions element places the box.
     row: Option<project::DescriptionPlacement>,
     /// Where the box went, as check_project reports it; null without a row, or when the box is left out or goes on
@@ -575,6 +582,8 @@ fn descriptions_out(
         .map(|l| DescriptionCourseOut {
             notes: budget.describe(texts, &l.notes),
             course: l.course,
+            base_course: l.base_course,
+            part: l.part,
             row: l.row,
             placed: l.placed,
         })
@@ -593,9 +602,9 @@ fn descriptions_out(
 struct AssignIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// The course of the course file.
+    /// The course of the course file, or a part of it, such as "Mittel-2".
     course: String,
-    /// The mask variant: a `[[masks]]` id or `whiteout-<n>`. Left out or null: the course prints without one.
+    /// The mask variant: a `[[masks]]` id or `whiteout-<n>`. Left out or null: the course or part prints without one.
     mask: Option<String>,
     /// The layout the course prints on. Left out: the layout it prints on now.
     layout: Option<String>,
@@ -609,7 +618,8 @@ struct AssignIn {
 struct VariationsIn {
     /// Absolute path of freemapper-print.toml or of the folder that holds it.
     project: String,
-    /// A course with forks or loops of the course file, by its name (not a variation such as "Gabel A").
+    /// A course with forks or loops of the course file, by its name (not a variation such as "Gabel A"
+    /// and not a part such as "Gabel A-2").
     course: String,
     /// The variation codes that print, such as "A" or "CAB", in this order; upper and lower case count. They
     /// replace the codes the course's row has. Left out or empty: the row chooses none.
@@ -629,7 +639,7 @@ struct ExportIn {
     project: String,
     /// Absolute path of the folder for the PDFs. It must exist.
     out_dir: String,
-    /// Only these courses, by name. Default: every course of the course file.
+    /// Only these courses, by name; the name of a course in parts gives all parts, "Mittel-2" one of them. Default: every course of the course file.
     #[serde(default)]
     courses: Vec<String>,
     /// These layouts by id, printed without courses. Does not go with courses or single_file.
@@ -1168,7 +1178,9 @@ impl PrintServer {
                        loops is not in courses under its own name; each of its printed variations is, \
                        named like \"Gabel A\". variation_courses lists the courses with forks or loops \
                        with course, count, count_saturated, first_codes and chosen (the codes that \
-                       print). At most 200 entries of each list come back; more_courses, \
+                       print). At most 200 entries of each list come back; A course that \
+                       prints in parts is in courses as its parts, named like \"Mittel-2\", each with \
+                       base_course (the course whose rows apply) and part. more_courses, \
                        more_variation_courses, \
                        more_masks and more_assignments count the rest."
     )]
@@ -1189,7 +1201,9 @@ impl PrintServer {
     #[tool(
         description = "Draw every sheet of a project in memory, as the check command does, and \
                        return the notes of each sheet. With a course file there is one sheet per \
-                       course, then one per layout without a course. Each note has kind, severity \
+                       course, or per part for a course with map exchanges or map flips, then one per \
+                       layout without a course. The sheet of a part has base_course (the course whose \
+                       rows apply) and part. Each note has kind, severity \
                        (info, warning or error), course and message. needs_attention is true when a \
                        note is more than info or a sheet could not be drawn, on any sheet. At most \
                        200 sheets and 200 notes come back; more_sheets and more count the rest, and \
@@ -1221,7 +1235,9 @@ impl PrintServer {
                        with its number of controls, the layout it prints on and the masks its sheet \
                        applies. The list is empty when the project has no course file. A course with \
                        forks or loops is not in it under its own name; each of its printed variations \
-                       is, named like \"Gabel A\". variation_courses lists the courses with forks or \
+                       is, named like \"Gabel A\". A course that prints in parts is in it as its parts, \
+                       named like \"Mittel-2\", each with base_course (the course whose rows apply), part \
+                       and the number of controls on its own sheet. variation_courses lists the courses with forks or \
                        loops with course, count, first_codes (at most ten) and chosen, the codes that \
                        print; none chosen means the course does not print. At most 200 entries of each \
                        list come back; more_courses and more_variation_courses count the rest."
@@ -1319,7 +1335,8 @@ impl PrintServer {
         description = "Add a mask variant with round windows around the controls of a course, as \
                        masks window does: on the sheet the map shows only inside the windows. The \
                        windows keep a gap between them, and windows too close for it get a smaller \
-                       radius. With assign the course prints with the new mask. Returns the mask id, \
+                       radius. With assign the course or part prints with the new mask; a part gets an \
+                       assignment row of its own. Returns the mask id, \
                        the stops with a window, the windows made smaller and the messages of the \
                        command."
     )]
@@ -1373,8 +1390,8 @@ impl PrintServer {
     #[tool(
         description = "Add a mask variant with a corridor along a line, as masks corridor does: on the \
                        sheet the map shows only inside the corridor. The width is mm on paper, so it \
-                       needs a print scale: course names the course whose layout gives it. With \
-                       assign that course prints with the new mask. Returns the mask id and the \
+                       needs a print scale: course names the course or part whose layout gives it. With \
+                       assign that course or part prints with the new mask. Returns the mask id and the \
                        messages of the command."
     )]
     async fn masks_corridor(
@@ -1422,7 +1439,7 @@ impl PrintServer {
     #[tool(
         description = "Fix where the number of a control is printed, as numbers accept does. Without \
                        direction and gap it takes the free position that check_project proposes for \
-                       the number. scope sheet changes the sheet of the course, layout_wide every course \
+                       the number. scope sheet changes the sheet of the course or part, layout_wide every course \
                        on its layout. Returns the correction written and the message of the command."
     )]
     async fn numbers_accept(
@@ -1709,7 +1726,7 @@ impl PrintServer {
 
     #[tool(
         description = "Set where the control description of a course is printed, as descriptions set \
-                       and descriptions accept do: the row of the course under \
+                       and descriptions accept do: the row of the course, or of the part, under \
                        [[description_placements]]. at is \"auto\" (the program searches a free spot; \
                        list_descriptions and check_project report it), an anchor {to, corner, \
                        offset_mm}, or the text CORNER[:X,Y][:page|:frame] that --at takes. fallback \
@@ -1803,7 +1820,8 @@ impl PrintServer {
                        when no spot was free and warn printed it anyway; null when the box is left \
                        out or goes on a back page) and the notes about it. messages holds the lines \
                        of descriptions list. course limits it to one course; the name of a course \
-                       with forks or loops gives its printed variations, and a variation such as \
+                       with forks or loops gives its printed variations, that of a course in parts its \
+                       parts (with base_course and part), and a variation such as \
                        \"Gabel A\" works also when the project does not choose it. At most 200 \
                        courses come back; more_courses counts the rest."
     )]
@@ -1826,7 +1844,9 @@ impl PrintServer {
     #[tool(
         description = "Set the mask variant a course prints with: a [[masks]] entry of the project file \
                        or a white-out area of the course file (whiteout-<n>); project_info lists them. \
-                       Without mask the course prints without one. layout moves the course to another \
+                       Without mask the course prints without one. The name of a part, such as \
+                       \"Mittel-2\", sets the row of the part, and without mask that row gets \
+                       no_mask = true, so the mask of the course does not apply to it. layout moves the course to another \
                        layout as well. Returns the assignment and change: added, changed or unchanged."
     )]
     async fn assign_mask(
@@ -1858,7 +1878,7 @@ impl PrintServer {
         description = "Choose the variations of a course with forks or loops that print: writes \
                        variations = [codes] on the course's [[assignments]] row, which keeps its mask. \
                        codes replace the codes the row has; an empty list takes the choice back. Each \
-                       code must be a variation of the course; list_courses gives the count and the \
+                       code must be a variation of the course, and all parts of a chosen variation print; list_courses gives the count and the \
                        first codes, and upper and lower case count. A team table under [sources] \
                        assignments still adds its codes. layout moves the course to another layout as \
                        well. Returns the assignment and change: added, changed or unchanged."
@@ -1895,7 +1915,9 @@ impl PrintServer {
                        instead. layouts prints the named layouts without courses and does not go \
                        with courses, single_file or variants. The tool replaces a PDF of the same \
                        name in out_dir. courses also takes one variation of a course with forks or \
-                       loops by its name, such as \"Gabel A\". variants names variations by code, \
+                       loops by its name, such as \"Gabel A\", or one part of a course, such as \
+                       \"Mittel-2\". Parts that a map flip joins share one PDF: files has an entry per \
+                       part with the same path, base_course, part and page (1 or 2). variants names variations by code, \
                        such as A or CAB: it needs exactly one entry in courses, and for this export \
                        its codes replace those of the project file and the team table. A course \
                        with forks or loops and no chosen variation is left out with a warning, and \
