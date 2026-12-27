@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Export: the layouts of a project as PDFs, one file `<layout id>.pdf` per layout (design §5), or, with a
-//! course file, the courses: one PDF `<course>.pdf` per course, or all of them as the pages of one PDF. Of a course that
-//! prints in parts, the parts a map flip joins are front and back of one PDF; a map exchange begins a new one.
+//! course file, the courses: one PDF `<course>.pdf` per course, or all of them as the pages of one PDF. Of a course
+//! that prints in parts, the parts a map flip joins are front and back of one PDF; a map exchange begins a new one.
 //!
 //! The sheets are drawn and written one after the other. Each page is dropped once its PDF bytes
 //! exist, and the bytes once they are on disk, so memory does not grow with the number of sheets; a PDF of
@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::{ControlFlow, Range};
 use std::path::{Path, PathBuf};
 
-use crate::course::Course;
+use crate::course::{Course, CoursePart};
 use crate::courses::{LoadedCourses, layout_for};
 use crate::omap::{MapCoord, MapDocument};
 use crate::output::{OutputError, write_project_pdf};
@@ -23,7 +23,7 @@ use crate::render::page::RenderedPage;
 use crate::render::pdf::{MultiPagePdf, PdfError, PdfMeta, write_pdf};
 use crate::sheet::course_sheet::part_file_stem;
 use crate::sheet::{
-    LogoCache, SheetError, SheetLayouts, SheetNote, SheetReport, course_file_stem,
+    FileStems, LogoCache, SheetError, SheetLayouts, SheetNote, SheetReport, course_file_stem,
     render_course_sheet, render_description_back, render_sheet, variation_file_stem,
 };
 use crate::variations::Selection;
@@ -346,8 +346,8 @@ struct CourseFiles<'a> {
     stems: Vec<String>,
     /// The stem of the file of each course that is exported without its other side.
     alone: Vec<String>,
-    /// The lower-case stems taken.
-    taken: HashSet<String>,
+    /// The stems taken.
+    taken: FileStems,
 }
 
 /// One PDF file of an export per course.
@@ -357,6 +357,8 @@ struct PaperFile<'a> {
     title: String,
     /// One course, or the front and the back.
     sheets: Vec<&'a Course<MapCoord>>,
+    /// The position in the event of the course, of a course in parts that of its first.
+    course_at: usize,
 }
 
 impl<'a> CourseFiles<'a> {
@@ -366,7 +368,7 @@ impl<'a> CourseFiles<'a> {
     /// and a part with one name the part gets the number.
     fn new(courses: &'a LoadedCourses) -> Self {
         let all = &courses.event.courses;
-        let mut taken = HashSet::new();
+        let mut taken = FileStems::default();
         let is_first = |c: &Course<MapCoord>| c.part.as_ref().is_none_or(|p| p.number == 1);
         let mut stems: Vec<String> = all
             .iter()
@@ -399,8 +401,8 @@ impl<'a> CourseFiles<'a> {
         }
     }
 
-    /// The files of an export of `selected` (courses of the event), in the order of the first course of each. A sheet of
-    /// paper with both sides selected is one file, front first.
+    /// The files of an export of `selected` (courses of the event), in the order of the first course of each. A sheet
+    /// of paper with both sides selected is one file, front first.
     fn of(&self, selected: &[&'a Course<MapCoord>]) -> Vec<PaperFile<'a>> {
         let all = &self.courses.event.courses;
         let place: HashMap<*const Course<MapCoord>, usize> = all
@@ -427,8 +429,11 @@ impl<'a> CourseFiles<'a> {
                 (at..at + 1, &self.alone[at])
             };
             if done.insert(sides.start) {
+                let before = |p: &CoursePart| p.number as usize - 1;
+                let course_at = sides.start - all[sides.start].part.as_ref().map_or(0, before);
                 let sheets = &all[sides];
                 files.push(PaperFile {
+                    course_at,
                     stem: stem.clone(),
                     title: format!("{}{}", uncut_name(&sheets[0]), paper_suffix(sheets)),
                     sheets: sheets.iter().collect(),
@@ -463,7 +468,7 @@ fn sheet_stem(
     courses: &LoadedCourses,
     course: &Course<MapCoord>,
     suffix: &str,
-    taken: &mut HashSet<String>,
+    taken: &mut FileStems,
 ) -> String {
     let name = uncut_name(course);
     let base = courses.row_key(course).course;
@@ -559,19 +564,26 @@ pub fn name_written_files(
     let single = single_file
         .and_then(Path::file_name)
         .map(|n| n.to_string_lossy().into_owned());
-    let mut written: HashMap<&str, Vec<String>> = HashMap::new();
+    // Two courses can have one name, so their files go by the position of the course.
+    let mut written: HashMap<usize, Vec<String>> = HashMap::new();
     let files = CourseFiles::new(courses).of(selected);
     for file in files.iter().filter(|f| f.sheets[0].part.is_some()) {
-        let names = written.entry(uncut_name(file.sheets[0])).or_default();
+        let names = written.entry(file.course_at).or_default();
         match &single {
             Some(name) => *names = vec![name.clone()],
             None => names.push(pdf_name(&file.stem)),
         }
     }
-    for note in notes {
-        if let SheetNote::Part(PartNote::Parts { course, files, .. }) = note
-            && let Some(names) = written.remove(course.as_str())
-        {
+    // Each course in parts has one of these notes, in the order of the event ([`part_notes`]).
+    let named = notes.iter_mut().filter_map(|note| match note {
+        SheetNote::Part(PartNote::Parts { files, .. }) => Some(files),
+        _ => None,
+    });
+    let is_first = |c: &Course<MapCoord>| c.part.as_ref().is_some_and(|p| p.number == 1);
+    let courses = courses.event.courses.iter().enumerate();
+    let split = courses.filter(|(_, c)| is_first(c)).map(|(at, _)| at);
+    for (files, at) in named.zip(split) {
+        if let Some(names) = written.remove(&at) {
             *files = names;
         }
     }
@@ -590,7 +602,7 @@ pub fn single_file_path(
         SheetLang::De => " - alle Bahnen",
         SheetLang::En => " - all courses",
     };
-    let event_stem = course_file_stem(&event.title, &mut HashSet::new());
+    let event_stem = course_file_stem(&event.title, &mut FileStems::default());
     let mut taken = CourseFiles::new(courses).taken;
     let stem = course_file_stem(&format!("{event_stem}{suffix}"), &mut taken);
     out_dir.join(format!("{stem}.pdf"))
@@ -705,7 +717,8 @@ impl<'a, 'r> Run<'a, 'r> {
         if report.back_page {
             // Front and back in one PDF. `MultiPagePdf` (core) always compresses at level 6, so `compression` does not
             // apply here: `check` pays the full compression for these courses, and an export of them is a little
-            // slower than the one-page path at `FAST` would be. Accepted (ADR 0081) until the core writer takes a level.
+            // slower than the one-page path at `FAST` would be. Accepted (ADR 0081) until the core writer takes a
+            // level.
             let mut pdf = MultiPagePdf::new();
             let (layout, report) = self.add_pages(&mut pdf, course, (page, layout, report))?;
             return Ok((pdf.finish(&meta), layout, report));
@@ -800,10 +813,10 @@ pub fn course_sheet_reports<'a, 'r>(
     })
 }
 
-/// Draws and writes `selected` (courses of `courses`) file by file into `out_dir` (which must exist; a missing folder is
-/// a write error, never created), through [`write_project_pdf`]. Each course has a file of its own, except that the two
-/// parts a map flip joins are front and back of one when both are selected; a side alone has another file, so the one of
-/// the pair stays as it is. The names do not depend on what is selected ([`course_pdf_paths`] for all).
+/// Draws and writes `selected` (courses of `courses`) file by file into `out_dir` (which must exist; a missing folder
+/// is a write error, never created), through [`write_project_pdf`]. Each course has a file of its own, except that the
+/// two parts a map flip joins are front and back of one when both are selected; a side alone has another file, so the
+/// one of the pair stays as it is. The names do not depend on what is selected ([`course_pdf_paths`] for all).
 ///
 /// Hands each course to `on_course` once its file is written and before the next is drawn. Stops at the first course
 /// that fails; the files before it stay written, and of its own file nothing. When `on_course` answers stop
@@ -842,12 +855,12 @@ pub fn export_courses<'a, R: Proceed>(
     Ok(())
 }
 
-/// Draws `selected` one after the other, the two sides of a map flip together and front first, as the pages of one PDF, [`single_file_path`] in `out_dir` (which must
-/// exist; it is not created), written through [`write_project_pdf`], each page on its course's layout and
-/// paper. Each page is dropped once it is in the PDF, so only one is held at a time; the PDF bytes grow until
-/// the file is written at the end. `on_course` gets each course once its page is in the PDF, before the file is
-/// written. Returns the file written, or `None` without a course: a PDF has at least one page. Nothing is
-/// written when a course fails, and nothing when `on_course` answers stop ([`Proceed`]): then the result is
+/// Draws `selected` one after the other, the two sides of a map flip together and front first, as the pages of one
+/// PDF, [`single_file_path`] in `out_dir` (which must exist; it is not created), written through [`write_project_pdf`],
+/// each page on its course's layout and paper. Each page is dropped once it is in the PDF, so only one is held at a
+/// time; the PDF bytes grow until the file is written at the end. `on_course` gets each course once its page is in the
+/// PDF, before the file is written. Returns the file written, or `None` without a course: a PDF has at least one page.
+/// Nothing is written when a course fails, and nothing when `on_course` answers stop ([`Proceed`]): then the result is
 /// `None` too.
 pub fn export_courses_single_file<'a, R: Proceed>(
     project: &'a LoadedProject,

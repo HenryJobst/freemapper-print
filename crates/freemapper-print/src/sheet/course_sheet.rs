@@ -5,7 +5,7 @@
 //! on the map (ADR 0034) and the control description box (ADR 0037).
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::course::{Course, CourseKind, FittedEvent, SourceFormat, Special};
 use crate::courses::{LoadedCourses, MaskRef, layout_for, mask_for};
@@ -233,8 +233,8 @@ fn box_spec(id: &str) -> ElementSpec {
 
 /// The sheet of `course` (one of `courses`) on `layout`, which comes from [`super::sheet_layout`]: the map as
 /// [`super::render_sheet`] draws it, centred on [`course_centre`] when the layout has no `centre_map_mm`, with the
-/// course overprint and the course placeholders. Numbers sit where their level puts them ([`resolve`]); those the course file gives no position
-/// for are placed automatically, and every number is checked ([`place_on_sheet`]).
+/// course overprint and the course placeholders. Numbers sit where their level puts them ([`resolve`]); those the
+/// course file gives no position for are placed automatically, and every number is checked ([`place_on_sheet`]).
 ///
 /// Notes beyond the layout sheet's: [`SheetNote::CourseOutsideFrame`], [`SheetNote::DefaultLayout`] when
 /// `layout` is the first layout taken for a course without assignment, [`SheetNote::NoDescriptionBox`] (also
@@ -547,8 +547,8 @@ pub fn render_course_sheet(
 }
 
 /// Whether the sheet of `course` is the one that notes the default layout for `key.course`. The note is about the rows
-/// of that course, so of its variations and parts only the first that takes the default layout says it; the others would
-/// repeat the same line.
+/// of that course, so of its variations and parts only the first that takes the default layout says it; the others
+/// would repeat the same line.
 fn notes_default_layout(
     project: &LoadedProject,
     courses: &LoadedCourses,
@@ -1274,20 +1274,20 @@ fn reserved_on_windows(stem: &str) -> bool {
 /// 3. dots and spaces trimmed at both ends (and the stem cut to 150 bytes); an empty stem becomes `course`, and a
 ///    device name Windows reserves (the part before the first dot, without trailing spaces) gets a `-`;
 /// 4. ` (2)`, ` (3)` … added until no stem in `taken` matches it ignoring case.
-pub fn course_file_stem(name: &str, taken: &mut HashSet<String>) -> String {
+pub fn course_file_stem(name: &str, taken: &mut FileStems) -> String {
     file_stem(name, "", taken)
 }
 
-/// The file stem `<course><suffix>` for some parts of `course`, as [`course_file_stem`] makes it, except that a name over
-/// the length limit loses the end of the course name and keeps `suffix`, which is short (`-1`, `-2+3`).
-pub(crate) fn part_file_stem(course: &str, suffix: &str, taken: &mut HashSet<String>) -> String {
+/// The file stem `<course><suffix>` for some parts of `course`, as [`course_file_stem`] makes it, except that a name
+/// over the length limit loses the end of the course name and keeps `suffix`, which is short (`-1`, `-2+3`).
+pub(crate) fn part_file_stem(course: &str, suffix: &str, taken: &mut FileStems) -> String {
     file_stem(&format!("{course}{suffix}"), suffix, taken)
 }
 
 /// The file stem of the course variation `<course> <code>`, as [`course_file_stem`] makes it, except that a name
 /// over the length limit loses the end of the course name and keeps ` <code>`, so that the variations of a long
 /// course name keep apart. A code too long for that (half the limit or more) is cut with the rest.
-pub fn variation_file_stem(course: &str, code: &str, taken: &mut HashSet<String>) -> String {
+pub fn variation_file_stem(course: &str, code: &str, taken: &mut FileStems) -> String {
     let suffix = format!(" {code}");
     let keep = if suffix.len() * 2 < MAX_STEM_BYTES {
         suffix.as_str()
@@ -1298,7 +1298,7 @@ pub fn variation_file_stem(course: &str, code: &str, taken: &mut HashSet<String>
 }
 
 /// [`course_file_stem`] for `name`; when `name` ends with `keep` and is cut, the cut goes before `keep`.
-fn file_stem(name: &str, keep: &str, taken: &mut HashSet<String>) -> String {
+fn file_stem(name: &str, keep: &str, taken: &mut FileStems) -> String {
     let replaced: String = nfc_latin1(name)
         .chars()
         .map(|c| {
@@ -1337,14 +1337,46 @@ fn file_stem(name: &str, keep: &str, taken: &mut HashSet<String>) -> String {
     if reserved_on_windows(base) {
         stem.insert(base.len(), '-');
     }
-    let mut unique = stem.clone();
-    let mut n = 2;
-    while taken.contains(&unique.to_lowercase()) {
-        unique = format!("{stem} ({n})");
-        n += 1;
+    taken.unique(stem)
+}
+
+/// The file stems given out so far, compared without case.
+#[derive(Default)]
+pub struct FileStems {
+    taken: HashSet<String>,
+    /// Per lower-case stem that was asked for again the next number to try. Stems are never given back, so the
+    /// numbers below it stay taken.
+    next: HashMap<String, usize>,
+    /// How many names were tried, for the test of the cost.
+    #[cfg(test)]
+    tried: usize,
+}
+
+impl FileStems {
+    /// `stem`, or when it is taken the first free one of `<stem> (2)`, `<stem> (3)`, ….
+    fn unique(&mut self, stem: String) -> String {
+        let key = stem.to_lowercase();
+        if self.take(key.clone()) {
+            return stem;
+        }
+        let mut n = self.next.get(&key).copied().unwrap_or(2);
+        let mut unique = format!("{stem} ({n})");
+        while !self.take(unique.to_lowercase()) {
+            n += 1;
+            unique = format!("{stem} ({n})");
+        }
+        self.next.insert(key, n + 1);
+        unique
     }
-    taken.insert(unique.to_lowercase());
-    unique
+
+    /// Takes the lower-case stem `key`; false when it is taken already.
+    fn take(&mut self, key: String) -> bool {
+        #[cfg(test)]
+        {
+            self.tried += 1;
+        }
+        self.taken.insert(key)
+    }
 }
 
 /// A project in a temporary folder with the Lübeck map and `tests/fixtures/courses/luebeck-sheets.xml`: the
@@ -1790,7 +1822,7 @@ pub(crate) mod tests {
 
     #[test]
     fn course_file_names_are_safe_and_unique() {
-        let mut taken = HashSet::new();
+        let mut taken = FileStems::default();
         let mut stem = |n: &str| course_file_stem(n, &mut taken);
         assert_eq!(stem("D/H 12"), "D-H 12");
         assert_eq!(stem("Bahn 1: lang"), "Bahn 1- lang");
@@ -1820,8 +1852,32 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_variation_file_name_cuts_the_course_and_keeps_the_code() {
+    fn names_are_numbered_as_a_search_from_2_does_without_searching_again() {
+        let mut stems = FileStems::default();
         let mut taken = HashSet::new();
+        // Names that look like numbered ones, and names that differ in case only, compete for the same stems.
+        for i in 0..2000 {
+            let name = match i % 5 {
+                0 => format!("X ({})", i / 3),
+                1 => "x".to_string(),
+                2 => "X (2)".to_string(),
+                3 => "ΒΑΣ".to_string(),
+                _ => "X".to_string(),
+            };
+            let mut expected = name.clone();
+            let mut n = 2;
+            while !taken.insert(expected.to_lowercase()) {
+                expected = format!("{name} ({n})");
+                n += 1;
+            }
+            assert_eq!(course_file_stem(&name, &mut stems), expected);
+        }
+        assert!(stems.tried < 3 * 2000 + 700, "{}", stems.tried);
+    }
+
+    #[test]
+    fn a_variation_file_name_cuts_the_course_and_keeps_the_code() {
+        let mut taken = FileStems::default();
         // Short: the same stem as the whole name.
         assert_eq!(variation_file_stem("Gabel", "AB", &mut taken), "Gabel AB");
         assert_eq!(variation_file_stem("Gabel.", "A", &mut taken), "Gabel. A");

@@ -363,8 +363,8 @@ fn styles_and_appearance(bytes: &[u8]) -> Result<(SpecialStyles, FileAppearance)
 /// Each variation is inserted where its course would stand, in the order chosen, and the special objects of the
 /// course apply to it. A variation whose name a course of the event has is left out ([`VariationNote::NameTaken`]).
 /// The copies are paid from the point budget of a read: more than `MAX_TOTAL_POINTS` points in all is
-/// [`CourseError::Limit`], and so are more in all with the parts. The reader's [`CourseNote::Variations`] is dropped for
-/// every course the variation notes speak of or that prints a variation.
+/// [`CourseError::Limit`], and so are more in all with the parts. The reader's [`CourseNote::Variations`] is dropped
+/// for every course the variation notes speak of or that prints a variation.
 pub fn fit_course_file(
     project: &LoadedProject,
     map: &MapDocument,

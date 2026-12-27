@@ -365,8 +365,8 @@ pub fn list(project: &Path, course: Option<String>) -> Result<Vec<DescriptionLin
         return Err(OpError::DescriptionsNeedCourseFile);
     };
     let wanted: Vec<_> = match &course {
-        // The name of a course with forks or loops lists its printed variations in the order chosen, that of a course in
-        // parts its parts.
+        // The name of a course with forks or loops lists its printed variations in the order chosen, that of a course
+        // in parts its parts.
         Some(name) => match courses.sheets_of(name) {
             sheets if sheets.is_empty() => vec![sheet_course(&courses, name)?],
             sheets => sheets,

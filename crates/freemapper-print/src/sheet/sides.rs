@@ -104,8 +104,7 @@ impl<'a, 'r> SheetLayouts<'a, 'r> {
         }))
     }
 
-    /// The orientation in which less of the map overflows on both sides together: the smaller area, then the smaller
-    /// length, then portrait, as `auto` decides for one page.
+    /// The orientation in which less of the map overflows on both sides together ([`less_overflow`]).
     fn shared(&mut self, sides: [Side<'a, 'r>; 2]) -> Result<Orientation, SheetError> {
         let same =
             |a: &Side<'_, '_>, b: &Side<'_, '_>| std::ptr::eq(a.0, b.0) && std::ptr::eq(a.1, b.1);
@@ -123,13 +122,7 @@ impl<'a, 'r> SheetLayouts<'a, 'r> {
             }
         }
         let [portrait, landscape] = sum;
-        let turn =
-            landscape.0 < portrait.0 || (landscape.0 == portrait.0 && landscape.1 < portrait.1);
-        let orientation = if turn {
-            Orientation::Landscape
-        } else {
-            Orientation::Portrait
-        };
+        let orientation = less_overflow(portrait, landscape);
         self.last = Some((sides, orientation));
         Ok(orientation)
     }
@@ -148,5 +141,37 @@ impl<'a, 'r> SheetLayouts<'a, 'r> {
         let (page, report) = render_page(&shown.map, &options)?;
         drop(TrackedPage::new(page));
         Ok(report.orientation_overflow)
+    }
+}
+
+/// The orientation with the smaller overflow (area, length): the smaller area, then the smaller length, then portrait,
+/// as `auto` decides for one page.
+fn less_overflow(portrait: (f64, f64), landscape: (f64, f64)) -> Orientation {
+    let turn = landscape.0 < portrait.0 || (landscape.0 == portrait.0 && landscape.1 < portrait.1);
+    if turn {
+        Orientation::Landscape
+    } else {
+        Orientation::Portrait
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_area_decides_then_the_length_then_portrait() {
+        use Orientation::{Landscape, Portrait};
+        for (portrait, landscape, expected) in [
+            ((2.0, 1.0), (1.0, 9.0), Landscape),
+            ((1.0, 9.0), (2.0, 1.0), Portrait),
+            ((5.0, 3.0), (5.0, 2.0), Landscape),
+            ((5.0, 2.0), (5.0, 3.0), Portrait),
+            ((5.0, 2.0), (5.0, 2.0), Portrait),
+            ((0.0, 0.0), (0.0, 0.0), Portrait),
+        ] {
+            let got = less_overflow(portrait, landscape);
+            assert_eq!(got, expected, "{portrait:?} {landscape:?}");
+        }
     }
 }

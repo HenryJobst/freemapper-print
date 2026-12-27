@@ -15,7 +15,7 @@ use freemapper_print::describe::{
 };
 use freemapper_print::export::{
     SelectError, course_pdf_paths, course_sheet_pdf, course_sheet_report, export_courses,
-    export_courses_single_file, select_courses, select_for_run,
+    export_courses_single_file, name_written_files, select_courses, select_for_run,
 };
 use freemapper_print::numbers::{Conflict, Level, resolve};
 use freemapper_print::omap::read::read_map_file;
@@ -1273,6 +1273,42 @@ fn fork_of_gabel() -> String {
     let from = all.find("<name>Gabel</name>").unwrap() + "<name>Gabel</name>".len();
     let len = all[from..].find("</course>").unwrap();
     all[from..from + len].to_string()
+}
+
+#[test]
+fn each_of_two_courses_of_one_name_names_its_own_files() {
+    let p = printed(&renamed("Dreifach", "Wende"), "");
+    let named = |selected: &[&Course<MapCoord>], single: Option<&Path>| -> Vec<Vec<String>> {
+        let mut notes = course_event_notes(&p.courses);
+        name_written_files(&mut notes, &p.courses, selected, single);
+        let files = notes.into_iter().filter_map(|n| match n {
+            SheetNote::Part(PartNote::Parts { course, files, .. }) if course == "Wende" => {
+                Some(files)
+            }
+            _ => None,
+        });
+        files.collect()
+    };
+    let both = select_courses(&p.courses, &["Wende".into()]).unwrap();
+    assert_eq!(both.len(), 5);
+    let whole = [vec!["Wende.pdf"], vec!["Wende-1.pdf", "Wende-2+3.pdf"]];
+    let single = Path::new("out/all.pdf");
+    // `Wende` has two parts, the course renamed three.
+    let count = |c: &&&Course<MapCoord>| c.part.as_ref().unwrap().count;
+    let two: Vec<_> = both.iter().filter(|c| count(c) == 2).copied().collect();
+    let three: Vec<_> = both.iter().filter(|c| count(c) == 3).copied().collect();
+    assert_eq!(named(&both, None), whole);
+    assert_eq!(named(&both, Some(single)), [["all.pdf"], ["all.pdf"]]);
+    // The one the export leaves out keeps the files of an export of everything.
+    assert_eq!(named(&three, None), whole);
+    let last = named(&three[2..], None);
+    assert_eq!(last[0], whole[0]);
+    assert_eq!(last[1].len(), 1);
+    assert_ne!(last[1], ["Wende-2+3.pdf"]);
+    let first = named(&two[..1], None);
+    assert_eq!(first[0].len(), 1);
+    assert_ne!(first[0], whole[0]);
+    assert_eq!(first[1], whole[1]);
 }
 
 #[test]
