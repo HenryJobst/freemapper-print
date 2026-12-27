@@ -16,7 +16,7 @@ use super::{CourseRef, OpError, load_project, read_map};
 /// Where a correction applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AcceptScope {
-    /// The sheet of the course alone (`--sheet`).
+    /// The course or part, with its other variations and other courses of the same name (`--sheet`).
     Sheet,
     /// Every course on the course's layout (`--layout-wide`).
     Layout,

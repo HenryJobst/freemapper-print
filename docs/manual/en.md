@@ -2483,8 +2483,10 @@ You can also drag a number on the course sheet. Either way the page asks "Where 
 "All sheets of layout a4" or "Only this sheet", the same as `--layout-wide` and `--sheet`. On the sheet of a
 printed variation the second choice reads "Every printed variation of Gabel", because all variations share the rows
 of their course. On part 2 of a variation it reads "Part 2 of every printed variation of Gabel". When
-several courses in the course file have the same name, it reads "Every course named Gabel" or "Part 2 of every
-course named Gabel". Every control number can be selected with M, not only the ones in conflict.
+another course of the same name prints a sheet that the correction applies to as well, it reads "Every course named
+Gabel" or "Part 2 of every course named Gabel". If the other `Gabel` prints whole, a correction for part 2 does not
+reach it, so the choice on part 2 of a variation stays "Part 2 of every printed variation of Gabel". Every control
+number can be selected with M, not only the ones in conflict.
 
 **Check.** File menu, Check all sheets. It draws every sheet and lists the notes of `check`, with the line
 "All sheets are fine." or "Some sheets need a look.".
