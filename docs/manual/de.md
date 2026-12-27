@@ -2378,8 +2378,9 @@ drucken“ nimmt sie weg.
 Konflikt“. „Vorschlag annehmen“ schreibt den Vorschlag von `check`. „Lage eingeben“ öffnet ein Formular mit der
 Richtung (Grad, 0 ist Osten, gegen den Uhrzeigersinn) und dem Abstand zum Kreis in Millimetern auf dem Papier;
 „Lage setzen“ schreibt sie. Eine Nummer lässt sich auch auf dem Bahnblatt ziehen. In beiden Fällen fragt die Seite
-„Wofür gilt die Lage?“: „Für das Layout“ oder „Nur dieses Blatt“, wie `--layout-wide` und `--sheet`. Mit M lässt
-sich jede Postennummer wählen, nicht nur die im Konflikt.
+„Wofür gilt die Lage?“: „Alle Blätter des Layouts a4“ oder „Nur dieses Blatt“, wie `--layout-wide` und `--sheet`.
+Auf dem Blatt einer gedruckten Variante heißt die zweite Antwort „Jede gedruckte Variante von Gabel“, weil alle
+Varianten die Zeilen ihrer Bahn teilen. Mit M lässt sich jede Postennummer wählen, nicht nur die im Konflikt.
 
 **Prüfen.** Menü „Datei“, „Alle Blätter prüfen“. Der Editor zeichnet jedes Blatt und listet die Hinweise von
 `check`, dazu „Alle Blätter sind in Ordnung.“ oder „Einige Blätter brauchen einen Blick.“.

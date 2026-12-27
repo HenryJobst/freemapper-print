@@ -2275,8 +2275,9 @@ without a mask" takes it away.
 "Accept the proposal" writes the proposal of `check`. "Enter a position" opens a form with the direction (degrees,
 0 is east, counter-clockwise) and the gap to the circle in millimetres on paper; "Set the position" writes it.
 You can also drag a number on the course sheet. Either way the page asks "Where does the position apply?":
-"For the layout" or "Only this sheet", the same as `--layout-wide` and `--sheet`. Every control number can be
-selected with M, not only the ones in conflict.
+"All sheets of layout a4" or "Only this sheet", the same as `--layout-wide` and `--sheet`. On the sheet of a
+printed variation the second choice reads "Every printed variation of Gabel", because all variations share the rows
+of their course. Every control number can be selected with M, not only the ones in conflict.
 
 **Check.** File menu, Check all sheets. It draws every sheet and lists the notes of `check`, with the line
 "All sheets are fine." or "Some sheets need a look.".

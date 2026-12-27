@@ -4,6 +4,7 @@
 import { get, post } from "../suite/api.js";
 import { t } from "../suite/texts.js";
 import { say } from "../suite/status.js";
+import { labelOf } from "./keys.js";
 import { noteItem } from "./notes.js";
 
 const FOLDER_KEY = "freemapper-print.export-dir";
@@ -164,14 +165,6 @@ export function setup(lost) {
   });
 }
 
-// The name of a checked sheet; a part that shares it with another course also says what it is a part of.
-function sheetName(sheets, sheet) {
-  const shared = sheets.some((other) => other !== sheet && other.course === sheet.course);
-  return shared && sheet.part
-    ? t("editor-sheet-part", { name: sheet.course, part: String(sheet.part), course: sheet.base_course })
-    : sheet.course ?? sheet.layout;
-}
-
 // What `GET api/check` found, as one list for the notices pane.
 export async function check(notices) {
   say("editor-check-running");
@@ -192,7 +185,9 @@ export async function check(notices) {
   };
   add(t("editor-check-map-file"), data.map_file ?? []);
   add(t("editor-check-file"), data.course_file ?? []);
-  for (const sheet of data.courses) add(sheetName(data.courses, sheet), sheet.notes);
+  // Named as in the selects; the check does not say which variation a sheet is.
+  const sheets = data.courses.map((s) => ({ name: s.course ?? s.layout, key: { course: s.base_course ?? s.course, part: s.part }, notes: s.notes }));
+  for (const sheet of sheets) add(labelOf(sheets, sheet), sheet.notes);
   for (const sheet of data.layouts) add(sheet.layout, sheet.notes);
   notices.replaceChildren(summary, list);
   say(data.needs_attention ? "editor-check-attention" : "editor-check-clear");

@@ -4,11 +4,15 @@
 // The server does the work (`mask_window`, `mask_corridor`, `assign_mask`); nothing here decides a rule.
 import { t } from "../suite/texts.js";
 import * as sheet from "./sheet.js";
-import { keyFields, keyText, maskSetting, sheetLabel } from "./keys.js";
+import { appliesText, courseOf, keyFields, keyText, maskSetting, sheetLabel } from "./keys.js";
 import { make, row, select, numberInput, read, fail, clear } from "./forms.js";
 
-// The state of the mode on screen. `points` is the corridor line drawn so far, in page mm (y down).
-const tool = { mode: null, points: [], host: null, form: null };
+// The state of the mode on screen. `points` is the corridor line drawn so far, in page mm (y down) of the sheet on
+// screen; the page ends the mode when it shows another one. `sending`: the work is on its way to the server.
+const tool = { mode: null, points: [], host: null, form: null, sending: false };
+
+// The course select and hint of the form in the pane: { host, hint, course, update }.
+let shown = null;
 
 export const active = () => tool.mode !== null;
 
@@ -18,31 +22,55 @@ export const dirty = () =>
   (tool.mode === "corridor" && tool.points.length > 0) ||
   (tool.mode === "window" && codesOf(tool.form.controls.input).length > 0);
 
+// A line is drawn on the sheet and not on its way yet: another page layout puts its points elsewhere on the map.
+export const drawing = () => tool.mode === "corridor" && tool.points.length > 0 && !tool.sending;
+export const sending = () => tool.sending;
+
 function courseOptions(host, withNone) {
   const options = host.info().courses.map((c) => [keyText(c.key), sheetLabel(host.info(), c)]);
   return withNone ? [["", t("editor-mask-no-course")], ...options] : options;
 }
 
-// Below the course select: for a part, what the form writes and which mask it prints with now. `labels` are the texts of
-// the form that name the course, each { node, course, part } with the two text ids. Returns the hint and `set`, which
-// writes it again.
+// Below the course select: which sheets the change reaches, and which mask a part prints with now. `labels` are the texts
+// of the form that name the course, each { node, course, part } with the two text ids. [`refresh`] writes it
+// again.
 function partHint(host, course, labels) {
   const hint = make("p", { class: "hint", id: "mask-part", role: "status", "aria-live": "polite" });
   const set = () => {
     const key = keyFields(course.input.value);
-    hint.hidden = !key.part;
     for (const { node, course: ofCourse, part } of labels) node.textContent = t(key.part ? part : ofCourse);
-    if (!key.part) return;
+    const known = courseOf(host.info(), course.input.value);
+    const said = known ? [appliesText(host.info(), known)] : [];
     const { mask, own } = maskSetting(host.info(), key);
-    const applies = t(key.code ? "editor-part-applies-variations" : "editor-part-applies", { part: String(key.part), course: key.course });
-    const now = own
-      ? t(mask ? "editor-part-mask-own" : "editor-part-mask-off", { mask: mask ?? "" })
-      : t(mask ? "editor-part-mask-inherited" : "editor-part-mask-none", { mask: mask ?? "" });
-    hint.textContent = `${applies} ${now}`;
+    if (key.part) {
+      said.push(
+        own
+          ? t(mask ? "editor-part-mask-own" : "editor-part-mask-off", { mask: mask ?? "" })
+          : t(mask ? "editor-part-mask-inherited" : "editor-part-mask-none", { mask: mask ?? "" }),
+      );
+    }
+    // Without a mask the white-out areas of the course file count, as the server lists them.
+    if (known && !mask && known.masks.length) said.push(t("editor-mask-white-outs", { masks: known.masks.join(", ") }));
+    hint.textContent = said.filter(Boolean).join(" ");
+    hint.hidden = !hint.textContent;
   };
   course.input.addEventListener("change", set);
   set();
-  return { hint, set };
+  shown = { host, hint, course, update: set };
+  return { hint };
+}
+
+// The project was read again: the form in the pane lists the courses there are now and says what holds now. With
+// `follow`, { from, to } as key texts, a mask pane that was for the sheet `from` is for `to`, the one on screen now.
+export function refresh(follow = null) {
+  if (!shown?.hint.isConnected) return;
+  const { host, course, update } = shown;
+  const now = course.input.value;
+  const withNone = course.input.options[0]?.value === "";
+  course.input.replaceChildren(...select(courseOptions(host, withNone), "").childNodes);
+  const wanted = follow && follow.to && now === follow.from ? follow.to : now;
+  course.input.value = wanted === "" || courseOf(host.info(), wanted) ? wanted : host.course();
+  update();
 }
 
 const assignLabel = (assign) => [
@@ -85,6 +113,18 @@ function hint() {
 
 function buttons(...nodes) {
   return make("div", { class: "dialog-buttons" }, nodes);
+}
+
+// Sends the work of the mode, which ends when the server takes it.
+async function send(name, body) {
+  const { host, form } = tool;
+  tool.sending = true;
+  try {
+    // Another mode may have started, or the sheet may have changed and ended this one.
+    if ((await host.write(name, body)) && tool.form === form) stop();
+  } finally {
+    tool.sending = false;
+  }
 }
 
 // Ends the mode and empties the panel.
@@ -140,7 +180,7 @@ function windowForm(host) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     clear(fields);
-    const body = { ...keyFields(course.input.value), assign: assign.input.checked };
+    const body = { ...keyFields(course.input.value), assign: assign.input.checked, sources: host.sources() };
     if (controls.input.value.trim()) body.controls = controls.input.value.trim();
     const mm = read(radius.input);
     if (mm !== null && !Number.isFinite(mm)) return fail(radius, t("editor-form-number-error"));
@@ -153,7 +193,7 @@ function windowForm(host) {
     if (noStart.input.checked) body.no_start = true;
     if (noFinish.input.checked) body.no_finish = true;
     if (id.input.value.trim()) body.id = id.input.value.trim();
-    if (await host.write("mask_window", body)) stop();
+    await send("mask_window", body);
   });
   form.querySelector("#mask-stop").addEventListener("click", stop);
   tool.form = { controls };
@@ -200,15 +240,16 @@ function corridorForm(host) {
     const body = keyFields(course.input.value);
     if (text) body.points = text;
     else if (tool.points.length >= 2) {
+      // The points belong to the sheet on screen, whichever course the corridor is for.
       body.page_points_mm = tool.points;
-      body.layout = tool.host.layout();
+      body.drawn_on = host.sheetOnScreen();
     } else return fail(typed, t("editor-mask-points-error"));
     const mm = read(width.input);
     if (mm !== null && !Number.isFinite(mm)) return fail(width, t("editor-form-number-error"));
     if (mm !== null) body.width = mm;
     if (id.input.value.trim()) body.id = id.input.value.trim();
     body.assign = assign.input.checked && Boolean(body.course);
-    if (await host.write("mask_corridor", body)) stop();
+    await send("mask_corridor", body);
   };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -235,6 +276,7 @@ export async function start(host, mode) {
   tool.mode = mode;
   tool.host = host;
   tool.points = [];
+  host.unselect();
   const form = mode === "window" ? windowForm(host) : corridorForm(host);
   host.showProps(form);
   form.querySelector("input, select, textarea")?.focus();
@@ -244,7 +286,9 @@ export async function start(host, mode) {
 // A click of the mouse on the sheet at `at` (page mm).
 export async function click(at) {
   if (tool.mode === "window") {
+    const { form } = tool;
     const answer = await tool.host.pick(at);
+    if (tool.form !== form) return;
     if (answer?.kind !== "number") {
       tool.host.say("editor-mask-click-number");
       return;
@@ -289,18 +333,19 @@ export function assignForm(host, mask) {
   if (!host.info().courses.length) return null;
   const assign = make("button", { type: "submit" });
   const unassign = make("button", { type: "button", id: "mask-unassign" });
-  const part = partHint(host, course, [
+  const { hint } = partHint(host, course, [
     { node: assign, course: "editor-mask-assign-button", part: "editor-mask-assign-button-part" },
     { node: unassign, course: "editor-mask-unassign", part: "editor-mask-unassign-part" },
   ]);
-  // The form stays open after a change, so it says what holds now.
-  const write = (body) => host.write("assign_mask", { ...keyFields(course.input.value), ...body }).then(part.set);
-  const form = make("form", { class: "props-form", novalidate: true }, [
+  // The form stays open after a change; `refresh` makes it say what holds then.
+  const write = (body) => host.write("assign_mask", { ...keyFields(course.input.value), ...body });
+  const form = make("form", { class: "props-form", id: "mask-form", novalidate: true }, [
     make("h3", { text: t("editor-mask-assign-heading", { id: mask.id }) }),
     course.row,
-    part.hint,
+    hint,
     buttons(assign, unassign),
   ]);
+  form.dataset.mask = mask.id;
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     write({ mask: mask.id });

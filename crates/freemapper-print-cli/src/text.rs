@@ -495,6 +495,8 @@ mod tests {
             "courses",
             "set",
             "mask",
+            "masks",
+            "sheet",
             "objects",
             "x",
             "y",

@@ -265,8 +265,9 @@ fn work_chosen_for_a_window_mask_counts_as_unsent() {
 }
 
 #[test]
-fn every_request_about_a_course_sheet_carries_its_key() {
-    // A printed name can stand for two sheets, so no request is built from one.
+fn no_request_is_built_from_a_printed_name() {
+    // A printed name can stand for two sheets. Which sheet a request names, after a change of sheet too and for a
+    // corridor drawn for another course, the browser tests check (tests/e2e, the tests about parts).
     for (name, source) in [
         ("app.js", APP_JS),
         ("masks.js", MASKS_JS),

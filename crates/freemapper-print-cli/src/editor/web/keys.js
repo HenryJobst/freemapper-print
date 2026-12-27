@@ -19,12 +19,44 @@ export function keyFields(text) {
 // The course of `api/project` with this key text.
 export const courseOf = (info, text) => info.courses.find((c) => keyText(c.key) === text) ?? null;
 
-// The printed name of a course; a part that shares it with another course also says what it is a part of.
-export function sheetLabel(info, course) {
-  const shared = info.courses.some((c) => c !== course && c.name === course.name);
-  return shared && course.key.part
-    ? t("editor-sheet-part", { name: course.name, part: String(course.key.part), course: course.key.course })
-    : course.name;
+// The sheets of `sheets` ({ name, key }) that only their place in the course file tells apart from `sheet`, and `sheet`
+// itself.
+const namesakes = (sheets, sheet) =>
+  sheets.filter((s) => ["course", "code", "part"].every((field) => (s.key[field] ?? null) === (sheet.key[field] ?? null)));
+
+// The printed name of a sheet of the list `sheets`, each { name, key }. A name that another sheet has too says more: of
+// which course it is a part or a variation, and for courses of one name its number among them in course file order.
+export function labelOf(sheets, sheet) {
+  const { course, code, part } = sheet.key;
+  const twins = namesakes(sheets, sheet);
+  let name = sheet.name;
+  if (sheets.filter((s) => s.name === name).length > twins.length) {
+    if (part) name = t("editor-sheet-part", { name, part: String(part), course });
+    else if (code) name = t("editor-sheet-variation", { name, code, course });
+  }
+  return twins.length > 1 ? t("editor-sheet-twin", { name, n: String(twins.indexOf(sheet) + 1) }) : name;
+}
+
+export const sheetLabel = (info, course) => labelOf(info.courses, course);
+
+// Which sheets a change to the project rows of `sheet` (a course of `api/project`) reaches besides the one on screen: a
+// sentence, or none for a course that prints whole on one sheet.
+export function appliesText(info, sheet) {
+  const { course, code, part } = sheet.key;
+  const said = [];
+  if (code) said.push(t(part ? "editor-part-applies-variations" : "editor-applies-variations", { part: String(part ?? ""), course }));
+  else if (part) said.push(t("editor-part-applies", { part: String(part), course }));
+  if (namesakes(info.courses, sheet).length > 1) said.push(t("editor-applies-namesakes"));
+  return said.join(" ");
+}
+
+// The two answers to where a number correction applies: { layout, sheet }.
+export function scopeLabels(info, sheet) {
+  const { course, code, part } = sheet.key;
+  let own = t("editor-scope-sheet");
+  if (code) own = t(part ? "editor-scope-sheet-part-variations" : "editor-scope-sheet-variations", { part: String(part ?? ""), course });
+  else if (namesakes(info.courses, sheet).length > 1) own = t("editor-scope-sheet-namesakes");
+  return { layout: t("editor-scope-layout", { layout: sheet.layout }), sheet: own };
 }
 
 // The assignment row of a course (without `part`) or of one of its parts, if the project file has it.

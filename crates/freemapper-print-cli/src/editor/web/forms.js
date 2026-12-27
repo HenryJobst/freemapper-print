@@ -285,8 +285,9 @@ export function otherLayoutHint(description) {
 // The control description of the course on screen (`description` as the preview gives it): where it sits, its
 // printed size and notes, a button back to the automatic, and the fallback and starting cell size of the course's
 // row. Moving the box on the sheet fixes it; this form does not move it. Without a row the layout's element places
-// the box, so the form offers only "Place automatically" until the course has a row of its own.
-export function descriptionForm(description, onSubmit) {
+// the box, so the form offers only "Place automatically" until the course has a row of its own. `applies` says which
+// sheets the row counts for, empty for a course on one sheet.
+export function descriptionForm(description, applies, onSubmit) {
   const placement = description.row;
   const { course, part } = description.sheet;
   // A part without a row of its own has the one of its course; what is written here is the part's.
@@ -366,5 +367,6 @@ export function descriptionForm(description, onSubmit) {
         ? t("editor-description-hint")
         : t(part ? "editor-description-hint-no-row-part" : "editor-description-hint-no-row");
   const notes = make("ul", { class: "description-notes" }, description.notes.map((note) => noteItem(note)));
-  return make("div", {}, [form, make("p", { class: "hint", text: hint }), notes]);
+  const hints = [applies, hint].filter(Boolean).map((text) => make("p", { class: "hint", text }));
+  return make("div", { id: "description-form" }, [form, ...hints, notes]);
 }

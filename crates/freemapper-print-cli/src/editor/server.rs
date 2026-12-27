@@ -985,8 +985,27 @@ mod tests {
         )
     }
 
+    fn sources_of(run: &Running) -> String {
+        let (_, answer) = get(run, "/api/revision");
+        body_json(&answer)["sources"].as_str().unwrap().to_owned()
+    }
+
+    /// `body` with the signature of the map and course file as they are now, for the ops that need it and unless the
+    /// body has one: what the page sends for a sheet drawn a moment ago.
+    fn signed(run: &Running, name: &str, body: &str) -> String {
+        let mut value: serde_json::Value = serde_json::from_str(body).unwrap();
+        let moves = value.get("dx_mm").is_some();
+        if (matches!(name, "numbers_accept" | "mask_window") || moves && name != "move_element")
+            && value.get("sources").is_none()
+        {
+            value["sources"] = sources_of(run).into();
+        }
+        value.to_string()
+    }
+
     /// A write that must succeed; the new revision.
     fn op(run: &Running, name: &str, body: &str) -> String {
+        let body = &signed(run, name, body);
         let revision = revision_of(run);
         let (code, answer) = write(run, &format!("/api/op/{name}"), Some(&revision), body);
         assert_eq!(code, 200, "{answer}");
@@ -1428,6 +1447,7 @@ mod tests {
 
     /// The error sentence of a refused write (422).
     fn refused_with(run: &Running, name: &str, body: &str) -> String {
+        let body = &signed(run, name, body);
         let revision = revision_of(run);
         let (code, answer) = write(run, &format!("/api/op/{name}"), Some(&revision), body);
         assert_eq!(code, 422, "{answer}");
@@ -1578,12 +1598,14 @@ mod tests {
         let run = start_on(dir.path().to_path_buf(), true, Some("en"));
         let drawn_points = [[centre.0, centre.1], [centre.0 + 20.0, centre.1 - 5.0]];
         let body = format!(
-            r#"{{"page_points_mm":[[{},{}],[{},{}]],"course":"Training","layout":"{}","width":8}}"#,
+            r#"{{"page_points_mm":[[{},{}],[{},{}]],"course":"Training","width":8,
+                "drawn_on":{{"course":"Training","layout":"{}","sources":"{}"}}}}"#,
             drawn_points[0][0],
             drawn_points[0][1],
             drawn_points[1][0],
             drawn_points[1][1],
-            drawn.sheet.layout
+            drawn.sheet.layout,
+            sources_of(&run)
         );
         op(&run, "mask_corridor", &body);
         let map_points: Vec<String> = drawn_points
@@ -1895,7 +1917,7 @@ mod tests {
                 &run,
                 "/api/op/set_description_placement",
                 Some(&revision),
-                body,
+                &signed(&run, "set_description_placement", body),
             );
             assert_eq!(code, 422, "{body}: {answer}");
         }
@@ -1911,7 +1933,7 @@ mod tests {
                 &run,
                 "/api/op/set_description_placement",
                 Some(&revision),
-                body,
+                &signed(&run, "set_description_placement", body),
             );
             assert_eq!(code, 400, "{body}: {answer}");
         }
@@ -2116,7 +2138,11 @@ mod tests {
             &run,
             "/api/op/numbers_accept",
             Some(&revision),
-            &format!(r#"{{"course":"Training","control":"{control}","scope":"sheet"}}"#),
+            &signed(
+                &run,
+                "numbers_accept",
+                &format!(r#"{{"course":"Training","control":"{control}","scope":"sheet"}}"#),
+            ),
         );
         assert_eq!(code, 200, "{answer}");
         assert_eq!(body_json(&answer)["result"]["proposed"], true);
@@ -2142,7 +2168,11 @@ mod tests {
             // A drawn line far beyond any map.
             (
                 "mask_corridor",
-                r#"{"page_points_mm":[[1e308,1e308],[-1e308,5]],"course":"Training"}"#.to_owned(),
+                format!(
+                    r#"{{"page_points_mm":[[1e308,1e308],[-1e308,5]],"course":"Training",
+                    "drawn_on":{{"course":"Training","sources":"{}"}}}}"#,
+                    sources_of(&run)
+                ),
             ),
             (
                 "mask_window",
@@ -2639,6 +2669,188 @@ mod tests {
         ] {
             let shown = preview_of(&run, &format!("course=Wende&{query}"));
             assert_eq!(shown["page_mm"], portrait, "{query}");
+        }
+        finish(run);
+    }
+
+    /// A project whose course `Wende` prints its side 1 on the layout `west` and its side 2 on `north`; `scaled` is a
+    /// layout of another print scale, for part 1 of `Wechsel`.
+    fn sides_on_two_layouts() -> tempfile::TempDir {
+        parts_project(
+            "[[layouts]]\nid = \"west\"\nmap_frame = { centre_map_mm = [-200.0, 0.0] }\n\
+             [[layouts]]\nid = \"north\"\nmap_frame = { centre_map_mm = [0.0, 200.0] }\n\
+             [[layouts]]\nid = \"scaled\"\nprint_scale = 2000\n\
+             [[assignments]]\ncourse = \"Wende\"\npart = 1\nlayout = \"west\"\n\
+             [[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"north\"\n\
+             [[assignments]]\ncourse = \"Wechsel\"\npart = 1\nlayout = \"scaled\"\n",
+        )
+    }
+
+    #[test]
+    fn a_corridor_lies_where_it_was_drawn_whichever_course_it_is_for() {
+        let dir = sides_on_two_layouts();
+        let key = crate::ops::SheetKey {
+            part: Some(1),
+            ..whole("Wende")
+        };
+        let side = super::super::preview::draw(dir.path(), Some(&key), Some("west")).unwrap();
+        let plain = super::super::preview::draw(dir.path(), None, Some("west")).unwrap();
+        // The other side turns the page, so the same page point is another map point than on the layout alone.
+        assert_ne!(side.map_mm(100.0, 100.0), plain.map_mm(100.0, 100.0));
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let sources = sources_of(&run);
+        // The width is print mm of the sheet that prints with the mask: 1:2000 for part 1 of `Wechsel`.
+        for (n, (target, scale)) in [
+            (r#""course":"Wende","part":1,"#, 4000),
+            (r#""course":"Wende","part":2,"#, 4000),
+            (r#""course":"Wechsel","part":1,"#, 2000),
+            (r#""course":"Wechsel-2","#, 4000),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (on, sheet, drawn) in [
+                ("side", r#""course":"Wende","part":1,"#, &side),
+                ("plain", "", &plain),
+            ] {
+                let body = format!(
+                    r#"{{{target}"id":"{on}{n}","width":8,"page_points_mm":[[100,100],[120,100]],
+                    "drawn_on":{{{sheet}"layout":"west","sources":"{sources}"}}}}"#
+                );
+                let revision = revision_of(&run);
+                let (code, answer) = write(&run, "/api/op/mask_corridor", Some(&revision), &body);
+                assert_eq!(code, 200, "{body}: {answer}");
+                let result = body_json(&answer)["result"].clone();
+                let want = [drawn.map_mm(100.0, 100.0), drawn.map_mm(120.0, 100.0)];
+                assert_eq!(result["points"], serde_json::json!(want), "{body}");
+                assert_eq!(result["print_scale"], scale, "{body}");
+            }
+        }
+        // A drawn line names the sheet it was drawn on, with its layout or course; a typed one has none.
+        let revision = revision_of(&run);
+        let on = format!(r#""layout":"west","sources":"{sources}""#);
+        for body in [
+            r#"{"page_points_mm":[[1,1],[2,2]]}"#.to_owned(),
+            r#"{"page_points_mm":[[1,1],[2,2]],"layout":"west"}"#.to_owned(),
+            r#"{"page_points_mm":[[1,1],[2,2]],"drawn_on":{"layout":"west"}}"#.to_owned(),
+            format!(r#"{{"page_points_mm":[[1,1],[2,2]],"drawn_on":{{"sources":"{sources}"}}}}"#),
+            format!(r#"{{"page_points_mm":[[1,1],[2,2]],"drawn_on":{{"part":1,{on}}}}}"#),
+            format!(r#"{{"page_points_mm":[[1,1],[2,2]],"drawn_on":{{"file":"x",{on}}}}}"#),
+            format!(r#"{{"points":"1,1;2,2","drawn_on":{{{on}}}}}"#),
+        ] {
+            let (code, answer) = write(&run, "/api/op/mask_corridor", Some(&revision), &body);
+            assert_eq!(code, 400, "{body}: {answer}");
+        }
+        let body = format!(
+            r#"{{"page_points_mm":[[1,1],[2,2]],"drawn_on":{{"course":"Wende","part":3,{on}}}}}"#
+        );
+        let said = refused_with(&run, "mask_corridor", &body);
+        assert!(said.contains("Wende-3"), "{said}");
+        finish(run);
+    }
+
+    #[test]
+    fn an_edit_made_on_a_sheet_of_an_older_course_file_is_refused() {
+        let dir = parts_project("");
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let shown = preview_of(&run, "course=Wende&part=1");
+        let sources = shown["sources"].as_str().expect("the preview is signed");
+        assert_eq!(sources, sources_of(&run));
+        let control = shown["numbers"][0]["control"].as_str().unwrap();
+        let centre = &shown["numbers"][0]["centre_mm"];
+        // Another course named `Wende` now comes first and takes the key of the sheet on screen.
+        rename_course(dir.path(), "Wechsel", "Wende");
+        let file = dir.path().join("freemapper-print.toml");
+        let before = std::fs::read(&file).unwrap();
+        let sheet = r#""course":"Wende","part":1"#;
+        let number = format!(r#"{sheet},"control":"{control}","scope":"sheet""#);
+        for (name, fields) in [
+            (
+                "numbers_accept",
+                format!(r#"{number},"to_page_mm":{centre},"#),
+            ),
+            (
+                "numbers_accept",
+                format!(r#"{number},"direction":0,"gap":1,"#),
+            ),
+            ("numbers_accept", format!("{number},")),
+            (
+                "set_description_placement",
+                format!(r#"{sheet},"dx_mm":-1,"dy_mm":1,"#),
+            ),
+            ("mask_window", format!("{sheet},")),
+            (
+                "mask_corridor",
+                format!(
+                    r#""page_points_mm":[[90,90],[120,90]],
+                    "drawn_on":{{{sheet},"layout":"a4","sources":"{sources}"}},"#
+                ),
+            ),
+        ] {
+            let path = format!("/api/op/{name}");
+            let revision = revision_of(&run);
+            let signature = match name {
+                "mask_corridor" => r#""id":"c""#.to_owned(),
+                _ => format!(r#""sources":"{sources}""#),
+            };
+            let body = format!("{{{fields}{signature}}}");
+            let (code, answer) = write(&run, &path, Some(&revision), &body);
+            assert_eq!(code, 409, "{body}: {answer}");
+            let answer = body_json(&answer);
+            assert_eq!(answer["sources"], sources_of(&run));
+            assert!(
+                answer["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Nothing was written"),
+                "{answer}"
+            );
+            assert_eq!(std::fs::read(&file).unwrap(), before, "{name}");
+            // Without the signature the form does not fit.
+            if name != "mask_corridor" {
+                let body = format!("{{{}}}", fields.trim_end_matches(','));
+                let (code, answer) = write(&run, &path, Some(&revision), &body);
+                assert_eq!(code, 400, "{body}: {answer}");
+            }
+        }
+        // The sheet drawn again carries the new signature, and the edit goes through.
+        let now = preview_of(&run, "course=Wende&part=1&twin=1");
+        assert_ne!(now["sources"], sources);
+        let body = format!(
+            r#"{{{sheet},"twin":1,"dx_mm":-1,"dy_mm":1,"sources":{}}}"#,
+            now["sources"]
+        );
+        op(&run, "set_description_placement", &body);
+        finish(run);
+    }
+
+    #[test]
+    fn a_note_about_one_part_shows_with_its_preview_alone() {
+        let mask = "[[masks]]\nid = \"m\"\n\
+                    polygons = [[[[-900.0, -900.0], [900.0, -900.0], [900.0, 900.0], [-900.0, 900.0]]]]\n";
+        let row = "[[assignments]]\ncourse = \"Wende\"\npart = 2\nlayout = \"a4\"\nmask = \"m\"\n";
+        let dir = parts_project(&format!("{mask}{row}"));
+        let run = start_on(dir.path().to_path_buf(), true, Some("en"));
+        let of_mask = |query: &str| -> Vec<(String, serde_json::Value)> {
+            let shown = preview_of(&run, query);
+            let notes = shown["notes"].as_array().unwrap().iter();
+            notes
+                .map(|n| (n["kind"].as_str().unwrap().to_owned(), n["course"].clone()))
+                .filter(|(kind, _)| kind.contains("mask"))
+                .collect()
+        };
+        let part = of_mask("course=Wende&part=2");
+        assert!(!part.is_empty(), "no note about the mask of part 2");
+        assert!(
+            part.iter().all(|(_, course)| course == "Wende-2"),
+            "{part:?}"
+        );
+        for other in [
+            "course=Wende&part=1",
+            "course=Wechsel&part=2",
+            "course=Wechsel-2",
+        ] {
+            assert_eq!(of_mask(other), [], "{other}");
         }
         finish(run);
     }

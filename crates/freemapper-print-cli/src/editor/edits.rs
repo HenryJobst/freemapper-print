@@ -29,6 +29,8 @@ pub(super) enum EditError {
     Op(OpError),
     /// Refused with a sentence of the editor itself: the Fluent id and the value it names.
     Say(&'static str, String),
+    /// The edit was made on a sheet drawn from files that have changed since.
+    SheetChanged,
 }
 
 impl From<OpError> for EditError {
@@ -39,12 +41,31 @@ impl From<OpError> for EditError {
 
 /// One op: the project file and the JSON arguments in, the result as JSON out.
 /// The language is the request's; it is the one of the comment an op writes into the file.
-pub(super) type Run = fn(&Path, Value, &Lang, Sheets<'_>) -> Result<Value, EditError>;
+pub(super) type Run = fn(&Path, Value, &Lang, &Screen<'_>) -> Result<Value, EditError>;
 
 /// The sheet on screen for the key of a course sheet and a layout: the cached one when the file has not changed, so an
 /// edit that needs the sheet's geometry does not draw it again while the history is locked.
 pub(super) type Sheets<'a> =
     &'a dyn Fn(Option<&SheetKey>, Option<&str>) -> Result<std::sync::Arc<preview::Drawn>, OpError>;
+
+/// What an op can ask about the sheet the page shows.
+pub(super) struct Screen<'a> {
+    pub sheets: Sheets<'a>,
+    /// The signature of the files the project names, as they are now (`sources` in a preview).
+    pub sources: String,
+}
+
+impl Screen<'_> {
+    /// Refuses an edit that depends on the geometry of a sheet drawn from other files than those there now. The key of
+    /// the sheet does not tell: a course of the same name put before it in the course file takes its key.
+    fn check(&self, drawn_from: &str) -> Result<(), EditError> {
+        if drawn_from == self.sources {
+            Ok(())
+        } else {
+            Err(EditError::SheetChanged)
+        }
+    }
+}
 
 /// The ops of the editor by name.
 pub(super) const EDITOR_OPS: &[(&str, Run)] = &[
@@ -146,7 +167,7 @@ fn set_layout(
     project: &Path,
     args: Value,
     _lang: &Lang,
-    _sheets: Sheets<'_>,
+    _screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply(args, |a: LayoutBody| {
         Ok(edit::set_layout(&edit::LayoutArgs {
@@ -180,7 +201,7 @@ fn add_frame_layouts(
     project: &Path,
     args: Value,
     _lang: &Lang,
-    _sheets: Sheets<'_>,
+    _screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply(args, |_: NoArgs| {
         Ok(frames::frames(&frames::FramesArgs {
@@ -222,7 +243,7 @@ fn set_element(
     project: &Path,
     args: Value,
     _lang: &Lang,
-    _sheets: Sheets<'_>,
+    _screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply(args, |a: ElementBody| {
         if let Some(file) = &a.file
@@ -261,7 +282,7 @@ fn assign_mask(
     project: &Path,
     args: Value,
     _lang: &Lang,
-    _sheets: Sheets<'_>,
+    _screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply_to_sheet(args, |key, a: AssignBody| {
         Ok(edit::assign_mask(&edit::AssignArgs {
@@ -333,7 +354,7 @@ fn move_element(
     project: &Path,
     args: Value,
     _lang: &Lang,
-    _sheets: Sheets<'_>,
+    _screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply(args, |a: MoveBody| {
         if !sane_shift(a.dx_mm, a.dy_mm) {
@@ -368,6 +389,8 @@ struct DescriptionBody {
     layout: Option<String>,
     dx_mm: Option<f64>,
     dy_mm: Option<f64>,
+    /// For a move: the `sources` of the preview it was made on.
+    sources: Option<String>,
     at: Option<DescriptionAt>,
     fallback: Option<DescriptionFallback>,
     cell_mm: Option<f64>,
@@ -377,7 +400,7 @@ fn set_description_placement(
     project: &Path,
     args: Value,
     _lang: &Lang,
-    sheets: Sheets<'_>,
+    screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply_to_sheet(args, |key, a: DescriptionBody| {
         let (at, cell_mm) = match (a.dx_mm, a.dy_mm, a.at) {
@@ -386,7 +409,8 @@ fn set_description_placement(
             }
             (None, None, at) => (at.map(description_at), a.cell_mm),
             (Some(dx), Some(dy), None) if sane_shift(dx, dy) => {
-                let sheet = sheets(Some(&key), a.layout.as_deref())?;
+                screen.check(a.sources.as_deref().ok_or(EditError::Form)?)?;
+                let sheet = (screen.sheets)(Some(&key), a.layout.as_deref())?;
                 // The row's anchor belongs to the page of the course's own layout.
                 if sheet.course_layout.as_deref() != Some(sheet.sheet.layout.as_str()) {
                     return Err(EditError::Say("edit-description-other-layout", key.name()));
@@ -450,6 +474,8 @@ fn description_at(at: DescriptionAt) -> descriptions::AtSpec {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WindowBody {
+    /// The `sources` of the preview on screen: the windows lie around the controls of its course file.
+    sources: String,
     /// Codes (`31,32`) or places (`2-5`); left out for every control.
     controls: Option<String>,
     /// Print mm.
@@ -471,9 +497,10 @@ fn mask_window(
     project: &Path,
     args: Value,
     lang: &Lang,
-    _sheets: Sheets<'_>,
+    screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply_to_sheet(args, |key, a: WindowBody| {
+        screen.check(&a.sources)?;
         let texts = Texts::new(lang);
         Ok(masks::window(
             &masks::WindowArgs {
@@ -494,13 +521,15 @@ fn mask_window(
 }
 
 /// A corridor along a line: `points` as the op takes them (map mm, y up), or `page_points_mm` the page drew
-/// (page mm, y down) on the sheet of the key, if any, and `layout`, which the server turns into map mm.
+/// (page mm, y down) on the sheet `drawn_on`, which the server turns into map mm with that sheet. The key beside them
+/// names the course the corridor is for, which may be another one; its layout gives the print scale of the width.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CorridorBody {
     points: Option<String>,
     page_points_mm: Option<Vec<[f64; 2]>>,
-    layout: Option<String>,
+    /// [`DrawnOn`], with the key of a course sheet beside its fields.
+    drawn_on: Option<Value>,
     /// Print mm.
     width: Option<f64>,
     id: Option<String>,
@@ -508,11 +537,33 @@ struct CorridorBody {
     assign: bool,
 }
 
+/// The sheet on screen when a line was drawn: a course sheet by its key, a layout sheet by its layout alone.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DrawnOn {
+    #[serde(skip)]
+    sheet: Option<SheetKey>,
+    layout: Option<String>,
+    /// The `sources` of its preview.
+    sources: String,
+}
+
+impl DrawnOn {
+    fn read(mut value: Value) -> Result<Self, EditError> {
+        let sheet = take_sheet(&mut value).map_err(|_| EditError::Form)?;
+        let on: DrawnOn = serde_json::from_value(value).map_err(|_| EditError::Form)?;
+        if sheet.is_none() && on.layout.is_none() {
+            return Err(EditError::Form);
+        }
+        Ok(DrawnOn { sheet, ..on })
+    }
+}
+
 fn mask_corridor(
     project: &Path,
     args: Value,
     lang: &Lang,
-    sheets: Sheets<'_>,
+    screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     let mut args = args;
     let key = take_sheet(&mut args).map_err(|_| EditError::Form)?;
@@ -521,10 +572,12 @@ fn mask_corridor(
         if a.assign && key.is_none() {
             return Err(EditError::Say("mcp-error-corridor-assign", String::new()));
         }
-        let points = match (a.points, a.page_points_mm) {
-            (Some(text), None) => text,
-            (None, Some(drawn)) => {
-                let sheet = sheets(key.as_ref(), a.layout.as_deref())?;
+        let points = match (a.points, a.page_points_mm, a.drawn_on) {
+            (Some(text), None, None) => text,
+            (None, Some(drawn), Some(on)) => {
+                let on = DrawnOn::read(on)?;
+                screen.check(&on.sources)?;
+                let sheet = (screen.sheets)(on.sheet.as_ref(), on.layout.as_deref())?;
                 drawn
                     .iter()
                     .map(|[x, y]| {
@@ -568,15 +621,18 @@ struct NumbersBody {
     gap: Option<f64>,
     to_page_mm: Option<[f64; 2]>,
     layout: Option<String>,
+    /// The `sources` of the preview on screen: each of the three positions was chosen on it.
+    sources: String,
 }
 
 fn numbers_accept(
     project: &Path,
     args: Value,
     _lang: &Lang,
-    sheets: Sheets<'_>,
+    screen: &Screen<'_>,
 ) -> Result<Value, EditError> {
     apply_to_sheet(args, |key, a: NumbersBody| {
+        screen.check(&a.sources)?;
         let position = match (a.direction, a.gap, a.to_page_mm) {
             (None, None, None) => None,
             (Some(direction), Some(gap), None) => Some((direction, gap)),
@@ -584,7 +640,7 @@ fn numbers_accept(
                 if !(x.is_finite() && y.is_finite()) {
                     return Err(EditError::Form);
                 }
-                let sheet = sheets(Some(&key), a.layout.as_deref())?;
+                let sheet = (screen.sheets)(Some(&key), a.layout.as_deref())?;
                 match sheet.number_placement_at(&a.control, x, y) {
                     Some(position) => Some(position),
                     None => return Err(EditError::Say("edit-no-number", a.control)),

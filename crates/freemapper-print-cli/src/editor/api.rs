@@ -21,7 +21,7 @@ use freemapper_print::project::LoadedProject;
 use freemapper_print::web::{REVISION_HEADER, refused, revision, stale, texts_language};
 use serde::Deserialize;
 
-use super::edits::{self, EditError};
+use super::edits::{self, EditError, Screen};
 use super::preview::{self, Drawn, PreviewError};
 use super::start_api::Current;
 use super::state::{History, Refusal};
@@ -205,9 +205,13 @@ impl Api {
         if current != claimed {
             return Done::Stale(current);
         }
-        let sheets = |sheet: Option<&SheetKey>, layout: Option<&str>| self.drawn_now(sheet, layout);
-        let result = match run(&self.project, args, lang, &sheets) {
+        let screen = Screen {
+            sheets: &|sheet, layout| self.drawn_now(sheet, layout),
+            sources: self.sources(),
+        };
+        let result = match run(&self.project, args, lang, &screen) {
             Ok(result) => result,
+            Err(EditError::SheetChanged) => return Done::SheetChanged(screen.sources),
             Err(EditError::Form) => return Done::Form,
             Err(EditError::Op(error)) => {
                 return Done::Refused(sentence(lang, error, &self.project));
@@ -356,11 +360,11 @@ impl Api {
         sheet: Option<&SheetKey>,
         layout: Option<&str>,
         ask: Option<(&str, u64)>,
-    ) -> Result<Option<Arc<Drawn>>, OpError> {
+    ) -> Result<Option<(Arc<Drawn>, Stamp)>, OpError> {
         let stamp = self.stamp()?;
         let (sheet, layout) = (sheet.cloned(), layout.map(str::to_owned));
         if let Some(hit) = self.cached(&stamp, &sheet, &layout) {
-            return Ok(Some(hit));
+            return Ok(Some((hit, stamp)));
         }
         #[cfg(test)]
         {
@@ -382,7 +386,7 @@ impl Api {
             return Ok(None);
         }
         if let Some(hit) = self.cached(&stamp, &sheet, &layout) {
-            return Ok(Some(hit));
+            return Ok(Some((hit, stamp)));
         }
         #[cfg(test)]
         {
@@ -399,13 +403,13 @@ impl Api {
         )?);
         if !self.superseded(ask) {
             *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(Cached {
-                stamp,
+                stamp: stamp.clone(),
                 sheet,
                 layout,
                 drawn: Arc::clone(&drawn),
             });
         }
-        Ok(Some(drawn))
+        Ok(Some((drawn, stamp)))
     }
 
     /// The sheet for a request without a number (a click, an edit): never outdated.
@@ -416,7 +420,8 @@ impl Api {
     ) -> Result<Arc<Drawn>, OpError> {
         Ok(self
             .drawn(sheet, layout, None)?
-            .expect("a request without a number is never superseded"))
+            .expect("a request without a number is never superseded")
+            .0)
     }
 }
 
@@ -680,9 +685,10 @@ fn choice(params: &HashMap<String, String>, name: &str) -> Option<String> {
 }
 
 /// On a course sheet, its control description for the page's form: the id of the box, the placement row that applies
-/// (`null` without one), whether a part takes it from its course (`row_of_course`), the box on the page, its cell size, whether no free spot was found (`fallback`), the
-/// course's own layout and whether the sheet is drawn on it (only there can the box be moved), the project's
-/// `min_cell_mm` and the notes about the box. `null` on a layout sheet.
+/// (`null` without one), whether a part takes it from its course (`row_of_course`), the box on the page, its cell
+/// size, whether no free spot was found (`fallback`), the course's own layout and whether the sheet is drawn on it
+/// (only there can the box be moved), the project's `min_cell_mm` and the notes about the box. `null` on a layout
+/// sheet.
 fn description_body(drawn: &Drawn, texts: &Texts) -> serde_json::Value {
     let (Some(course), Some(id)) = (&drawn.sheet.course, &drawn.description_id) else {
         return serde_json::Value::Null;
@@ -717,8 +723,13 @@ fn description_body(drawn: &Drawn, texts: &Texts) -> serde_json::Value {
     })
 }
 
-/// What `preview` answers.
-fn preview_body(drawn: &Drawn, lang: &Lang) -> Result<serde_json::Value, PreviewError> {
+/// What `preview` answers. `stamp` is what the sheet was drawn from: its `sources` go back with an edit that depends on
+/// where things lie on this sheet.
+fn preview_body(
+    drawn: &Drawn,
+    stamp: &Stamp,
+    lang: &Lang,
+) -> Result<serde_json::Value, PreviewError> {
     let svg = drawn.svg().map_err(PreviewError::Svg)?;
     let texts = Texts::new(lang);
     let notes: Vec<_> = drawn
@@ -760,6 +771,8 @@ fn preview_body(drawn: &Drawn, lang: &Lang) -> Result<serde_json::Value, Preview
         "course": drawn.sheet.course,
         "sheet": drawn.key,
         "layout": drawn.sheet.layout,
+        "revision": stamp.revision,
+        "sources": stamp.sources,
         "print_scale": drawn.sheet.print.print_scale,
         "map_scale": drawn.sheet.map_scale,
         "notes": notes,
@@ -812,10 +825,10 @@ pub(super) async fn get_preview(
     let ask_page = page.clone();
     let answer = tokio::task::spawn_blocking(move || {
         let ask = rev.map(|rev| (ask_page.as_str(), rev));
-        let Some(drawn) = worker.drawn(sheet.as_ref(), layout.as_deref(), ask)? else {
+        let Some((drawn, stamp)) = worker.drawn(sheet.as_ref(), layout.as_deref(), ask)? else {
             return Ok(None);
         };
-        preview_body(&drawn, &body_lang)
+        preview_body(&drawn, &stamp, &body_lang)
             .map(Some)
             .map_err(|e| match e {
                 PreviewError::Op(error) => error,
@@ -845,8 +858,9 @@ struct HitRequest {
     y_mm: f64,
 }
 
-/// `POST api/hit { course, code, part, twin, layout, x_mm, y_mm }`, the first four the key of a course sheet: `{ kind, id }` of what lies at the point of the page (mm, y
-/// down), or `{ kind: null, id: null }` where nothing does.
+/// `POST api/hit { course, code, part, twin, layout, x_mm, y_mm }`, the first four the key of a course sheet:
+/// `{ kind, id }` of what lies at the point of the page (mm, y down), or `{ kind: null, id: null }` where nothing
+/// does.
 pub(super) async fn post_hit(
     Current(api): Current,
     headers: HeaderMap,
@@ -887,6 +901,8 @@ enum Done {
     },
     /// The file is not the one the page named; its revision now.
     Stale(String),
+    /// The map or the course file is not the one the sheet was drawn from; their signature now.
+    SheetChanged(String),
     /// The change was refused with this sentence; the file is as it was.
     Refused(String),
     /// The arguments do not have the op's form.
@@ -916,6 +932,14 @@ fn answer(done: Done, lang: &Lang) -> Response {
             "result": result,
         })),
         Done::Stale(current) => stale(&current, &Texts::new(lang).get("edit-stale", None)),
+        Done::SheetChanged(sources) => (
+            StatusCode::CONFLICT,
+            json(&serde_json::json!({
+                "sources": sources,
+                "error": Texts::new(lang).get("edit-sheet-changed", None),
+            })),
+        )
+            .into_response(),
         Done::Refused(sentence) => refused(&sentence),
         Done::Form => bad_request("form"),
     }
@@ -923,7 +947,8 @@ fn answer(done: Done, lang: &Lang) -> Response {
 
 /// `POST api/op/{name}` with `X-Freemapper-Revision` and the op's arguments as JSON: 200 `{ revision, can_undo,
 /// can_redo, result }`, 400 for a missing revision or a form that does not fit, 404 for a name that is no op, 409
-/// when the file is no longer the one the page saw, 422 for a change that is refused (the file stays as it was).
+/// when the file is no longer the one the page saw, or with `{ sources, error }` when the map or the course file is no
+/// longer the one the sheet was drawn from, 422 for a change that is refused (the file stays as it was).
 pub(super) async fn post_op(
     Current(api): Current,
     UrlPath(name): UrlPath<String>,
