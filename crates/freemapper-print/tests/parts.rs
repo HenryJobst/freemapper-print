@@ -951,3 +951,39 @@ fn a_part_of_an_unchosen_variation_can_be_selected() {
     let selection = resolve_selection(&file, &["Gabel A-2".into()], &[]).unwrap();
     assert!(selection.request.add.is_empty(), "{selection:?}");
 }
+
+#[test]
+fn the_description_box_avoids_a_shown_finish() {
+    // A small page, so that every place on it lies on the map.
+    let rows = "page_mm = [150.0, 150.0]\nmap_frame = { centre_map_mm = [0.0, 10.0] }\norientation = \"portrait\"\n\
+                [[description_placements]]\ncourse = \"Wende\"\nat = \"auto\"\n";
+    let placed = |body: &str| {
+        let p = printed(body, rows);
+        let (page, report) = p.sheet(p.part("Wende", 1));
+        let d = report.description.unwrap();
+        assert!(!d.fallback, "{d:?}");
+        (page, d.rect)
+    };
+    let (page, free) = placed(&fixture());
+    // The finish goes where the box is: page mm to the course file's mm with y up.
+    let middle = |a: f64, b: f64| (a + b) / 2.0;
+    let (x, y) = (
+        middle(free.min.0, free.max.0),
+        middle(free.min.1, free.max.1),
+    );
+    let at = (
+        x - page.page_mm.0 / 2.0 + page.centre_mm.0,
+        page.page_mm.1 / 2.0 - y - page.centre_mm.1,
+    );
+    assert!((on_page(&page, at).0 - x).hypot(on_page(&page, at).1 - y) < 1e-9);
+    let moved = |body: &str| {
+        let to = format!("<location x=\"{}\" y=\"{}\" />", at.0, at.1);
+        swap(body, "<location x=\"60\" y=\"20\" />", &to)
+    };
+    // Part 1 does not show it, so the box stays; with `show-finish` it keeps clear of the outer circle.
+    assert_eq!(placed(&moved(&fixture())).1, free);
+    let (_, clear) = placed(&moved(&showing_finish("Wende", 0)));
+    let beside = |v: f64, a: f64, b: f64| (a - v).max(v - b).max(0.0);
+    let gap = beside(x, clear.min.0, clear.max.0).hypot(beside(y, clear.min.1, clear.max.1));
+    assert!(gap > 3.0, "{clear:?} is {gap} mm from the finish");
+}
