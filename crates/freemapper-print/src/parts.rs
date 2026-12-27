@@ -145,24 +145,25 @@ fn split_within(
         let row = project.own_assignment(RowKey::whole(settings));
         row.is_some_and(|a| !a.split)
     };
+    // How many parts each course has; 1 when it prints whole.
+    let count = |c: &Course<MapCoord>| match part_count(c, &controls.of(c)) {
+        parts if parts > 1 && unsplit(c) => 1,
+        parts => parts,
+    };
+    let counts: Vec<usize> = event.courses.iter().map(count).collect();
     let to_cut: HashSet<String> = event
         .courses
         .iter()
-        .filter(|c| controls.has_exchange(c) && !unsplit(c))
-        .map(|c| c.name.clone())
+        .zip(&counts)
+        .filter(|&(_, &count)| count > 1)
+        .map(|(c, _)| c.name.clone())
         .collect();
     if to_cut.is_empty() {
         return Ok((split, notes));
     }
     let mut objects = Objects::new(std::mem::take(&mut event.specials), &to_cut);
     let mut printed = Vec::with_capacity(event.courses.len());
-    for course in std::mem::take(&mut event.courses) {
-        if !to_cut.contains(&course.name) || !controls.has_exchange(&course) {
-            printed.push(course);
-            continue;
-        }
-        let own = controls.of(&course);
-        let count = part_count(&course, &own);
+    for (course, count) in std::mem::take(&mut event.courses).into_iter().zip(counts) {
         if count == 1 {
             printed.push(course);
             continue;
@@ -188,7 +189,7 @@ fn split_within(
             return Err(too_many_points());
         }
         let length_m = length_by_position(&course, map_scale, |code| controls.position(code));
-        let mut parts = course_parts(&course, &own, &shown);
+        let mut parts = course_parts(&course, &controls.of(&course), &shown);
         for part in &mut parts {
             part.length_m = length_m;
             left.points = left
@@ -230,17 +231,6 @@ impl<'a> ControlIndex<'a> {
     /// The position of the first control with `code`, as [`crate::sheet::course_length_m`] takes it.
     fn position(&self, code: &str) -> Option<MapCoord> {
         self.controls[self.by_code.get(code)?.0].position
-    }
-
-    /// Whether a stop between the first and the last of `course` is a map exchange, so that it may have parts. The
-    /// last control with a code counts, as in [`part_count`].
-    fn has_exchange(&self, course: &Course<MapCoord>) -> bool {
-        let last = course.stops.len().saturating_sub(1);
-        let mut inner = course.stops.iter().take(last).skip(1);
-        inner.any(|s| {
-            let of_control = || Some(self.controls[self.by_code.get(s.control.as_str())?.1].kind);
-            s.kind.or_else(of_control) == Some(ControlKind::MapExchange)
-        })
     }
 
     /// The controls `course` visits: of each code the first and the last one, in that order, so that it does not
