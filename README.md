@@ -19,7 +19,7 @@
 <p align="center"><a href="examples/README.md"><img src="docs/manual/img/sheet-elements.webp" alt="Ein A4-Blatt in 1:4000 auf der Karte Gleisdreieck mit Titelblock links oben, Kompass-Logo links unten, Kontrollstrecke rechts unten und der Namensnennung unter dem Rahmen" width="760"></a><br><sub>Ein Blatt auf der Karte „Gleisdreieck“ von Remo Madella (MOO Challenge Berlin 2025): A4 quer in 1:4000 mit Titelblock, Logo, Kontrollstrecke und Namensnennung. Ein Klick öffnet die <a href="examples/README.md">Beispiele</a>.</sub></p>
 
 freemapper-print macht aus einer fertigen OL-Karte und den Bahnen aus einem Bahnlegungsprogramm die
-druckfertigen Kartenblätter, ein Blatt je Bahn. Es ist das Gegenstück zu
+druckfertigen Kartenblätter, ein Blatt je Bahn oder, wenn unterwegs die Karte wechselt, eines je Teil. Es ist das Gegenstück zu
 [freemapper](https://github.com/HenryJobst/freemapper): freemapper liefert den Ausgangsstand der Karte,
 gezeichnet wird in OpenOrienteering Mapper (OOM), und freemapper-print bringt die fertige Karte aufs Papier.
 
@@ -48,6 +48,10 @@ Das kann es schon:
   eigenen Wegs. Welche Varianten gedruckt werden, steht in der Zuordnung der Bahn in der Projektdatei (über MCP
   schreibt sie das Werkzeug `set_variations`), in der Staffelzuordnung von Purple Pen oder kommt von
   `export --variant`;
+- Bahnen mit Kartenwechseln und Kartenwenden aus Purple Pen in Teilen drucken: Jeder Teil hat seinen eigenen
+  Kartenausschnitt, seine Postennummern und seine Postenbeschreibung. Nach einem Kartenwechsel ist der nächste Teil ein
+  eigenes PDF, eine Kartenwende ergibt ein PDF mit Vorder- und Rückseite. `split = false` in der Projektdatei lässt die
+  Bahn auf einem Blatt;
 - Postennummern dort, wo die Bahndatei sie hinsetzt, oder vom Programm so platziert, dass sie Strecken, Kreise und
   die Punkt- und Liniensymbole der Karte frei lassen; `check` schlägt einen besseren Platz vor, `numbers accept`
   schreibt ihn ins Projekt;
@@ -55,7 +59,7 @@ Das kann es schon:
   wo der Kasten nichts von der Bahn, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt er nicht,
   werden die Zellen kleiner, höchstens bis `[print] min_cell_mm`; findet sich gar kein Platz, druckt das Programm ihn
   trotzdem mit Warnung, lässt ihn weg oder setzt ihn auf eine Rückseite (`descriptions`);
-- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn, mit `--course` nur
+- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn (mehrere bei einer Bahn mit Kartenwechseln), mit `--course` nur
   gewählte Bahnen, mit `--single-file` ein PDF mit allen Bahnen;
 - `init` und `frames` machen aus den Papierrahmen, die freemapper zu einer Karte führt (A6 bis A2), Layouts, eines je
   Rahmen, auf den Rahmen zentriert und im Kartenmaßstab gedruckt;
@@ -98,7 +102,7 @@ Das Programm braucht kein OCAD und läuft auf macOS, Linux und Windows.
 freemapper-print ist eines von mehreren Programmen rund um dieselben Karten. Der Code, den sie gemeinsam brauchen,
 liegt in [freemapper-core](https://github.com/HenryJobst/freemapper-core), einer Bibliothek aus kleinen
 Rust-Crates, die jedes Programm in einer festen Version einbindet, statt den Code zu kopieren. freemapper-print
-legt alle auf einen Tag fest, jetzt v0.33.0. Es nutzt daraus `freemapper-text` (Programmtexte),
+legt alle auf einen Tag fest, jetzt v0.56.0. Es nutzt daraus `freemapper-text` (Programmtexte),
 `freemapper-rules` (Regelprofile), `freemapper-fs` (sicheres Schreiben von Dateien), `freemapper-omap`
 (Kartenmodell und Kartenleser) und `freemapper-course` (Bahnen, Bahndateien und die Lage der Postennummern). Der
 Renderer (`freemapper-render`) liegt seit core v0.9.0 auch dort, der Seitenaufbau seit v0.13.0, der Bahnaufdruck seit
@@ -272,7 +276,9 @@ Programm sucht, und eine Rückseite, wenn keiner frei ist. `descriptions` zeigt,
 `export` schreibt je Bahn ein PDF in den Ordner `out`, benannt nach der Bahn. `--course <NAME>` (wiederholbar)
 exportiert nur diese Bahnen, `--single-file` schreibt alle Bahnen in ein PDF mit einer Seite je Bahn, und
 `--layout` exportiert ein Layout ohne Bahnen. Bei einer Bahn mit Gabelungen oder Schleifen exportiert
-`--course Gabel --variant A --variant B` diese beiden Varianten; `check` nennt die Codes. Das
+`--course Gabel --variant A --variant B` diese beiden Varianten; `check` nennt die Codes. Eine Bahn mit
+Kartenwechseln ergibt ein PDF je Teil, etwa `Wechsel-1.pdf` und `Wechsel-2.pdf`, und `--course Wechsel-2` exportiert
+eines davon. Das
 [Handbuch](docs/manual/de.md#8-bahnen) geht die Schlüssel der Projektdatei, die Einpassungsfehler und die Hinweise
 durch.
 

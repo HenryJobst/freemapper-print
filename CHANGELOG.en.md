@@ -7,6 +7,26 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- Existing projects change: a Purple Pen course with map exchanges or map flips now prints several sheets, one per part, and `X.pdf` becomes `X-1.pdf` and `X-2.pdf`. Until now the whole course was on one sheet. `split = false` in the `[[assignments]]` row of the course goes back to that. An `X.pdf` from an earlier export stays in the folder and still shows the whole course, so delete it (#35, ADR 0099).
+- `$(CoursePart)` in texts from Purple Pen prints the number of the part. It stays empty on a sheet with the whole course (#35, ADR 0099).
+- The editor refuses to move an element or a number, or to add a mask, when the map, the course file or another file of the project changed after the sheet was drawn. It draws the sheet again, and you repeat the change (#35, ADR 0099).
+- freemapper-core moves to v0.56.0.
+
+### Added
+
+- Each part of a course has its own map section, controls, control numbers and control description. Two parts joined by a map flip are front and back of one PDF of two pages, in the same orientation (#35, ADR 0099).
+- `part = n` in `[[assignments]]`, `[[numbers]]` and `[[description_placements]]` gives one part a layout, mask, number correction or description placement of its own. `no_mask = true` prints a part without the mask of its course (#35, ADR 0099).
+- Commands and MCP tools take a part by name, for example `export --course "X-2"` or `--course "Gabel A-2"` for a part of a variation. The editor lists the parts and edits their rows (#35, ADR 0099).
+- `check` and `export` name the parts and files of a course (`course_parts`). `check` warns about front and back of different sizes, a second map flip in a row, too many parts, a mask that shows controls of other parts, a back page that is taken, and rows for parts that do not exist (#35, ADR 0099).
+- `check --json`, `export --json` and the MCP tools have the fields `base_course` and `part` for a part. In `export --json` and `export_project`, front and back also have `page` (#35, ADR 0099).
+
+### Fixed
+
+- Editor: a corridor drawn on the sheet of one course and assigned to another landed in the wrong place (#35, ADR 0099).
+- Editor: a form left open while you chose another sheet wrote to the previous sheet (#35, ADR 0099).
+
 ## [0.22.1] - 2026-12-26
 
 ### Fixed

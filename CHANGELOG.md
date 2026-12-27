@@ -7,6 +7,26 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Bestehende Projekte ändern sich: Eine Bahn aus Purple Pen mit Kartenwechseln oder Kartenwenden wird jetzt auf mehrere Blätter gedruckt, eines je Teil, und aus `X.pdf` werden `X-1.pdf` und `X-2.pdf`. Bisher stand die ganze Bahn auf einem Blatt. Mit `split = false` in der Zeile `[[assignments]]` der Bahn bleibt es dabei. Eine `X.pdf` aus einem früheren Export bleibt im Ordner und zeigt weiter die ganze Bahn; löschen Sie sie (#35, ADR 0099).
+- `$(CoursePart)` in Texten aus Purple Pen druckt die Nummer des Teils. Auf einem Blatt mit der ganzen Bahn bleibt es leer (#35, ADR 0099).
+- Der Editor verschiebt kein Element und keine Nummer und legt keine Maske an, wenn sich die Karte, die Bahndatei oder eine andere Datei des Projekts geändert hat, seit das Blatt gezeichnet wurde. Er zeichnet das Blatt neu, und Sie wiederholen die Änderung (#35, ADR 0099).
+- freemapper-core steigt auf v0.56.0.
+
+### Hinzugefügt
+
+- Jeder Teil einer Bahn hat seinen eigenen Kartenausschnitt, seine Posten, Postennummern und Postenbeschreibung. Zwei Teile, die eine Kartenwende verbindet, sind Vorder- und Rückseite eines PDFs mit zwei Seiten in gleicher Ausrichtung (#35, ADR 0099).
+- `part = n` in `[[assignments]]`, `[[numbers]]` und `[[description_placements]]` gibt einem Teil ein eigenes Layout, eine eigene Abdeckung, Nummernkorrektur oder Platzierung der Beschreibung. `no_mask = true` druckt einen Teil ohne die Abdeckung seiner Bahn (#35, ADR 0099).
+- Befehle und MCP-Werkzeuge nehmen einen Teil beim Namen, etwa `export --course "X-2"` oder `--course "Gabel A-2"` für einen Teil einer Variante. Der Editor führt die Teile auf und bearbeitet ihre Zeilen (#35, ADR 0099).
+- `check` und `export` nennen die Teile und Dateien einer Bahn (`course_parts`). `check` warnt bei Vorder- und Rückseite in verschiedener Größe, einer zweiten Kartenwende nacheinander, zu vielen Teilen, einer Abdeckung, die Posten anderer Teile zeigt, einer belegten Rückseite und Zeilen für Teile, die es nicht gibt (#35, ADR 0099).
+- `check --json`, `export --json` und die MCP-Werkzeuge haben für einen Teil die Felder `base_course` und `part`. In `export --json` und `export_project` haben Vorder- und Rückseite dazu `page` (#35, ADR 0099).
+
+### Behoben
+
+- Editor: Ein Korridor, auf dem Blatt einer Bahn gezeichnet und einer anderen zugewiesen, lag an der falschen Stelle (#35, ADR 0099).
+- Editor: Ein Formular, das offen blieb, während Sie ein anderes Blatt wählten, schrieb auf das vorige Blatt (#35, ADR 0099).
+
 ## [0.22.1] - 2026-12-26
 
 ### Behoben
