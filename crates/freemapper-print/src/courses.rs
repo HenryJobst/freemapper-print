@@ -726,7 +726,7 @@ fn variation_rows(project: &Project, file: &CourseFile) -> HashMap<String, Strin
         .chain(project.description_placements.iter().map(|d| &d.course));
     let mut rows = HashMap::new();
     for name in names {
-        if own.contains(name) || rows.contains_key(name) {
+        if own.contains(name) {
             continue;
         }
         if let Some((vc, code)) = split_variation_name(&file.variations.courses, name)

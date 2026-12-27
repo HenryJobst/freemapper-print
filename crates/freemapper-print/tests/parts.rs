@@ -2,6 +2,7 @@
 
 //! Courses with map exchanges print as one sheet per part, on the fixture `luebeck-parts.ppen`.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use freemapper_print::course::fit::FitOptions;
@@ -29,7 +30,7 @@ use freemapper_print::sheet::{
     LogoCache, PartMaskRemedy, SheetNote, SheetReport, course_event_notes, map_to_page_mm,
     render_course_sheet, sheet_layout,
 };
-use freemapper_print::variations::resolve_selection;
+use freemapper_print::variations::{SelectionError, resolve_selection};
 
 const GABEL: &str =
     "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nvariations = [\"A\", \"B\"]\n";
@@ -1025,6 +1026,7 @@ fn files_follow_the_paper() {
         written(&[("Wende-1", "Wende.pdf", 1), ("Wende-2", "Wende.pdf", 2)])
     );
     assert_eq!(p.part_notes("Wende"), [parts("Wende", 2, &["Wende.pdf"])]);
+    assert!(p.part_notes("Wende")[0].is_info());
     assert_eq!(
         p.export(&["Dreifach"], out.path()),
         written(&[
@@ -1179,6 +1181,51 @@ fn course_x_selects_all_parts_and_x_2_the_real_course() {
             ("Wechsel-2", "Wechsel-2 (2).pdf", 1),
             ("Wechsel-2", "Wechsel-2.pdf", 1)
         ])
+    );
+}
+
+#[test]
+fn a_course_file_hands_over_both_sides_of_a_flip() {
+    let p = printed(&fixture(), "");
+    let out = tempfile::tempdir().unwrap();
+    let names = ["Wende", "Dreifach"].map(String::from);
+    let selected = select_courses(&p.courses, &names).unwrap();
+    let mut done = Vec::new();
+    export_courses(&p.project, &p.map, &p.courses, &selected, out.path(), |c| {
+        let sides = c.sides.map(|(f, b)| (f.name.clone(), b.name.clone()));
+        done.push((c.course.name.clone(), sides));
+    })
+    .unwrap();
+    let sides = |front: &str, back: &str| Some((front.to_string(), back.to_string()));
+    assert_eq!(
+        done,
+        [
+            ("Wende-1".to_string(), sides("Wende-1", "Wende-2")),
+            ("Wende-2".to_string(), sides("Wende-1", "Wende-2")),
+            ("Dreifach-1".to_string(), None),
+            ("Dreifach-2".to_string(), sides("Dreifach-2", "Dreifach-3")),
+            ("Dreifach-3".to_string(), sides("Dreifach-2", "Dreifach-3")),
+        ]
+    );
+}
+
+#[test]
+fn only_a_row_with_split_false_takes_the_parts_from_a_variant() {
+    let refusal = |row: &str| {
+        let rows = format!("[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\n{row}");
+        let p = printed(&fixture(), &rows);
+        let file = read_course_file(&p.project).unwrap().unwrap();
+        resolve_selection(&file, &["Gabel".into()], &["A-2".into()]).unwrap_err()
+    };
+    let cut = refusal("");
+    assert!(
+        matches!(&cut, SelectionError::PartAsVariant { name, .. } if name == "Gabel A-2"),
+        "{cut:?}"
+    );
+    let whole = refusal("split = false\n");
+    assert!(
+        matches!(&whole, SelectionError::UnknownVariant { code, .. } if code == "A-2"),
+        "{whole:?}"
     );
 }
 
@@ -1903,6 +1950,69 @@ fn a_correction_for_a_control_of_another_part_is_stale() {
         let p = printed(&fixture(), &rows);
         assert!(p.courses.stale.is_empty(), "{:?}", p.courses.stale);
     }
+}
+
+#[test]
+fn a_correction_for_a_course_counts_for_every_part() {
+    let p = printed(&fixture(), "");
+    let mut rows = BTreeSet::new();
+    for course in &p.courses.event.courses {
+        let name = course.part.as_ref().map_or(&course.name, |p| &p.course);
+        // A printed variation has no rows of its own.
+        assert!(!name.starts_with("Gabel "), "{name}");
+        for stop in &course.stops {
+            let control = &stop.control;
+            rows.insert(format!(
+                "[[numbers]]\ncontrol = \"{control}\"\ncourse = \"{name}\"\ndirection = 1.0\n"
+            ));
+        }
+    }
+    let p = printed(&fixture(), &Vec::from_iter(rows).concat());
+    assert!(p.courses.stale.is_empty(), "{:?}", p.courses.stale);
+}
+
+#[test]
+fn a_row_of_a_real_course_is_no_row_of_a_variation() {
+    let rows = "[[assignments]]\ncourse = \"Gabel A\"\nlayout = \"a4\"\n";
+    let stale = |body: &str| printed(body, rows).courses.stale;
+    assert!(matches!(
+        &stale(&fixture())[..],
+        [Stale::VariationRow { .. }]
+    ));
+    let real = stale(&renamed("Wechsel-2", "Gabel A"));
+    assert!(real.is_empty(), "{real:?}");
+}
+
+#[test]
+fn the_second_course_of_one_name_is_not_reached_by_it() {
+    let rows = "[[assignments]]\ncourse = \"Wende\"\nlayout = \"a4\"\nsplit = false\n";
+    let p = printed(&renamed("Wechsel-2", "Wende"), rows);
+    let courses = p.courses.event.courses.iter();
+    let found: Vec<_> = courses
+        .filter(|c| c.name == "Wende")
+        .map(|c| p.courses.sheet_rows(c))
+        .collect();
+    let rows = |by_name| SheetRows {
+        course: "Wende".into(),
+        part: None,
+        by_name,
+    };
+    assert_eq!(found, [rows(true), rows(false)]);
+}
+
+#[test]
+fn a_correction_says_what_it_applies_to() {
+    let (course, part) = ("Wende".to_string(), 2);
+    let scopes = [
+        CorrectionScope::Layout("a4".into()),
+        CorrectionScope::Course(course.clone()),
+        CorrectionScope::Part { course, part },
+    ];
+    let texts = scopes.map(|s| s.to_string());
+    assert_eq!(
+        texts,
+        ["layout a4", "course Wende", "part 2 of course Wende"]
+    );
 }
 
 #[test]

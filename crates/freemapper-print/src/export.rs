@@ -460,7 +460,7 @@ fn sheet_stem(
     let base = courses.row_key(course).course;
     match name.strip_prefix(base).and_then(|r| r.strip_prefix(' ')) {
         // A printed variation keeps its code when the name is cut.
-        Some(code) if base != name => variation_file_stem(base, &format!("{code}{suffix}"), taken),
+        Some(code) => variation_file_stem(base, &format!("{code}{suffix}"), taken),
         _ => part_file_stem(name, suffix, taken),
     }
 }
@@ -1260,6 +1260,31 @@ mod tests {
         assert_eq!(report.notes, once, "no note twice");
         let (_, short) = course_sheet_report(&p, &map, &courses, kurz, &LogoCache::new()).unwrap();
         assert_eq!(short, report);
+    }
+
+    #[test]
+    fn the_notes_of_the_back_page_join_those_of_the_front() {
+        // A page too low for the box at 4 mm, so on the back it covers the credit line.
+        let low = BACK_PROJECT
+            .replace("[60.0, 70.0]", "[30.0, 70.0]")
+            .replace("margin_mm = 8.0", "margin_mm = 4.0");
+        let body = format!("[print]\nmin_cell_mm = 4.0\n{low}");
+        let (_dir, p, map, mut courses) = crate::sheet::course_sheet::course_project(&body);
+        crate::sheet::course_sheet::tests::as_ppen(&mut courses);
+        let kurz = &courses.event.courses[0];
+        let logos = LogoCache::new();
+        let (layout, _) = layout_for(&p.project, courses.row_key(kurz));
+        let (_, front) = render_course_sheet(&p, &map, &courses, kurz, layout, &logos).unwrap();
+        let covers = SheetNote::DescriptionCoversElement {
+            course: "Kurz".into(),
+            id: "footer".into(),
+        };
+        assert!(front.back_page && !front.notes.contains(&covers));
+        let (_, report) = course_sheet_report(&p, &map, &courses, kurz, &logos).unwrap();
+        assert_eq!(report.notes[..front.notes.len()], front.notes);
+        let added = &report.notes[front.notes.len()..];
+        assert!(added.contains(&covers), "{added:?}");
+        assert!(!added.iter().any(|n| front.notes.contains(n)), "{added:?}");
     }
 
     #[test]
