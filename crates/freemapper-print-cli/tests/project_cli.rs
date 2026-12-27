@@ -3978,13 +3978,13 @@ fn a_window_mask_of_the_whole_course_warns_on_its_parts() {
     for (part, there, dort) in [
         (
             1,
-            "at controls 33, FIN1, which",
-            "an den Posten 33, FIN1 sichtbar",
+            "visit: control 33 and the finish.",
+            "anlaufen: Posten 33 und das Ziel.",
         ),
         (
             2,
-            "at controls STA1, 31, which",
-            "an den Posten STA1, 31 sichtbar",
+            "visit: the start and control 31.",
+            "anlaufen: der Start und Posten 31.",
         ),
     ] {
         let command = format!("masks window --course \"Wende-{part}\" --assign");

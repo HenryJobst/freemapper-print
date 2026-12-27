@@ -17,7 +17,7 @@ use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
 use crate::overprint::{SpecialLooks, applies, on_map, overprint_with_course_look};
-use crate::parts::{is_hidden_end, shown_finish, total_controls};
+use crate::parts::{Named, is_hidden_end, shown_finish, total_controls};
 use crate::print::Orientation;
 use crate::project::{
     Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec,
@@ -31,11 +31,11 @@ use super::description_ink::map_ink;
 use super::description_size::{size_ladder, size_notes};
 use super::description_spot::{SpotQuery, find_spot, find_with_ladder};
 use super::layout::{anchor_point, inside, overlap};
-use super::mask_check::Applied;
+use super::mask_check::{Applied, Siblings};
 use super::placeholders::CourseValues;
 use super::{
-    DescriptionResult, LogoCache, NoBoxReason, PlacedElement, SheetContext, SheetError, SheetNote,
-    SheetReport, layout_elements, render_body,
+    DescriptionResult, LogoCache, NoBoxReason, PartMaskRemedy, PlacedElement, SheetContext,
+    SheetError, SheetNote, SheetReport, layout_elements, render_body,
 };
 
 /// Most masks one course sheet applies, in the order of [`mask_for`]. Each is a clip of the map; a course file
@@ -499,7 +499,7 @@ pub fn render_course_sheet(
         .collect();
     notes.extend(super::mask_check::mask_notes(
         course,
-        courses.parts_with(course),
+        siblings(project, courses, course),
         event,
         &applied,
         frame,
@@ -545,6 +545,25 @@ pub fn render_course_sheet(
         });
     }
     Ok((page, report))
+}
+
+/// The parts beside `course` for the mask check, `None` when it is no part.
+fn siblings<'a>(
+    project: &LoadedProject,
+    courses: &'a LoadedCourses,
+    course: &Course<MapCoord>,
+) -> Option<Siblings<'a>> {
+    let key = courses.row_key(course);
+    let own = project.project.own_assignment(key);
+    Some(Siblings {
+        parts: courses.parts_with(course),
+        remedy: PartMaskRemedy {
+            course: key.course.to_string(),
+            part: key.part?,
+            own_mask: own.is_some_and(|a| a.mask.is_some()),
+            by_name: matches!(courses.named(&course.name), Some(Named::Part(c)) if std::ptr::eq(c, course)),
+        },
+    })
 }
 
 /// Whether the sheet of `course` is the one that notes the default layout for `key.course`. The note is about the rows
@@ -3274,7 +3293,7 @@ pub(crate) mod tests {
         let started = std::time::Instant::now();
         let notes = super::super::mask_check::mask_notes(
             course(&courses, "Kurz"),
-            &[],
+            None,
             &courses.event,
             &masks,
             frame,

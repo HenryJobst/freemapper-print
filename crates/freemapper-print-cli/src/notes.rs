@@ -14,8 +14,8 @@ use freemapper_print::parts::{MAX_PARTS_PER_COURSE, MAX_PRINTED_PARTS, PartNote}
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::{MapKind, is_standard};
 use freemapper_print::sheet::{
-    LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason, PlaceholderProblem,
-    SheetNote,
+    LogoSimplification, LogoSkipReason, MaskedObject, MissingItem, NoBoxReason, PartMaskRemedy,
+    PlaceholderProblem, SheetNote,
 };
 use freemapper_print::variations::VariationNote;
 
@@ -23,7 +23,7 @@ use crate::errors::{export_error, variation_error_text};
 use crate::text::Texts;
 use crate::words::{
     code_list, control_option, course_option, cut_text, footer_content, join_and, kind_word_id,
-    printable, quoted_list, shell_argument, short_decimal, stops_phrase, variation_count,
+    printable, quoted_list, short_decimal, stops_phrase, variation_count,
 };
 use crate::{import_text, ops};
 
@@ -359,13 +359,17 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-mask-leaves-no-window",
             Some(&args!("course" => printable(course), "mask" => printable(mask))),
         ),
-        SheetNote::PartMaskUncovers { course, controls } => texts.get(
+        SheetNote::PartMaskUncovers {
+            course,
+            controls,
+            remedy,
+        } => texts.get(
             "note-part-mask-uncovers",
             Some(&args!(
                 "course" => printable(course),
-                "argument" => shell_argument(course),
-                "controls" => printable(&controls.join(", ")),
+                "stops" => stops_phrase(texts, controls, false),
                 "count" => controls.len(),
+                "remedy" => part_mask_remedy(texts, course, remedy),
             )),
         ),
         SheetNote::MaskCheckLimited { course } => texts.get(
@@ -413,6 +417,27 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
         SheetNote::Part(note) => part_note_line(texts, note),
         SheetNote::Appearance(note) => appearance_note_line(texts, note),
     }
+}
+
+/// What to do about the mask of the part with the printed name `name`.
+fn part_mask_remedy(texts: &Texts, name: &str, remedy: &PartMaskRemedy) -> String {
+    let id = match (remedy.own_mask, remedy.by_name) {
+        (false, true) => "note-part-mask-build",
+        (false, false) => "note-part-mask-row",
+        (true, true) => "note-part-mask-smaller",
+        (true, false) => "note-part-mask-edit",
+    };
+    let option = course_option(texts, name);
+    texts.get(
+        id,
+        Some(&args!(
+            "name" => printable(name),
+            "option" => option.text,
+            "hint" => option.hint,
+            "course" => printable(&remedy.course),
+            "n" => remedy.part,
+        )),
+    )
 }
 
 /// The message for a note about the parts of a course. No wildcard arm: a new note does not compile until it has a

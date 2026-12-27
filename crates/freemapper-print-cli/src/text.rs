@@ -390,7 +390,7 @@ mod tests {
             "back",
             "option",
             "hint",
-            "argument",
+            "remedy",
             "placeholder",
             "symbols",
             "percent",

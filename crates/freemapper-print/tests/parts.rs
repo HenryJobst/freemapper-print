@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use freemapper_print::course::fit::FitOptions;
 use freemapper_print::course::{Course, fit, read_ppen};
 use freemapper_print::courses::{
-    CorrectionScope, LoadedCourses, MaskNote, RowTable, Stale, fit_course_file, layout_for,
-    load_courses, mask_for, read_course_file,
+    CorrectionScope, LoadedCourses, MaskNote, RowTable, Stale, StopName, fit_course_file,
+    layout_for, load_courses, mask_for, read_course_file,
 };
 use freemapper_print::describe::{
     BoxShape, BoxSource, Cell, DescriptionHeader, Row, description_box,
@@ -26,8 +26,8 @@ use freemapper_print::project::{self, FILE_NAME, LoadedProject, SheetLang};
 use freemapper_print::render::bounds::shape_bounds;
 use freemapper_print::render::page::{RenderedPage, Shape, SheetItem};
 use freemapper_print::sheet::{
-    LogoCache, SheetNote, SheetReport, course_event_notes, map_to_page_mm, render_course_sheet,
-    sheet_layout,
+    LogoCache, PartMaskRemedy, SheetNote, SheetReport, course_event_notes, map_to_page_mm,
+    render_course_sheet, sheet_layout,
 };
 use freemapper_print::variations::resolve_selection;
 
@@ -1617,15 +1617,29 @@ impl Printed {
         let part = self.part(course, number);
         let (_, report) = self.sheet(part);
         let mut named = report.notes.iter().filter_map(|n| match n {
-            SheetNote::PartMaskUncovers { course, controls } => {
+            SheetNote::PartMaskUncovers {
+                course, controls, ..
+            } => {
                 assert_eq!(course, &part.name);
-                Some(controls.clone())
+                Some(controls.iter().map(|c| c.code().to_string()).collect())
             }
             _ => None,
         });
         let first = named.next();
         assert!(named.next().is_none());
         first
+    }
+
+    /// The start, the controls and the finish that the note names, and its advice.
+    fn uncovered_note(&self, course: &str, number: u32) -> (Vec<StopName>, PartMaskRemedy) {
+        let (_, report) = self.sheet(self.part(course, number));
+        let mut notes = report.notes.into_iter().filter_map(|n| match n {
+            SheetNote::PartMaskUncovers {
+                controls, remedy, ..
+            } => Some((controls, remedy)),
+            _ => None,
+        });
+        notes.next().unwrap()
     }
 
     fn stale_rows(&self) -> Vec<PartNote> {
@@ -1924,4 +1938,62 @@ fn a_box_over_numbers_of_a_pair_cannot_go_to_the_back() {
         };
         assert!(report.notes.contains(&covers), "{:?}", report.notes);
     }
+}
+
+#[test]
+fn the_note_about_the_mask_of_a_part_knows_what_helps() {
+    let remedy = |course: &str, part, own_mask, by_name| PartMaskRemedy {
+        course: course.into(),
+        part,
+        own_mask,
+        by_name,
+    };
+    let rows = format!(
+        "{BIG}{}{}{}",
+        corner("m"),
+        masked("Wende", None, "m"),
+        masked("Wende", Some(2), "m")
+    );
+    let p = printed(&fixture(), &rows);
+    let (controls, advice) = p.uncovered_note("Wende", 1);
+    // The start and the finish by their kind.
+    assert_eq!(
+        controls,
+        [
+            StopName::Control("33".into()),
+            StopName::Finish("FIN1".into())
+        ]
+    );
+    assert_eq!(advice, remedy("Wende", 1, false, true));
+    let (controls, advice) = p.uncovered_note("Wende", 2);
+    assert_eq!(controls[0], StopName::Start("STA1".into()));
+    assert_eq!(advice, remedy("Wende", 2, true, true));
+
+    // `Wechsel-2` is a course of its own, so the name of part 2 of Wechsel means that course.
+    let rows = format!("{BIG}{}{}", corner("m"), masked("Wechsel", None, "m"));
+    let p = printed(&fixture(), &rows);
+    let advice = |number| p.uncovered_note("Wechsel", number).1;
+    assert_eq!(advice(1), remedy("Wechsel", 1, false, true));
+    assert_eq!(advice(2), remedy("Wechsel", 2, false, false));
+
+    // The second of two courses with one name, and the part of a variation.
+    let rows = format!("{BIG}{}{}", corner("m"), masked("Wende", None, "m"));
+    let p = printed(&renamed("Dreifach", "Wende"), &rows);
+    let third = |c: &&Course<MapCoord>| c.part.as_ref().is_some_and(|p| p.count == 3);
+    let other = p.courses.event.courses.iter().find(third).unwrap();
+    let (_, report) = p.sheet(other);
+    let by_name = report.notes.iter().find_map(|n| match n {
+        SheetNote::PartMaskUncovers { remedy, .. } => Some(remedy.by_name),
+        _ => None,
+    });
+    assert_eq!(by_name, Some(false));
+    let rows = format!(
+        "{BIG}{}[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nmask = \"m\"\nvariations = [\"A\"]\n",
+        corner("m")
+    );
+    let p = printed(&fixture(), &rows);
+    assert_eq!(
+        p.uncovered_note("Gabel A", 1).1,
+        remedy("Gabel", 1, false, true)
+    );
 }

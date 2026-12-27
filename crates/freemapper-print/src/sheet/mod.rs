@@ -281,7 +281,8 @@ pub enum SheetNote {
     /// course visit.
     PartMaskUncovers {
         course: String,
-        controls: Vec<String>,
+        controls: Vec<crate::courses::StopName>,
+        remedy: PartMaskRemedy,
     },
     /// The check of the overprint against the masks reached its budget ([`MAX_MASK_SAMPLES`],
     /// [`MAX_MASK_CHECK_STEPS`]): the rest of the overprint was not checked.
@@ -329,6 +330,20 @@ pub enum SheetNote {
     Appearance(AppearanceNote),
     /// The description texts of the course file could not be read, for this reason: the descriptions print symbols.
     DescriptionTextsNotRead(String),
+}
+
+/// What takes a [`SheetNote::PartMaskUncovers`] away depends on the project rows of the part and on its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartMaskRemedy {
+    /// The course of the project rows that apply to the part.
+    pub course: String,
+    /// The part, from 1.
+    pub part: u32,
+    /// The mask is that of the part's own row, so its windows are too large; otherwise the part needs such a row.
+    pub own_mask: bool,
+    /// The printed name means this part where a command takes a course ([`crate::courses::LoadedCourses::named`]).
+    /// Another course can have the same name; then no command can build a mask for the part.
+    pub by_name: bool,
 }
 
 /// A kind of course overprint object that [`SheetNote::OverprintInMaskedArea`] counts, in the order the notes

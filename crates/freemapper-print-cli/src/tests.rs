@@ -1020,6 +1020,126 @@ fn the_note_about_too_many_parts_names_course_count_and_limits() {
     }
 }
 
+/// The note about a mask that uncovers `controls` on the sheet of the part `name`, part 2 of course `X`.
+fn uncovers(name: &str, controls: Vec<StopName>, own_mask: bool, by_name: bool) -> SheetNote {
+    SheetNote::PartMaskUncovers {
+        course: name.into(),
+        controls,
+        remedy: freemapper_print::sheet::PartMaskRemedy {
+            course: "X".into(),
+            part: 2,
+            own_mask,
+            by_name,
+        },
+    }
+}
+
+#[test]
+fn the_note_about_the_mask_of_a_part_gives_the_advice_that_fits() {
+    let post = |c: &str| StopName::Control(c.into());
+    let line = |lang: &Lang, agent: bool, own_mask, by_name| {
+        let texts = if agent {
+            Texts::for_agent(lang)
+        } else {
+            Texts::new(lang)
+        };
+        sheet_note_line(
+            &texts,
+            &uncovers("X-2", vec![post("33")], own_mask, by_name),
+        )
+    };
+    for lang in text::available() {
+        let de = lang.code().as_str() == "de";
+        let head = if de {
+            "Hinweis: Auf dem Blatt des Teils „X-2“ lässt die Abdeckung die Karte an einer Stelle sichtbar, die nur \
+             andere Teile der Bahn anlaufen: Posten 33. Das kann den Läufern den Verlauf der anderen Teile verraten. "
+        } else {
+            "Note: on the sheet of part \"X-2\" the mask leaves the map visible at a place that only other parts of \
+             the course visit: control 33. This can show runners where the other parts go. "
+        };
+        let build = if de {
+            "Für eine eigene Abdeckung des Teils „X-2“ rufen Sie masks window --course \"X-2\" --assign auf und hängen \
+             Sie den Pfad des Projekts an."
+        } else {
+            "For a mask for part \"X-2\" alone, run masks window --course \"X-2\" --assign and add the path of \
+             the project at the end."
+        };
+        assert_eq!(line(&lang, false, false, true), format!("{head}{build}"));
+
+        for agent in [false, true] {
+            for (own_mask, by_name) in [(false, true), (false, false), (true, true), (true, false)]
+            {
+                let line = line(&lang, agent, own_mask, by_name);
+                assert!(line.starts_with(head), "{line}");
+                assert!(!line.contains("note-") && !line.contains('{'), "{line}");
+                let command = if agent {
+                    "masks_window"
+                } else {
+                    "masks window --course \"X-2\""
+                };
+                // The name of another course must not go into a command: it would mask that course.
+                assert_eq!(line.contains(command), by_name, "{line}");
+                assert!(by_name || !line.contains("--course"), "{line}");
+                assert!(!agent || !line.contains("--"), "{line}");
+                // A new mask cannot be assigned while the row of the part names one.
+                let assign = if agent { "assign true" } else { "--assign" };
+                assert_eq!(line.contains(assign), by_name && !own_mask, "{line}");
+                let radius = if agent { "radius_for" } else { "--radius-for" };
+                assert_eq!(line.contains(radius), by_name && own_mask, "{line}");
+                assert_eq!(
+                    line.contains("[[assignments]]") && line.contains("part = 2"),
+                    !by_name && !own_mask,
+                    "{line}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_note_about_the_mask_of_a_part_names_the_start_and_the_finish() {
+    let start = || StopName::Start("STA1".into());
+    let finish = || StopName::Finish("FIN1".into());
+    let post = |c: &str| StopName::Control(c.into());
+    let cases = [
+        (
+            vec![start()],
+            "anlaufen: der Start. Das",
+            "visit: the start. This",
+        ),
+        (
+            vec![finish()],
+            "anlaufen: das Ziel. Das",
+            "visit: the finish. This",
+        ),
+        (
+            vec![post("31"), post("32")],
+            "anlaufen: die Posten 31 und 32. Das",
+            "visit: controls 31 and 32. This",
+        ),
+        (
+            vec![start(), post("33"), finish()],
+            "anlaufen: der Start, Posten 33 und das Ziel. Das",
+            "visit: the start, control 33 and the finish. This",
+        ),
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let de = lang.code().as_str() == "de";
+        for (controls, german, english) in &cases {
+            let line = sheet_note_line(&texts, &uncovers("X-2", controls.clone(), false, true));
+            assert!(line.contains(if de { *german } else { *english }), "{line}");
+            let places = match (de, controls.len()) {
+                (true, 1) => "an einer Stelle sichtbar, die",
+                (true, _) => "an Stellen sichtbar, die",
+                (false, 1) => "at a place that",
+                (false, _) => "at places that",
+            };
+            assert!(line.contains(places), "{line}");
+        }
+    }
+}
+
 /// A course file may be anyone's, and people copy the commands of the notes into a shell.
 #[test]
 fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
@@ -1049,6 +1169,8 @@ fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
             },
         );
         vec![
+            sheet_note_line(texts, &uncovers(name, vec![], false, true)),
+            sheet_note_line(texts, &uncovers(name, vec![], true, true)),
             sheet_note_line(texts, &conflict),
             variation_note_line(texts, &unchosen(vec!["A".into()])),
             variation_note_line(texts, &unchosen(vec![])),
@@ -1598,10 +1720,6 @@ fn the_notes_about_the_rows_and_masks_of_parts_say_what_to_do() {
             control: control.map(Into::into),
         })
     };
-    let uncovers = |course: &str, codes: &[&str]| SheetNote::PartMaskUncovers {
-        course: course.into(),
-        controls: codes.iter().map(|c| c.to_string()).collect(),
-    };
     let covers = |back_taken| SheetNote::DescriptionCoversNumber {
         course: "X-1".into(),
         controls: vec!["31".into()],
@@ -1636,16 +1754,6 @@ fn the_notes_about_the_rows_and_masks_of_parts_say_what_to_do() {
              has no such control there. The correction stays in the project file.",
         ),
         (
-            uncovers("X-1", &["33"]),
-            "Hinweis: Auf dem Blatt des Teils „X-1“ lässt die Abdeckung die Karte am Posten 33 sichtbar, den nur \
-             andere Teile der Bahn anlaufen. Das kann den Läufern den Verlauf der anderen Teile verraten. Für eine \
-             Abdeckung nur für diesen Teil rufen Sie masks window --course \"X-1\" --assign auf und hängen Sie den \
-             Pfad des Projekts an.",
-            "Note: on the sheet of part \"X-1\" the mask leaves the map visible at control 33, which only other parts \
-             of the course visit. This can show runners where the other parts go. For a mask for this part alone, run \
-             masks window --course \"X-1\" --assign and add the path of the project at the end.",
-        ),
-        (
             covers(true),
             "Hinweis: Auf dem Blatt des Teils „X-1“ war kein Platz frei, deshalb deckt die Postenbeschreibung die \
              Nummer des Postens 31 ab. Verschieben Sie die Beschreibung.",
@@ -1669,24 +1777,6 @@ fn the_notes_about_the_rows_and_masks_of_parts_say_what_to_do() {
             assert_eq!(line, if de { *german } else { *english });
             assert!(!note.is_info());
         }
-        let many = sheet_note_line(&texts, &uncovers("X-1", &["33", "FIN1"]));
-        let wanted = if de {
-            "an den Posten 33, FIN1 sichtbar, die"
-        } else {
-            "at controls 33, FIN1, which"
-        };
-        assert!(many.contains(wanted), "{many}");
-        // The names come from the course file: a shell must not run what is in them.
-        let hostile = sheet_note_line(&texts, &uncovers("$(id)'\"-1", &["33"]));
-        assert!(
-            hostile.contains(r#"--course '$(id)'\''"-1' --assign"#),
-            "{hostile}"
-        );
-        let agent = sheet_note_line(&Texts::for_agent(&lang), &uncovers("X-1", &["33"]));
-        assert!(
-            agent.contains("masks_window") && !agent.contains("--"),
-            "{agent}"
-        );
         // The row of a variation is the one of its course.
         let parts = PartNote::Parts {
             course: "Gabel A".into(),

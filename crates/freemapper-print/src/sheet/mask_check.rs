@@ -19,7 +19,7 @@ use crate::parts::{is_hidden_end, shown_finish};
 use crate::render::page::{PaperBox, Pt};
 use crate::rules::CourseSymbolSizes;
 
-use super::{MaskedObject, SheetNote};
+use super::{MaskedObject, PartMaskRemedy, SheetNote};
 
 /// Longest distance (page mm) between two points sampled along a path of the overprint.
 pub const SAMPLE_STEP_MM: f64 = 1.0;
@@ -381,18 +381,24 @@ pub(super) struct Applied<'a> {
     pub white_out: bool,
 }
 
+/// The parts beside the one on the sheet, itself included, and what a note about their controls advises.
+pub(super) struct Siblings<'a> {
+    pub parts: &'a [Course<MapCoord>],
+    pub remedy: PartMaskRemedy,
+}
+
 /// The notes of a course sheet about its `masks` (those it applies): [`SheetNote::MaskCoversNothing`] per
 /// `[[masks]]` entry and one [`SheetNote::WhiteOutsCoverNothing`] for the white-outs of the course file that hide
 /// nothing (ruling R12), [`SheetNote::MaskLeavesNoWindow`] per mask, [`SheetNote::ControlInMaskedArea`],
 /// [`SheetNote::OverprintInMaskedArea`] per kind, for a part [`SheetNote::PartMaskUncovers`] ([`uncovered_controls`];
-/// `parts` are all parts of its course, empty for a whole one), and [`SheetNote::MaskCheckLimited`] when the budget ran
-/// out. `to_page` places a course coordinate on the page, `page_to_map` turns a page point into the internal frame,
+/// `siblings` is `None` for a whole course), and [`SheetNote::MaskCheckLimited`] when the budget ran out. `to_page`
+/// places a course coordinate on the page, `page_to_map` turns a page point into the internal frame,
 /// and `frame` is the map frame on the page. `sizes` and `course_factor` are the ones the overprint is drawn
 /// with, so a marked-route leg is sampled where it is drawn, outside its circles. No masks, no notes.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mask_notes(
     course: &Course<MapCoord>,
-    parts: &[Course<MapCoord>],
+    siblings: Option<Siblings<'_>>,
     event: &FittedEvent,
     applied: &[Applied<'_>],
     frame: PaperBox,
@@ -471,10 +477,9 @@ pub(super) fn mask_notes(
             let Some(at) = control.position else {
                 continue;
             };
-            let Some(kind) = drawn_kind(course, i, control) else {
+            let Some((kind, stop_name)) = drawn_stop(course, i, control) else {
                 continue;
             };
-            let issue = control.map_issue.filter(|_| kind == ControlKind::Start);
             let Some(hidden) = hider.hidden(to_page(at)) else {
                 break 'check;
             };
@@ -484,10 +489,7 @@ pub(super) fn mask_notes(
             if kind == ControlKind::CrossingPoint {
                 found(&mut counts, MaskedObject::CrossingPoint);
             } else if !controls.iter().any(|c| c.code() == stop.control) {
-                controls.push(match issue {
-                    Some(_) => StopName::Control(stop.control.clone()),
-                    None => StopName::new(&stop.control, kind),
-                });
+                controls.push(stop_name);
             }
         }
         // Marked-route legs and the flagged parts of legs, from where they leave their first stop's symbol to where
@@ -569,12 +571,13 @@ pub(super) fn mask_notes(
                 count,
             }),
     );
-    if masked {
-        let controls = uncovered_controls(&mut hider, course, parts, event, to_page);
+    if masked && let Some(siblings) = siblings {
+        let controls = uncovered_controls(&mut hider, course, siblings.parts, event, to_page);
         if !controls.is_empty() {
             notes.push(SheetNote::PartMaskUncovers {
                 course: name(),
                 controls,
+                remedy: siblings.remedy,
             });
         }
     }
@@ -584,18 +587,25 @@ pub(super) fn mask_notes(
     notes
 }
 
-/// The kind that stop `i` of `course` at `control` is drawn as, `None` where the sheet draws no symbol.
-fn drawn_kind(
+/// The kind that stop `i` of `course` at `control` is drawn as and its name in the notes, `None` where the sheet draws no
+/// symbol. A map issue point is no start of its own, so its code names it.
+fn drawn_stop(
     course: &Course<MapCoord>,
     i: usize,
     control: &Control<MapCoord>,
-) -> Option<ControlKind> {
+) -> Option<(ControlKind, StopName)> {
     let kind = course.stops[i].kind.unwrap_or(control.kind);
     let issue = control.map_issue.filter(|_| kind == ControlKind::Start);
     let nothing = kind == ControlKind::EndOfMarkedRoute
         || is_hidden_end(course, i, control)
         || issue.is_some_and(|at| at != MapIssueAt::Beginning);
-    (!nothing).then_some(kind)
+    (!nothing).then(|| {
+        let name = match issue {
+            Some(_) => StopName::Control(control.code.clone()),
+            None => StopName::new(&control.code, kind),
+        };
+        (kind, name)
+    })
 }
 
 /// The controls of `parts`, all parts of the course of the part `course`, that `course` does not visit and whose centre
@@ -607,11 +617,8 @@ fn uncovered_controls(
     parts: &[Course<MapCoord>],
     event: &FittedEvent,
     to_page: &dyn Fn(MapCoord) -> Pt,
-) -> Vec<String> {
+) -> Vec<StopName> {
     let mut uncovered = Vec::new();
-    if parts.is_empty() {
-        return uncovered;
-    }
     let mut by_code: HashMap<&str, &Control<MapCoord>> = HashMap::new();
     for control in &event.controls {
         by_code.entry(&control.code).or_insert(control);
@@ -628,8 +635,10 @@ fn uncovered_controls(
             let Some(at) = control.position else {
                 continue;
             };
-            let drawn = drawn_kind(part, i, control);
-            if drawn.is_none_or(|kind| kind == ControlKind::CrossingPoint)
+            let Some((kind, name)) = drawn_stop(part, i, control) else {
+                continue;
+            };
+            if kind == ControlKind::CrossingPoint
                 || shown.contains(&(at.x, at.y))
                 || !seen.insert(&stop.control)
             {
@@ -638,7 +647,7 @@ fn uncovered_controls(
             let at = to_page(at);
             match hider.hidden(at) {
                 None => return uncovered,
-                Some(false) if hider.in_frame(at) => uncovered.push(stop.control.clone()),
+                Some(false) if hider.in_frame(at) => uncovered.push(name),
                 Some(_) => {}
             }
         }

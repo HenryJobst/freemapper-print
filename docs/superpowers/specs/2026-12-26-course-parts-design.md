@@ -116,7 +116,9 @@ layout = "a3"
   layout's.
 - A mask of the course's row applies to its parts unchanged. A window or corridor built for the whole course would
   uncover the places of later parts, so `check` and `export` warn when a part's mask uncovers a control that only
-  other parts visit. Building one per part removes the warning: `masks window --course "X-1" --assign`.
+  other parts visit. A mask built for the part removes the warning, `masks window --course "X-1" --assign`, unless one
+  of its windows is so large that it shows a control of another part; smaller windows (`--radius`, `--radius-for`)
+  help then.
 - For a variation course a part row applies to that part of every variation.
 
 ### Selecting and writing

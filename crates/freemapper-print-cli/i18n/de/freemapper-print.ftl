@@ -421,14 +421,16 @@ note-white-outs-cover-nothing = Zur Information: Im Kartenausschnitt der Bahn �
     }
 note-element-covers-window = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt das Element { $id } einen Teil der Fenster der Abdeckung „{ $mask }“ ab. Auf einem Blatt mit Abdeckung zeigen nur die Fenster die Karte, und das Element verbirgt einen Teil davon. Versetzen Sie das Element über seinen Anker, oder legen Sie das Fenster anders.
 note-mask-leaves-no-window = Hinweis: Die Abdeckung „{ $mask }“ verbirgt den ganzen Kartenausschnitt der Bahn „{ $course }“, das Blatt zeigt also gar keine Karte. Prüfen Sie ihre Fenster und ihre Punkte. Sie sind Karten-mm mit der y-Achse nach oben, wie das Kartenprogramm sie anzeigt.
-note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }“ lässt die Abdeckung die Karte { $count ->
-        [one] am Posten { $controls } sichtbar, den nur andere Teile der Bahn anlaufen.
-       *[other] an den Posten { $controls } sichtbar, die nur andere Teile der Bahn anlaufen.
-    } Das kann den Läufern den Verlauf der anderen Teile verraten. Für eine Abdeckung nur für diesen Teil rufen Sie masks window --course { $argument } --assign auf und hängen Sie den Pfad des Projekts an.
-agent-note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }“ lässt die Abdeckung die Karte { $count ->
-        [one] am Posten { $controls } sichtbar, den nur andere Teile der Bahn anlaufen.
-       *[other] an den Posten { $controls } sichtbar, die nur andere Teile der Bahn anlaufen.
-    } Das kann den Läufern den Verlauf der anderen Teile verraten. Für eine Abdeckung nur für diesen Teil rufen Sie masks_window mit course „{ $course }“ und assign true auf.
+note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }“ lässt die Abdeckung die Karte an { $count ->
+        [one] einer Stelle sichtbar, die
+       *[other] Stellen sichtbar, die
+    } nur andere Teile der Bahn anlaufen: { $stops }. Das kann den Läufern den Verlauf der anderen Teile verraten. { $remedy }
+note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks window { $option } --assign auf und hängen Sie den Pfad des Projekts an.{ $hint }
+agent-note-part-mask-build = Für eine eigene Abdeckung des Teils „{ $name }“ rufen Sie masks_window mit course „{ $name }“ und assign true auf.
+note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks window { $option } mit einem kleineren --radius auf, oder mit --radius-for für einzelne Posten, und hängen Sie den Pfad des Projekts an. Tragen Sie danach ihre ID als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.{ $hint }
+agent-note-part-mask-smaller = Der Teil „{ $name }“ hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Kleinere Fenster helfen oder ein schmalerer Korridor. Für neue Fenster rufen Sie masks_window mit course „{ $name }“ und einem kleineren radius auf, oder mit radius_for für einzelne Posten. Tragen Sie danach ihre ID als mask in die Zeile [[assignments]] für Teil { $n } der Bahn „{ $course }“ ein.
+note-part-mask-row = Der Name „{ $name }“ meint in Befehlen eine andere Bahn, deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen. Er braucht in der Projektdatei eine eigene Zeile [[assignments]] mit der Bahn „{ $course }“ als course, mit part = { $n }, seinem layout und einer eigenen mask.
+note-part-mask-edit = Der Teil hat schon eine eigene Abdeckung, aber sie zeigt zu viel. Verkleinern Sie in ihrem Eintrag [[masks]] der Projektdatei die Fenster oder den Korridor. Der Name „{ $name }“ meint in Befehlen eine andere Bahn, deshalb lässt sich für diesen Teil keine Abdeckung über seinen Namen bauen.
 note-command-placeholder = { $placeholder } steht für „{ $value }“. Darin sind Zeichen, die eine Shell deuten kann. Setzen Sie den Text so ein, wie Ihre Shell ihn wörtlich nimmt.
 note-mask-check-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Prüfung gegen die Abdeckung ihre Grenze erreicht, ein Teil des Bahnaufdrucks blieb ungeprüft. Suchen Sie auf dem Blatt nach Bahnsymbolen ohne Karte darunter.
 note-course-value-unknown = Zur Information: Der Text { $id } nutzt { $name }, die Bahndatei hat für die Bahn „{ $course }“ aber keinen Wert. Der Platzhalter bleibt leer.

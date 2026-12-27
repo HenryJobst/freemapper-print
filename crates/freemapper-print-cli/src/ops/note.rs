@@ -740,7 +740,13 @@ mod tests {
             (
                 SheetNote::PartMaskUncovers {
                     course: c(),
-                    controls: vec!["31".into()],
+                    controls: vec![freemapper_print::courses::StopName::Control("31".into())],
+                    remedy: freemapper_print::sheet::PartMaskRemedy {
+                        course: c(),
+                        part: 1,
+                        own_mask: false,
+                        by_name: true,
+                    },
                 },
                 "part_mask_uncovers",
                 Severity::Warning,

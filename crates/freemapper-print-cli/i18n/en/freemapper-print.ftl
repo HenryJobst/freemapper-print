@@ -423,13 +423,15 @@ note-white-outs-cover-nothing = Info: in the map frame of course "{ $course }", 
 note-element-covers-window = Note: on the sheet of course "{ $course }", the element { $id } covers part of the windows of the mask "{ $mask }". On a masked sheet only the windows show the map, and the element hides part of it. Move the element by its anchor, or place the window elsewhere.
 note-mask-leaves-no-window = Note: the mask "{ $mask }" hides the whole map frame of course "{ $course }", so the sheet shows no map at all. Check its windows and its points. They are map mm with y pointing up, as the mapping program shows them.
 note-part-mask-uncovers = Note: on the sheet of part "{ $course }" the mask leaves the map visible at { $count ->
-        [one] control { $controls }, which only other parts of the course visit.
-       *[other] controls { $controls }, which only other parts of the course visit.
-    } This can show runners where the other parts go. For a mask for this part alone, run masks window --course { $argument } --assign and add the path of the project at the end.
-agent-note-part-mask-uncovers = Note: on the sheet of part "{ $course }" the mask leaves the map visible at { $count ->
-        [one] control { $controls }, which only other parts of the course visit.
-       *[other] controls { $controls }, which only other parts of the course visit.
-    } This can show runners where the other parts go. For a mask for this part alone, call masks_window with course "{ $course }" and assign true.
+        [one] a place
+       *[other] places
+    } that only other parts of the course visit: { $stops }. This can show runners where the other parts go. { $remedy }
+note-part-mask-build = For a mask for part "{ $name }" alone, run masks window { $option } --assign and add the path of the project at the end.{ $hint }
+agent-note-part-mask-build = For a mask for part "{ $name }" alone, call masks_window with course "{ $name }" and assign true.
+note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, run masks window { $option } with a smaller --radius, or with --radius-for for single controls, and add the path of the project at the end. Then enter its id as mask in the [[assignments]] row for part { $n } of course "{ $course }".{ $hint }
+agent-note-part-mask-smaller = Part "{ $name }" has a mask of its own already, but it shows too much. Smaller windows help, or a narrower corridor. For new windows, call masks_window with course "{ $name }" and a smaller radius, or with radius_for for single controls. Then enter its id as mask in the [[assignments]] row for part { $n } of course "{ $course }".
+note-part-mask-row = In commands the name "{ $name }" means another course, so no mask can be built for this part by its name. It needs an [[assignments]] row of its own in the project file, with "{ $course }" as course, part = { $n }, its layout and a mask of its own.
+note-part-mask-edit = The part has a mask of its own already, but it shows too much. Make its windows smaller, or its corridor narrower, in its [[masks]] entry in the project file. In commands the name "{ $name }" means another course, so no mask can be built for this part by its name.
 note-command-placeholder = { $placeholder } stands for "{ $value }". That text has characters a shell may act on. Enter it so that your shell takes it literally.
 note-mask-check-limited = Note: on the sheet of course "{ $course }" the check against the mask reached its limit, so part of the overprint was not checked. Look at the sheet for course symbols with no map under them.
 note-course-value-unknown = Info: the text { $id } uses { $name }, but the course file has no value for course "{ $course }", so it prints empty.
