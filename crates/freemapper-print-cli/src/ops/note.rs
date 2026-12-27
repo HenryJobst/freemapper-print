@@ -341,6 +341,7 @@ fn sheet_note_kind(note: &SheetNote) -> (&'static str, Option<&str>) {
         N::WhiteOutsCoverNothing { course, .. } => ("white_outs_cover_nothing", Some(course)),
         N::ElementCoversWindow { course, .. } => ("element_covers_window", Some(course)),
         N::MaskLeavesNoWindow { course, .. } => ("mask_leaves_no_window", Some(course)),
+        N::PartMaskUncovers { course, .. } => ("part_mask_uncovers", Some(course)),
         N::MaskCheckLimited { course } => ("mask_check_limited", Some(course)),
         N::CourseValueUnknown { course, .. } => ("course_value_unknown", Some(course)),
         N::CoursePlaceholderNotFilled { .. } => ("course_placeholder_not_filled", None),
@@ -424,7 +425,9 @@ fn stale_kind(stale: &Stale) -> (&'static str, Option<&str>) {
         Stale::Correction { scope, .. } => (
             "stale_correction",
             match scope {
-                CorrectionScope::Course(course) => Some(course),
+                CorrectionScope::Course(course) | CorrectionScope::Part { course, .. } => {
+                    Some(course)
+                }
                 CorrectionScope::Layout(_) => None,
             },
         ),
@@ -595,6 +598,7 @@ mod tests {
             (
                 PartNote::Parts {
                     course: c(),
+                    settings: c(),
                     parts: 2,
                     files: vec!["X.pdf".into()],
                 },
@@ -630,7 +634,9 @@ mod tests {
                 PartNote::StaleRow {
                     table: freemapper_print::courses::RowTable::Assignment,
                     course: c(),
-                    part: Some(3),
+                    part: 3,
+                    last: Some(2),
+                    control: None,
                 },
                 "stale_part_row",
                 Severity::Warning,
@@ -726,8 +732,17 @@ mod tests {
                 SheetNote::DescriptionCoversNumber {
                     course: c(),
                     controls: vec!["31".into()],
+                    back_taken: false,
                 },
                 "description_covers_number",
+                Severity::Warning,
+            ),
+            (
+                SheetNote::PartMaskUncovers {
+                    course: c(),
+                    controls: vec!["31".into()],
+                },
+                "part_mask_uncovers",
                 Severity::Warning,
             ),
             (

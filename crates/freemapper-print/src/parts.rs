@@ -41,9 +41,11 @@ pub struct SplitCourse {
 /// A remark about the parts of the courses.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PartNote {
-    /// `course` prints in `parts` parts, in these files.
+    /// `course` prints in `parts` parts, in these files. The rows of `settings` apply to it: the course itself, or the
+    /// course with forks or loops for a printed variation.
     Parts {
         course: String,
+        settings: String,
         parts: usize,
         files: Vec<String>,
     },
@@ -58,11 +60,14 @@ pub enum PartNote {
     },
     /// The map flip before `part` follows another one, so `part` begins a new sheet of paper.
     FlipThirdSide { course: String, part: u32 },
-    /// A row of `table` names a part that `course` does not print.
+    /// A row of `table` is for `part` of `course`, which prints no such part, so the row has no effect. `last` is the
+    /// last part that prints, `None` when the course prints whole. `control` tells the rows of `[[numbers]]` apart.
     StaleRow {
         table: RowTable,
         course: String,
-        part: Option<u32>,
+        part: u32,
+        last: Option<u32>,
+        control: Option<String>,
     },
 }
 
@@ -421,17 +426,27 @@ impl LoadedCourses {
         &self,
         course: &Course<MapCoord>,
     ) -> Option<(&Course<MapCoord>, &Course<MapCoord>)> {
-        let part = course.part.as_ref()?;
-        let courses = &self.event.courses;
-        let at = courses.iter().position(|c| std::ptr::eq(c, course))?;
-        let start = at.checked_sub(part.number.checked_sub(1)? as usize)?;
-        let end = start.checked_add(part.count as usize)?;
-        let papers = papers_of(courses.get(start..end)?, start);
+        let parts = self.parts_with(course);
+        let at = parts.iter().position(|c| std::ptr::eq(c, course))?;
+        let papers = papers_of(parts, 0);
         let paper = papers.into_iter().find(|p| p.contains(&at))?;
-        match &courses[paper] {
+        match &parts[paper] {
             [front, back] => Some((front, back)),
             _ => None,
         }
+    }
+
+    /// All parts of the course that `course`, one of the courses of the event, was cut from, in running order. Empty
+    /// for a whole course.
+    pub(crate) fn parts_with(&self, course: &Course<MapCoord>) -> &[Course<MapCoord>] {
+        let courses = &self.event.courses;
+        let range = || {
+            let part = course.part.as_ref()?;
+            let at = courses.iter().position(|c| std::ptr::eq(c, course))?;
+            let start = at.checked_sub(part.number.checked_sub(1)? as usize)?;
+            courses.get(start..start.checked_add(part.count as usize)?)
+        };
+        range().unwrap_or_default()
     }
 
     /// The course `name` of the event, or its parts.
@@ -457,6 +472,76 @@ impl LoadedCourses {
             .map(|s| s.parts.len().saturating_sub(1))
             .sum();
         sheet_budget(sheets.saturating_sub(added))
+    }
+}
+
+/// What the project rows with a `part` are compared with: the parts that print, by the rows that apply to them.
+pub(crate) struct PrintedParts<'a> {
+    /// The last part of each course that prints, 0 when it prints whole. Of a course with forks or loops the highest of
+    /// its printed variations; without one it is missing, as is a course the file does not have.
+    last: HashMap<&'a str, u32>,
+    /// The parts that print.
+    keys: HashSet<RowKey<'a>>,
+    /// The controls that the parts with a number correction visit.
+    visits: HashSet<(RowKey<'a>, &'a str)>,
+}
+
+impl<'a> PrintedParts<'a> {
+    pub(crate) fn new(
+        project: &'a Project,
+        event: &'a FittedEvent,
+        variations: &'a [CourseVariations],
+    ) -> Self {
+        let corrected: HashSet<RowKey<'_>> =
+            project.numbers.iter().filter_map(|n| n.key()).collect();
+        let mut printed = PrintedParts {
+            last: HashMap::new(),
+            keys: HashSet::new(),
+            visits: HashSet::new(),
+        };
+        for course in &event.courses {
+            let key = row_key_in(variations, course);
+            let last = printed.last.entry(key.course).or_default();
+            *last = (*last).max(key.part.unwrap_or_default());
+            if key.part.is_none() {
+                continue;
+            }
+            printed.keys.insert(key);
+            if corrected.contains(&key) {
+                let controls = course.stops.iter().map(|s| (key, s.control.as_str()));
+                printed.visits.extend(controls);
+            }
+        }
+        printed
+    }
+
+    /// Whether `key` is a part of a course that prints, so that [`Self::stale_row`] and [`Self::visits`] can judge its
+    /// row.
+    pub(crate) fn judges(&self, key: RowKey<'_>) -> bool {
+        key.part.is_some() && self.last.contains_key(key.course)
+    }
+
+    /// The note about the row of `table` for `key` when its course prints without that part.
+    pub(crate) fn stale_row(
+        &self,
+        table: RowTable,
+        key: RowKey<'_>,
+        control: Option<&str>,
+    ) -> Option<PartNote> {
+        let (part, &last) = (key.part?, self.last.get(key.course)?);
+        (!self.keys.contains(&key)).then(|| PartNote::StaleRow {
+            table,
+            course: key.course.to_string(),
+            part,
+            last: (last > 0).then_some(last),
+            control: control.map(str::to_string),
+        })
+    }
+
+    /// Whether the part `key`, which has a number correction, visits `control`; for a part of a course with forks or
+    /// loops, whether it does so in some printed variation.
+    pub(crate) fn visits(&self, key: RowKey<'_>, control: &str) -> bool {
+        self.visits.contains(&(key, control))
     }
 }
 

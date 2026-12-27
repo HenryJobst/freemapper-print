@@ -107,6 +107,7 @@ fn description_notes_render_with_their_values() {
         SheetNote::DescriptionCoversNumber {
             course: c(),
             controls: vec!["31".to_string(), "47".to_string()],
+            back_taken: false,
         },
     ];
     let want: [&[&str]; 6] = [
@@ -1027,6 +1028,7 @@ fn the_notes_about_the_paper_of_parts_have_their_texts() {
     let notes = [
         part(PartNote::Parts {
             course: c(),
+            settings: c(),
             parts: 3,
             files: vec!["Wende-1.pdf".into(), "Wende-2+3.pdf".into()],
         }),
@@ -1491,5 +1493,124 @@ fn placeholder_notes_say_what_prints() {
                 assert!(line.contains(&names.join(", ")), "{line}");
             }
         }
+    }
+}
+
+#[test]
+fn the_notes_about_the_rows_and_masks_of_parts_say_what_to_do() {
+    use freemapper_print::courses::RowTable;
+    use freemapper_print::parts::PartNote;
+    let row = |table, last, control: Option<&str>| {
+        SheetNote::Part(PartNote::StaleRow {
+            table,
+            course: "X".into(),
+            part: 3,
+            last,
+            control: control.map(Into::into),
+        })
+    };
+    let uncovers = |course: &str, codes: &[&str]| SheetNote::PartMaskUncovers {
+        course: course.into(),
+        controls: codes.iter().map(|c| c.to_string()).collect(),
+    };
+    let covers = |back_taken| SheetNote::DescriptionCoversNumber {
+        course: "X-1".into(),
+        controls: vec!["31".into()],
+        back_taken,
+    };
+    let cases = [
+        (
+            row(RowTable::Assignment, Some(2), None),
+            "Hinweis: Die Projektdatei hat eine Zeile [[assignments]] für Teil 3 der Bahn „X“, die Bahn hat aber nur \
+             2 Teile. Die Zeile hat keine Wirkung; sie bleibt in der Projektdatei.",
+            "Note: the project file has a [[assignments]] row for part 3 of course \"X\", but the course has only 2 \
+             parts. The row has no effect and stays in the project file.",
+        ),
+        (
+            row(RowTable::Correction, None, Some("31")),
+            "Hinweis: Die Projektdatei hat eine Zeile [[numbers]] für Teil 3 der Bahn „X“ (Posten 31), die Bahn wird \
+             aber ungeteilt auf ein Blatt gedruckt. Die Zeile hat keine Wirkung; sie bleibt in der Projektdatei.",
+            "Note: the project file has a [[numbers]] row for part 3 of course \"X\" (control 31), but the course \
+             prints whole, on one sheet. The row has no effect and stays in the project file.",
+        ),
+        (
+            SheetNote::Stale(Stale::Correction {
+                control: "33".into(),
+                scope: CorrectionScope::Part {
+                    course: "X".into(),
+                    part: 1,
+                },
+            }),
+            "Hinweis: Die Projektdatei korrigiert die Nummer von Posten 33 für Teil 1 der Bahn „X“, die Bahndatei hat \
+             dort aber keinen solchen Posten. Die Korrektur bleibt in der Projektdatei.",
+            "Note: the project file corrects the number of control 33 for part 1 of course \"X\", but the course file \
+             has no such control there. The correction stays in the project file.",
+        ),
+        (
+            uncovers("X-1", &["33"]),
+            "Hinweis: Auf dem Blatt des Teils „X-1“ lässt die Abdeckung die Karte am Posten 33 sichtbar, den nur \
+             andere Teile der Bahn anlaufen. Das kann den Läufern den Verlauf der anderen Teile verraten. Für eine \
+             Abdeckung nur für diesen Teil rufen Sie masks window --course \"X-1\" --assign auf und hängen Sie den \
+             Pfad des Projekts an.",
+            "Note: on the sheet of part \"X-1\" the mask leaves the map visible at control 33, which only other parts \
+             of the course visit. This can show runners where the other parts go. For a mask for this part alone, run \
+             masks window --course \"X-1\" --assign and add the path of the project at the end.",
+        ),
+        (
+            covers(true),
+            "Hinweis: Auf dem Blatt der Bahn „X-1“ war kein Platz frei, deshalb deckt die Postenbeschreibung die \
+             Nummer des Postens 31 ab. Verschieben Sie die Beschreibung.",
+            "Note: no spot on the sheet of course \"X-1\" was free, so the description box covers the number of \
+             control 31. Move the description.",
+        ),
+        (
+            covers(false),
+            "Hinweis: Auf dem Blatt der Bahn „X-1“ war kein Platz frei, deshalb deckt die Postenbeschreibung die \
+             Nummer des Postens 31 ab. Verschieben Sie die Beschreibung, oder setzen Sie ihre Ausweichregel auf \
+             back, dann kommt sie auf eine Rückseite.",
+            "Note: no spot on the sheet of course \"X-1\" was free, so the description box covers the number of \
+             control 31. Move the description, or set its fallback to back to print it on a back page.",
+        ),
+    ];
+    for lang in text::available() {
+        let texts = Texts::new(&lang);
+        let de = lang.code().as_str() == "de";
+        for (note, german, english) in &cases {
+            let line = sheet_note_line(&texts, note);
+            assert_eq!(line, if de { *german } else { *english });
+            assert!(!note.is_info());
+        }
+        let many = sheet_note_line(&texts, &uncovers("X-1", &["33", "FIN1"]));
+        let wanted = if de {
+            "an den Posten 33, FIN1 sichtbar, die"
+        } else {
+            "at controls 33, FIN1, which"
+        };
+        assert!(many.contains(wanted), "{many}");
+        // The names come from the course file: a shell must not run what is in them.
+        let hostile = sheet_note_line(&texts, &uncovers("$(id)'\"-1", &["33"]));
+        assert!(
+            hostile.contains(r#"--course '$(id)'\''"-1' --assign"#),
+            "{hostile}"
+        );
+        let agent = sheet_note_line(&Texts::for_agent(&lang), &uncovers("X-1", &["33"]));
+        assert!(
+            agent.contains("masks_window") && !agent.contains("--"),
+            "{agent}"
+        );
+        // The row of a variation is the one of its course.
+        let parts = PartNote::Parts {
+            course: "Gabel A".into(),
+            settings: "Gabel".into(),
+            parts: 2,
+            files: vec!["Gabel A-1.pdf".into(), "Gabel A-2.pdf".into()],
+        };
+        let line = sheet_note_line(&texts, &SheetNote::Part(parts));
+        let wanted = if de {
+            "in der Zeile [[assignments]] der Bahn „Gabel“."
+        } else {
+            "in the [[assignments]] row of course \"Gabel\"."
+        };
+        assert!(line.ends_with(wanted), "{line}");
     }
 }

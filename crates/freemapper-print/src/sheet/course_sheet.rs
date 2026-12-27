@@ -499,6 +499,7 @@ pub fn render_course_sheet(
         .collect();
     notes.extend(super::mask_check::mask_notes(
         course,
+        courses.parts_with(course),
         event,
         &applied,
         frame,
@@ -868,6 +869,7 @@ impl AutoSheet<'_> {
                 report.notes.push(SheetNote::DescriptionCoversNumber {
                     course: course.clone(),
                     controls,
+                    back_taken: self.back_taken,
                 });
             }
         }
@@ -3272,6 +3274,7 @@ pub(crate) mod tests {
         let started = std::time::Instant::now();
         let notes = super::super::mask_check::mask_notes(
             course(&courses, "Kurz"),
+            &[],
             &courses.event,
             &masks,
             frame,

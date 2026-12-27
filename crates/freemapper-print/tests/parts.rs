@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use freemapper_print::course::fit::FitOptions;
 use freemapper_print::course::{Course, fit, read_ppen};
 use freemapper_print::courses::{
-    CorrectionScope, LoadedCourses, MaskNote, Stale, fit_course_file, layout_for, load_courses,
-    mask_for, read_course_file,
+    CorrectionScope, LoadedCourses, MaskNote, RowTable, Stale, fit_course_file, layout_for,
+    load_courses, mask_for, read_course_file,
 };
 use freemapper_print::describe::{
     BoxShape, BoxSource, Cell, DescriptionHeader, Row, description_box,
@@ -1005,6 +1005,7 @@ fn files_follow_the_paper() {
     let out = tempfile::tempdir().unwrap();
     let parts = |course: &str, parts, files: &[&str]| PartNote::Parts {
         course: course.into(),
+        settings: course.into(),
         parts,
         files: files.iter().map(|f| f.to_string()).collect(),
     };
@@ -1579,4 +1580,348 @@ fn the_description_box_avoids_a_shown_finish() {
     let beside = |v: f64, a: f64, b: f64| (a - v).max(v - b).max(0.0);
     let gap = beside(x, clear.min.0, clear.max.0).hypot(beside(y, clear.min.1, clear.max.1));
     assert!(gap > 3.0, "{clear:?} is {gap} mm from the finish");
+}
+
+// ---- notes ----
+
+/// A mask that hides a corner of the map where no control is.
+fn corner(id: &str) -> String {
+    format!(
+        "[[masks]]\nid = \"{id}\"\npolygons = [[[[90, 80], [110, 80], [110, 100], [90, 100]]]]\n"
+    )
+}
+
+/// A mask of the whole map with a window around each of `points` (map mm, y up).
+fn windows(id: &str, points: &[(i32, i32)]) -> String {
+    let holes: String = points
+        .iter()
+        .map(|(x, y)| {
+            let (x0, y0, x1, y1) = (x - 4, y - 4, x + 4, y + 4);
+            format!(", [[{x0}, {y0}], [{x1}, {y0}], [{x1}, {y1}], [{x0}, {y1}]]")
+        })
+        .collect();
+    format!(
+        "[[masks]]\nid = \"{id}\"\npolygons = [[[[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]]{holes}]]\n"
+    )
+}
+
+/// The row that gives `course`, or its part, the mask `mask`.
+fn masked(course: &str, part: Option<u32>, mask: &str) -> String {
+    let part = part.map_or_else(String::new, |n| format!("part = {n}\n"));
+    format!("[[assignments]]\ncourse = \"{course}\"\n{part}layout = \"a4\"\nmask = \"{mask}\"\n")
+}
+
+impl Printed {
+    /// The controls the note about the mask of a part names, `None` without the note.
+    fn uncovered(&self, course: &str, number: u32) -> Option<Vec<String>> {
+        let part = self.part(course, number);
+        let (_, report) = self.sheet(part);
+        let mut named = report.notes.iter().filter_map(|n| match n {
+            SheetNote::PartMaskUncovers { course, controls } => {
+                assert_eq!(course, &part.name);
+                Some(controls.clone())
+            }
+            _ => None,
+        });
+        let first = named.next();
+        assert!(named.next().is_none());
+        first
+    }
+
+    fn stale_rows(&self) -> Vec<PartNote> {
+        let notes = self.courses.part_notes.iter();
+        let stale = notes.filter(|n| matches!(n, PartNote::StaleRow { .. }));
+        stale.cloned().collect()
+    }
+}
+
+/// All stops of `Wende` in a frame that shows the whole course.
+const WENDE: [(i32, i32); 5] = [(-50, 60), (20, -30), (-60, -40), (-80, -90), (60, 20)];
+const BIG: &str = "paper = \"A3\"\n";
+
+fn some(codes: &[&str]) -> Option<Vec<String>> {
+    Some(codes.iter().map(|c| c.to_string()).collect())
+}
+
+#[test]
+fn a_mask_for_the_whole_course_uncovers_the_other_parts() {
+    let whole = format!(
+        "{BIG}{}{}",
+        windows("m", &WENDE),
+        masked("Wende", None, "m")
+    );
+    let p = printed(&fixture(), &whole);
+    assert_eq!(p.uncovered("Wende", 1), some(&["33", "FIN1"]));
+    assert_eq!(p.uncovered("Wende", 2), some(&["STA1", "31"]));
+    // A mask made for part 1 ends the note there and leaves the one of part 2.
+    let own = format!(
+        "{whole}{}{}",
+        windows("one", &WENDE[..3]),
+        masked("Wende", Some(1), "one")
+    );
+    let p = printed(&fixture(), &own);
+    assert_eq!(p.uncovered("Wende", 1), None);
+    assert_eq!(p.uncovered("Wende", 2), some(&["STA1", "31"]));
+}
+
+#[test]
+fn a_part_without_a_mask_that_hides_something_uncovers_nothing() {
+    let far =
+        "[[masks]]\nid = \"far\"\npolygons = [[[[1500, 1500], [1510, 1500], [1510, 1510]]]]\n";
+    for rows in [
+        BIG.to_string(),
+        format!("{BIG}{far}{}", masked("Wende", None, "far")),
+        format!(
+            "{BIG}{}{}[[assignments]]\ncourse = \"Wende\"\npart = 1\nlayout = \"a4\"\nno_mask = true\n",
+            corner("m"),
+            masked("Wende", None, "m")
+        ),
+    ] {
+        assert_eq!(
+            printed(&fixture(), &rows).uncovered("Wende", 1),
+            None,
+            "{rows}"
+        );
+    }
+    // Everything hidden: nothing is uncovered.
+    let rows = format!("{BIG}{}{}", mask("m"), masked("Wende", None, "m"));
+    assert_eq!(printed(&fixture(), &rows).uncovered("Wende", 1), None);
+}
+
+#[test]
+fn an_uncovered_control_counts_by_its_place_and_once() {
+    let rows = |course: &str, layout: &str| {
+        format!("{layout}{}{}", corner("m"), masked(course, None, "m"))
+    };
+    // The frame ends above control 33.
+    let small = "page_mm = [200.0, 200.0]\nmap_frame = { centre_map_mm = [0.0, 30.0] }\n";
+    let p = printed(&fixture(), &rows("Wende", small));
+    assert_eq!(p.uncovered("Wende", 1), some(&["FIN1"]));
+    // The finish that part 1 shows is no control of another part.
+    let p = printed(&showing_finish("Wende", 0), &rows("Wende", BIG));
+    assert_eq!(p.uncovered("Wende", 1), some(&["33"]));
+    // 33 at the place of 36, where part 1 ends.
+    let body = swap(
+        &fixture(),
+        "<location x=\"-80\" y=\"-90\" />",
+        "<location x=\"-60\" y=\"-40\" />",
+    );
+    let p = printed(&body, &rows("Wende", BIG));
+    assert_eq!(p.uncovered("Wende", 1), some(&["FIN1"]));
+    // 35 ends part 2 and begins part 3.
+    let p = printed(&fixture(), &rows("Doppelwende", BIG));
+    assert_eq!(
+        p.uncovered("Doppelwende", 1),
+        some(&["34", "35", "37", "FIN1"])
+    );
+    // Part 2 of Wechsel visits 31 again, so of part 1 only the start is left.
+    let p = printed(&fixture(), &rows("Wechsel", BIG));
+    assert_eq!(p.uncovered("Wechsel", 2), some(&["STA1"]));
+    let rows = format!(
+        "{BIG}{}[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nmask = \"m\"\nvariations = [\"A\"]\n",
+        corner("m")
+    );
+    let p = printed(&fixture(), &rows);
+    assert_eq!(p.uncovered("Gabel A", 1), some(&["36", "FIN1"]));
+}
+
+#[test]
+fn a_mask_note_of_a_part_leaves_other_courses_of_its_name_out() {
+    let rows = format!("{BIG}{}{}", corner("m"), masked("Wende", None, "m"));
+    let p = printed(&renamed("Dreifach", "Wende"), &rows);
+    assert_eq!(p.uncovered("Wende", 1), some(&["33", "FIN1"]));
+}
+
+#[test]
+fn white_outs_of_the_course_file_cover_but_do_not_warn() {
+    let white_out = |id: u32, x: i32, y: i32| {
+        format!(
+            "  <special-object id=\"{id}\" kind=\"white-out\">\n    <location x=\"{}\" y=\"{}\" />\n    \
+             <location x=\"{}\" y=\"{}\" />\n    <location x=\"{}\" y=\"{}\" />\n    \
+             <location x=\"{}\" y=\"{}\" />\n    <courses>\n      <course course=\"2\" />\n    </courses>\n  \
+             </special-object>\n",
+            x - 5,
+            y - 5,
+            x + 5,
+            y - 5,
+            x + 5,
+            y + 5,
+            x - 5,
+            y + 5
+        )
+    };
+    // One white-out over control 33, one elsewhere.
+    let body = fixture_with(&(white_out(8, -80, -90) + &white_out(9, 100, 90)));
+    assert_eq!(printed(&body, BIG).uncovered("Wende", 1), None);
+    // A `[[masks]]` entry stands in for the second; the first still hides 33.
+    let p = printed(&body, &format!("{BIG}{}", corner("whiteout-9")));
+    assert_eq!(
+        mask_ids(&p, p.part("Wende", 1)),
+        ["whiteout-8", "whiteout-9"]
+    );
+    assert_eq!(p.uncovered("Wende", 1), some(&["FIN1"]));
+}
+
+/// The row of each table for `part` of `course`, with a number correction of `control`.
+fn rows_for(course: &str, part: u32, control: &str) -> String {
+    format!(
+        "[[assignments]]\ncourse = \"{course}\"\npart = {part}\nlayout = \"a4\"\n\
+         [[numbers]]\ncontrol = \"{control}\"\ncourse = \"{course}\"\npart = {part}\ndirection = 1.0\n\
+         [[description_placements]]\ncourse = \"{course}\"\npart = {part}\nat = \"auto\"\n"
+    )
+}
+
+/// The notes about the rows of [`rows_for`] when the last part of `course` that prints is `last`.
+fn stale(course: &str, part: u32, control: &str, last: Option<u32>) -> Vec<PartNote> {
+    let row = |table, control: Option<&str>| PartNote::StaleRow {
+        table,
+        course: course.into(),
+        part,
+        last,
+        control: control.map(Into::into),
+    };
+    vec![
+        row(RowTable::Assignment, None),
+        row(RowTable::Correction, Some(control)),
+        row(RowTable::DescriptionPlacement, None),
+    ]
+}
+
+#[test]
+fn a_row_of_a_part_that_does_not_print_is_stale() {
+    let rows = rows_for("Wende", 3, "31");
+    let p = printed(&fixture(), &rows);
+    assert_eq!(p.stale_rows(), stale("Wende", 3, "31", Some(2)));
+    assert!(p.courses.stale.is_empty(), "{:?}", p.courses.stale);
+    let notes = course_event_notes(&p.courses);
+    let note = SheetNote::Part(stale("Wende", 3, "31", Some(2)).remove(0));
+    assert!(notes.contains(&note) && !note.is_info() && !note.is_error());
+    // The row of a part that prints.
+    let p = printed(&fixture(), &rows_for("Wende", 2, "33"));
+    assert!(p.stale_rows().is_empty() && p.courses.stale.is_empty());
+
+    // The course prints whole: no exchange any more, `split = false`, too many parts, or never one.
+    let no_exchange = swap(
+        &fixture(),
+        "control=\"8\" map-exchange=\"true\" map-flip=\"true\"",
+        "control=\"8\"",
+    );
+    let p = printed(&no_exchange, &rows_for("Wende", 1, "31"));
+    assert_eq!(p.whole("Wende").stops.len(), 5);
+    assert_eq!(p.stale_rows(), stale("Wende", 1, "31", None));
+    let unsplit = "[[assignments]]\ncourse = \"Wende\"\nlayout = \"a4\"\nsplit = false\n";
+    let p = printed(
+        &fixture(),
+        &(unsplit.to_string() + &rows_for("Wende", 1, "31")),
+    );
+    assert_eq!(p.stale_rows(), stale("Wende", 1, "31", None));
+    let p = printed(
+        &many_parts(MAX_PARTS_PER_COURSE + 1),
+        &rows_for("Viele", 1, "31"),
+    );
+    assert_eq!(p.stale_rows(), stale("Viele", 1, "31", None));
+    let p = printed(&fixture(), &rows_for("Wechsel-2", 1, "34"));
+    assert_eq!(p.stale_rows(), stale("Wechsel-2", 1, "34", None));
+}
+
+#[test]
+fn a_stale_part_row_is_named_once() {
+    // A control and a white-out that the file does not have either; two corrections are two rows.
+    let rows = format!(
+        "[[assignments]]\ncourse = \"Wende\"\npart = 3\nlayout = \"a4\"\nmask = \"whiteout-77\"\n\
+         [[numbers]]\ncontrol = \"99\"\ncourse = \"Wende\"\npart = 3\ndirection = 1.0\n\
+         [[numbers]]\ncontrol = \"31\"\ncourse = \"Wende\"\npart = 3\ndirection = 1.0\n{}",
+        rows_for("Alt", 1, "31")
+    );
+    let p = printed(&fixture(), &rows);
+    assert_eq!(p.stale_rows().len(), 3, "{:?}", p.stale_rows());
+    // A missing course keeps the notes it had.
+    assert_eq!(
+        p.courses.stale,
+        [
+            Stale::Assignment {
+                course: "Alt".into()
+            },
+            Stale::Correction {
+                control: "31".into(),
+                scope: CorrectionScope::Course("Alt".into())
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_row_of_a_part_of_variations_is_stale_when_none_has_it() {
+    let chosen = |rows: String| printed(&fixture(), &(GABEL.to_string() + &rows));
+    assert!(chosen(rows_for("Gabel", 2, "36")).stale_rows().is_empty());
+    let p = chosen(rows_for("Gabel", 3, "36"));
+    assert_eq!(p.stale_rows(), stale("Gabel", 3, "36", Some(2)));
+    // Nothing is chosen, so nothing is known about the parts.
+    let p = printed(&fixture(), &rows_for("Gabel", 3, "36"));
+    assert!(p.stale_rows().is_empty() && p.courses.stale.is_empty());
+    // Only path B runs through 33.
+    let p = chosen(rows_for("Gabel", 1, "33"));
+    assert!(p.stale_rows().is_empty() && p.courses.stale.is_empty());
+    // A row for a variation is no row of a part.
+    let p = chosen(rows_for("Gabel A", 3, "36"));
+    assert!(p.stale_rows().is_empty());
+    assert_eq!(p.courses.stale.len(), 3, "{:?}", p.courses.stale);
+}
+
+#[test]
+fn a_correction_for_a_control_of_another_part_is_stale() {
+    let p = printed(&fixture(), &rows_for("Wende", 1, "33"));
+    assert_eq!(
+        p.courses.stale,
+        [Stale::Correction {
+            control: "33".into(),
+            scope: CorrectionScope::Part {
+                course: "Wende".into(),
+                part: 1
+            }
+        }]
+    );
+    assert!(p.stale_rows().is_empty());
+    // The exchange belongs to both parts, and the course's own row counts for the whole course.
+    for rows in [
+        rows_for("Wende", 1, "36"),
+        rows_for("Wende", 2, "36"),
+        "[[numbers]]\ncontrol = \"33\"\ncourse = \"Wende\"\ndirection = 1.0\n".into(),
+    ] {
+        let p = printed(&fixture(), &rows);
+        assert!(p.courses.stale.is_empty(), "{:?}", p.courses.stale);
+    }
+}
+
+#[test]
+fn the_note_about_the_parts_of_a_variation_names_the_course_with_the_row() {
+    let p = printed(&fixture(), GABEL);
+    let [PartNote::Parts { settings, .. }] = &p.part_notes("Gabel A")[..] else {
+        panic!("{:?}", p.courses.part_notes);
+    };
+    assert_eq!(settings, "Gabel");
+}
+
+#[test]
+fn a_box_over_numbers_of_a_pair_cannot_go_to_the_back() {
+    // A text over the whole page leaves the box no free spot.
+    let line = "\"XXXXXXXX\"";
+    let rows = |fallback: &str| {
+        format!(
+            "page_mm = [110.0, 100.0]\nmap_frame = {{ margin_mm = 4.0 }}\n[[layouts.elements]]\nid = \"t\"\n\
+             kind = \"text\"\nsize_pt = 60.0\nlines = [{line}, {line}, {line}, {line}, {line}]\n\
+             anchor = {{ to = \"page\", corner = \"top_left\", offset_mm = [0.0, 0.0] }}\n\
+             [[description_placements]]\ncourse = \"Wende\"\nat = \"auto\"\nfallback = \"{fallback}\"\n"
+        )
+    };
+    for fallback in ["back", "warn"] {
+        let p = printed(&fixture(), &rows(fallback));
+        let (_, report) = p.sheet(p.part("Wende", 2));
+        let covers = SheetNote::DescriptionCoversNumber {
+            course: "Wende-2".into(),
+            controls: vec!["36".into()],
+            back_taken: true,
+        };
+        assert!(report.notes.contains(&covers), "{:?}", report.notes);
+    }
 }

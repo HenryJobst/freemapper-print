@@ -343,12 +343,15 @@ note-description-below-standard = Note: the description box of course "{ $course
 note-description-below-minimum = Note: the description box of course "{ $course }" has cells of { $cell_mm } mm, under the minimum of { $min_mm } mm set in the project. No larger size fitted the sheet.
 note-description-omitted = Info: no spot on the sheet of course "{ $course }" fits the description box, so the sheet leaves it out.
 note-description-on-back-page = Info: no spot on the sheet of course "{ $course }" fits the description box, so it prints on a back page.
-note-part-back-taken = Note: no spot on the sheet of "{ $course }" fits the description box, and its fallback is back. The other side of the paper holds another part of the course, so the fallback warn applies here.
+note-part-back-taken = Note: no spot on the sheet of part "{ $course }" fits the description box, and its fallback is back. The other side of the paper already holds another part of the course, so the fallback warn applies here.
 note-description-covers-element = Note: on the sheet of course "{ $course }", the description box covers the element { $id }. Move the description or the element.
 note-description-covers-number = Note: no spot on the sheet of course "{ $course }" was free, so the description box covers the { $count ->
         [one] number of control { $controls }
        *[other] numbers of controls { $controls }
-    }. Move the description, or set its fallback to back to print it on a back page.
+    }. { $back ->
+        [taken] Move the description.
+       *[free] Move the description, or set its fallback to back to print it on a back page.
+    }
 note-element-covers-course = Note: the element { $id } covers { $count ->
         [one] control { $controls }
        *[other] controls { $controls }
@@ -416,6 +419,14 @@ note-white-outs-cover-nothing = Info: in the map frame of course "{ $course }", 
     }
 note-element-covers-window = Note: on the sheet of course "{ $course }", the element { $id } covers part of the windows of the mask "{ $mask }". On a masked sheet only the windows show the map, and the element hides part of it. Move the element by its anchor, or place the window elsewhere.
 note-mask-leaves-no-window = Note: the mask "{ $mask }" hides the whole map frame of course "{ $course }", so the sheet shows no map at all. Check its windows and its points. They are map mm with y pointing up, as the mapping program shows them.
+note-part-mask-uncovers = Note: on the sheet of part "{ $course }" the mask leaves the map visible at { $count ->
+        [one] control { $controls }, which only other parts of the course visit.
+       *[other] controls { $controls }, which only other parts of the course visit.
+    } This can show runners where the other parts go. For a mask for this part alone, run masks window --course { $argument } --assign and add the path of the project at the end.
+agent-note-part-mask-uncovers = Note: on the sheet of part "{ $course }" the mask leaves the map visible at { $count ->
+        [one] control { $controls }, which only other parts of the course visit.
+       *[other] controls { $controls }, which only other parts of the course visit.
+    } This can show runners where the other parts go. For a mask for this part alone, call masks_window with course "{ $course }" and assign true.
 note-mask-check-limited = Note: on the sheet of course "{ $course }" the check against the mask reached its limit, so part of the overprint was not checked. Look at the sheet for course symbols with no map under them.
 note-course-value-unknown = Info: the text { $id } uses { $name }, but the course file has no value for course "{ $course }", so it prints empty.
 note-number-conflict = Note: on the sheet of course "{ $course }" the number of control { $control } covers { $conflicts }. It is printed there all the same. { $proposal } To use that position, run numbers accept with --course "{ $course }", --control { $control } and --sheet or --layout-wide.
@@ -491,9 +502,9 @@ note-variation-name-taken = Error: variation "{ $name }" of course "{ $course }"
 note-variation-control-not-visited = Info: variation "{ $course }" does not visit control { $control }, so the number correction of its course for that control has no effect on it.
 
 # Parts of a course
-note-course-parts = Info: course "{ $course }" has map exchanges or map flips and prints in { $count } parts. Files: { $files }. For one sheet with the whole course, set split = false in its [[assignments]] row.
-note-part-flip-page-differs = Note: parts { $first } and { $second } of course "{ $course }" are front and back of one sheet, but their layouts have different page sizes or orientations. Give both parts the same page.
-note-part-flip-third-side = Note: a map flip comes before part { $n } of course "{ $course }", but the sheet before it already has both sides in use. Part { $n } therefore begins a new sheet, and runners have to change maps there.
+note-course-parts = Info: course "{ $course }" has map exchanges or map flips and prints in { $count } parts. Files: { $files }. For one sheet with the whole course, set split = false in the [[assignments]] row of course "{ $row }".
+note-part-flip-page-differs = Note: parts { $first } and { $second } of course "{ $course }" are front and back of one sheet of paper, but their layouts have different page sizes or orientations. Give both parts layouts with the same page size and orientation.
+note-part-flip-third-side = Note: a map flip comes before part { $n } of course "{ $course }", but the sheet of paper before it is already printed on both sides. Part { $n } therefore begins a new sheet, and runners have to change maps there.
 note-parts-too-many = Note: course "{ $course }" has { $count } parts (map exchanges and map flips both count). One run prints at most { $max } parts of a course and { $max_all } parts in all, so this course prints whole, on one sheet.
 
 # Appearance settings of the course file (ADR 0096)
@@ -535,9 +546,17 @@ note-stale-assignment = Note: the project file assigns course "{ $course }" to a
 note-stale-correction = Note: the project file corrects the number of control { $control } for { $scope }, but the course file has no such control there. The correction stays in the project file.
 stale-scope-layout = layout { $name }
 stale-scope-course = course "{ $name }"
+stale-scope-part = part { $n } of course "{ $name }"
 note-stale-changed-base = Note: the course file has moved the number of control { $control } since the project file corrected it. Check whether the correction still fits.
 note-stale-mask = Note: the project file gives course "{ $course }" the mask "{ $mask }", but the course file has no such white-out area. The course prints without a mask; the assignment stays in the project file.
 note-stale-variation-row = Note: the project file has a { $table } row for "{ $course }", a variation of course "{ $base }". A variation has no rows of its own, so the program ignores this row. Write it for course "{ $base }" instead.
+note-stale-part-row = Note: the project file has a { $table } row for part { $n } of course "{ $course }"{ $row ->
+        [control] {" "}(control { $control })
+       *[plain] {""}
+    }, but the course { $last ->
+        [0] prints whole, on one sheet.
+       *[other] has only { $last } parts.
+    } The row has no effect and stays in the project file.
 note-stale-variations = Note: the [[assignments]] row of course "{ $course }" has variations = […], but the course has no forks or loops, so the program ignores those codes.
 note-mask-unused = Info: no course uses the mask "{ $id }". Name it in an assignment with mask = "{ $id }", or delete its [[masks]] entry.
 note-white-out-by-number = Info: course "{ $course }" prints with the white-out area { $id } of the course file, which lies around { $x }, { $y } (map mm, y up). The number counts the white-out areas in course file order. If you delete one in Purple Pen or their order changes, the same number means another area, so check the assignment then.

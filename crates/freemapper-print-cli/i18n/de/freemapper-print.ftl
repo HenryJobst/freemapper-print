@@ -342,12 +342,15 @@ note-description-below-standard = Hinweis: Die Postenbeschreibung der Bahn „{ 
 note-description-below-minimum = Hinweis: Die Postenbeschreibung der Bahn „{ $course }“ hat Zellen von { $cell_mm } mm, kleiner als das Minimum von { $min_mm } mm im Projekt. Eine größere Beschreibung passte nicht aufs Blatt.
 note-description-omitted = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, das Blatt lässt sie deshalb weg.
 note-description-on-back-page = Zur Information: Auf dem Blatt der Bahn „{ $course }“ findet die Postenbeschreibung keinen Platz, sie wird deshalb auf einer Rückseite gedruckt.
-note-part-back-taken = Hinweis: Auf dem Blatt „{ $course }“ findet die Postenbeschreibung keinen Platz, und ihre Ausweichregel ist back. Auf der anderen Seite des Papiers steht ein anderer Teil der Bahn, deshalb gilt hier die Ausweichregel warn.
+note-part-back-taken = Hinweis: Auf dem Blatt des Teils „{ $course }“ findet die Postenbeschreibung keinen Platz, und ihre Ausweichregel ist back. Die andere Seite des Papiers ist aber mit einem anderen Teil der Bahn bedruckt, deshalb gilt hier die Ausweichregel warn.
 note-description-covers-element = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt die Postenbeschreibung das Element { $id } ab. Verschieben Sie die Beschreibung oder das Element.
 note-description-covers-number = Hinweis: Auf dem Blatt der Bahn „{ $course }“ war kein Platz frei, deshalb deckt die Postenbeschreibung { $count ->
         [one] die Nummer des Postens { $controls }
        *[other] die Nummern der Posten { $controls }
-    } ab. Verschieben Sie die Beschreibung, oder setzen Sie ihre Ausweichregel auf back, dann kommt sie auf eine Rückseite.
+    } ab. { $back ->
+        [taken] Verschieben Sie die Beschreibung.
+       *[free] Verschieben Sie die Beschreibung, oder setzen Sie ihre Ausweichregel auf back, dann kommt sie auf eine Rückseite.
+    }
 note-element-covers-course = Hinweis: Das Element { $id } deckt { $count ->
         [one] den Posten { $controls }
        *[other] die Posten { $controls }
@@ -415,6 +418,14 @@ note-white-outs-cover-nothing = Zur Information: Im Kartenausschnitt der Bahn �
     }
 note-element-covers-window = Hinweis: Auf dem Blatt der Bahn „{ $course }“ deckt das Element { $id } einen Teil der Fenster der Abdeckung „{ $mask }“ ab. Auf einem Blatt mit Abdeckung zeigen nur die Fenster die Karte, und das Element verbirgt einen Teil davon. Versetzen Sie das Element über seinen Anker, oder legen Sie das Fenster anders.
 note-mask-leaves-no-window = Hinweis: Die Abdeckung „{ $mask }“ verbirgt den ganzen Kartenausschnitt der Bahn „{ $course }“, das Blatt zeigt also gar keine Karte. Prüfen Sie ihre Fenster und ihre Punkte. Sie sind Karten-mm mit der y-Achse nach oben, wie das Kartenprogramm sie anzeigt.
+note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }“ lässt die Abdeckung die Karte { $count ->
+        [one] am Posten { $controls } sichtbar, den nur andere Teile der Bahn anlaufen.
+       *[other] an den Posten { $controls } sichtbar, die nur andere Teile der Bahn anlaufen.
+    } Das kann den Läufern den Verlauf der anderen Teile verraten. Für eine Abdeckung nur für diesen Teil rufen Sie masks window --course { $argument } --assign auf und hängen Sie den Pfad des Projekts an.
+agent-note-part-mask-uncovers = Hinweis: Auf dem Blatt des Teils „{ $course }“ lässt die Abdeckung die Karte { $count ->
+        [one] am Posten { $controls } sichtbar, den nur andere Teile der Bahn anlaufen.
+       *[other] an den Posten { $controls } sichtbar, die nur andere Teile der Bahn anlaufen.
+    } Das kann den Läufern den Verlauf der anderen Teile verraten. Für eine Abdeckung nur für diesen Teil rufen Sie masks_window mit course „{ $course }“ und assign true auf.
 note-mask-check-limited = Hinweis: Auf dem Blatt der Bahn „{ $course }“ hat die Prüfung gegen die Abdeckung ihre Grenze erreicht, ein Teil des Bahnaufdrucks blieb ungeprüft. Suchen Sie auf dem Blatt nach Bahnsymbolen ohne Karte darunter.
 note-course-value-unknown = Zur Information: Der Text { $id } nutzt { $name }, die Bahndatei hat für die Bahn „{ $course }“ aber keinen Wert. Der Platzhalter bleibt leer.
 note-number-conflict = Hinweis: Auf dem Blatt der Bahn „{ $course }“ überdeckt die Nummer von Posten { $control } { $conflicts }. Sie wird trotzdem dort gedruckt. { $proposal } Um diese Lage zu nutzen, rufen Sie numbers accept mit --course „{ $course }“, --control { $control } und --sheet oder --layout-wide auf.
@@ -490,9 +501,9 @@ note-variation-name-taken = Fehler: Die Variante „{ $name }“ der Bahn „{ $
 note-variation-control-not-visited = Zur Information: Die Variante „{ $course }“ läuft Posten { $control } nicht an, deshalb wirkt die Nummernkorrektur ihrer Bahn für diesen Posten bei ihr nicht.
 
 # Teile einer Bahn
-note-course-parts = Zur Information: Die Bahn „{ $course }“ hat Kartenwechsel oder Kartenwenden und wird in { $count } Teilen gedruckt. Dateien: { $files }. Für ein einziges Blatt mit der ganzen Bahn setzen Sie split = false in ihrer Zeile unter [[assignments]].
-note-part-flip-page-differs = Hinweis: Die Teile { $first } und { $second } der Bahn „{ $course }“ sind Vorder- und Rückseite eines Blatts, ihre Layouts haben aber verschiedene Seitengrößen oder Ausrichtungen. Geben Sie beiden Teilen die gleiche Seite.
-note-part-flip-third-side = Hinweis: Vor Teil { $n } der Bahn „{ $course }“ steht eine Kartenwende, aber das Blatt davor ist schon auf beiden Seiten bedruckt. Mit Teil { $n } beginnt deshalb ein neues Blatt, und die Läufer müssen dort die Karte wechseln.
+note-course-parts = Zur Information: Die Bahn „{ $course }“ hat Kartenwechsel oder Kartenwenden und wird in { $count } Teilen gedruckt. Dateien: { $files }. Für ein einziges Blatt mit der ganzen Bahn setzen Sie split = false in der Zeile [[assignments]] der Bahn „{ $row }“.
+note-part-flip-page-differs = Hinweis: Die Teile { $first } und { $second } der Bahn „{ $course }“ sind Vorder- und Rückseite eines Blatts Papier, ihre Layouts haben aber verschiedene Seitengrößen oder Ausrichtungen. Geben Sie beiden Teilen Layouts mit gleicher Seitengröße und Ausrichtung.
+note-part-flip-third-side = Hinweis: Vor Teil { $n } der Bahn „{ $course }“ steht eine Kartenwende, aber das Blatt Papier davor ist schon auf beiden Seiten bedruckt. Mit Teil { $n } beginnt deshalb ein neues Blatt, und die Läufer müssen dort die Karte wechseln.
 note-parts-too-many = Hinweis: Die Bahn „{ $course }“ hat { $count } Teile (Kartenwechsel und Kartenwenden zählen beide). In einem Lauf werden höchstens { $max } Teile einer Bahn und { $max_all } Teile insgesamt gedruckt, deshalb kommt diese Bahn ungeteilt auf ein Blatt.
 
 # Darstellungseinstellungen der Bahndatei (ADR 0096)
@@ -534,9 +545,17 @@ note-stale-assignment = Hinweis: Die Projektdatei ordnet die Bahn „{ $course }
 note-stale-correction = Hinweis: Die Projektdatei korrigiert die Nummer von Posten { $control } für { $scope }, die Bahndatei hat dort aber keinen solchen Posten. Die Korrektur bleibt in der Projektdatei.
 stale-scope-layout = Layout { $name }
 stale-scope-course = Bahn „{ $name }“
+stale-scope-part = Teil { $n } der Bahn „{ $name }“
 note-stale-changed-base = Hinweis: Die Bahndatei hat die Nummer von Posten { $control } verschoben, seit die Projektdatei sie korrigiert. Prüfen Sie, ob die Korrektur noch passt.
 note-stale-mask = Hinweis: Die Projektdatei gibt der Bahn „{ $course }“ die Abdeckung „{ $mask }“, aber die Bahndatei hat keine solche Abdeckfläche (White-out). Die Bahn wird ohne Abdeckung gedruckt; die Zuordnung bleibt in der Projektdatei.
 note-stale-variation-row = Hinweis: Die Projektdatei hat eine Zeile { $table } für „{ $course }“, eine Variante der Bahn „{ $base }“. Eine Variante hat keine eigenen Einträge, deshalb übergeht das Programm diese Zeile. Sie gehört zur Bahn „{ $base }“.
+note-stale-part-row = Hinweis: Die Projektdatei hat eine Zeile { $table } für Teil { $n } der Bahn „{ $course }“{ $row ->
+        [control] {" "}(Posten { $control })
+       *[plain] {""}
+    }, { $last ->
+        [0] die Bahn wird aber ungeteilt auf ein Blatt gedruckt.
+       *[other] die Bahn hat aber nur { $last } Teile.
+    } Die Zeile hat keine Wirkung; sie bleibt in der Projektdatei.
 note-stale-variations = Hinweis: Die Zeile [[assignments]] der Bahn „{ $course }“ hat variations = […], die Bahn hat aber keine Gabelungen oder Schleifen. Das Programm übergeht diese Codes.
 note-mask-unused = Zur Information: Keine Bahn nutzt die Abdeckung „{ $id }“. Nennen Sie sie in einer Zuordnung mit mask = "{ $id }", oder löschen Sie ihren Eintrag [[masks]].
 note-white-out-by-number = Zur Information: Die Bahn „{ $course }“ wird mit der Abdeckfläche { $id } aus der Bahndatei gedruckt, die um { $x }, { $y } liegt (Karten-mm, y nach oben). Die Nummer zählt die Abdeckflächen in der Reihenfolge der Bahndatei. Löschen Sie in Purple Pen eine Abdeckfläche oder ändert sich ihre Reihenfolge, meint dieselbe Nummer eine andere Fläche. Prüfen Sie dann die Zuordnung.

@@ -510,6 +510,7 @@ pub(crate) fn part_notes(project: &Project, courses: &LoadedCourses) -> Vec<Part
             notes.append(&mut of_course);
             of_course.push(PartNote::Parts {
                 course: part.course.clone(),
+                settings: courses.row_key(file.sheets[0]).course.to_string(),
                 parts: part.count as usize,
                 files: Vec::new(),
             });

@@ -30,6 +30,17 @@ pub(crate) fn metres(texts: &Texts, value: f64) -> String {
     }
 }
 
+/// `name` as one argument of a command that the user copies into a shell: in double quotes, or in single quotes when a
+/// shell would read something in it. The names come from the course file, which may be anyone's.
+pub(crate) fn shell_argument(name: &str) -> String {
+    let name = printable(name);
+    if name.contains(['"', '$', '`', '\\', '!', '%']) {
+        format!("'{}'", name.replace('\'', r"'\''"))
+    } else {
+        format!("\"{name}\"")
+    }
+}
+
 /// "for course "A"", "for layout a4": the scope of a number correction.
 pub(crate) fn scope_text(texts: &Texts, scope: &ops::numbers::Scope) -> String {
     match scope {

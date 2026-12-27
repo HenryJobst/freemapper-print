@@ -214,10 +214,12 @@ pub enum SheetNote {
     PartBackTaken { course: String },
     /// The description box of the course covers the element `id`: a fixed box, or one the `warn` fallback put down.
     DescriptionCoversElement { course: String, id: String },
-    /// The `warn` fallback put the description box of the course over the numbers of `controls`.
+    /// The `warn` fallback put the description box of the course over the numbers of `controls`. `back_taken`: the
+    /// other side of the paper holds another part, so the box cannot go there.
     DescriptionCoversNumber {
         course: String,
         controls: Vec<String>,
+        back_taken: bool,
     },
     /// The course's descriptions use the symbol `id`, which the description standard of the course file does not
     /// know. Its cell in the description box stays empty.
@@ -274,6 +276,13 @@ pub enum SheetNote {
     },
     /// The mask `mask` hides the whole map frame of the sheet of a course with legs: the sheet shows no map.
     MaskLeavesNoWindow { course: String, mask: String },
+    /// The masks of the sheet of the part `course`, at least one of them a `[[masks]]` entry that hides some of the
+    /// map, leave the map open at these controls (each code once, in course order), which only other parts of the
+    /// course visit.
+    PartMaskUncovers {
+        course: String,
+        controls: Vec<String>,
+    },
     /// The check of the overprint against the masks reached its budget ([`MAX_MASK_SAMPLES`],
     /// [`MAX_MASK_CHECK_STEPS`]): the rest of the overprint was not checked.
     MaskCheckLimited { course: String },

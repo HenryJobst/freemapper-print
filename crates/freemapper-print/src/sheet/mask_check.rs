@@ -7,15 +7,15 @@
 //! Points are tested with [`mask::polygon_contains`], the test [`mask::contains`] makes, in the internal frame
 //! (map mm, y down). A point counts when it lies inside the map frame and any mask of the sheet hides it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::course::extras::MapIssueAt;
-use crate::course::{ControlKind, Course, FittedEvent, Special};
+use crate::course::{Control, ControlKind, Course, FittedEvent, Special};
 use crate::courses::StopName;
 use crate::mask::{self, Mask, MaskPolygon, to_internal};
 use crate::omap::MapCoord;
 use crate::overprint::{applies, flagged_lines};
-use crate::parts::is_hidden_end;
+use crate::parts::{is_hidden_end, shown_finish};
 use crate::render::page::{PaperBox, Pt};
 use crate::rules::CourseSymbolSizes;
 
@@ -384,13 +384,15 @@ pub(super) struct Applied<'a> {
 /// The notes of a course sheet about its `masks` (those it applies): [`SheetNote::MaskCoversNothing`] per
 /// `[[masks]]` entry and one [`SheetNote::WhiteOutsCoverNothing`] for the white-outs of the course file that hide
 /// nothing (ruling R12), [`SheetNote::MaskLeavesNoWindow`] per mask, [`SheetNote::ControlInMaskedArea`],
-/// [`SheetNote::OverprintInMaskedArea`] per kind, and [`SheetNote::MaskCheckLimited`] when the budget ran out.
-/// `to_page` places a course coordinate on the page, `page_to_map` turns a page point into the internal frame,
+/// [`SheetNote::OverprintInMaskedArea`] per kind, for a part [`SheetNote::PartMaskUncovers`] ([`uncovered_controls`];
+/// `parts` are all parts of its course, empty for a whole one), and [`SheetNote::MaskCheckLimited`] when the budget ran
+/// out. `to_page` places a course coordinate on the page, `page_to_map` turns a page point into the internal frame,
 /// and `frame` is the map frame on the page. `sizes` and `course_factor` are the ones the overprint is drawn
 /// with, so a marked-route leg is sampled where it is drawn, outside its circles. No masks, no notes.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mask_notes(
     course: &Course<MapCoord>,
+    parts: &[Course<MapCoord>],
     event: &FittedEvent,
     applied: &[Applied<'_>],
     frame: PaperBox,
@@ -412,6 +414,8 @@ pub(super) fn mask_notes(
     let (bx, by) = page_to_map(frame.max);
     let r = [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)];
     let mut idle_white_outs: Vec<String> = Vec::new();
+    // Whether a `[[masks]]` entry hides some of the map.
+    let mut masked = false;
     for a in applied {
         let m = a.mask;
         let mut covers = Cover::Nothing;
@@ -431,6 +435,7 @@ pub(super) fn mask_notes(
         if hider.limited {
             break;
         }
+        masked |= !a.white_out && covers != Cover::Nothing;
         match covers {
             Cover::Nothing if a.white_out => idle_white_outs.push(m.id.clone()),
             Cover::Nothing => notes.push(SheetNote::MaskCoversNothing {
@@ -466,15 +471,10 @@ pub(super) fn mask_notes(
             let Some(at) = control.position else {
                 continue;
             };
-            let kind = stop.kind.unwrap_or(control.kind);
-            let issue = control.map_issue.filter(|_| kind == ControlKind::Start);
-            if kind == ControlKind::EndOfMarkedRoute
-                || is_hidden_end(course, i, control)
-                || issue.is_some_and(|at| at != MapIssueAt::Beginning)
-            {
-                // Nothing is drawn there.
+            let Some(kind) = drawn_kind(course, i, control) else {
                 continue;
-            }
+            };
+            let issue = control.map_issue.filter(|_| kind == ControlKind::Start);
             let Some(hidden) = hider.hidden(to_page(at)) else {
                 break 'check;
             };
@@ -569,10 +569,81 @@ pub(super) fn mask_notes(
                 count,
             }),
     );
+    if masked {
+        let controls = uncovered_controls(&mut hider, course, parts, event, to_page);
+        if !controls.is_empty() {
+            notes.push(SheetNote::PartMaskUncovers {
+                course: name(),
+                controls,
+            });
+        }
+    }
     if hider.limited {
         notes.push(SheetNote::MaskCheckLimited { course: name() });
     }
     notes
+}
+
+/// The kind that stop `i` of `course` at `control` is drawn as, `None` where the sheet draws no symbol.
+fn drawn_kind(
+    course: &Course<MapCoord>,
+    i: usize,
+    control: &Control<MapCoord>,
+) -> Option<ControlKind> {
+    let kind = course.stops[i].kind.unwrap_or(control.kind);
+    let issue = control.map_issue.filter(|_| kind == ControlKind::Start);
+    let nothing = kind == ControlKind::EndOfMarkedRoute
+        || is_hidden_end(course, i, control)
+        || issue.is_some_and(|at| at != MapIssueAt::Beginning);
+    (!nothing).then_some(kind)
+}
+
+/// The controls of `parts`, all parts of the course of the part `course`, that `course` does not visit and whose centre
+/// lies in the frame where no mask hides the map: each code once, in course order. A place that `course` shows anyway,
+/// its own stops and the finish it shows, does not count. When the budget runs out, those found until then.
+fn uncovered_controls(
+    hider: &mut Hider<'_>,
+    course: &Course<MapCoord>,
+    parts: &[Course<MapCoord>],
+    event: &FittedEvent,
+    to_page: &dyn Fn(MapCoord) -> Pt,
+) -> Vec<String> {
+    let mut uncovered = Vec::new();
+    if parts.is_empty() {
+        return uncovered;
+    }
+    let mut by_code: HashMap<&str, &Control<MapCoord>> = HashMap::new();
+    for control in &event.controls {
+        by_code.entry(&control.code).or_insert(control);
+    }
+    let place = |code: &str| by_code.get(code)?.position.map(|at| (at.x, at.y));
+    let own = course.stops.iter().chain(shown_finish(course));
+    let shown: HashSet<_> = own.filter_map(|s| place(&s.control)).collect();
+    let mut seen = HashSet::new();
+    for part in parts {
+        for (i, stop) in part.stops.iter().enumerate() {
+            let Some(control) = by_code.get(stop.control.as_str()) else {
+                continue;
+            };
+            let Some(at) = control.position else {
+                continue;
+            };
+            let drawn = drawn_kind(part, i, control);
+            if drawn.is_none_or(|kind| kind == ControlKind::CrossingPoint)
+                || shown.contains(&(at.x, at.y))
+                || !seen.insert(&stop.control)
+            {
+                continue;
+            }
+            let at = to_page(at);
+            match hider.hidden(at) {
+                None => return uncovered,
+                Some(false) if hider.in_frame(at) => uncovered.push(stop.control.clone()),
+                Some(_) => {}
+            }
+        }
+    }
+    uncovered
 }
 
 #[cfg(test)]

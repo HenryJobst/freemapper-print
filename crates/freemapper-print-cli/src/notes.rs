@@ -23,7 +23,7 @@ use crate::errors::{export_error, variation_error_text};
 use crate::text::Texts;
 use crate::words::{
     code_list, cut_text, footer_content, join_and, kind_word_id, printable, quoted_list,
-    short_decimal, stops_phrase, variation_count,
+    shell_argument, short_decimal, stops_phrase, variation_count,
 };
 use crate::{import_text, ops};
 
@@ -217,12 +217,17 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-description-covers-element",
             Some(&args!("course" => printable(course), "id" => printable(id))),
         ),
-        SheetNote::DescriptionCoversNumber { course, controls } => texts.get(
+        SheetNote::DescriptionCoversNumber {
+            course,
+            controls,
+            back_taken,
+        } => texts.get(
             "note-description-covers-number",
             Some(&args!(
                 "course" => printable(course),
                 "controls" => printable(&controls.join(", ")),
                 "count" => controls.len(),
+                "back" => if *back_taken { "taken" } else { "free" },
             )),
         ),
         SheetNote::ElementCoversCourse { element, controls } => texts.get(
@@ -354,6 +359,15 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
             "note-mask-leaves-no-window",
             Some(&args!("course" => printable(course), "mask" => printable(mask))),
         ),
+        SheetNote::PartMaskUncovers { course, controls } => texts.get(
+            "note-part-mask-uncovers",
+            Some(&args!(
+                "course" => printable(course),
+                "argument" => shell_argument(course),
+                "controls" => printable(&controls.join(", ")),
+                "count" => controls.len(),
+            )),
+        ),
         SheetNote::MaskCheckLimited { course } => texts.get(
             "note-mask-check-limited",
             Some(&args!("course" => printable(course))),
@@ -401,7 +415,8 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
     }
 }
 
-/// The message for a note about the parts of a course.
+/// The message for a note about the parts of a course. No wildcard arm: a new note does not compile until it has a
+/// text.
 pub(crate) fn part_note_line(texts: &Texts, note: &PartNote) -> String {
     match note {
         PartNote::TooMany { course, parts } => texts.get(
@@ -415,6 +430,7 @@ pub(crate) fn part_note_line(texts: &Texts, note: &PartNote) -> String {
         ),
         PartNote::Parts {
             course,
+            settings,
             parts,
             files,
         } => texts.get(
@@ -423,6 +439,7 @@ pub(crate) fn part_note_line(texts: &Texts, note: &PartNote) -> String {
                 "course" => printable(course),
                 "count" => *parts,
                 "files" => printable(&files.join(", ")),
+                "row" => printable(settings),
             )),
         ),
         PartNote::FlipPageDiffers {
@@ -437,8 +454,23 @@ pub(crate) fn part_note_line(texts: &Texts, note: &PartNote) -> String {
             "note-part-flip-third-side",
             Some(&args!("course" => printable(course), "n" => *part)),
         ),
-        // The library does not give it yet, so it has no text.
-        PartNote::StaleRow { .. } => format!("{note:?}"),
+        PartNote::StaleRow {
+            table,
+            course,
+            part,
+            last,
+            control,
+        } => texts.get(
+            "note-stale-part-row",
+            Some(&args!(
+                "table" => table.to_string(),
+                "course" => printable(course),
+                "n" => *part,
+                "last" => last.unwrap_or(0),
+                "row" => if control.is_some() { "control" } else { "plain" },
+                "control" => printable(control.as_deref().unwrap_or_default()),
+            )),
+        ),
     }
 }
 
@@ -791,6 +823,10 @@ pub(crate) fn stale_line(texts: &Texts, stale: &Stale) -> String {
                 CorrectionScope::Course(c) => {
                     texts.get("stale-scope-course", Some(&args!("name" => printable(c))))
                 }
+                CorrectionScope::Part { course, part } => texts.get(
+                    "stale-scope-part",
+                    Some(&args!("name" => printable(course), "n" => *part)),
+                ),
             };
             texts.get(
                 "note-stale-correction",

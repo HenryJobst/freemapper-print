@@ -27,7 +27,7 @@ use crate::mask::{Mask, MaskPolygon};
 use crate::omap::MapCoord;
 use crate::omap::MapDocument;
 use crate::overprint::applies;
-use crate::parts::{PartNote, SplitCourse, split_courses};
+use crate::parts::{PartNote, PrintedParts, SplitCourse, split_courses};
 use crate::project::{
     CourseAppearance, LayoutSpec, LoadedProject, NumberCorrection, Project, RowKey, white_out_id,
 };
@@ -124,6 +124,11 @@ const MAX_SPECIAL_IMAGE_PIXELS: u64 = 50_000_000;
 pub enum CorrectionScope {
     Layout(String),
     Course(String),
+    /// Part `part` of `course`.
+    Part {
+        course: String,
+        part: u32,
+    },
 }
 
 impl std::fmt::Display for CorrectionScope {
@@ -131,6 +136,7 @@ impl std::fmt::Display for CorrectionScope {
         match self {
             Self::Layout(l) => write!(f, "layout {l}"),
             Self::Course(c) => write!(f, "course {c}"),
+            Self::Part { course, part } => write!(f, "part {part} of course {course}"),
         }
     }
 }
@@ -435,22 +441,13 @@ pub fn fit_course_file(
     let mut event = fitted.event;
     let refused: Vec<String> = read.refused.iter().map(|r| r.name.clone()).collect();
     variation_notes.extend(not_visited(&project.project, &event, &variations));
-    let mut white_outs = white_outs_of(&event);
-    let mut stale = stale_entries(
-        &project.project,
-        &event,
-        &white_outs,
-        &variations,
-        &refused,
-        &variation_rows,
-    );
     let rows: Vec<RowKey<'_>> = event
         .courses
         .iter()
         .map(|c| row_key_in(&variations, c))
         .collect();
-    stale.extend(crate::numbers::changed_bases(project, &event, &rows));
-    // The parts come last: everything above looks at whole courses.
+    let changed_bases = crate::numbers::changed_bases(project, &event, &rows);
+    // Everything above looks at whole courses.
     let (split, part_notes) = split_courses(
         &project.project,
         &mut event,
@@ -462,10 +459,17 @@ pub fn fit_course_file(
         file: file.clone(),
         source,
     })?;
-    if !split.is_empty() {
-        // The filters of the special objects name the parts now.
-        white_outs = white_outs_of(&event);
-    }
+    // The filters of the special objects name the parts now.
+    let white_outs = white_outs_of(&event);
+    let (mut stale, stale_part_rows) = stale_entries(
+        &project.project,
+        &event,
+        &white_outs,
+        &variations,
+        &refused,
+        &variation_rows,
+    );
+    stale.extend(changed_bases);
     let mask_notes = mask_notes(&project.project, &event, &white_outs, &variations);
     let mut notes = event.notes.clone();
     let looks = SpecialLook::new(&event, styles);
@@ -492,6 +496,7 @@ pub fn fit_course_file(
     };
     let of_parts = crate::export::part_notes(&project.project, &loaded);
     loaded.part_notes.extend(of_parts);
+    loaded.part_notes.extend(stale_part_rows);
     Ok(loaded)
 }
 
@@ -710,6 +715,10 @@ fn variation_rows(project: &Project, file: &CourseFile) -> HashMap<String, Strin
 /// of it prints or not; a correction scoped to it is stale only when no variation visits its control. A row that
 /// names a variation (`variation_rows`, from [`variation_rows`]) is [`Stale::VariationRow`] and nothing else, and
 /// `variations` on the assignment of a course without forks or loops is [`Stale::VariationsOnPlainCourse`].
+///
+/// Second come the rows for a part that does not print ([`PartNote::StaleRow`]), one note per row and no other. A
+/// correction for a part that prints is stale when that part does not visit its control. `event` holds the parts in the
+/// place of their courses; every other row is compared with the whole course.
 fn stale_entries(
     project: &Project,
     event: &FittedEvent,
@@ -717,13 +726,10 @@ fn stale_entries(
     variations: &[CourseVariations],
     refused: &[String],
     variation_rows: &HashMap<String, String>,
-) -> Vec<Stale> {
-    let by_name: HashMap<&str, &Course<MapCoord>> = event
-        .courses
-        .iter()
-        .rev()
-        .map(|c| (c.name.as_str(), c))
-        .collect();
+) -> (Vec<Stale>, Vec<PartNote>) {
+    let by_name = first_by_name(&event.courses);
+    let parts = PrintedParts::new(project, event, variations);
+    let mut part_rows = Vec::new();
     let variation_by_name: HashMap<&str, &CourseVariations> = variations
         .iter()
         .rev()
@@ -755,6 +761,8 @@ fn stale_entries(
             stale.extend(first.then(|| Stale::Assignment {
                 course: a.course.clone(),
             }));
+        } else if let Some(row) = parts.stale_row(RowTable::Assignment, a.key(), None) {
+            part_rows.push(row);
         } else if !a.variations.is_empty()
             && variation(&a.course).is_none()
             && !refused.contains(a.course.as_str())
@@ -767,6 +775,9 @@ fn stale_entries(
     // The loader refused every other unknown id; a `whiteout-<n>` waits for the course file.
     for a in &project.assignments {
         if let Some(m) = &a.mask
+            && parts
+                .stale_row(RowTable::Assignment, a.key(), None)
+                .is_none()
             && !project.masks.iter().any(|own| &own.id == m)
             && !white_outs.iter().any(|w| &w.mask.id == m)
             && seen.insert((RowTable::Assignment, &a.course, m))
@@ -778,6 +789,20 @@ fn stale_entries(
         }
     }
     for n in &project.numbers {
+        if let Some(key) = n.key().filter(|key| parts.judges(*key)) {
+            if let Some(row) = parts.stale_row(RowTable::Correction, key, Some(&n.control)) {
+                part_rows.push(row);
+            } else if !parts.visits(key, &n.control) {
+                stale.push(Stale::Correction {
+                    control: n.control.clone(),
+                    scope: CorrectionScope::Part {
+                        course: key.course.to_string(),
+                        part: key.part.unwrap_or_default(),
+                    },
+                });
+            }
+            continue;
+        }
         if let Some(course) = &n.course
             && !seen.insert((RowTable::Correction, course, &n.control))
         {
@@ -795,7 +820,7 @@ fn stale_entries(
             (_, Some(course)) => {
                 by_name
                     .get(course.as_str())
-                    .is_some_and(|c| stops(c, &n.control))
+                    .is_some_and(|sheets| sheets.iter().any(|c| stops(c, &n.control)))
                     || variation(course).is_some_and(|v| visits(v, &n.control))
                     || refused.contains(course.as_str())
             }
@@ -812,12 +837,31 @@ fn stale_entries(
         }
     }
     for d in &project.description_placements {
+        if let Some(row) = parts.stale_row(RowTable::DescriptionPlacement, d.key(), None) {
+            part_rows.push(row);
+            continue;
+        }
         if !seen.insert((RowTable::DescriptionPlacement, &d.course, "")) {
             continue;
         }
         stale.extend(variation_row(RowTable::DescriptionPlacement, &d.course));
     }
-    stale
+    (stale, part_rows)
+}
+
+/// The courses by the name they have in the course file or as a printed variation: the course itself, or its parts in
+/// running order. Of several courses with one name the first.
+fn first_by_name(courses: &[Course<MapCoord>]) -> HashMap<&str, &[Course<MapCoord>]> {
+    let mut by_name = HashMap::new();
+    let same_course = |_: &Course<MapCoord>, next: &Course<MapCoord>| {
+        next.part.as_ref().is_some_and(|p| p.number > 1)
+    };
+    for sheets in courses.chunk_by(same_course) {
+        let first = &sheets[0];
+        let name = first.part.as_ref().map_or(&first.name, |p| &p.course);
+        by_name.entry(name.as_str()).or_insert(sheets);
+    }
+    by_name
 }
 
 fn scope_of(n: &NumberCorrection) -> CorrectionScope {

@@ -393,9 +393,11 @@ fn warn_keeps_the_box_and_warns() {
         .notes
         .iter()
         .find_map(|n| match n {
-            SheetNote::DescriptionCoversNumber { course, controls } if course == "Kurz" => {
-                Some(controls.clone())
-            }
+            SheetNote::DescriptionCoversNumber {
+                course,
+                controls,
+                back_taken: false,
+            } if course == "Kurz" => Some(controls.clone()),
             _ => None,
         })
         .unwrap_or_else(|| panic!("{:?}", report.notes));

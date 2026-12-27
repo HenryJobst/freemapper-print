@@ -3887,3 +3887,130 @@ fn check_warns_about_rows_of_a_variation() {
     assert_eq!(find("stale_variations")["course"], "Kurz");
     assert_eq!(doc["variations"][0]["count_saturated"], false);
 }
+
+/// A project from `init` with the course `Wende` alone, whose two parts a map flip joins: `check` finds no fault.
+fn flip_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(LUEBECK, dir.path().join("luebeck.omap")).unwrap();
+    let fixture = Path::new(VARIATION_FIXTURES).join("luebeck-parts.ppen");
+    let mut text = std::fs::read_to_string(fixture).unwrap();
+    let mut cut = |from: &str, end: &str| {
+        let start = text.find(from).unwrap();
+        let len = text[start..].find(end).unwrap() + end.len();
+        text.replace_range(start..start + len, "");
+    };
+    for id in [1, 3, 4, 5, 6] {
+        cut(&format!("<course id=\"{id}\""), "</course>");
+    }
+    for _ in 0..3 {
+        cut("<special-object", "</special-object>");
+    }
+    std::fs::write(dir.path().join("courses.ppen"), text).unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let event = path("event");
+    let (map, courses) = (path("luebeck.omap"), path("courses.ppen"));
+    let o = run(
+        "en",
+        &["init", &event, "--map", &map, "--courses", &courses],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    dir
+}
+
+/// Exit code and messages of `check` in both languages: English, German.
+fn checked(event: &Path) -> [(Option<i32>, String); 2] {
+    ["en", "de"].map(|lang| {
+        let o = run(lang, &["check", event.to_str().unwrap()]);
+        (o.status.code(), stderr(&o))
+    })
+}
+
+#[test]
+fn check_passes_with_the_info_about_parts_and_fails_on_a_warning() {
+    let dir = flip_project();
+    let event = dir.path().join("event");
+    let file = event.join(FILE_NAME);
+    let clean = std::fs::read_to_string(&file).unwrap();
+    let [(en, en_text), (de, de_text)] = checked(&event);
+    assert_eq!((en, de), (Some(0), Some(0)), "{en_text}{de_text}");
+    let info = "Info: course \"Wende\" has map exchanges or map flips and prints in 2 parts. Files: Wende.pdf. For one \
+                sheet with the whole course, set split = false in the [[assignments]] row of course \"Wende\".";
+    assert!(en_text.contains(info), "{en_text}");
+    let info = "Zur Information: Die Bahn „Wende“ hat Kartenwechsel oder Kartenwenden und wird in 2 Teilen gedruckt. \
+                Dateien: Wende.pdf. Für ein einziges Blatt mit der ganzen Bahn setzen Sie split = false in der Zeile \
+                [[assignments]] der Bahn „Wende“.";
+    assert!(de_text.contains(info), "{de_text}");
+
+    // A row for a part that the course does not have.
+    let row = "\n[[assignments]]\ncourse = \"Wende\"\npart = 3\nlayout = \"a3-4000\"\n";
+    std::fs::write(&file, format!("{clean}{row}")).unwrap();
+    let [(en, en_text), (de, de_text)] = checked(&event);
+    assert_eq!((en, de), (Some(1), Some(1)), "{en_text}{de_text}");
+    let stale = "row for part 3 of course \"Wende\", but the course has only 2 parts.";
+    assert!(en_text.contains(stale), "{en_text}");
+    let stale = "für Teil 3 der Bahn „Wende“, die Bahn hat aber nur 2 Teile.";
+    assert!(de_text.contains(stale), "{de_text}");
+}
+
+#[test]
+fn a_window_mask_of_the_whole_course_warns_on_its_parts() {
+    let dir = flip_project();
+    let event = dir.path().join("event");
+    let args = |course: &str, more: &[&str]| {
+        let mut args = vec!["masks", "window", "--course", course];
+        args.extend_from_slice(more);
+        args.push(event.to_str().unwrap());
+        args.into_iter().map(String::from).collect::<Vec<_>>()
+    };
+    // Windows for the whole course, made while it prints on one sheet.
+    let file = event.join(FILE_NAME);
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{}\nsplit = false\n", text.trim_end())).unwrap();
+    let o = run_owned("en", &args("Wende", &["--assign", "--radius", "8"]));
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let [(en, text), _] = checked(&event);
+    assert_eq!(en, Some(0), "{text}");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("split = false\n", "")).unwrap();
+
+    let [(en, en_text), (de, de_text)] = checked(&event);
+    assert_eq!((en, de), (Some(1), Some(1)), "{en_text}{de_text}");
+    for (part, there, dort) in [
+        (
+            1,
+            "at controls 33, FIN1, which",
+            "an den Posten 33, FIN1 sichtbar",
+        ),
+        (
+            2,
+            "at controls STA1, 31, which",
+            "an den Posten STA1, 31 sichtbar",
+        ),
+    ] {
+        let command = format!("masks window --course \"Wende-{part}\" --assign");
+        let line = |text: &str, start: String| {
+            let mut lines = text.lines().filter(|l| l.starts_with(&start));
+            lines
+                .next()
+                .unwrap_or_else(|| panic!("{start}: {text}"))
+                .to_string()
+        };
+        let en = line(
+            &en_text,
+            format!("Note: on the sheet of part \"Wende-{part}\""),
+        );
+        assert!(en.contains(there) && en.contains(&command), "{en}");
+        let de = line(
+            &de_text,
+            format!("Hinweis: Auf dem Blatt des Teils „Wende-{part}“"),
+        );
+        assert!(de.contains(dort) && de.contains(&command), "{de}");
+    }
+    let o = run("en", &["check", event.to_str().unwrap(), "--json"]);
+    let doc = json_of(&o);
+    let text = doc.to_string();
+    assert_eq!(text.matches("\"part_mask_uncovers\"").count(), 2, "{text}");
+    // The command takes the name the note gives.
+    let o = run_owned("en", &args("Wende-1", &[]));
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+}
