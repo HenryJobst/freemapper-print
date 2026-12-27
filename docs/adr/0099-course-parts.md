@@ -109,6 +109,14 @@ The first was chosen. Core ADR 0067 describes the cut; this ADR describes what p
 - **Corridor for another course.** The request names the sheet the line was drawn on apart from the course that gets
   the corridor, because the points belong to the first. The width follows the print scale of the second.
 
+### Order of the work
+- **Core first.** The glossary rows of core came in the branch that brought its code. Work in print began on a local
+  `[patch]` before core v0.56.0 was tagged, so the commits before the pin do not build on their own.
+- **Reader split up.** Two functions of core's Purple Pen reader were split to stay under the complexity limit, which was
+  left as it is. The behaviour did not change.
+- **Notes in steps.** The note types and their texts came with the code that first emits them, spread over three series
+  of commits, because every note needs a text before the crate compiles.
+
 ## Consequences
 - Existing projects whose courses have exchanges or flips now print in parts. A PDF `X.pdf` from an earlier export stays
   beside the new `X-1.pdf` and `X-2.pdf` and still shows the whole course. A course with a single flip keeps `X.pdf`, and
