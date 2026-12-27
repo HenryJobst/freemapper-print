@@ -396,14 +396,22 @@ gate_mutants() {
   fi
 
   # Exit code 2 is a missed mutant, 3 a timeout: a mutant that makes a loop
-  # endless was stopped by the clock, which is how a test catches it.
-  local status=0
+  # endless was stopped by the clock, which is how a test catches it. With both,
+  # cargo-mutants returns 3, so only an empty `missed.txt` proves that none was missed.
+  local status=0 missed=mutants.out/missed.txt
   # Bash 3.2 of macOS takes an empty array for an unset variable, hence the `+`.
   cargo mutants --in-diff "$mutants_diff" ${shard[@]+"${shard[@]}"} --jobs 2 --timeout-multiplier 5 --no-shuffle ||
     status=$?
   case "$status" in
   0) ;;
-  3) echo "check.sh: some mutants ran into the timeout; they count as caught" >&2 ;;
+  3)
+    echo "check.sh: some mutants ran into the timeout; they count as caught" >&2
+    if [ ! -r "$missed" ]; then
+      report "cannot read $missed, so nothing shows whether other mutants survived"
+    elif [ -s "$missed" ]; then
+      report "a mutant of the changed lines survived; see $missed"
+    fi
+    ;;
   *) report "a mutant of the changed lines survived or the baseline failed; see mutants.out/" ;;
   esac
 }

@@ -21,7 +21,9 @@ dropped by that number.
   The tests here read only fixtures under the tree and pass. A mutant that survives is fixed
   with a test, not with an exclusion; `mutants.out/missed.txt` names it. A mutant that ends in
   the timeout (exit code 3, for example an endless loop) counts as caught, as in the other three
-  repositories; exit codes 2 (missed) and 4 (baseline failed) fail the gate.
+  repositories; exit codes 2 (missed) and 4 (baseline failed) fail the gate. cargo-mutants returns 3 also when
+  mutants were missed besides the timeout, so on 3 the gate reads `mutants.out/missed.txt` and fails when it holds a
+  mutant or cannot be read.
   *Amended 2026-12-27:* CI splits the run, because its time grows with the diff. The branch of ADR 0099 has 863 mutants
   at about 65 s each with two jobs, some 15 hours, and the job was cancelled at 90 min with only a part tested. A job
   `mutants-plan` counts the mutants of the same diff (`scripts/check.sh mutants-plan`) and hands `mutants` a matrix: one
