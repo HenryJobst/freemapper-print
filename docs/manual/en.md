@@ -1283,8 +1283,8 @@ To take a proposal:
 freemapper-print numbers accept citysprint --course A --control 49 --sheet
 ```
 
-`--sheet` makes the correction for this course's sheet (level 4), or for the sheet of a part when `--course` names one
-(level 5). `--layout-wide` makes it for every course that
+`--sheet` makes the correction for this course (level 4), or for a part when `--course` names one (level 5). Other
+variations of the course and other courses of the same name share it. `--layout-wide` makes it for every course that
 prints on the course's layout (level 3). Exactly one of the two is needed. Without `--direction` and `--gap`, the
 command takes the proposal from `check`. With both, it writes your values. If `check` has no proposal because the
 number has no conflict, the command stops and asks for the two values.
@@ -1292,7 +1292,7 @@ number has no conflict, the command stops and asks for the two values.
 The proposal was found on the sheet of the course you name. With `--layout-wide` and no values of your own, the
 command draws every other course on that layout that prints the number with the correction added, and writes it
 only when none of them gets a conflict there. Otherwise it names those courses and stops with exit code 2. Use
-`--sheet` for the one course, or give `--direction` and `--gap` for all of them.
+`--sheet` to correct the course you named instead of the whole layout, or give `--direction` and `--gap` for all of them.
 
 `numbers accept` appends a `[[numbers]]` table to the end of the project file as text. Everything before it stays
 as it is, comments included. The new lines end like the file's (CRLF or LF), a project file that is a link is
@@ -2005,7 +2005,7 @@ Errors of `export`, `numbers accept`, `masks window` and `descriptions` about na
 - "the project file has a correction for control … for … already. Edit the file to change it …": edit the entry.
 - "the proposal for control … comes from the sheet of course … and is not free for every course on layout …":
   `--layout-wide` would move a conflict to the courses it names. Use `--sheet`, or give `--direction` and
-  `--gap`.
+  `--gap`. Other variations of the course and other courses of the same name share a correction made with `--sheet`.
 - "--direction needs a finite number, and --gap must be above 0 and at most … mm".
 - "the project … does not load with the new correction, so it was left as it was": the program restored the file.
   Report this, as it should not happen.

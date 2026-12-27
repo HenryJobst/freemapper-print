@@ -1936,9 +1936,15 @@ fn numbers_accept_layout_wide_needs_a_proposal_free_for_every_course() {
         assert_eq!(o.status.code(), Some(2), "{err}");
         assert!(err.contains("Eng2") && err.contains("--sheet"), "{err}");
         assert!(err.contains("--direction"), "{err}");
+        // The row that --sheet writes also counts for other variations and for courses of the same name.
+        let (alone, others) = match lang {
+            "de" => ("allein", "andere Bahnen gleichen Namens"),
+            _ => ("alone", "other courses of the same name"),
+        };
+        assert!(!err.contains(alone) && err.contains(others), "{err}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
     }
-    // For the sheet alone it is taken.
+    // For the course it is taken.
     let o = accept("en", "--sheet");
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     // With values of its own, layout-wide is the user's call.

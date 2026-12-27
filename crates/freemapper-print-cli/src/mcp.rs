@@ -152,7 +152,7 @@ struct CorridorIn {
 #[derive(Deserialize, rmcp::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum ScopeIn {
-    /// The sheet of the course alone.
+    /// The course or part, with its other variations and other courses of the same name.
     Sheet,
     /// Every course on the course's layout.
     LayoutWide,
@@ -169,7 +169,8 @@ struct AcceptIn {
     course: String,
     /// The control code.
     control: String,
-    /// sheet: the sheet of this course or part; layout_wide: every course on its layout.
+    /// sheet: this course or part, with its other variations and other courses of the same name; layout_wide: every
+    /// course on its layout.
     scope: ScopeIn,
     /// Direction of the number in degrees (0 is east, counter-clockwise). Goes with gap.
     direction: Option<f64>,
@@ -1440,8 +1441,9 @@ impl PrintServer {
     #[tool(
         description = "Fix where the number of a control is printed, as numbers accept does. Without \
                        direction and gap it takes the free position that check_project proposes for \
-                       the number. scope sheet changes the sheet of the course or part, layout_wide every course \
-                       on its layout. Returns the correction written and the message of the command."
+                       the number. scope sheet changes the course or part, with its other variations and \
+                       other courses of the same name, layout_wide every course on its layout. Returns \
+                       the correction written and the message of the command."
     )]
     async fn numbers_accept(
         &self,

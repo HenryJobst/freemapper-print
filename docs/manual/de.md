@@ -1336,8 +1336,8 @@ So übernehmen Sie einen Vorschlag:
 freemapper-print numbers accept stadtsprint --course A --control 49 --sheet
 ```
 
-`--sheet` macht die Korrektur für das Blatt dieser Bahn (Ebene 4), oder für das Blatt eines Teils, wenn `--course` einen
-nennt (Ebene 5). `--layout-wide` macht sie für jede Bahn, die auf
+`--sheet` macht die Korrektur für diese Bahn (Ebene 4), oder für einen Teil, wenn `--course` einen nennt (Ebene 5).
+Andere Varianten der Bahn und andere Bahnen gleichen Namens teilen sie. `--layout-wide` macht sie für jede Bahn, die auf
 dem Layout der Bahn gedruckt wird (Ebene 3). Eines von beiden ist nötig. Ohne `--direction` und `--gap` nimmt der
 Befehl den Vorschlag von `check`. Mit beiden schreibt er Ihre Werte. Hat `check` keinen Vorschlag, weil die Nummer
 keinen Konflikt hat, hält der Befehl an und verlangt die beiden Werte.
@@ -1345,7 +1345,7 @@ keinen Konflikt hat, hält der Befehl an und verlangt die beiden Werte.
 Der Vorschlag stammt vom Blatt der Bahn, die Sie nennen. Mit `--layout-wide` und ohne eigene Werte zeichnet der
 Befehl jede andere Bahn dieses Layouts, die die Nummer druckt, mit der neuen Korrektur, und schreibt nur, wenn
 keine davon dort einen Konflikt bekommt. Sonst nennt er diese Bahnen und hält mit Exit-Code 2 an. Nehmen Sie dann
-`--sheet` für die eine Bahn, oder geben Sie `--direction` und `--gap` für alle an.
+`--sheet`, um statt des ganzen Layouts die genannte Bahn zu korrigieren, oder geben Sie `--direction` und `--gap` für alle an.
 
 `numbers accept` hängt eine Tabelle `[[numbers]]` als Text ans Ende der Projektdatei. Alles davor bleibt, wie es
 ist, auch die Kommentare. Die neuen Zeilen enden wie die der Datei (CRLF oder LF), eine Projektdatei, die ein Link ist,
@@ -2087,7 +2087,8 @@ Fehler von `export`, `numbers accept`, `masks window` und `descriptions` zu Name
   Eintrag.
 - „der Vorschlag für Posten … stammt vom Blatt der Bahn … und ist auf dem Layout … nicht für jede Bahn frei …“:
   `--layout-wide` würde einen Konflikt auf die genannten Bahnen bringen. Nehmen Sie `--sheet`, oder geben Sie
-  `--direction` und `--gap` an.
+  `--direction` und `--gap` an. Eine Korrektur mit `--sheet` teilen andere Varianten der Bahn und andere Bahnen
+  gleichen Namens.
 - „--direction braucht eine endliche Zahl, und --gap muss größer als 0 und höchstens … mm sein“.
 - „das Projekt … lässt sich mit der neuen Korrektur nicht laden, deshalb blieb es unverändert“: Das Programm hat die
   Datei wiederhergestellt. Melden Sie das, denn es sollte nicht vorkommen.
