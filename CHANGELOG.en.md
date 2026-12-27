@@ -28,6 +28,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 - Editor: a corridor drawn on the sheet of one course and assigned to another landed in the wrong place (#35, ADR 0099).
 - Editor: a form left open while you chose another sheet wrote to the previous sheet (#35, ADR 0099).
+- When two courses have the same name, `check` no longer reports a `[[numbers]]` row as having no effect when only the second course visits its control (#35).
 
 ## [0.22.1] - 2026-12-26
 
