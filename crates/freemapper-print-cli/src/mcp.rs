@@ -48,7 +48,7 @@ pub(crate) const MAX_ENTRIES: usize = 200;
 const WEBSITE: &str = "https://github.com/HenryJobst/freemapper-print";
 
 const INSTRUCTIONS: &str = "freemapper-print prints orienteering maps from OpenOrienteering Mapper \
-files (.omap) and OCAD files (.ocd, OCAD 12 or later) as PDFs at an exact scale, one sheet per course or per layout. A project is a folder with a \
+files (.omap) and OCAD files (.ocd, OCAD 12 or later) as PDFs at an exact scale, one sheet per course, per part of a course with map exchanges, or per layout. A project is a folder with a \
 freemapper-print.toml that names the map, the optional course file (Purple Pen or IOF XML) and the \
 layouts. Start with project_info to see what a project holds, then check_project to see the notes \
 of every sheet, and list_descriptions where each course's control description went. init_project \
@@ -2462,6 +2462,13 @@ mod tests {
         assert_eq!(info["serverInfo"]["websiteUrl"], WEBSITE, "{info}");
         assert!(
             info["instructions"].as_str().unwrap().contains(WEBSITE),
+            "{info}"
+        );
+        assert!(
+            info["instructions"]
+                .as_str()
+                .unwrap()
+                .contains("per part of a course with map exchanges"),
             "{info}"
         );
     }
