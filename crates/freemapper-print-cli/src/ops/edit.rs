@@ -302,11 +302,11 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
     if !file.variations.courses.iter().any(|c| c.name == course) {
         let refused = file.variations.refused.iter().any(|r| r.name == course);
         if refused || file.raw.courses.iter().any(|c| c.name == course) {
-            return Err(OpError::SetVariations(if refused {
+            return Err(OpError::SetVariations(Box::new(if refused {
                 SelectionError::VariantOnRefusedCourse { course }
             } else {
                 SelectionError::VariantOnPlainCourse { course }
-            }));
+            })));
         }
         if let Some(whole) = course_of_part(&loaded, &course) {
             return Err(OpError::VariationsOfPart {
@@ -329,7 +329,7 @@ pub fn set_variations(args: &VariationsArgs) -> Result<AssignResult, OpError> {
         Vec::new()
     } else {
         resolve_selection(&file, std::slice::from_ref(&course), &args.codes)
-            .map_err(OpError::SetVariations)?
+            .map_err(|e| OpError::SetVariations(Box::new(e)))?
             .request
             .replace
             .into_iter()
@@ -394,7 +394,7 @@ pub(super) fn edit_error(path: &std::path::Path, source: ProjectError) -> OpErro
         },
         source => OpError::EditProject {
             path: path.to_path_buf(),
-            source,
+            source: Box::new(source),
         },
     }
 }
@@ -504,7 +504,7 @@ mod tests {
         assert!(loaded.project.assignments[0].variations.is_empty());
         assert_eq!(loaded.project.assignments[0].mask.as_deref(), Some("w"));
         let refused = |course: &str, codes: &[&str]| match set(course, codes) {
-            Err(OpError::SetVariations(e)) => e,
+            Err(OpError::SetVariations(e)) => *e,
             other => panic!("{other:?}"),
         };
         assert!(matches!(

@@ -4084,13 +4084,13 @@ mod tests {
             assert!(!many.contains("--variant"), "{many}");
             let too_many = op_message(
                 &texts,
-                ops::OpError::Selection(
+                ops::OpError::Selection(Box::new(
                     freemapper_print::variations::SelectionError::TooManyVariants {
                         course: "Acht".into(),
                         given: 501,
                         max: 500,
                     },
-                ),
+                )),
             );
             assert!(
                 too_many.contains("variants") && too_many.contains("501"),

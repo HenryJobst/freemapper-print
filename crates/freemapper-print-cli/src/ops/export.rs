@@ -120,9 +120,9 @@ pub fn export(
 ) -> Result<ExportResult, OpError> {
     // Variants belong to the one course they choose for; without it they would go unused.
     if !args.variants.is_empty() && args.courses.is_empty() {
-        return Err(OpError::Selection(
+        return Err(OpError::Selection(Box::new(
             freemapper_print::variations::SelectionError::VariantNeedsOneCourse,
-        ));
+        )));
     }
     let mut loaded = load_project(&args.project)?;
     let view_dir = apply_views(&mut loaded, &args.views)?;
@@ -652,12 +652,12 @@ mod tests {
         // `--variant` replaces the project's choice, so the wrong code no longer counts.
         let err = export_err(dir.path(), &["Gabel"], &["Z"]);
         assert!(
-            matches!(&err, OpError::Selection(SelectionError::UnknownVariant { code, .. }) if code == "Z"),
+            matches!(&err, OpError::Selection(e) if matches!(&**e, SelectionError::UnknownVariant { code, .. } if code == "Z")),
             "{err:?}"
         );
         let err = export_err(dir.path(), &["Kurz"], &["A"]);
         assert!(
-            matches!(&err, OpError::Selection(SelectionError::VariantOnPlainCourse { course }) if course == "Kurz"),
+            matches!(&err, OpError::Selection(e) if matches!(&**e, SelectionError::VariantOnPlainCourse { course } if course == "Kurz")),
             "{err:?}"
         );
     }

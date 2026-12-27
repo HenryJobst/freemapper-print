@@ -49,6 +49,17 @@ pub enum Scope {
     },
 }
 
+/// The proposal from the sheet of `course` has a conflict on the sheets of `courses` on the same layout (ruling R39).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutConflict {
+    pub control: String,
+    pub layout: String,
+    pub courses: Vec<String>,
+    pub course: String,
+    pub direction: f64,
+    pub gap_mm: f64,
+}
+
 /// The correction `numbers accept` wrote.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AcceptResult {
@@ -179,20 +190,20 @@ pub fn accept(args: &AcceptArgs) -> Result<AcceptResult, OpError> {
     if args.scope == AcceptScope::Layout && args.position.is_none() {
         let blocked = layout_conflicts(&loaded, &map, &courses, &layout.id, &correction)?;
         if !blocked.is_empty() {
-            return Err(OpError::NumbersLayoutConflict {
+            return Err(OpError::NumbersLayoutConflict(Box::new(LayoutConflict {
                 control: args.control.clone(),
                 layout: layout.id.clone(),
                 courses: blocked,
                 course: course.name.clone(),
                 direction,
                 gap_mm: gap,
-            });
+            })));
         }
     }
     project::append_correction(&loaded.path, &correction).map_err(|source| {
         OpError::AppendCorrection {
             path: loaded.path.clone(),
-            source,
+            source: Box::new(source),
         }
     })?;
     Ok(AcceptResult {

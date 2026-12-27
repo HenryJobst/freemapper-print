@@ -75,6 +75,8 @@ pub enum PreviewError {
     Svg(SvgError),
 }
 
+const _: () = assert!(size_of::<PreviewError>() <= crate::ops::error::MAX_ERROR_BYTES);
+
 impl From<OpError> for PreviewError {
     fn from(e: OpError) -> Self {
         PreviewError::Op(e)

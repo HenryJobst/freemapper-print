@@ -33,6 +33,8 @@ pub(super) enum EditError {
     SheetChanged,
 }
 
+const _: () = assert!(size_of::<EditError>() <= ops::error::MAX_ERROR_BYTES);
+
 impl From<OpError> for EditError {
     fn from(error: OpError) -> Self {
         EditError::Op(error)

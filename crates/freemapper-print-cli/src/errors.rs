@@ -181,7 +181,7 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("count" => written.len())),
         )),
         E::MasksNeedCourseFile => UsageError(texts.plain("error-masks-no-course-file")).into(),
-        E::Build { error, course } => build_error(texts, error, &course),
+        E::Build { error, course } => build_error(texts, *error, &course),
         E::RadiusFor { text } => UsageError(texts.get(
             "error-masks-radius-for",
             Some(&args!("text" => printable(&text))),
@@ -281,22 +281,15 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
             Some(&args!("control" => printable(&control), "course" => printable(&course))),
         ))
         .into(),
-        E::NumbersLayoutConflict {
-            control,
-            layout,
-            courses,
-            course,
-            direction,
-            gap_mm,
-        } => UsageError(texts.get(
+        E::NumbersLayoutConflict(conflict) => UsageError(texts.get(
             "error-numbers-layout-conflict",
             Some(&args!(
-                "control" => printable(&control),
-                "layout" => printable(&layout),
-                "courses" => quoted_list(texts, &courses),
-                "course" => printable(&course),
-                "direction" => short_decimal(texts, direction, 1),
-                "gap" => short_decimal(texts, gap_mm, 2),
+                "control" => printable(&conflict.control),
+                "layout" => printable(&conflict.layout),
+                "courses" => quoted_list(texts, &conflict.courses),
+                "course" => printable(&conflict.course),
+                "direction" => short_decimal(texts, conflict.direction, 1),
+                "gap" => short_decimal(texts, conflict.gap_mm, 2),
             )),
         ))
         .into(),
@@ -418,17 +411,17 @@ pub(crate) fn op_error(texts: &Texts, err: ops::OpError) -> anyhow::Error {
                 )),
             ))
         }
-        E::EditProject { path, source } => anyhow::Error::new(source).context(texts.get(
+        E::EditProject { path, source } => anyhow::Error::new(*source).context(texts.get(
             "error-edit-project",
             Some(&args!("path" => path.display().to_string())),
         )),
         E::AppendCorrection { path, source } => {
             // A file that no longer loads has been put back as it was.
-            let lead_in = match source {
+            let lead_in = match *source {
                 project::ProjectError::Write { .. } => "error-write-file",
                 _ => "error-load-changed-project",
             };
-            anyhow::Error::new(source)
+            anyhow::Error::new(*source)
                 .context(texts.get(lead_in, Some(&args!("path" => path.display().to_string()))))
         }
     }

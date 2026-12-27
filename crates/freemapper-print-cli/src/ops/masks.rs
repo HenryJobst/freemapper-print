@@ -161,7 +161,7 @@ pub fn window(
     };
     let course = args.course.sheet(&courses)?;
     let build_error = |error| OpError::Build {
-        error,
+        error: Box::new(error),
         course: course.name.clone(),
     };
     let selection = match &args.controls {
@@ -270,7 +270,7 @@ pub fn corridor(
     let loaded = load_project(&args.project)?;
     let map = read_map(&loaded.map_path())?;
     let points = mask_build::parse_points(&args.points).map_err(|error| OpError::Build {
-        error,
+        error: Box::new(error),
         course: String::new(),
     })?;
     let map_scale = map.georef.scale_denominator;
@@ -307,7 +307,7 @@ pub fn corridor(
     let polygon =
         mask_build::corridor(&points, width, k, mask_build::map_extent(&map)).map_err(|error| {
             OpError::Build {
-                error,
+                error: Box::new(error),
                 course: key.as_ref().map_or_else(String::new, |k| k.course.clone()),
             }
         })?;
@@ -547,16 +547,15 @@ mod tests {
             &|_| String::new(),
         )
         .unwrap_err();
-        let OpError::Build {
-            error:
-                mask_build::BuildError::WindowsTooClose {
-                    first,
-                    second,
-                    max_gap_mm,
-                    ..
-                },
+        let OpError::Build { error, .. } = &err else {
+            panic!("{err:?}");
+        };
+        let mask_build::BuildError::WindowsTooClose {
+            first,
+            second,
+            max_gap_mm,
             ..
-        } = &err
+        } = &**error
         else {
             panic!("{err:?}");
         };

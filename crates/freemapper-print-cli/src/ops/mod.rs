@@ -75,7 +75,7 @@ pub fn load_project(arg: &Path) -> Result<LoadedProject, OpError> {
             path,
             file,
             field,
-            problem,
+            problem: Box::new(problem),
         },
         other => OpError::LoadProject {
             path,
@@ -114,7 +114,8 @@ pub fn read_courses_with(
     let Some(file) = read_course_file(loaded).map_err(courses_error)? else {
         return Ok(None);
     };
-    let selection = resolve_selection(&file, courses, variants).map_err(OpError::Selection)?;
+    let selection =
+        resolve_selection(&file, courses, variants).map_err(|e| OpError::Selection(Box::new(e)))?;
     let fitted = fit_course_file(loaded, map, file, &selection.request).map_err(courses_error)?;
     Ok(Some((fitted, selection)))
 }
