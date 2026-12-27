@@ -137,6 +137,8 @@ pub struct ExportedCourse<'a> {
     /// page 2. A course with a back page ([`SheetReport::back_page`]) has it on the next page, which the single file
     /// counts.
     pub page: usize,
+    /// The front and the back of the file when it holds both sides of a map flip; `None` for the single file.
+    pub sides: Option<(&'a Course<MapCoord>, &'a Course<MapCoord>)>,
     pub report: SheetReport,
 }
 
@@ -287,7 +289,7 @@ pub fn select_courses<'a>(
             None => {
                 return Err(SelectError::Unknown(UnknownCourse {
                     name: name.clone(),
-                    known: known_courses(courses),
+                    known: courses.known_names(),
                 }));
             }
             Some(Named::Variations(v)) if v.chosen.is_empty() => {
@@ -319,22 +321,6 @@ pub fn select_for_run<'a>(
         sheets.flatten().collect()
     };
     Ok(variants.iter().flat_map(of_course).collect())
-}
-
-/// The names a selection may use: the courses of the event in order, then each variation course not among them.
-fn known_courses(courses: &LoadedCourses) -> Vec<String> {
-    let mut known: Vec<String> = courses
-        .event
-        .courses
-        .iter()
-        .map(|c| c.name.clone())
-        .collect();
-    for v in &courses.variations {
-        if !known.contains(&v.course) {
-            known.push(v.course.clone());
-        }
-    }
-    known
 }
 
 /// The PDF files of an export per course. Parts that a map flip joins are front and back of one file.
@@ -840,12 +826,17 @@ pub fn export_courses<'a, R: Proceed>(
             error,
         })?;
         drop(pdf);
+        let sides = match file.sheets[..] {
+            [front, back] => Some((front, back)),
+            _ => None,
+        };
         for (i, (course, (layout, report))) in file.sheets.into_iter().zip(drawn).enumerate() {
             let done = ExportedCourse {
                 course,
                 layout,
                 path: path.clone(),
                 page: i + 1,
+                sides,
                 report,
             };
             if !on_course(done).go_on() {
@@ -889,6 +880,7 @@ pub fn export_courses_single_file<'a, R: Proceed>(
             layout,
             path: path.clone(),
             page: front_page,
+            sides: None,
             report,
         })
         .go_on();

@@ -370,6 +370,19 @@ impl LoadedCourses {
         found.or_else(part)
     }
 
+    /// The names a selection may use, each once: those of the event in order, each course that prints in parts in front
+    /// of its parts, then the courses with forks or loops.
+    pub fn known_names(&self) -> Vec<String> {
+        let printed = self.event.courses.iter().flat_map(|c| {
+            let uncut = c.part.as_ref().map(|p| &p.course);
+            uncut.into_iter().chain([&c.name])
+        });
+        let forked = self.variations.iter().map(|v| &v.course);
+        let mut seen = HashSet::new();
+        let names = printed.chain(forked).filter(|name| seen.insert(*name));
+        names.cloned().collect()
+    }
+
     /// The sheet `name` stands for: a whole course, a printed variation or a part. `None` for a name of several sheets
     /// (a course that prints in parts or has forks or loops), also when a part has that name too.
     pub fn course(&self, name: &str) -> Option<&Course<MapCoord>> {
