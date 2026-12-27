@@ -30,7 +30,7 @@ use freemapper_print::sheet::{
     LogoCache, PartMaskRemedy, SheetNote, SheetReport, course_event_notes, map_to_page_mm,
     render_course_sheet, sheet_layout,
 };
-use freemapper_print::variations::{SelectionError, resolve_selection};
+use freemapper_print::variations::{SelectionError, VariantRequest, resolve_selection};
 
 const GABEL: &str =
     "[[assignments]]\ncourse = \"Gabel\"\nlayout = \"a4\"\nvariations = [\"A\", \"B\"]\n";
@@ -1230,6 +1230,65 @@ fn only_a_row_with_split_false_takes_the_parts_from_a_variant() {
 }
 
 #[test]
+fn a_variant_selects_the_sheets_of_its_variation() {
+    let select = |body: &str, codes: &[&str]| -> Vec<String> {
+        let p = printed(body, "");
+        let file = read_course_file(&p.project).unwrap().unwrap();
+        let codes: Vec<String> = codes.iter().map(|c| c.to_string()).collect();
+        let selection = resolve_selection(&file, &["Gabel".into()], &codes).unwrap();
+        let courses = fit_course_file(&p.project, &p.map, file, &selection.request).unwrap();
+        let found = select_for_run(&courses, &selection).unwrap();
+        found.iter().map(|c| c.name.clone()).collect()
+    };
+    assert_eq!(select(&fixture(), &["A"]), ["Gabel A-1", "Gabel A-2"]);
+    assert_eq!(
+        select(&fixture(), &["B", "A"]),
+        ["Gabel B-1", "Gabel B-2", "Gabel A-1", "Gabel A-2"]
+    );
+    // A real course `Gabel A` takes the place of the variation, but it is none of the variants asked for.
+    let real = renamed("Wende", "Gabel A");
+    assert_eq!(select(&real, &["A", "B"]), ["Gabel B-1", "Gabel B-2"]);
+}
+
+#[test]
+fn variants_are_refused_for_a_part_or_a_variation() {
+    let ask = |body: &str, name: &str, code: &str| {
+        let p = printed(body, "");
+        let file = read_course_file(&p.project).unwrap().unwrap();
+        resolve_selection(&file, &[name.to_string()], &[code.to_string()])
+    };
+    let sheet = |name: &str, course: Option<&str>| {
+        Err(SelectionError::VariantOnSheet {
+            name: name.to_string(),
+            course: course.map(String::from),
+        })
+    };
+    assert_eq!(ask(&fixture(), "Wende-1", "A"), sheet("Wende-1", None));
+    for name in ["Gabel A", "Gabel A-2"] {
+        assert_eq!(ask(&fixture(), name, "A"), sheet(name, Some("Gabel")));
+    }
+    // The course has no such part, though Dreifach has a third one: the selection reports the name as unknown.
+    for name in ["Wende-3", "Wende-9", "Wende-x", "Gabel A-9", "Weg-1"] {
+        let left = ask(&fixture(), name, "A").unwrap();
+        assert_eq!(left.names, [name]);
+        assert_eq!(left.request, VariantRequest::default(), "{name}");
+    }
+    // `A-2` is part 2 of variation A only while the name `Gabel A-2` selects that part.
+    let part = ask(&fixture(), "Gabel", "A-2");
+    assert!(
+        matches!(&part, Err(SelectionError::PartAsVariant { name, .. }) if name == "Gabel A-2"),
+        "{part:?}"
+    );
+    for real in ["Gabel A-2", "Gabel A"] {
+        let err = ask(&renamed("Wende", real), "Gabel", "A-2");
+        assert!(
+            matches!(&err, Err(SelectionError::UnknownVariant { code, .. }) if code == "A-2"),
+            "{err:?}"
+        );
+    }
+}
+
+#[test]
 fn a_part_of_an_unchosen_variation_can_be_selected() {
     let select = |body: &str, rows: &str, name: &str| -> Result<Vec<String>, String> {
         let p = printed(body, rows);
@@ -1260,7 +1319,11 @@ fn a_part_of_an_unchosen_variation_can_be_selected() {
         );
         let err = select(&fixture(), rows, "Gabel Q-1").unwrap_err();
         assert!(err.contains('Q'), "{err}");
-        assert!(select(&fixture(), rows, "Gabel A-").is_err());
+        // A part has a number, so the rest of these names is a code as it stands.
+        for code in ["A-", "A-x"] {
+            let err = select(&fixture(), rows, &format!("Gabel {code}")).unwrap_err();
+            assert!(err.contains(&format!("no variant {code}")), "{err}");
+        }
     }
     // A real course of that name wins, and so does one that prints whole under the name of the variation.
     let real = renamed("Wechsel-2", "Gabel A-2");
@@ -1339,6 +1402,12 @@ fn each_of_two_courses_of_one_name_names_its_own_files() {
     };
     let both = select_courses(&p.courses, &["Wende".into()]).unwrap();
     assert_eq!(both.len(), 5);
+    // Which files a course in parts gets only informs.
+    let notes = course_event_notes(&p.courses);
+    let mut parts = notes
+        .iter()
+        .filter(|n| matches!(n, SheetNote::Part(PartNote::Parts { .. })));
+    assert!(parts.next().is_some_and(SheetNote::is_info));
     let whole = [vec!["Wende.pdf"], vec!["Wende-1.pdf", "Wende-2+3.pdf"]];
     let single = Path::new("out/all.pdf");
     // `Wende` has two parts, the course renamed three.
@@ -1369,6 +1438,28 @@ fn a_pair_on_auto_shares_one_orientation() {
     ] {
         pair_turns(&printed(&fixture(), &centred(one, two)), together);
     }
+}
+
+#[test]
+fn each_pair_of_a_run_has_its_own_orientation() {
+    // Water west of the map for Wende and north of it for Dreifach moves the centre of their sheets.
+    let water = |id: u32, course: u32, (x, y): (i32, i32)| {
+        format!(
+            "  <special-object id=\"{id}\" kind=\"water\">\n    <location x=\"{x}\" y=\"{y}\" />\n    \
+             <courses>\n      <course course=\"{course}\" />\n    </courses>\n  </special-object>\n"
+        )
+    };
+    let body = fixture_with(&(water(8, 2, (-450, 0)) + &water(9, 3, (0, 500))));
+    let p = printed(&body, "");
+    let out = tempfile::tempdir().unwrap();
+    let sizes = |names: &[&str], file: &str| {
+        p.export(names, out.path());
+        page_sizes(&std::fs::read(out.path().join(file)).unwrap())
+    };
+    let (portrait, landscape) = ((210, 297), (297, 210));
+    let both = ["Wende", "Dreifach"];
+    assert_eq!(sizes(&both, "Wende.pdf"), [landscape; 2]);
+    assert_eq!(sizes(&both, "Dreifach-2+3.pdf"), [portrait; 2]);
 }
 
 /// The sides of `Wende` turn different ways on their own, and `together` wherever they are drawn as a pair.

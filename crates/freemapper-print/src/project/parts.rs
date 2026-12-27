@@ -475,6 +475,32 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_row_says_what_is_wrong() {
+        let twice = PartRowProblem::CorrectionTwice(Box::new(CorrectedTwice {
+            control: "31".into(),
+            course: "X".into(),
+            part: 2,
+        }));
+        let row = PartRowProblem::Twice {
+            course: "X".into(),
+            part: 3,
+        };
+        for (problem, words) in [
+            (PartRowProblem::Zero, &["count from 1"][..]),
+            (row, &["part 3 of course \"X\"", "a row already"]),
+            (twice, &["part 2 of course \"X\"", "control 31"]),
+            (PartRowProblem::SplitOnPart, &["`split`"]),
+            (PartRowProblem::VariationsOnPart, &["`variations`"]),
+            (PartRowProblem::NoMaskOnCourse, &["`no_mask` needs `part`"]),
+            (PartRowProblem::NoMaskWithMask, &["contradicts `mask`"]),
+            (PartRowProblem::PartWithLayout, &["`part` needs `course`"]),
+        ] {
+            let text = problem.to_string();
+            assert!(words.iter().all(|w| text.contains(w)), "{text}");
+        }
+    }
+
+    #[test]
     fn a_part_takes_its_own_row_else_the_one_of_the_course() {
         let p = project(ROWS);
         let layout = |key| p.assignment(key).map(|a| a.layout.as_str());
@@ -562,11 +588,12 @@ mod tests {
             "{err}"
         );
         assert!(err.to_string().contains("part 3 of course \"X\""), "{err}");
-        // `no_mask = true` is the person's choice as well.
+        // `no_mask = true` is the person's choice as well. The message names its line in the file as it is.
         let err = append_mask(&path, &window("w"), Some((part("X", 4), "a4")), "").unwrap_err();
+        let line = 1 + before.lines().position(|l| l == "no_mask = true").unwrap();
         assert!(
-            matches!(&err, ProjectError::PartRow { field, problem: PartRowProblem::NoMaskWithMask, .. }
-                if field == "assignments[3].no_mask"),
+            matches!(&err, ProjectError::PartRow { file, field, problem: PartRowProblem::NoMaskWithMask }
+                if field == "assignments[3].no_mask" && file.contains(&format!("{FILE_NAME}:{line}:"))),
             "{err}"
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
