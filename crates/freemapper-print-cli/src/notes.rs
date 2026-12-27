@@ -421,7 +421,7 @@ pub(crate) fn sheet_note_line(texts: &Texts, note: &SheetNote) -> String {
 
 /// What to do about the mask of the part with the printed name `name`.
 fn part_mask_remedy(texts: &Texts, name: &str, remedy: &PartMaskRemedy) -> String {
-    let id = match (remedy.own_mask, remedy.by_name) {
+    let id = match (remedy.own_mask, remedy.rows.by_name) {
         (false, true) => "note-part-mask-build",
         (false, false) => "note-part-mask-row",
         (true, true) => "note-part-mask-smaller",
@@ -434,8 +434,8 @@ fn part_mask_remedy(texts: &Texts, name: &str, remedy: &PartMaskRemedy) -> Strin
             "name" => printable(name),
             "option" => option.text,
             "hint" => option.hint,
-            "course" => printable(&remedy.course),
-            "n" => remedy.part,
+            "course" => printable(&remedy.rows.course),
+            "n" => remedy.rows.part.unwrap_or(0),
         )),
     )
 }
@@ -731,13 +731,20 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
             ),
         })
         .collect();
+    let rows = &c.rows;
     if !c.searched {
         return texts.get(
-            "note-number-conflict-unsearched",
+            if rows.by_name {
+                "note-number-conflict-unsearched"
+            } else {
+                "note-number-conflict-unsearched-row"
+            },
             Some(&args!(
                 "course" => printable(&c.course),
                 "control" => printable(&c.control),
                 "conflicts" => parts.join(", "),
+                "base" => printable(&rows.course),
+                "n" => rows.part.unwrap_or(0),
             )),
         );
     }
@@ -752,6 +759,22 @@ pub(crate) fn number_conflict_line(texts: &Texts, c: &NumberConflict) -> String 
             "gap" => short_decimal(texts, c.proposal.gap_mm, 2),
         )),
     );
+    if !rows.by_name {
+        return texts.get(
+            "note-number-conflict-row",
+            Some(&args!(
+                "course" => printable(&c.course),
+                "control" => printable(&c.control),
+                "conflicts" => parts.join(", "),
+                "proposal" => proposal,
+                "base" => printable(&rows.course),
+                "n" => rows.part.unwrap_or(0),
+                // As the project file writes them, with a point in every language.
+                "direction" => format!("{:.1}", c.proposal.direction),
+                "gap" => format!("{:.2}", c.proposal.gap_mm),
+            )),
+        );
+    }
     let course = course_option(texts, &c.course);
     let control = control_option(texts, &c.control);
     texts.get(

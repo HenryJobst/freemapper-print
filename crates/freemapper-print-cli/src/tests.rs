@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use clap::FromArgMatches;
 use freemapper_print::course::fit::{SkipReason, YAxis};
 use freemapper_print::course::{CourseNote, FitNote};
-use freemapper_print::courses::{CorrectionScope, MaskNote, Stale, StopName};
+use freemapper_print::courses::{CorrectionScope, MaskNote, SheetRows, Stale, StopName};
 use freemapper_print::numbers::{Conflict, NumberConflict};
 use freemapper_print::print::{Paper, PrintReport};
 use freemapper_print::scale::MapKind;
@@ -690,6 +690,7 @@ fn every_sheet_note_has_a_text_with_its_fields() {
         (
             SheetNote::NumberConflict(NumberConflict {
                 course: s("Kurz"),
+                rows: rows("Kurz", None, true),
                 control: s("31"),
                 conflicts: vec![
                     Conflict::Symbol(s("32")),
@@ -723,6 +724,7 @@ fn every_sheet_note_has_a_text_with_its_fields() {
         (
             SheetNote::NumberConflict(NumberConflict {
                 course: s("Kurz"),
+                rows: rows("Kurz", None, true),
                 control: s("32"),
                 conflicts: vec![Conflict::MapSymbol {
                     line: true,
@@ -741,6 +743,7 @@ fn every_sheet_note_has_a_text_with_its_fields() {
         (
             SheetNote::NumberConflict(NumberConflict {
                 course: s("Kurz"),
+                rows: rows("Kurz", None, true),
                 control: s("33"),
                 conflicts: vec![Conflict::Symbol(s("31"))],
                 proposal: freemapper_print::course::NumberPlacement {
@@ -1020,16 +1023,22 @@ fn the_note_about_too_many_parts_names_course_count_and_limits() {
     }
 }
 
+fn rows(course: &str, part: Option<u32>, by_name: bool) -> SheetRows {
+    SheetRows {
+        course: course.into(),
+        part,
+        by_name,
+    }
+}
+
 /// The note about a mask that uncovers `controls` on the sheet of the part `name`, part 2 of course `X`.
 fn uncovers(name: &str, controls: Vec<StopName>, own_mask: bool, by_name: bool) -> SheetNote {
     SheetNote::PartMaskUncovers {
         course: name.into(),
         controls,
         remedy: freemapper_print::sheet::PartMaskRemedy {
-            course: "X".into(),
-            part: 2,
+            rows: rows("X", Some(2), by_name),
             own_mask,
-            by_name,
         },
     }
 }
@@ -1146,12 +1155,58 @@ fn the_note_about_the_mask_of_a_part_names_the_start_and_the_finish() {
     }
 }
 
+#[test]
+fn a_number_whose_course_has_a_taken_name_gets_the_row_to_write() {
+    let line = |texts: &Texts, part, searched| {
+        let conflict = NumberConflict {
+            course: "Wechsel-2".into(),
+            rows: rows("Wechsel", part, false),
+            control: "31".into(),
+            conflicts: vec![Conflict::OutsideFrame],
+            proposal: freemapper_print::course::NumberPlacement {
+                direction: 45.0,
+                gap_mm: 1.25,
+            },
+            free: true,
+            searched,
+        };
+        sheet_note_line(texts, &SheetNote::NumberConflict(conflict))
+    };
+    for lang in text::available() {
+        let de = lang.code().as_str() == "de";
+        for texts in [Texts::new(&lang), Texts::for_agent(&lang)] {
+            let found = line(&texts, Some(2), true);
+            let row = if de {
+                "Der Name „Wechsel-2“ meint in Befehlen eine andere Bahn. Um diese Lage zu nutzen, schreiben Sie in die \
+                 Projektdatei eine Zeile [[numbers]] mit „Wechsel“ als course, part = 2, „31“ als control, \
+                 direction = 45.0 und gap_mm = 1.25. Gibt es diese Zeile schon, ändern Sie sie."
+            } else {
+                "In commands the name \"Wechsel-2\" means another course. To use that position, write a [[numbers]] row \
+                 into the project file with \"Wechsel\" as course, part = 2, \"31\" as control, direction = 45.0 and \
+                 gap_mm = 1.25. If the file has such a row already, change it."
+            };
+            assert!(found.ends_with(row), "{found}");
+            let unsearched = line(&texts, Some(2), false);
+            assert!(
+                unsearched.contains("[[numbers]]") && unsearched.contains("part = 2, "),
+                "{unsearched}"
+            );
+            for text in [found, unsearched, line(&texts, None, true)] {
+                let command = ["numbers accept", "numbers_accept", "--course"];
+                assert!(!command.iter().any(|c| text.contains(c)), "{text}");
+            }
+            assert!(!line(&texts, None, true).contains("part ="));
+        }
+    }
+}
+
 /// A course file may be anyone's, and people copy the commands of the notes into a shell.
 #[test]
 fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
     let lines = |texts: &Texts, name: &str| -> Vec<String> {
         let conflict = SheetNote::NumberConflict(NumberConflict {
             course: name.into(),
+            rows: rows("Kurz", None, true),
             control: "31".into(),
             conflicts: vec![Conflict::OutsideFrame],
             proposal: freemapper_print::course::NumberPlacement {
@@ -1232,6 +1287,7 @@ fn a_command_to_copy_never_holds_a_name_a_shell_could_act_on() {
                 &texts,
                 &SheetNote::NumberConflict(NumberConflict {
                     course: "A".into(),
+                    rows: rows("Kurz", None, true),
                     control: control.into(),
                     conflicts: vec![Conflict::OutsideFrame],
                     proposal: freemapper_print::course::NumberPlacement {

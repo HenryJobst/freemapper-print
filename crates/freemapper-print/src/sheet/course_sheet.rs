@@ -17,7 +17,7 @@ use crate::mask::{Mask, to_internal};
 use crate::numbers::{CourseShapes, place_on_sheet, resolve};
 use crate::omap::{MapCoord, MapDocument};
 use crate::overprint::{SpecialLooks, applies, on_map, overprint_with_course_look};
-use crate::parts::{Named, is_hidden_end, shown_finish, total_controls};
+use crate::parts::{is_hidden_end, shown_finish, total_controls};
 use crate::print::Orientation;
 use crate::project::{
     Anchor, DescriptionAt, DescriptionFallback, ElementKind, ElementSpec, LayoutSpec,
@@ -294,6 +294,7 @@ pub fn render_course_sheet(
     // Numbers sit where their level puts them (spec §5.7); a conflict is reported, never moved away.
     let placed = place_on_sheet(
         course,
+        &courses.sheet_rows(course),
         event,
         resolve(course, event, project, &layout.id, key, &courses.appearance),
         &page,
@@ -554,14 +555,13 @@ fn siblings<'a>(
     course: &Course<MapCoord>,
 ) -> Option<Siblings<'a>> {
     let key = courses.row_key(course);
+    key.part?;
     let own = project.project.own_assignment(key);
     Some(Siblings {
         parts: courses.parts_with(course),
         remedy: PartMaskRemedy {
-            course: key.course.to_string(),
-            part: key.part?,
+            rows: courses.sheet_rows(course),
             own_mask: own.is_some_and(|a| a.mask.is_some()),
-            by_name: matches!(courses.named(&course.name), Some(Named::Part(c)) if std::ptr::eq(c, course)),
         },
     })
 }

@@ -4482,6 +4482,49 @@ fn init_writes_one_row_for_a_course_in_parts() {
 }
 
 #[test]
+fn the_advice_for_a_number_never_names_another_course() {
+    // On part 2 of `Wechsel` this puts the number of 31 on the leg to the finish.
+    let dir = parts_project(
+        "[[numbers]]\ncontrol = \"31\"\nlayout = \"a4\"\ndirection = 51.0\ngap_mm = 1.0\n",
+    );
+    // A course of its own beside part 2 of `Wechsel`.
+    change_courses(dir.path(), "<name>Andere<", "<name>Wechsel-2<");
+    let advice = |lang: &str| -> Vec<String> {
+        let (_, text) = on_project(lang, dir.path(), &["check"]);
+        let row = |l: &&str| l.contains("[[numbers]]") && l.contains("direction = ");
+        let lines: Vec<String> = text.lines().filter(row).map(String::from).collect();
+        assert!(!lines.is_empty(), "{text}");
+        lines
+    };
+    for (lang, course, control) in [
+        ("en", "\"Wechsel\" as course, part = 2", "\"31\" as control"),
+        ("de", "„Wechsel“ als course, part = 2", "„31“ als control"),
+    ] {
+        for line in advice(lang) {
+            assert!(line.contains(course) && line.contains(control), "{line}");
+            assert!(!line.contains("numbers accept"), "{line}");
+        }
+    }
+    // The row as the note gives it moves the number of the part and leaves the course `Wechsel-2` alone.
+    let line = advice("en").remove(0);
+    let value = |key: &str| -> f64 {
+        let (_, rest) = line.split_once(&format!("{key} = ")).unwrap();
+        let end = rest.find([' ', ',']).unwrap();
+        rest[..end].trim_end_matches('.').parse().unwrap()
+    };
+    let (direction, gap) = (value("direction"), value("gap_mm"));
+    let file = dir.path().join(FILE_NAME);
+    let text = project_text(dir.path());
+    let row = format!(
+        "{text}\n[[numbers]]\ncontrol = \"31\"\ncourse = \"Wechsel\"\npart = 2\n\
+         direction = {direction}\ngap_mm = {gap}\n"
+    );
+    std::fs::write(&file, row).unwrap();
+    let (_, text) = on_project("en", dir.path(), &["check"]);
+    assert!(!text.contains("part = 2, direction"), "{text}");
+}
+
+#[test]
 fn an_export_of_some_courses_names_only_their_files() {
     let dir = parts_project("");
     let infos = |args: &[&str]| -> Vec<String> {

@@ -711,6 +711,7 @@ fn on_blank_page_within(
     };
     place_on_sheet(
         c,
+        &courses.sheet_rows(c),
         &courses.event,
         resolved,
         &page,

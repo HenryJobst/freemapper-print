@@ -742,10 +742,12 @@ mod tests {
                     course: c(),
                     controls: vec![freemapper_print::courses::StopName::Control("31".into())],
                     remedy: freemapper_print::sheet::PartMaskRemedy {
-                        course: c(),
-                        part: 1,
+                        rows: freemapper_print::courses::SheetRows {
+                            course: c(),
+                            part: Some(1),
+                            by_name: true,
+                        },
                         own_mask: false,
-                        by_name: true,
                     },
                 },
                 "part_mask_uncovers",

@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use freemapper_print::course::fit::FitOptions;
 use freemapper_print::course::{Course, CourseFilter, Special, fit, read_ppen};
 use freemapper_print::courses::{
-    CorrectionScope, LoadedCourses, MaskNote, RowTable, Stale, StopName, fit_course_file,
-    layout_for, load_courses, mask_for, read_course_file,
+    CorrectionScope, LoadedCourses, MaskNote, RowTable, SheetRows, Stale, StopName,
+    fit_course_file, layout_for, load_courses, mask_for, read_course_file,
 };
 use freemapper_print::describe::{
     BoxShape, BoxSource, Cell, DescriptionHeader, Row, description_box,
@@ -1941,10 +1941,12 @@ fn a_box_over_numbers_of_a_pair_cannot_go_to_the_back() {
 #[test]
 fn the_note_about_the_mask_of_a_part_knows_what_helps() {
     let remedy = |course: &str, part, own_mask, by_name| PartMaskRemedy {
-        course: course.into(),
-        part,
+        rows: SheetRows {
+            course: course.into(),
+            part: Some(part),
+            by_name,
+        },
         own_mask,
-        by_name,
     };
     let rows = format!(
         "{BIG}{}{}{}",
@@ -1981,7 +1983,7 @@ fn the_note_about_the_mask_of_a_part_knows_what_helps() {
     let other = p.courses.event.courses.iter().find(third).unwrap();
     let (_, report) = p.sheet(other);
     let by_name = report.notes.iter().find_map(|n| match n {
-        SheetNote::PartMaskUncovers { remedy, .. } => Some(remedy.by_name),
+        SheetNote::PartMaskUncovers { remedy, .. } => Some(remedy.rows.by_name),
         _ => None,
     });
     assert_eq!(by_name, Some(false));

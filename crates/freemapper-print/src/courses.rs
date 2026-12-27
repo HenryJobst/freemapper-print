@@ -618,6 +618,29 @@ impl LoadedCourses {
     pub fn row_key<'a>(&'a self, course: &'a Course<MapCoord>) -> RowKey<'a> {
         row_key_in(&self.variations, course)
     }
+
+    /// The project rows of `course`, one of the courses of the event, for a message that tells how to change its sheet.
+    pub fn sheet_rows(&self, course: &Course<MapCoord>) -> SheetRows {
+        let key = self.row_key(course);
+        let named = self.course(&course.name);
+        SheetRows {
+            course: key.course.to_string(),
+            part: key.part,
+            by_name: named.is_some_and(|c| std::ptr::eq(c, course)),
+        }
+    }
+}
+
+/// The project rows of a sheet, and whether a command reaches them by the name printed on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SheetRows {
+    /// The course of the rows ([`LoadedCourses::row_key`]).
+    pub course: String,
+    /// The part, from 1; `None` for a whole course.
+    pub part: Option<u32>,
+    /// The printed name means this sheet where a command takes a course ([`LoadedCourses::named`]). Otherwise a command
+    /// with that name would change another course, so a message gives the row to write.
+    pub by_name: bool,
 }
 
 /// [`LoadedCourses::row_key`] over `variations`.

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use crate::appearance::{Appearance, DrawnSizes};
 use crate::course::model::Offset;
 use crate::course::{Course, FittedEvent, NumberPlacement, Stop, placement_from_offset};
-use crate::courses::{Stale, base_changed, layout_for};
+use crate::courses::{SheetRows, Stale, base_changed, layout_for};
 use crate::omap::MapCoord;
 use crate::overprint::{
     FullStrength, full_strength, labels_styled, leg_lines, stop_symbols_with_look,
@@ -267,6 +267,8 @@ pub enum Conflict {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NumberConflict {
     pub course: String,
+    /// The project rows a correction for this sheet belongs to.
+    pub rows: SheetRows,
     pub control: String,
     pub conflicts: Vec<Conflict>,
     /// The best position the search finds, to enter as a correction. The current position when the search did
@@ -625,7 +627,7 @@ const GRID_MAX_CELLS: usize = 512;
 /// An obstacle whose box spans more cells is checked for every number.
 const GRID_WIDE_CELLS: usize = 64;
 
-/// Places and checks the numbers of `course` on its sheet (spec §5.7). Level 1 numbers are placed by
+/// Places and checks the numbers of `course` on its sheet (spec §5.7), which has the project rows `rows`. Level 1 numbers are placed by
 /// [`placement::best`] in course order, each placed box an obstacle for the next; the others stay where their
 /// level puts them. Then every number is scored among the course, the sheet `elements`, the map and the other
 /// numbers, within the map frame (`page.clip`). A number with an overprint conflict, or covering a point or line
@@ -643,6 +645,7 @@ const GRID_WIDE_CELLS: usize = 64;
 #[allow(clippy::too_many_arguments)]
 pub fn place_on_sheet(
     course: &Course<MapCoord>,
+    rows: &SheetRows,
     event: &FittedEvent,
     resolved: Vec<ResolvedNumber>,
     page: &RenderedPage,
@@ -791,6 +794,7 @@ pub fn place_on_sheet(
             }
             out.conflicts.push(NumberConflict {
                 course: course.name.clone(),
+                rows: rows.clone(),
                 control: r.control.clone(),
                 conflicts: conflicts(&score, course, elements, symbol_code),
                 proposal: proposal.0.into(),
