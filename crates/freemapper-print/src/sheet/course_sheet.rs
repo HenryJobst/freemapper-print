@@ -1037,8 +1037,8 @@ fn stops_and_bends<'a>(
     stops.chain(bends)
 }
 
-/// The points of `special` when it applies to the course of the [`Course::filter_name`] `course`. A white-out does not count: it is no
-/// overprint shape but a mask, which hides the map and never widens the frame (ADR 0045).
+/// The points of `special` when it applies to the course of the [`Course::filter_name`] `course`. A white-out does not
+/// count: it is no overprint shape but a mask, which hides the map and never widens the frame (ADR 0045).
 fn special_points(special: &Special<MapCoord>, course: &str) -> Vec<MapCoord> {
     match special {
         Special::OutOfBounds { rings, courses, .. } | Special::Dangerous { rings, courses, .. }
@@ -1158,20 +1158,25 @@ pub fn course_length_m(
     event: &FittedEvent,
     map_scale: u32,
 ) -> Option<f64> {
+    length_by_position(course, map_scale, |code| {
+        let control = event.controls.iter().find(|c| c.code == code);
+        control.and_then(|c| c.position)
+    })
+}
+
+/// [`course_length_m`] with the positions of the controls from `position_of`.
+pub(crate) fn length_by_position(
+    course: &Course<MapCoord>,
+    map_scale: u32,
+    position_of: impl Fn(&str) -> Option<MapCoord>,
+) -> Option<f64> {
     if course.length_m.is_some() || course.part.is_some() {
         return course.length_m;
     }
     if course.kind == CourseKind::Score || course.legs.is_empty() {
         return None;
     }
-    let position = |i: usize| {
-        let code = &course.stops.get(i)?.control;
-        event
-            .controls
-            .iter()
-            .find(|c| &c.code == code)
-            .and_then(|c| c.position)
-    };
+    let position = |i: usize| position_of(&course.stops.get(i)?.control);
     let mut mm = 0.0;
     for (i, leg) in course.legs.iter().enumerate() {
         let mut points = vec![position(i)?];

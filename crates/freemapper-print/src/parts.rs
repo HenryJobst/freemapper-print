@@ -5,17 +5,19 @@
 //! courses of the event by name. A part is an ordinary [`Course`] whose [`Course::part`] is set, named
 //! `<course>-<n>`.
 
+use std::collections::{BTreeSet, HashMap, HashSet};
+
 use crate::course::model::{MAX_TOTAL_POINTS, MAX_TOTAL_TEXT_BYTES};
 use crate::course::{
-    Control, ControlKind, Course, CourseError, FittedEvent, PartData, SourceFormat, Stop,
-    course_parts, part_count, share_part_specials,
+    Control, ControlKind, Course, CourseError, CourseFilter, FittedEvent, PartData, SourceFormat,
+    Special, Stop, course_parts, part_count, share_part_specials,
 };
 use crate::courses::{LoadedCourses, RowTable, row_key_in};
 use crate::numbers::sheet_budget;
 use crate::omap::MapCoord;
 use crate::overprint::control_count;
 use crate::project::{Project, RowKey};
-use crate::sheet::course_length_m;
+use crate::sheet::course_sheet::length_by_position;
 use crate::variations::CourseVariations;
 
 /// Most parts of one course that print; a course with more prints whole ([`PartNote::TooMany`]).
@@ -131,17 +133,30 @@ fn split_within(
             "more than {max_points} points, gaps and special points in all courses and their parts together"
         ))
     };
+    let controls = ControlIndex::new(&event.controls);
+    let unsplit = |course: &Course<MapCoord>| {
+        let settings = row_key_in(variations, course).course;
+        let row = project.own_assignment(RowKey::whole(settings));
+        row.is_some_and(|a| !a.split)
+    };
+    let to_cut: HashSet<String> = event
+        .courses
+        .iter()
+        .filter(|c| controls.has_exchange(c) && !unsplit(c))
+        .map(|c| c.name.clone())
+        .collect();
+    if to_cut.is_empty() {
+        return Ok((split, notes));
+    }
+    let mut objects = Objects::new(std::mem::take(&mut event.specials), &to_cut);
     let mut printed = Vec::with_capacity(event.courses.len());
     for course in std::mem::take(&mut event.courses) {
-        let settings = row_key_in(variations, &course).course;
-        let whole = project
-            .own_assignment(RowKey::whole(settings))
-            .is_some_and(|a| !a.split);
-        let count = if whole {
-            1
-        } else {
-            part_count(&course, &event.controls)
-        };
+        if !to_cut.contains(&course.name) || !controls.has_exchange(&course) {
+            printed.push(course);
+            continue;
+        }
+        let own = controls.of(&course);
+        let count = part_count(&course, &own);
         if count == 1 {
             printed.push(course);
             continue;
@@ -166,16 +181,17 @@ fn split_within(
         if gaps.saturating_mul(shown.len().min(count)) > left.points {
             return Err(too_many_points());
         }
-        let length_m = course_length_m(&course, event, map_scale);
-        let mut parts = course_parts(&course, &event.controls, &shown);
+        let length_m = length_by_position(&course, map_scale, |code| controls.position(code));
+        let mut parts = course_parts(&course, &own, &shown);
         for part in &mut parts {
             part.length_m = length_m;
             left.points = left
                 .points
                 .checked_sub(part.points())
                 .ok_or_else(too_many_points)?;
-            share_part_specials(&mut event.specials, data, settings, part, &mut left.text)?;
         }
+        let settings = row_key_in(variations, &course).course;
+        objects.share(&parts, data, settings, &mut left.text)?;
         split.push(SplitCourse {
             settings: settings.to_string(),
             parts: parts.iter().map(|p| p.name.clone()).collect(),
@@ -184,7 +200,125 @@ fn split_within(
         printed.extend(parts);
     }
     event.courses = printed;
+    event.specials = objects.into_specials();
     Ok((split, notes))
+}
+
+/// The controls of an event by code. The cutting functions of core go through all controls they get, so each course
+/// brings only its own.
+struct ControlIndex<'a> {
+    controls: &'a [Control<MapCoord>],
+    /// The first and the last control with each code.
+    by_code: HashMap<&'a str, (usize, usize)>,
+}
+
+impl<'a> ControlIndex<'a> {
+    fn new(controls: &'a [Control<MapCoord>]) -> Self {
+        let mut by_code: HashMap<&str, (usize, usize)> = HashMap::with_capacity(controls.len());
+        for (i, c) in controls.iter().enumerate() {
+            by_code.entry(&c.code).or_insert((i, i)).1 = i;
+        }
+        ControlIndex { controls, by_code }
+    }
+
+    /// The position of the first control with `code`, as [`crate::sheet::course_length_m`] takes it.
+    fn position(&self, code: &str) -> Option<MapCoord> {
+        self.controls[self.by_code.get(code)?.0].position
+    }
+
+    /// Whether a stop between the first and the last of `course` is a map exchange, so that it may have parts. The
+    /// last control with a code counts, as in [`part_count`].
+    fn has_exchange(&self, course: &Course<MapCoord>) -> bool {
+        let last = course.stops.len().saturating_sub(1);
+        let mut inner = course.stops.iter().take(last).skip(1);
+        inner.any(|s| {
+            let of_control = || Some(self.controls[self.by_code.get(s.control.as_str())?.1].kind);
+            s.kind.or_else(of_control) == Some(ControlKind::MapExchange)
+        })
+    }
+
+    /// The controls `course` visits: of each code the first and the last one, in that order, so that it does not
+    /// matter which of them a reader takes.
+    fn of(&self, course: &Course<MapCoord>) -> Vec<Control<MapCoord>> {
+        let mut seen = HashSet::new();
+        let codes = course.stops.iter().map(|s| s.control.as_str());
+        let places = codes
+            .filter(|code| seen.insert(*code))
+            .filter_map(|code| self.by_code.get(code));
+        places
+            .flat_map(|&(first, last)| [Some(first), (last != first).then_some(last)])
+            .flatten()
+            .map(|i| self.controls[i].clone())
+            .collect()
+    }
+}
+
+/// The special objects of an event while its courses are cut. [`share_part_specials`] goes through every name of every
+/// object it gets, so each part brings only the objects that will name it.
+struct Objects {
+    /// An object is missing only while [`Self::share`] works on it.
+    specials: Vec<Option<Special<MapCoord>>>,
+    /// The objects that name each course to cut, in order.
+    naming: HashMap<String, Vec<usize>>,
+}
+
+impl Objects {
+    fn new(specials: Vec<Special<MapCoord>>, courses: &HashSet<String>) -> Self {
+        let mut naming: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, special) in specials.iter().enumerate() {
+            let CourseFilter::Only(names) = special.courses() else {
+                continue;
+            };
+            for name in names.iter().filter(|n| courses.contains(*n)) {
+                let of_course = naming.entry(name.clone()).or_default();
+                if of_course.last() != Some(&i) {
+                    of_course.push(i);
+                }
+            }
+        }
+        let specials = specials.into_iter().map(Some).collect();
+        Objects { specials, naming }
+    }
+
+    /// Lets the objects that name the course of `parts` apply to each of them, unless `data` limits them to other
+    /// parts ([`share_part_specials`]). `limits` is the name under which `data` lists the course.
+    fn share(
+        &mut self,
+        parts: &[Course<MapCoord>],
+        data: &PartData,
+        limits: &str,
+        text_left: &mut usize,
+    ) -> Result<(), CourseError> {
+        let course = parts.first().and_then(|p| p.part.as_ref());
+        let Some(naming) = course.and_then(|p| self.naming.get(&p.course)) else {
+            return Ok(());
+        };
+        let limited: Vec<(usize, Option<&BTreeSet<u32>>)> = naming
+            .iter()
+            .map(|&i| (i, data.specials.get(&i).and_then(|c| c.get(limits))))
+            .collect();
+        // The limits are applied here, because core looks them up by the place in the list of all objects.
+        let no_limits = PartData::default();
+        for part in parts {
+            let number = part.part.as_ref().map_or(0, |p| p.number);
+            let (places, mut own): (Vec<usize>, Vec<_>) = limited
+                .iter()
+                .filter(|(_, only)| only.is_none_or(|numbers| numbers.contains(&number)))
+                .filter_map(|&(i, _)| Some((i, self.specials[i].take()?)))
+                .unzip();
+            let shared = share_part_specials(&mut own, &no_limits, limits, part, text_left);
+            for (i, special) in places.into_iter().zip(own) {
+                self.specials[i] = Some(special);
+            }
+            shared?;
+        }
+        Ok(())
+    }
+
+    /// All objects in their order.
+    fn into_specials(self) -> Vec<Special<MapCoord>> {
+        self.specials.into_iter().flatten().collect()
+    }
 }
 
 impl LoadedCourses {
@@ -255,6 +389,7 @@ mod tests {
     use crate::numbers::{MAX_EVALUATIONS_PER_FILE, MAX_EVALUATIONS_PER_SHEET};
     use crate::project::{SheetLang, starter};
     use crate::scale::MapKind;
+    use crate::sheet::course_length_m;
 
     const FIXTURE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -428,5 +563,91 @@ mod tests {
         ];
         assert_eq!(courses.number_budget(&whole), MAX_EVALUATIONS_PER_SHEET);
         assert_eq!(courses.number_budget(&part), MAX_EVALUATIONS_PER_FILE / 296);
+    }
+
+    /// The fixture where every control has a twin with the same code before and after it: another place, and at an
+    /// exchange another kind.
+    fn with_twins(event: &mut FittedEvent) {
+        let twin = |c: &Control<MapCoord>, dx: i32, kind: ControlKind| {
+            let mut c = c.clone();
+            c.position = c.position.map(|p| MapCoord { x: p.x + dx, ..p });
+            c.kind = kind;
+            c
+        };
+        let own = std::mem::take(&mut event.controls);
+        let before = own.iter().map(|c| twin(c, 7_000, ControlKind::MapExchange));
+        let after = own.iter().map(|c| twin(c, -9_000, c.kind));
+        event.controls = before.chain(own.iter().cloned()).chain(after).collect();
+    }
+
+    /// What cutting gives when core gets all controls and all special objects for every course and part.
+    fn cut_by_core(event: &mut FittedEvent, data: &PartData) {
+        let mut text = usize::MAX;
+        for course in std::mem::take(&mut event.courses) {
+            if part_count(&course, &event.controls) == 1 {
+                event.courses.push(course);
+                continue;
+            }
+            let length_m = course_length_m(&course, event, 4000);
+            let shown = course.id.and_then(|id| data.show_finish.get(&id)).cloned();
+            for mut part in course_parts(&course, &event.controls, &shown.unwrap_or_default()) {
+                part.length_m = length_m;
+                share_part_specials(&mut event.specials, data, &course.name, &part, &mut text)
+                    .unwrap();
+                event.courses.push(part);
+            }
+        }
+    }
+
+    #[test]
+    fn the_short_lists_give_what_all_controls_and_objects_give() {
+        let text = std::fs::read_to_string(FIXTURE).unwrap();
+        for twins in [false, true] {
+            let (project, mut event, data) = uncut(&text);
+            if twins {
+                with_twins(&mut event);
+            }
+            let mut expected = event.clone();
+            cut_by_core(&mut expected, &data);
+            split_courses(&project, &mut event, &[], &data, 4000).unwrap();
+            assert!(event.courses.len() > 6);
+            assert_eq!(event, expected, "twins: {twins}");
+        }
+    }
+
+    #[test]
+    fn a_course_is_cut_with_its_own_controls_only() {
+        // A file may have 10,000 controls and 1,000 courses, so a list of all controls per course takes a minute.
+        let text = std::fs::read_to_string(FIXTURE).unwrap();
+        let (_, mut event, _) = uncut(&text);
+        with_twins(&mut event);
+        let pattern = event.controls[0].clone();
+        event.controls.extend((0..10_000).map(|i| {
+            let mut c = pattern.clone();
+            c.code = format!("X{}", i % 5_000);
+            c
+        }));
+        let index = ControlIndex::new(&event.controls);
+        for course in &event.courses {
+            let own = index.of(course);
+            let codes: HashSet<&str> = course.stops.iter().map(|s| s.control.as_str()).collect();
+            assert!(own.len() <= 2 * codes.len(), "{}", course.name);
+            assert!(own.iter().all(|c| codes.contains(c.code.as_str())));
+        }
+    }
+
+    #[test]
+    fn a_part_meets_only_the_objects_that_name_its_course() {
+        // 10,000 objects with 200 names each and 2,000 parts: every name per part takes ten seconds.
+        let text = std::fs::read_to_string(FIXTURE).unwrap();
+        let (_, mut event, _) = uncut(&text);
+        let of_other = event.specials[2].clone();
+        event.specials.splice(0..0, vec![of_other; 100]);
+        let courses = ["Wechsel", "Wende"].map(String::from).into();
+        let objects = Objects::new(std::mem::take(&mut event.specials), &courses);
+        assert_eq!(objects.naming["Wechsel"], [100, 101]);
+        assert!(!objects.naming.contains_key("Wende"));
+        assert!(!objects.naming.contains_key("Wechsel-2"));
+        assert_eq!(objects.into_specials().len(), 103);
     }
 }
