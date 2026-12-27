@@ -1209,6 +1209,7 @@ editor-field-part = Teil
 editor-value-from-course = { $value }, aus der Zeile der Bahn
 editor-value-no-mask = keine
 editor-part-applies = Das ändert nur Teil { $part } der Bahn { $course }.
+editor-part-applies-namesakes = Das ändert Teil { $part } der Bahn { $course }.
 editor-part-applies-variations = Das ändert Teil { $part } in jeder gedruckten Variante der Bahn { $course }.
 editor-applies-variations = Das ändert jede gedruckte Variante der Bahn { $course }.
 editor-applies-namesakes = In der Bahndatei tragen mehrere Bahnen diesen Namen. Die Änderung gilt für alle.

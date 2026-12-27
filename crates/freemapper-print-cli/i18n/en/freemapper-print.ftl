@@ -1204,6 +1204,7 @@ editor-field-part = Part
 editor-value-from-course = { $value }, from the course's row
 editor-value-no-mask = none
 editor-part-applies = This changes part { $part } of course { $course } only.
+editor-part-applies-namesakes = This changes part { $part } of course { $course }.
 editor-part-applies-variations = This changes part { $part } in every printed variation of course { $course }.
 editor-applies-variations = This changes every printed variation of course { $course }.
 editor-applies-namesakes = The course file has several courses with this name, and the change applies to all of them.

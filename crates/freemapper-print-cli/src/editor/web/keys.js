@@ -51,10 +51,11 @@ const sharesRows = (info, sheet) => {
 // sentence, or none for a course that prints whole on one sheet.
 export function appliesText(info, sheet) {
   const { course, code, part } = sheet.key;
+  const shared = sharesRows(info, sheet);
   const said = [];
   if (code) said.push(t(part ? "editor-part-applies-variations" : "editor-applies-variations", { part: String(part ?? ""), course }));
-  else if (part) said.push(t("editor-part-applies", { part: String(part), course }));
-  if (sharesRows(info, sheet)) said.push(t("editor-applies-namesakes"));
+  else if (part) said.push(t(shared ? "editor-part-applies-namesakes" : "editor-part-applies", { part: String(part), course }));
+  if (shared) said.push(t("editor-applies-namesakes"));
   return said.join(" ");
 }
 

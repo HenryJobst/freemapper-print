@@ -789,7 +789,7 @@ test("a course file saved under the page: the edit is refused and the sheet draw
     for (const label of ["Wende-1 (no. 1 of this name)", "Wende-1 (no. 2 of this name)"]) {
       assert.equal(labels.filter((l) => l === label).length, 1, `${label}: ${labels}`);
     }
-    await page.locator("#props").getByText("The course file has several courses with this name, and the change applies to all of them.").waitFor();
+    await page.locator("#props").getByText("This changes part 1 of course Wende. The course file has several courses with this name, and the change applies to all of them.").waitFor();
     await step(page, "Changed.", () => page.keyboard.press("ArrowDown"));
     await page.click("#tool-check");
     await page.locator("#notices li").filter({ hasText: "Wende-1 (no. 2 of this name): " }).first().waitFor({ timeout: TIMEOUT });
@@ -845,6 +845,16 @@ test("a plain course with the name of a course with forks shares its row, and bo
       assert.deepEqual(answers, ["All sheets of layout a4", "Every course named Gabel"]);
     }
   }, { rows: `${FORKS}split = false\n`, courses: (text) => text.replace("<name>Wechsel-2</name>", "<name>Gabel</name>") }));
+
+test("the row of a part does not reach a course of its name that prints whole", { skip, timeout: 120000 }, () =>
+  withParts(async (page) => {
+    await show(page, "Gabel A-2", "a4");
+    await page.locator("#sheet").focus();
+    await page.keyboard.press("m");
+    await page.locator("#props").getByText("on the sheet Gabel A-2.").waitFor();
+    const answers = await page.locator("#props").getByLabel("Applies to").locator("option").allTextContents();
+    assert.deepEqual(answers, ["All sheets of layout a4", "Part 2 of every printed variation of Gabel"]);
+  }, { rows: FORKS, courses: (text) => text.replace("<name>Wechsel-2</name>", "<name>Gabel</name>") }));
 
 test("two courses of one name in parts share the row of a part", { skip, timeout: 120000 }, () =>
   withParts(async (page) => {
