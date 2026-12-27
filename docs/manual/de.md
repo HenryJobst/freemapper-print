@@ -1363,9 +1363,9 @@ freemapper-print export stadtsprint --single-file
 freemapper-print export stadtsprint --layout a4-4000
 ```
 
-Mit einer Bahndatei schreibt `export` ein PDF je Bahn in den Ordner `out`, benannt nach der Bahn: `A.pdf`.
-Eine Bahn mit Kartenwechseln ergibt mehrere PDFs, und die beiden Seiten einer Kartenwende stehen in einem (siehe
-„Kartenwechsel und Kartenwenden“ unten).
+Mit einer Bahndatei schreibt `export` ein PDF je Bahn oder Teil in den Ordner `out`, benannt nach der Bahn oder dem
+Teil: `A.pdf`. Eine Bahn mit Kartenwechseln ergibt mehrere PDFs, und die beiden Seiten einer Kartenwende stehen in einem
+(siehe „Kartenwechsel und Kartenwenden“ unten).
 Zeichen, die ein Dateiname nicht enthalten kann, werden zu `-`. Namen, die sich nur in der Groß- und Kleinschreibung
 unterscheiden, bekommen „ (2)“.
 
@@ -2019,7 +2019,7 @@ Hinweise zum Blatt einer Bahn:
 | „Auf dem Blatt der Bahn … hat die Prüfung gegen die Abdeckung ihre Grenze erreicht …“ | `check` prüft je Blatt höchstens 200 000 Punkte und 50 Millionen Rechenschritte. Eine Bahn mit sehr langen Pflichtstrecken oder Tausenden Abdeckflächen kommt darüber; was danach kommt, bleibt ungeprüft. Sehen Sie sich das Blatt an. |
 | „Zur Information: Der Text … nutzt …, die Bahndatei hat für die Bahn … aber keinen Wert. Der Platzhalter bleibt leer.“ | Die Datei hat für die Bahn keine Länge oder keinen Anstieg. Tragen Sie sie im Bahnlegungsprogramm ein oder lassen Sie den Platzhalter aus dem Text weg. |
 | „Zur Information: Der Text … nutzt …, der nur auf Bahnblättern gefüllt wird. Auf diesem Blatt bleibt er leer.“ | Ein gemeinsamer Text mit `{course}` oder ähnlichem steht auf einem Blatt ohne Bahn. Blenden Sie den Text auf diesem Layout mit `hide_shared` aus. |
-| „Auf dem Blatt der Bahn … überdeckt die Nummer von Posten … Sie wird trotzdem dort gedruckt. …“ | Die Nummer liegt auf dem Bahnaufdruck, einem Blattelement, dem Rand des Kartenausschnitts oder einem Punkt- oder Liniensymbol der Karte. Der Hinweis schlägt eine freie Richtung und einen Abstand vor. Übernehmen Sie sie mit `numbers accept` (siehe Kapitel 8). Meint der Name des Blatts in Befehlen eine andere Bahn, nennt der Hinweis stattdessen die Zeile `[[numbers]]`, die Sie schreiben. |
+| „Auf dem Blatt der Bahn … überdeckt die Nummer von Posten … Sie wird trotzdem dort gedruckt. …“ | Die Nummer liegt auf dem Bahnaufdruck, einem Blattelement, dem Rand des Kartenausschnitts oder einem Punkt- oder Liniensymbol der Karte. Der Hinweis schlägt eine freie Richtung und einen Abstand vor. Übernehmen Sie sie mit `numbers accept` (siehe Kapitel 8). Meint der Name des Blatts in Befehlen eine andere Bahn, nennt der Hinweis stattdessen die Zeile `[[numbers]]`, die Sie schreiben. Haben zwei Bahnen genau denselben Namen, gilt die Zeile für beide. |
 | „… Das Blatt hat seine Suchgrenze erreicht, deshalb gibt es keinen Vorschlag. …“ | Die Nummer hat einen Konflikt, aber die Suche nach Plätzen war schon beendet. Setzen Sie eine Lage mit `numbers accept --direction … --gap …`. |
 | „Auf dem Blatt der Bahn … hat die Suche nach Plätzen für die Postennummern ihre Grenze erreicht. …“ | Die Bahn hat Hunderte Posten dicht beieinander. Die Nummern, zu denen die Suche nicht mehr kam, bleiben, wo ihre Ebene sie hinsetzt. Sehen Sie sich das Blatt an und korrigieren Sie Nummern von Hand. |
 | „… steht die Nummer von Posten … mm vom Kreis entfernt. Das Regelprofil erlaubt … bis … mm.“ | Der Abstand aus der Datei oder einer Korrektur liegt außerhalb der Spanne des Regelprofils. Die Nummer wird so gedruckt. Ändern Sie ihn unter `[[numbers]]`. |
