@@ -1877,13 +1877,13 @@ impl PrintServer {
     }
 
     #[tool(
-        description = "Choose the variations of a course with forks or loops that print: writes \
-                       variations = [codes] on the course's [[assignments]] row, which keeps its mask. \
-                       codes replace the codes the row has; an empty list takes the choice back. Each \
-                       code must be a variation of the course, and all parts of a chosen variation \
-                       print; list_courses gives the count and the first codes, and upper and lower \
-                       case count. A team table under [sources] assignments still adds its codes. \
-                       layout moves the course to another layout as well. Returns the assignment and change: added, changed or unchanged."
+        description = "Choose the variations of a course with forks or loops that print: writes variations = \
+                       [codes] on the course's [[assignments]] row, which keeps its mask. codes replace the \
+                       codes the row has; an empty list takes the choice back. Each code must be a variation \
+                       of the course, and all parts of a chosen variation print; list_courses gives the \
+                       count and the first codes, and upper and lower case count. A team table under \
+                       [sources] assignments still adds its codes. layout moves the course to another layout \
+                       as well. Returns the assignment and change: added, changed or unchanged."
     )]
     async fn set_variations(
         &self,
@@ -1911,23 +1911,22 @@ impl PrintServer {
     }
 
     #[tool(
-        description = "Write the PDFs of a project into out_dir, as the export command does. Without \
-                       a course file it writes one PDF per layout, with one a PDF per course, named \
-                       after the course. single_file puts the courses on the pages of one PDF \
-                       instead. layouts prints the named layouts without courses and does not go \
-                       with courses, single_file or variants. The tool replaces a PDF of the same \
-                       name in out_dir. courses also takes one variation of a course with forks or \
-                       loops by its name, such as \"Gabel A\", or one part of a course, such as \
-                       \"Mittel-2\". Parts that a map flip joins share one PDF: files has an entry per \
-                       part with the same path, base_course, part and page (1 or 2). variants names \
-                       variations by code, such as A or CAB: it needs exactly one entry in courses, \
-                       and for this export its codes replace those of the project file and the team table. A course \
-                       with forks or loops and no chosen variation is left out with a warning, and \
-                       naming it in courses fails the call. views adds a training view for this \
-                       export, as the layout's view key does (see set_layout). At most 200 files and \
-                       200 notes come back; more_files and more count the rest. When the client \
-                       cancels the call, the export stops after the sheet it is drawing. For an OCAD \
-                       map (.ocd) the notes of the import come first in notes."
+        description = "Write the PDFs of a project into out_dir, as the export command does. Without a \
+                       course file it writes one PDF per layout, with one a PDF per course, named after the \
+                       course. single_file puts the courses on the pages of one PDF instead. layouts prints \
+                       the named layouts without courses and does not go with courses, single_file or \
+                       variants. The tool replaces a PDF of the same name in out_dir. courses also takes one \
+                       variation of a course with forks or loops by its name, such as \"Gabel A\", or one \
+                       part of a course, such as \"Mittel-2\". Parts that a map flip joins share one PDF: \
+                       files has an entry per part with the same path, base_course, part and page (1 or 2). \
+                       variants names variations by code, such as A or CAB: it needs exactly one entry in \
+                       courses, and for this export its codes replace those of the project file and the team \
+                       table. A course with forks or loops and no chosen variation is left out with a \
+                       warning, and naming it in courses fails the call. views adds a training view for this \
+                       export, as the layout's view key does (see set_layout). At most 200 files and 200 \
+                       notes come back; more_files and more count the rest. When the client cancels the \
+                       call, the export stops after the sheet it is drawing. For an OCAD map (.ocd) the \
+                       notes of the import come first in notes."
     )]
     async fn export_project(
         &self,
