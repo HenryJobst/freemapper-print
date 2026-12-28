@@ -13,6 +13,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 - `export --variant` und `variants` in `export_project` brauchen die Bahn mit Gabelungen oder Schleifen selbst. Steht in `--course` oder `courses` eine Variante oder ein Teil, ist das ein Fehler, in der Befehlszeile mit Exit-Code 2. Bisher druckte `--course "Gabel A" --variant B` die Variante A und überging das B (#35, ADR 0099).
 - `$(CoursePart)` in Texten aus Purple Pen druckt die Nummer des Teils. Auf einem Blatt mit der ganzen Bahn bleibt es leer (#35, ADR 0099).
 - Der Editor verschiebt kein Element und keine Nummer und legt keine Maske an, wenn sich die Karte, die Bahndatei oder eine andere Datei des Projekts geändert hat, seit das Blatt gezeichnet wurde. Er zeichnet das Blatt neu, und Sie wiederholen die Änderung (#35, ADR 0099).
+- Bahnblätter mit eigenem Seitenmaß (`page_mm`) können einen anderen Kartenausschnitt bekommen. Ob ein Zusatzobjekt aus Purple Pen, etwa eine Getränkestelle, mit auf das Blatt passt, prüft das Programm jetzt an der wirklichen Seite. Bisher nahm es das Papierformat, ohne Angabe A4. `centre_map_mm` legt die Mitte der Karte fest (ADR 0099).
 - freemapper-core steigt auf v0.56.0.
 - CI teilt die Mutationstests eines Pull Requests auf bis zu 16 parallele Jobs auf, einen je angefangene 50 Mutanten (Ergänzung zu ADR 0072).
 
@@ -26,6 +27,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ### Behoben
 
+- Hat neben `Gabel` auch eine Bahn `Gabel A` Gabelungen, erscheinen ihre Zusatzobjekte nicht mehr auf der Variante A von `Gabel` (ADR 0099).
+- Eine präparierte Bahndatei mit sehr vielen Zusatzobjekten und Varianten konnte mehrere Gigabyte Arbeitsspeicher belegen. Das Programm lehnt sie jetzt mit einer Meldung ab (ADR 0099).
 - Editor: Ein Korridor, auf dem Blatt einer Bahn gezeichnet und einer anderen zugewiesen, lag an der falschen Stelle (#35, ADR 0099).
 - Editor: Ein Formular, das offen blieb, während Sie ein anderes Blatt wählten, schrieb auf das vorige Blatt (#35, ADR 0099).
 - Haben zwei Bahnen denselben Namen, meldet `check` eine Zeile `[[numbers]]` für einen Posten, den nur die zweite Bahn anläuft, nicht mehr als wirkungslos (#35).

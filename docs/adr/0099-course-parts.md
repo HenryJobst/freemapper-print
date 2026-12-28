@@ -127,10 +127,18 @@ The first was chosen. Core ADR 0067 describes the cut; this ADR describes what p
 - Whole courses keep their share of the time budget for the number search, whatever other courses are cut into.
 - Print does not read the print areas Purple Pen stores per part. A sheet centres on its part, and a layout with
   `centre_map_mm` changes that.
-- Special objects are matched to courses by name. Those of a course named `Gabel A` therefore also show on the printed
-  variation A of `Gabel`. This is older than the parts and was not changed.
-- Two more things are older than the parts and wait for a change of their own. Core's `share_specials`, which hands special
-  objects on to variations, has no budget for the copied names. The test whether a special object fits the frame takes the
-  nominal paper and ignores `page_mm`; correcting it would move the sheets of existing projects.
+- *Amended 2026-12-28:* three faults older than the parts, first left as they were, are corrected.
+  - Special objects are matched to courses by name. When `Gabel A` was a course with forks of its own, or one the reader
+    refused, its objects also showed on the printed variation A of `Gabel`. Print now takes the name of a printed variation
+    off the lists of the file before it adds the variations. Nothing else is printed under that name, because a course that
+    prints whole keeps it.
+  - The names of variations that print adds to special objects count towards a budget of 16 MiB, the size core uses for the
+    names of parts. 5000 objects on 100 variations took about 130 MB before; the caps on both allow some 5 GB. Past the
+    budget the course file is refused. Print does this itself and no longer calls core's `share_specials`, so core stays
+    as it is.
+  - The test whether a special object fits the frame takes the page that prints, `page_mm` included. It took the nominal
+    paper before. Sheets with `page_mm` and special objects can therefore centre differently, unless the layout has
+    `centre_map_mm`. A setting that keeps the old centre was rejected, since it would keep the fault.
 
-Source: issue #35; [design](../superpowers/specs/2026-12-26-course-parts-design.md) approved by the user on 2026-12-27.
+Source: issue #35; [design](../superpowers/specs/2026-12-26-course-parts-design.md) approved by the user on 2026-12-27;
+[design of the amendment](../superpowers/specs/2026-12-28-special-objects-design.md) approved on 2026-12-28.

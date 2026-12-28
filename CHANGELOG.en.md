@@ -13,6 +13,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 - `export --variant` and `variants` of `export_project` need the course with forks or loops itself. A variation or a part in `--course` or `courses` is an error, on the command line with exit code 2. Until now `--course "Gabel A" --variant B` printed variation A and dropped the B (#35, ADR 0099).
 - `$(CoursePart)` in texts from Purple Pen prints the number of the part. It stays empty on a sheet with the whole course (#35, ADR 0099).
 - The editor refuses to move an element or a number, or to add a mask, when the map, the course file or another file of the project changed after the sheet was drawn. It draws the sheet again, and you repeat the change (#35, ADR 0099).
+- Course sheets with a page size of their own (`page_mm`) can show a different map section. The program now takes the real page to test whether a special object from Purple Pen, such as a water point, fits on the sheet. Until now it took the paper size, A4 if none was given. `centre_map_mm` fixes the centre of the map (ADR 0099).
 - freemapper-core moves to v0.56.0.
 - CI splits the mutation tests of a pull request into up to 16 parallel jobs, one per started 50 mutants (amendment to ADR 0072).
 
@@ -26,6 +27,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Fixed
 
+- When a course `Gabel A` has forks as well as `Gabel`, its special objects no longer show on variation A of `Gabel` (ADR 0099).
+- A crafted course file with a very large number of special objects and variations could take several gigabytes of memory. The program now refuses it with a message (ADR 0099).
 - Editor: a corridor drawn on the sheet of one course and assigned to another landed in the wrong place (#35, ADR 0099).
 - Editor: a form left open while you chose another sheet wrote to the previous sheet (#35, ADR 0099).
 - When two courses have the same name, `check` no longer reports a `[[numbers]]` row as having no effect when only the second course visits its control (#35).

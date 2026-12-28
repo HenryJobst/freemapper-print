@@ -258,6 +258,42 @@ fn specials_of_the_course_apply_to_its_variations() {
 }
 
 #[test]
+fn a_variation_takes_no_special_objects_of_a_course_with_its_name() {
+    // Course 4 is called `Gabel A` and has forks of its own, so variation A of `Gabel` can print under that name.
+    let object = |id: u32, course: u32| {
+        format!(
+            "  <special-object id=\"{id}\" kind=\"water\">\n    <location x=\"10\" y=\"-10\" />\n    \
+             <courses>\n      <course course=\"{course}\" />\n    </courses>\n  </special-object>\n"
+        )
+    };
+    let body = fixture_text("luebeck-variations-clash.ppen")
+        .replace(
+            "<name>Gabel A</name>\n    <first course-control=\"51\" />",
+            "<name>Gabel A</name>\n    <first course-control=\"11\" />",
+        )
+        .replace(
+            "</course-scribe-event>",
+            &format!("{}{}</course-scribe-event>", object(1, 2), object(2, 4)),
+        );
+    let rows = format!("{}{}", row("Gabel", &["A"]), row("Gabel A", &["B"]));
+    let (_d, path) = project_with(&body, false, &rows);
+    let loaded = load(&path);
+    assert_eq!(names(&loaded), ["Kurz", "Gabel A", "Gabel A B"]);
+    let on = |special: usize| -> Vec<&str> {
+        let CourseFilter::Only(only) = loaded.event.specials[special].courses() else {
+            panic!("{:?}", loaded.event.specials[special]);
+        };
+        let printed = names(&loaded);
+        printed
+            .into_iter()
+            .filter(|n| only.iter().any(|o| o == n))
+            .collect()
+    };
+    assert_eq!(on(0), ["Gabel A"]);
+    assert_eq!(on(1), ["Gabel A B"]);
+}
+
+#[test]
 fn team_table_unites_with_the_project_choice() {
     let (_d, path) = project_with(
         &fixture_text("luebeck-variations.ppen"),

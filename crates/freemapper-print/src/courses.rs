@@ -12,16 +12,15 @@ use std::sync::Arc;
 use crate::appearance::{Appearance, AppearanceNote, FileAppearance};
 use crate::course::fit::{FitError, FitNote, FitOptions};
 use crate::course::model::{
-    ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS, NumberPlacement,
+    ControlKind, Course, FittedEvent, MAX_COURSE_FILE_BYTES, MAX_TOTAL_POINTS,
+    MAX_TOTAL_TEXT_BYTES, NumberPlacement,
 };
 use crate::course::{
     CourseError, CourseNote, DescriptionTexts, PartData, fit, read_iof_xml, read_ppen_descriptions,
     read_ppen_parts, read_ppen_with_appearance, read_ppen_with_variations,
 };
 use crate::course::{CourseFilter, RawEvent, Special, SpecialStyles};
-use crate::course::{
-    TeamAssignments, Variations, read_team_assignments, share_specials, variation_name,
-};
+use crate::course::{TeamAssignments, Variations, read_team_assignments, variation_name};
 use crate::describe::FileDescriptions;
 use crate::export::uncut_name;
 use crate::mask::{Mask, MaskPolygon};
@@ -375,7 +374,8 @@ fn styles_and_appearance(bytes: &[u8]) -> Result<(SpecialStyles, FileAppearance)
 /// Each variation is inserted where its course would stand, in the order chosen, and the special objects of the
 /// course apply to it. A variation whose name a course of the event has is left out ([`VariationNote::NameTaken`]).
 /// The copies are paid from the point budget of a read: more than `MAX_TOTAL_POINTS` points in all is
-/// [`CourseError::Limit`], and so are more in all with the parts. The reader's [`CourseNote::Variations`] is dropped
+/// [`CourseError::Limit`], and so are more in all with the parts, or more than `MAX_TOTAL_TEXT_BYTES` of variation
+/// names in the special objects. The reader's [`CourseNote::Variations`] is dropped
 /// for every course the variation notes speak of or that prints a variation.
 pub fn fit_course_file(
     project: &LoadedProject,
@@ -419,6 +419,10 @@ pub fn fit_course_file(
         &mut descriptions,
         MAX_TOTAL_POINTS,
     )
+    .and_then(|variations| {
+        share_with_variations(&mut raw.specials, &variations, MAX_TOTAL_TEXT_BYTES)?;
+        Ok(variations)
+    })
     .map_err(|what| CourseLoadError::Read {
         file: file.clone(),
         source: CourseError::Limit(what),
@@ -519,8 +523,7 @@ pub fn load_courses(
 }
 
 /// Expands the codes of `choice` (one list per course of `read`, in course order) into `raw` and returns what
-/// prints of each course. Each variation goes where its course would stand, in the order chosen, and the special
-/// objects of the course apply to it. A variation whose name a course of the event already has is left out with
+/// prints of each course. Each variation goes where its course would stand, in the order chosen. A variation whose name a course of the event already has is left out with
 /// [`VariationNote::NameTaken`]: a plain course, or, when two variation courses share a name, the same variation
 /// of the earlier one (the first wins). `descriptions` learns which visits each variation runs through. The copies are paid from `max_points` minus the points already in `raw`;
 /// an overrun is the message of a `CourseError::Limit`. The names are looked up in a set; each insertion moves the
@@ -560,7 +563,6 @@ fn expand_chosen(
             let at = (vc.index + inserted).min(raw.courses.len());
             raw.courses.insert(at, course);
             inserted += 1;
-            share_specials(&mut raw.specials, &vc.name, &name);
             printed.push(code);
         }
         variations.push(CourseVariations {
@@ -574,6 +576,77 @@ fn expand_chosen(
         });
     }
     Ok(variations)
+}
+
+/// Lets every special object that names a course apply to the printed variations of that course as well.
+///
+/// The names of printed variations are taken off the lists first. A course that prints whole keeps its name to itself
+/// ([`VariationNote::NameTaken`]), so such an entry means a course that does not print under it: one with forks of
+/// its own, or one the reader refused. Its objects are not the variation's.
+///
+/// Each added name takes its length and the size of a `String` from `max_text`; an overrun is the message of a
+/// `CourseError::Limit`.
+fn share_with_variations<P>(
+    specials: &mut [Special<P>],
+    variations: &[CourseVariations],
+    max_text: usize,
+) -> Result<(), String> {
+    let mut printed: HashMap<&str, Vec<String>> = HashMap::new();
+    for v in variations {
+        let names = v.chosen.iter().map(|code| variation_name(&v.course, code));
+        printed.entry(&v.course).or_default().extend(names);
+    }
+    let taken: HashSet<&String> = printed.values().flatten().collect();
+    let mut left = max_text;
+    for special in specials {
+        let CourseFilter::Only(names) = courses_mut(special) else {
+            continue;
+        };
+        // Two courses of one name are on the list twice.
+        let courses: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+        let added: Vec<&String> = courses
+            .into_iter()
+            .filter_map(|course| printed.get(course))
+            .flatten()
+            .collect();
+        names.retain(|n| !taken.contains(n));
+        for name in added {
+            left = left
+                .checked_sub(name.len() + size_of::<String>())
+                .ok_or_else(|| {
+                    format!(
+                        "more than {} MiB of variation names in the special objects",
+                        MAX_TOTAL_TEXT_BYTES / (1024 * 1024)
+                    )
+                })?;
+            names.push(name.clone());
+        }
+    }
+    Ok(())
+}
+
+/// The courses `special` applies to, to change them; core gives them out only to read. The match lists every kind,
+/// so a new one in core has to be added here.
+fn courses_mut<P>(special: &mut Special<P>) -> &mut CourseFilter {
+    match special {
+        Special::OutOfBounds { courses, .. }
+        | Special::Dangerous { courses, .. }
+        | Special::ForbiddenRoute { courses, .. }
+        | Special::Boundary { courses, .. }
+        | Special::MarkedRoute { courses, .. }
+        | Special::FirstAid { courses, .. }
+        | Special::Water { courses, .. }
+        | Special::Text { courses, .. }
+        | Special::Line { courses, .. }
+        | Special::RegistrationMark { courses, .. }
+        | Special::OptionalCrossing { courses, .. }
+        | Special::TemporaryConstruction { courses, .. }
+        | Special::Image { courses, .. }
+        | Special::Descriptions { courses, .. }
+        | Special::Rectangle { courses, .. }
+        | Special::Ellipse { courses, .. }
+        | Special::WhiteOut { courses, .. } => courses,
+    }
 }
 
 /// A [`VariationNote::ControlNotVisited`] for each printed variation and each number correction of its base
@@ -1279,6 +1352,53 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("more than 1 points"), "{err}");
+    }
+
+    #[test]
+    fn variation_names_in_special_objects_are_paid_from_the_text_budget() {
+        let (mut raw, read) = with_a_bend();
+        let variations = expand_chosen(
+            &mut raw,
+            &read,
+            vec![vec!["A".to_string(), "B".to_string()], Vec::new()],
+            &mut Vec::new(),
+            &mut FileDescriptions::default(),
+            usize::MAX,
+        )
+        .unwrap();
+        let only = |names: &[&str]| {
+            CourseFilter::Only(names.iter().map(|n| n.to_string()).collect::<Vec<_>>())
+        };
+        let water = |courses| Special::Water {
+            pt: MapCoord::new(0, 0),
+            courses,
+            id: None,
+        };
+        // The second object names two courses called `Gabel`; the last two get no name.
+        let specials = [
+            water(only(&["Gabel"])),
+            water(only(&["Kurz", "Gabel", "Gabel"])),
+            water(only(&["Kurz"])),
+            water(CourseFilter::All),
+        ];
+        let names = 4 * ("Gabel A".len() + size_of::<String>());
+        let mut shared = specials.clone();
+        share_with_variations(&mut shared, &variations, names).unwrap();
+        let lists: Vec<_> = shared.iter().map(|s| s.courses().clone()).collect();
+        assert_eq!(
+            lists,
+            [
+                only(&["Gabel", "Gabel A", "Gabel B"]),
+                only(&["Kurz", "Gabel", "Gabel", "Gabel A", "Gabel B"]),
+                only(&["Kurz"]),
+                CourseFilter::All,
+            ]
+        );
+        let err = share_with_variations(&mut specials.clone(), &variations, names - 1).unwrap_err();
+        assert_eq!(
+            err,
+            "more than 16 MiB of variation names in the special objects"
+        );
     }
 
     #[test]
