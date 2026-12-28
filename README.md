@@ -21,7 +21,9 @@
 freemapper-print macht aus einer fertigen OL-Karte und den Bahnen aus einem Bahnlegungsprogramm die
 druckfertigen Kartenblätter, ein Blatt je Bahn oder, wenn unterwegs die Karte wechselt, eines je Teil. Es ist das Gegenstück zu
 [freemapper](https://github.com/HenryJobst/freemapper): freemapper liefert den Ausgangsstand der Karte,
-gezeichnet wird in OpenOrienteering Mapper (OOM), und freemapper-print bringt die fertige Karte aufs Papier.
+gezeichnet wird in OpenOrienteering Mapper (OOM), und freemapper-print bringt die fertige Karte aufs Papier. Zum Zeichnen
+im Gelände bringt die App [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) die Karte auf ein Android-Tablet
+und zurück.
 
 Das kann es schon:
 

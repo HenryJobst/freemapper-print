@@ -447,7 +447,9 @@ Rules:
 freemapper-print reads the `.omap` and the `freemapper.toml` that
 [freemapper](https://github.com/HenryJobst/freemapper) writes (its [AGENTS.md](https://github.com/HenryJobst/freemapper/blob/main/AGENTS.md)
 covers making the map). Of `freemapper.toml` it reads only `map_kind`, `scale_denominator`, `crs`, `provider`,
-`title` and `[map_area]`. Courses come from Purple Pen or any IOF XML 3.0 program.
+`title` and `[map_area]`. Courses come from Purple Pen or any IOF XML 3.0 program. The Android app
+[freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) takes the map to a tablet for drawing in the
+terrain and back; print the map that came back.
 
 ## Working on the freemapper-print code
 

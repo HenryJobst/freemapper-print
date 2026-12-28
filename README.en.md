@@ -21,7 +21,8 @@
 freemapper-print turns a finished orienteering map and the courses from a course-setting program into
 ready-to-print sheets, one sheet per course, or one per part when the map changes on the way. It is the counterpart to
 [freemapper](https://github.com/HenryJobst/freemapper): freemapper produces the starter map, the mapper draws in
-OpenOrienteering Mapper (OOM), and freemapper-print puts the finished map on paper.
+OpenOrienteering Mapper (OOM), and freemapper-print puts the finished map on paper. For drawing in the terrain, the app
+[freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) takes the map to an Android tablet and back.
 
 What it does already:
 
