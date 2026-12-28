@@ -23,6 +23,7 @@ ready-to-print sheets, one sheet per course, or one per part when the map change
 [freemapper](https://github.com/HenryJobst/freemapper): freemapper produces the starter map, the mapper draws in
 OpenOrienteering Mapper (OOM), and freemapper-print puts the finished map on paper. For drawing in the terrain, the app
 [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) takes the map to an Android tablet and back.
+This is only for OOM; the OCAD file from freemapper is edited on mobile devices with the OCAD App.
 
 What it does already:
 

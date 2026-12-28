@@ -23,7 +23,7 @@ druckfertigen Kartenblätter, ein Blatt je Bahn oder, wenn unterwegs die Karte w
 [freemapper](https://github.com/HenryJobst/freemapper): freemapper liefert den Ausgangsstand der Karte,
 gezeichnet wird in OpenOrienteering Mapper (OOM), und freemapper-print bringt die fertige Karte aufs Papier. Zum Zeichnen
 im Gelände bringt die App [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) die Karte auf ein Android-Tablet
-und zurück.
+und zurück. Das gilt nur für OOM; die OCAD-Datei von freemapper bearbeitet man mobil mit der OCAD App.
 
 Das kann es schon:
 
