@@ -7,6 +7,8 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
 ### Changed
 
 - Existing projects change: a Purple Pen course with map exchanges or map flips now prints in parts, one page per part. Until now the whole course was on one sheet; `split = false` in the `[[assignments]]` row of the course goes back to that. With a map exchange or more than one map flip, several files take the place of `X.pdf`, such as `X-1.pdf` and `X-2.pdf`. An `X.pdf` from an earlier export then stays in the folder and still shows the whole course, so delete it. A course with a single map flip keeps `X.pdf`, now with front and back, and a new export replaces the old file (#35, ADR 0099).

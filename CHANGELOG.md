@@ -7,6 +7,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 ## [Unveröffentlicht]
 
+## [0.23.0] - 2026-12-28
+
 ### Geändert
 
 - Bestehende Projekte ändern sich: Eine Bahn aus Purple Pen mit Kartenwechseln oder Kartenwenden wird jetzt in Teilen gedruckt, eine Seite je Teil. Bisher stand die ganze Bahn auf einem Blatt; mit `split = false` in der Zeile `[[assignments]]` der Bahn bleibt es dabei. Bei einem Kartenwechsel oder mehr als einer Kartenwende entstehen statt `X.pdf` mehrere Dateien, etwa `X-1.pdf` und `X-2.pdf`. Eine `X.pdf` aus einem früheren Export bleibt dann im Ordner und zeigt weiter die ganze Bahn; löschen Sie sie. Eine Bahn mit einer einzigen Kartenwende behält `X.pdf`, jetzt mit Vorder- und Rückseite, und ein neuer Export ersetzt die alte Datei (#35, ADR 0099).
