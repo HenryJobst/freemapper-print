@@ -27,7 +27,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Fixed
 
-- When a course `Gabel A` has forks as well as `Gabel`, its special objects no longer show on variation A of `Gabel` (ADR 0099).
+- When a course `Gabel A` has forks as well as `Gabel`, its special objects no longer show on variation A of `Gabel`. The same holds when the program cannot read the forks of `Gabel A` (ADR 0099).
 - A crafted course file with a very large number of special objects and variations could take several gigabytes of memory. The program now refuses it with a message (ADR 0099).
 - Editor: a corridor drawn on the sheet of one course and assigned to another landed in the wrong place (#35, ADR 0099).
 - Editor: a form left open while you chose another sheet wrote to the previous sheet (#35, ADR 0099).

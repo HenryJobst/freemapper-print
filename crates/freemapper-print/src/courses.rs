@@ -375,8 +375,8 @@ fn styles_and_appearance(bytes: &[u8]) -> Result<(SpecialStyles, FileAppearance)
 /// course apply to it. A variation whose name a course of the event has is left out ([`VariationNote::NameTaken`]).
 /// The copies are paid from the point budget of a read: more than `MAX_TOTAL_POINTS` points in all is
 /// [`CourseError::Limit`], and so are more in all with the parts, or more than `MAX_TOTAL_TEXT_BYTES` of variation
-/// names in the special objects. The reader's [`CourseNote::Variations`] is dropped
-/// for every course the variation notes speak of or that prints a variation.
+/// names in the special objects. The reader's [`CourseNote::Variations`] is dropped for every course the variation
+/// notes speak of or that prints a variation.
 pub fn fit_course_file(
     project: &LoadedProject,
     map: &MapDocument,
@@ -523,12 +523,13 @@ pub fn load_courses(
 }
 
 /// Expands the codes of `choice` (one list per course of `read`, in course order) into `raw` and returns what
-/// prints of each course. Each variation goes where its course would stand, in the order chosen. A variation whose name a course of the event already has is left out with
-/// [`VariationNote::NameTaken`]: a plain course, or, when two variation courses share a name, the same variation
-/// of the earlier one (the first wins). `descriptions` learns which visits each variation runs through. The copies are paid from `max_points` minus the points already in `raw`;
-/// an overrun is the message of a `CourseError::Limit`. The names are looked up in a set; each insertion moves the
-/// courses after it, which [`crate::variations::MAX_PRINTED_VARIATIONS`] bounds together with the reader's course
-/// cap.
+/// prints of each course. Each variation goes where its course would stand, in the order chosen. A variation whose
+/// name a course of the event already has is left out with [`VariationNote::NameTaken`]: a plain course, or, when
+/// two variation courses share a name, the same variation of the earlier one (the first wins). `descriptions` learns
+/// which visits each variation runs through. The copies are paid from `max_points` minus the points already in
+/// `raw`; an overrun is the message of a `CourseError::Limit`. The names are looked up in a set; each insertion moves
+/// the courses after it, which [`crate::variations::MAX_PRINTED_VARIATIONS`] bounds together with the reader's
+/// course cap.
 fn expand_chosen(
     raw: &mut RawEvent,
     read: &Variations,
