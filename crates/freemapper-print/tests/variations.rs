@@ -258,6 +258,116 @@ fn specials_of_the_course_apply_to_its_variations() {
 }
 
 #[test]
+fn a_variation_takes_no_special_objects_of_a_course_with_its_name() {
+    // Course 4 is called `Gabel A` and has forks of its own, so variation A of `Gabel` can print under that name.
+    let object = |id: u32, course: u32| {
+        format!(
+            "  <special-object id=\"{id}\" kind=\"water\">\n    <location x=\"10\" y=\"-10\" />\n    \
+             <courses>\n      <course course=\"{course}\" />\n    </courses>\n  </special-object>\n"
+        )
+    };
+    let body = fixture_text("luebeck-variations-clash.ppen")
+        .replace(
+            "<name>Gabel A</name>\n    <first course-control=\"51\" />",
+            "<name>Gabel A</name>\n    <first course-control=\"11\" />",
+        )
+        .replace(
+            "</course-scribe-event>",
+            &format!("{}{}</course-scribe-event>", object(1, 2), object(2, 4)),
+        );
+    let rows = format!("{}{}", row("Gabel", &["A"]), row("Gabel A", &["B"]));
+    let (_d, path) = project_with(&body, false, &rows);
+    let loaded = load(&path);
+    assert_eq!(names(&loaded), ["Kurz", "Gabel A", "Gabel A B"]);
+    let on = |special: usize| -> Vec<&str> {
+        let CourseFilter::Only(only) = loaded.event.specials[special].courses() else {
+            panic!("{:?}", loaded.event.specials[special]);
+        };
+        let printed = names(&loaded);
+        printed
+            .into_iter()
+            .filter(|n| only.iter().any(|o| o == n))
+            .collect()
+    };
+    assert_eq!(on(0), ["Gabel A"]);
+    assert_eq!(on(1), ["Gabel A B"]);
+}
+
+#[test]
+fn a_variation_takes_no_special_objects_of_a_refused_course_with_its_name() {
+    // Course 4 is called `Gabel A`; the two branches of its fork disagree, so the reader refuses it.
+    let body = fixture_text("luebeck-variations-clash.ppen")
+        .replace(
+            "<name>Gabel A</name>\n    <first course-control=\"51\" />",
+            "<name>Gabel A</name>\n    <first course-control=\"61\" />",
+        )
+        .replace(
+            "</course-scribe-event>",
+            "  <course-control id=\"61\" control=\"1\"><next course-control=\"62\" /></course-control>\n  \
+             <course-control id=\"62\" control=\"2\" variation=\"fork\" variation-end=\"64\">\
+             <next course-control=\"64\" /><variation course-control=\"62\" />\
+             <variation course-control=\"63\" /></course-control>\n  \
+             <course-control id=\"63\" control=\"2\" variation=\"fork\" variation-end=\"64\">\
+             <next course-control=\"64\" /><variation course-control=\"62\" /></course-control>\n  \
+             <course-control id=\"64\" control=\"5\" />\n  \
+             <special-object id=\"1\" kind=\"water\"><location x=\"10\" y=\"-10\" />\
+             <courses><course course=\"4\" /></courses></special-object>\n</course-scribe-event>",
+        );
+    let (_d, path) = project_with(&body, false, &row("Gabel", &["A"]));
+    let loaded = load(&path);
+    assert!(
+        loaded
+            .variation_notes
+            .iter()
+            .any(|n| matches!(n, VariationNote::Unreadable { course, .. } if course == "Gabel A")),
+        "{:?}",
+        loaded.variation_notes
+    );
+    assert_eq!(names(&loaded), ["Kurz", "Gabel A"]);
+    assert_eq!(loaded.event.specials.len(), 1);
+    let CourseFilter::Only(only) = loaded.event.specials[0].courses() else {
+        panic!("{:?}", loaded.event.specials[0]);
+    };
+    assert!(only.is_empty(), "{only:?}");
+}
+
+#[test]
+fn a_course_file_with_too_much_variation_text_is_refused() {
+    // 10,000 objects with eight variation names of over 200 characters each, more than 16 MiB in all.
+    let long = "S".repeat(200);
+    let objects: String = (1..=10_000)
+        .map(|id| {
+            format!(
+                "<special-object id=\"{id}\" kind=\"water\"><location x=\"10\" y=\"-10\" />\
+                 <courses><course course=\"2\" /></courses></special-object>\n"
+            )
+        })
+        .collect();
+    let body = eight_loop()
+        .replace("<name>Acht</name>", &format!("<name>{long}</name>"))
+        .replace(
+            "</course-scribe-event>",
+            &format!("{objects}</course-scribe-event>"),
+        );
+    let load_codes = |codes: &[&str]| {
+        let (_d, path) = project_with(&body, false, &row(&long, codes));
+        let lp = project::load(&path).unwrap();
+        let map = read_map_file(&lp.map_path()).unwrap();
+        load_courses(&lp, &map).map(|loaded| loaded.unwrap().event.specials.len())
+    };
+    assert_eq!(load_codes(&["ABCDEFGH"]).unwrap(), 10_000);
+    let err = load_codes(&[
+        "ABCDEFGH", "BACDEFGH", "CABDEFGH", "DABCEFGH", "EABCDFGH", "FABCDEGH", "GABCDEFH",
+        "HABCDEFG",
+    ])
+    .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("more than 16 MiB of variation names in the special objects"),
+        "{err:?}"
+    );
+}
+
+#[test]
 fn team_table_unites_with_the_project_choice() {
     let (_d, path) = project_with(
         &fixture_text("luebeck-variations.ppen"),

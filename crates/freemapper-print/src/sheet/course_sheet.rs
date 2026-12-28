@@ -1183,10 +1183,10 @@ pub(super) fn sheet_centre(
 }
 
 /// Whether a box of `w` × `h` map mm fits in the map frame of `layout` at its print scale: in its orientation,
-/// or in either for `auto`.
+/// or in either for `auto`. The page is the one that prints ([`LayoutSpec::portrait_mm`]), a `page_mm` included.
 fn fits_frame(layout: &LayoutSpec, map_scale: u32, w: f64, h: f64) -> bool {
     let gf = geometry_factor(map_scale, layout.print_scale.unwrap_or(map_scale));
-    let (pw, ph) = layout.paper.size_mm();
+    let (pw, ph) = layout.portrait_mm();
     let m = 2.0 * layout.map_frame.margin_mm;
     let fit = |fw: f64, fh: f64| w * gf <= fw - m && h * gf <= fh - m;
     match layout.orientation {
@@ -1674,6 +1674,32 @@ pub(crate) mod tests {
             (x - 105.0).abs() < 1e-6 && (y - 148.5).abs() < 1e-6,
             "{x} {y}"
         );
+    }
+
+    #[test]
+    fn a_page_of_its_own_size_centres_like_the_paper_of_that_size() {
+        use crate::course::{CourseFilter, Special};
+        let centre = |page: &str| {
+            let body = format!(
+                "[[layouts]]\nid = \"a\"\n{page}\norientation = \"portrait\"\nnorth_lines = \"never\"\n"
+            );
+            let (_dir, project, map, mut courses) = course_project(&body);
+            courses.event.specials = vec![Special::Water {
+                pt: MapCoord::new(-170_000, 30_000),
+                courses: CourseFilter::All,
+                id: None,
+            }];
+            let kurz = course(&courses, "Kurz");
+            sheet_centre(&map, &courses.event, kurz, &project.project.layouts[0])
+        };
+        // The stops span x -50..100 mm; the water point widens that to 270 mm: too wide for A4, not for A3.
+        let with_point = Some(MapCoord::new(-35_000, 30_000));
+        let without = Some(MapCoord::new(25_000, 30_000));
+        assert_eq!(centre("paper = \"A3\""), with_point);
+        assert_eq!(centre("page_mm = [297.0, 420.0]"), with_point);
+        assert_eq!(centre("paper = \"A4\""), without);
+        // A page smaller than its `paper` says.
+        assert_eq!(centre("paper = \"A3\"\npage_mm = [210.0, 297.0]"), without);
     }
 
     #[test]
