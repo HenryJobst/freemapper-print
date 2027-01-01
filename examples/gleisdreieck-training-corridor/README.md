@@ -1,139 +1,136 @@
 # gleisdreieck-training-corridor
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Ein Korridor-OL auf der Karte „Gleisdreieck“ von Remo Madella (MOO Challenge Berlin 2025): Bahn C mit 4 Posten auf
-1,45 km in 1:4000. Die Karte ist nur in einem schmalen Band entlang der Route zu sehen, und jeder Posten liegt darin.
-Wer das Band verlässt, hat keine Karte mehr. Strecken, Kreise, Nummern, Postenbeschreibung, Titel und Fußzeile
-druckt das Programm überall. Die Bahn ist für das Beispiel erfunden, ebenso die Veranstaltung und der Verein.
+Corridor orienteering on the map "Gleisdreieck" by Remo Madella (MOO Challenge Berlin 2025): course C with 4
+controls on 1.45 km at 1:4000. The map shows only in a narrow band along the route, and every control lies in it.
+Whoever leaves the band has no map left. The program prints legs, circles, numbers, control descriptions, title and
+footer everywhere. The course is made up for the example, and so are the event and the club.
 
-![Das Blatt der Bahn C auf einer hohen, schmalen Seite: ein 12 mm breiter Kartenstreifen läuft vom Start rechts oben am Ostrand der Karte entlang bis zum Ziel links unten, sonst weißes Papier](preview.webp)
+![The sheet of course C on a tall narrow page: a strip of map 12 mm wide runs from the start at the top right down along the east edge of the map to the finish at the bottom left, white paper elsewhere](preview.webp)
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `freemapper-print.toml` | die Projektdatei, mit der Abdeckung `corridor-1` |
-| `gleisdreieck-corridor.ppen` | Bahn C als Purple-Pen-Datei, erstellt mit freemapper-courseplan 0.14.1 |
-| `gleisdreieck.omap` | die Karte (OOM, 1:4000), unverändert |
-| `logos/kompass.svg` | das Vereinszeichen, ein Kompasszeichen, für dieses Beispiel gezeichnet (CC0) |
-| `ATTRIBUTION.txt` | Autor, Veranstaltung und Nutzungsbedingungen, deutsch und englisch |
-| `out/C.pdf` | das Blatt der Bahn C, 170 mm × 380 mm, 1:4000 (0,4 MB) |
-| `preview.webp` | dasselbe Blatt als Bild |
+| `freemapper-print.toml` | the project file, with the mask `corridor-1` |
+| `gleisdreieck-corridor.ppen` | course C as a Purple Pen file, made with freemapper-courseplan 0.14.1 |
+| `gleisdreieck.omap` | the map (OOM, 1:4000), unchanged |
+| `logos/kompass.svg` | the club logo, a compass mark drawn for this example (CC0) |
+| `ATTRIBUTION.txt` | author, event and the terms of use, German and English |
+| `out/C.pdf` | the sheet of course C, 170 mm × 380 mm, 1:4000 (0.4 MB) |
+| `preview.webp` | the same sheet as an image |
 
-Die Blätter sind deutsch (`event.lang = "de"`).
+The sheets are in German (`event.lang = "de"`).
 
-## Was Sie auf dem Blatt sehen
+## What to look at
 
-- Der Korridor ist auf dem Papier 12 mm breit, im Gelände 48 m, und im Kartenmaßstab 320 mm lang. Er folgt dem
-  befestigten Streifen am Ostrand der Karte und schneidet im Süden diagonal über offenes Gelände zum Ziel. Die vier
-  Posten liegen darin, und die Strecken der Bahn verlaufen innerhalb des Bandes.
-- Die Seite hat eine freie Größe, 170 mm × 380 mm (`page_mm`), nicht A3. A3 hätte mehr als die Hälfte des Blattes
-  weiß gelassen. Gedruckt wird sie auf A3 (297 mm × 420 mm) mit breitem weißem Rand. Auf A4 passt sie nicht.
-- Die Elemente stehen dort, wo der Korridor nicht ist: der Maßstabsbalken rechts oben, der Beschreibungskasten
-  rechts unten, das Vereinszeichen links unten, der Titelblock links oben.
-- Die Nummer von Posten 32 (Nummer 2) steht links von ihrem Kreis, etwas darunter. Auf ihrem ersten Platz deckte
-  sie ein Liniensymbol der Karte ab, und `numbers accept` hat sie verschoben.
+- The corridor is 12 mm wide on paper, 48 m on the ground, and 320 mm long at map scale. It follows the paved strip
+  along the east edge of the map and, in the south, cuts diagonally across open land to the finish. The four
+  controls lie in it, and the legs of the course run inside the band.
+- The page is a free size, 170 mm × 380 mm (`page_mm`), not A3. A3 would have left more than half the sheet white.
+  It prints on A3 (297 mm × 420 mm) with a wide white edge. On A4 it does not fit.
+- The elements stand where the corridor is not: the scale check bar at the top right, the description box at the
+  bottom right, the club logo at the bottom left, the title block at the top left.
+- The number of control 32 (number 2) stands to the left of its circle, a little below. In its first place it
+  covered a line symbol of the map, and `numbers accept` moved it.
 
-## Die Korridorlinie
+## The corridor line
 
-Keine Regel sagt, wo ein Korridor verläuft, deshalb legt das Programm keinen selbst. Die Linie wurde von Hand in
-Kartenmillimetern gesetzt, y nach oben, wie sie OOMs Statusleiste zeigt, und danach geprüft. Über ein Blatt ohne
-Abdeckung gezeichnet, folgt sie dem befestigten Streifen am Ostrand der Karte, und der Korridor mit 12 mm ist breit
-genug für den Streifen. Im Süden läuft sie diagonal zum Ziel.
+No rule says where a corridor runs, so the program lays none on its own. The line was set by hand in map
+millimetres, y up, as OOM's status bar shows them, and then checked. Drawn over an unmasked sheet, it follows the
+paved strip at the east edge of the map, and the corridor of 12 mm is wide enough for the strip. In the south it
+runs diagonally to the finish.
 
 ```
 108,278;120,272;131,267;131,255;127,240;121,225;114,206;107,185;99,163;93,145;89,125;87.5,100;87,60;86,30;82,15;81,-4;70,-11;60,-17;54,-22;46,-31;40,-38;36,-42
 ```
 
-Der Start ist der erste Punkt, das Ziel der letzte.
+The start is the first point, the finish the last.
 
-## Was `check` meldet
+## What `check` reports
 
-`check` endet mit Exitcode 1, wegen derselben zwei Hinweise wie in allen Gleisdreieck-Beispielen. Sie stammen aus
-der Karte: Das nicht gezeichnete Objekt hat das ausgeblendete Symbol 714.1 „map area“, und die vier Calibri-Einträge
-gehören zu Symbolen für Postennummern (803.7 und 803.10), die das Programm in Arimo setzt. Die Info-Zeilen zählen
-nicht mit.
+`check` ends with exit code 1, because of the same two notes as in all Gleisdreieck examples. They come from the
+map: the undrawn object has the hidden symbol 714.1 "map area", and the four Calibri entries belong to symbols for
+control numbers (803.7 and 803.10), which the program sets in Arimo. The Info lines do not count.
 
 ```
-Zur Information: Die geografischen Koordinaten wurden nicht geprüft, denn kein Posten hat sowohl eine Kartenposition als auch geografische Koordinaten.
-Bahn „C“ auf Layout korridor-4000: A4 Hochformat, Druckmaßstab 1:4000, Kartenmaßstab 1:4000, Geometriefaktor 1,000, Symbolfaktor 1,000.
-Hinweis: 1 Objekt wird nicht gezeichnet, weil das Symbol unbekannt oder ausgeblendet ist.
-Hinweis: Die Schrift Arimo ersetzt Calibri.
-Zur Information: Die Karte ist 155,5 mm zu breit und 81,2 mm zu hoch für den Kartenausschnitt und wird dort mit Absicht beschnitten (map_frame.crop = true).
+Info: latitude and longitude were not checked, because no control has both a map position and latitude and longitude.
+Course "C" on layout korridor-4000: A4 portrait, print scale 1:4000, map scale 1:4000, geometry factor 1.000, symbol factor 1.000.
+Note: 1 object is not drawn because the symbol is unknown or hidden.
+Note: the font Arimo replaces Calibri.
+Info: the map is 155.5 mm too wide and 81.2 mm too tall for the map frame and is cut there on purpose (map_frame.crop = true).
 Layout korridor-4000: ...
-Mit Hinweisen: 1 von 1 Bahn, 1 von 1 Layoutblatt.
+With notes: 1 of 1 course, 1 of 1 layout sheet.
 ```
 
-Die Zeile nennt für die freie Seite „A4 Hochformat“. Das PDF selbst ist 170 mm × 380 mm groß, wie `pdfinfo` zeigt.
-Die Abdeckung löst nichts aus: Kein Posten, Start oder Ziel liegt außerhalb des Korridors, und kein Element deckt
-ihn ab.
+The summary line says "A4 portrait" for the free page. The PDF itself is 170 mm × 380 mm, as `pdfinfo` shows. The mask
+raises nothing: no control, start or finish lies outside the corridor, and no element covers it.
 
-## So ist es entstanden
+## How it was made
 
-Zuerst das Projekt aus Karte und Bahndatei. Die Karte hat keine `freemapper.toml`, deshalb braucht `init` die
-Angabe `--kind`:
+First the project from map and course file. The map has no `freemapper.toml`, so `init` needs `--kind`:
 
 ```sh
-freemapper-print --lang de init . --map gleisdreieck.omap --kind sprint --title "Korridortraining Gleisdreieck" \
+freemapper-print --lang en init . --map gleisdreieck.omap --kind sprint --title "Corridor Gleisdreieck" \
   --courses gleisdreieck-corridor.ppen
 ```
 
-`init` schreibt ein Layout auf A4 und warnt, dass kein A4- oder A3-Blatt die Karte ohne Hinweise zeigt. Danach wurde
-die Projektdatei von Hand bearbeitet:
+`init` writes a layout on A4 and warns that no A4 or A3 sheet shows the map without notes. Then the project file
+was edited by hand (the file keeps German comments):
 
-- `[event]`: Datum und Veranstalter ergänzt. Die Äquidistanz von den vorgeschlagenen 2 m auf die 2,5 m aus dem
-  Informationsblock der Karte geändert.
-- `[print]` mit dem Kartennachweis und dem Bahnnachweis.
-- Der Titelblock zeigt `{event} · Bahn {course}`, `{date} · {length_km} km · {controls} Posten` und
+- `[event]`: date and organiser added. The contour interval changed from the suggested 2 m to the 2.5 m of the
+  map's information block.
+- `[print]` with the map credit and the course credit.
+- The title block shows `{event} · Bahn {course}`, `{date} · {length_km} km · {controls} Posten` and
   `1:{print_scale} · Äquidistanz {contour_interval}`.
-- Das Layout `a4-4000` von `init` durch `korridor-4000` ersetzt: `page_mm = [170.0, 380.0]`, hoch, 10 mm
-  Passepartout, `crop = true` und `centre_map_mm = [85.0, 118.0]`, die Mitte des Korridors.
-- Der gemeinsame Maßstabsbalken und das Logo für dieses Layout ausgeblendet und dort neu gesetzt, wo der Korridor
-  nicht ist.
-- Der Beschreibungskasten rechts unten.
+- The layout `a4-4000` of `init` replaced by `korridor-4000`: `page_mm = [170.0, 380.0]`, portrait, 10 mm
+  passe-partout, `crop = true` and `centre_map_mm = [85.0, 118.0]`, the middle of the corridor.
+- The shared scale check bar and logo hidden for this layout and placed again where the corridor is not.
+- The description box at the bottom right.
 
-Der Korridor kommt von `masks corridor`:
+The corridor comes from `masks corridor`:
 
 ```sh
-freemapper-print --lang de masks corridor . --points "108,278;120,272;131,267;131,255;127,240;121,225;114,206;107,185;99,163;93,145;89,125;87.5,100;87,60;86,30;82,15;81,-4;70,-11;60,-17;54,-22;46,-31;40,-38;36,-42" \
+freemapper-print --lang en masks corridor . --points "108,278;120,272;131,267;131,255;127,240;121,225;114,206;107,185;99,163;93,145;89,125;87.5,100;87,60;86,30;82,15;81,-4;70,-11;60,-17;54,-22;46,-31;40,-38;36,-42" \
   --width 12 --course C --assign
 ```
 
 ```
-Abdeckung „corridor-1“ in ./freemapper-print.toml eingetragen: ein Korridor 12 mm breit auf dem Papier bei 1:4000 entlang 22 Punkten.
-Die Bahn „C“ wird jetzt damit gedruckt, auf Layout korridor-4000.
-Mit check sehen Sie das Ergebnis.
+Added the mask "corridor-1" to ./freemapper-print.toml: a corridor 12 mm wide on paper at 1:4000 along 22 points.
+Course "C" prints with it now, on layout korridor-4000.
+Run check to see the result.
 ```
 
-Der Befehl hängt eine Tabelle `[[masks]]` mit der Id `corridor-1` an, mit den Punkten in einem Kommentar, damit er sich
-wiederholen lässt, und schrieb `mask = "corridor-1"` in die Zuordnung. Die Breite zählt in Millimetern auf dem Papier
-beim Druckmaßstab des Layouts `korridor-4000`. Dann `check`. Es schlug eine Lage für die Nummer von Posten 32 vor,
-die auf einem Liniensymbol der Karte lag, und `numbers accept` übernahm sie:
+The command added a `[[masks]]` table with the id `corridor-1`, with the points in a comment so that it can run again,
+and wrote `mask = "corridor-1"` into the assignment. The width counts in millimetres on paper at the print scale
+of layout `korridor-4000`. Then `check`. It proposed a position for the number of control 32, which lay on a line
+symbol of the map, and `numbers accept` took it:
 
 ```sh
-freemapper-print --lang de check .
-freemapper-print --lang de numbers accept . --course C --control 32 --sheet
-freemapper-print --lang de export .
+freemapper-print --lang en check .
+freemapper-print --lang en numbers accept . --course C --control 32 --sheet
+freemapper-print --lang en export .
 ```
 
 ```
-Korrektur für die Nummer von Posten 32 für Bahn „C“ in ./freemapper-print.toml eingetragen: Richtung 171,4° mit einem Abstand von 1 mm. Mit check sehen Sie das Ergebnis.
+Added a correction for the number of control 32 for course "C" to ./freemapper-print.toml: direction 171.4° with a gap of 1 mm. Run check to see the result.
 ```
 
-`export` schreibt `out/C.pdf` und endet mit Exitcode 0. Der Abstand von 1 mm liegt in dem Bereich von 0,5 bis 5 mm,
-den das Regelprofil setzt.
+`export` writes `out/C.pdf` and ends with exit code 0. The gap of 1 mm lies in the range of 0.5 to 5 mm
+that the rule profile sets.
 
-## Geprüft
+## Checked
 
-- `check` und `export` wie oben, mit den obigen Meldungen.
-- Das PDF bei 80 dpi gezeichnet und angesehen: Das Band trägt alle vier Posten, auf dem weißen Papier stehen nur die
-  Bahn, der Beschreibungskasten, der Titelblock, das Logo und der Maßstabsbalken, und keines davon berührt den
-  Korridor.
-- Die Linie bei 100 dpi in drei Abschnitten über ein Blatt ohne Abdeckung gelegt: Sie folgt dem Ostrand der Karte.
-- Seitengröße mit `pdfinfo`: 481,89 × 1077,17 pt, das sind 170 mm × 380 mm.
+- `check` and `export` as above, with the messages above.
+- The PDF rendered at 80 dpi and looked at: the band carries all four controls, the white paper has only the
+  overprint, the description box, the title block, the logo and the scale check bar, and none of them touches the
+  corridor.
+- The line drawn over an unmasked sheet at 100 dpi in three sections: it follows the east edge of the map and the
+  path over the meadow.
+- Page size from `pdfinfo`: 481.89 × 1077.17 pt, that is 170 mm × 380 mm.
 
-## Neu erzeugen
+## Regenerate
 
-Das PDF entsteht aus den Befehlen oben. Die Vorschau:
+The PDF comes from the commands above. The preview:
 
 ```sh
 pdftoppm -r 110 -png -singlefile out/C.pdf preview
@@ -141,18 +138,16 @@ magick preview.png -strip -sampling-factor 4:2:0 -quality 88 -define webp:method
 rm preview.png
 ```
 
-Mehr zu Korridoren und ihren Grenzen: [Handbuch, Kapitel 11](../../docs/manual/de.md#11-abdeckungen-für-fenster--und-korridor-ol).
-Fenster-OL auf derselben Karte: [gleisdreieck-training-window](../gleisdreieck-training-window/README.md).
+More on corridors and their limits: [manual, chapter 11](../../docs/manual/en.md#11-masks-for-window-and-corridor-orienteering).
+Window orienteering on the same map: [gleisdreieck-training-window](../gleisdreieck-training-window/README.md).
 
-## Drucken
+## Printing
 
-Drucken Sie mit 100 % („Tatsächliche Größe“) und schalten Sie „An Seite anpassen“ aus, auf A3. Messen Sie den
-Maßstabsbalken auf dem Ausdruck nach.
+Print at 100 % ("actual size") with "fit to page" switched off, on A3. Measure the scale check bar on the printout.
 
-## Nachweise
+## Credits
 
-Karte: „Gleisdreieck“ von Remo Madella, MOO Challenge Berlin 2025, unverändert. Remo Madella hat am 12.11.2026
-zugestimmt, dass die freemapper-Suite sie als Beispielkarte nutzt. Das ist eine Erlaubnis für die Suite, keine
-offene Lizenz; `ATTRIBUTION.txt` hat die Einzelheiten. Bahn: erstellt mit freemapper-courseplan 0.14.1. Das
-Vereinszeichen ist unter CC0 freigegeben. Das PDF ist mit
-[freemapper-print](https://github.com/HenryJobst/freemapper-print) erstellt.
+Map: "Gleisdreieck" by Remo Madella, MOO Challenge Berlin 2025, unchanged. Remo Madella agreed on 2026-11-12 that
+the freemapper suite may use it as an example map. That is a permission for the suite, not an open licence;
+`ATTRIBUTION.txt` has the details. Course: made with freemapper-courseplan 0.14.1. The club logo is released under
+CC0. The PDF was made with [freemapper-print](https://github.com/HenryJobst/freemapper-print).

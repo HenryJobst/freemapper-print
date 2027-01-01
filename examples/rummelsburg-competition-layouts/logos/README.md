@@ -1,24 +1,24 @@
-# Logos für das Beispiel
+# Logos for the example
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Beide Logos sind erfunden und nur Platzhalter für dieses Beispiel. Den Verein „OL-Verein Musterstadt“ und die
-Firma „Beispiel-Sponsor GmbH“ gibt es nicht. Ähnlichkeit mit echten Vereinen, Firmen oder Marken ist nicht
-gewollt. Beide Dateien sind am 9. November 2026 für freemapper-print entstanden und stehen unter
-[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.de): Jeder darf sie ohne Bedingungen nutzen.
+Both logos are made up and serve only as placeholders for this example. There is no club called "OL-Verein
+Musterstadt" and no company called "Beispiel-Sponsor GmbH". Any likeness to real clubs, companies or brands is
+unintended. Both files were made for freemapper-print on 9 November 2026 and are dedicated to the public domain
+under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them without conditions.
 
 ## ol-verein-musterstadt.svg
 
-Von Hand geschrieben, 210 × 60 Einheiten. Links ein Postenschirm (weiß und orange, diagonal geteilt), rechts
-„OL-VEREIN“ und „MUSTERSTADT“. Die Buchstaben sind Linien (`polyline`, `line`, `path`, ein `rect` für das O),
-kein `<text>`, weil freemapper-print in Logos keinen Text zeichnet. Die Datei nutzt nur Elemente aus der
-Liste, die freemapper-print für SVG-Logos annimmt (ADR 0026), und wird ohne Hinweis gedruckt.
+Written by hand, 210 × 60 units. On the left a control flag (white and orange, split along the diagonal), on the
+right "OL-VEREIN" and "MUSTERSTADT". The letters are lines (`polyline`, `line`, `path`, one `rect` for the O),
+not `<text>`, because freemapper-print draws no text in logos. The file uses only elements from the list
+freemapper-print accepts for SVG logos (ADR 0026) and prints without a note.
 
 ## beispiel-sponsor.png
 
-640 × 200 Pixel, RGBA mit Alphakanal: ein grünes Schild mit runden, durchsichtigen Ecken, ein gelber Kreis mit
-„B“ und darin in Weiß „BEISPIEL-SPONSOR“ und „GMBH“. Ein kurzes Python-Skript hat es gezeichnet, nur mit der
-Standardbibliothek (`zlib`, `struct`, `math`), ohne Bildbibliothek. Es setzt die Buchstaben aus Strichen auf
-einem Raster von 6 × 10 Einheiten zusammen, glättet die Kanten über den Abstand jedes Pixels zur Strichmitte
-und schreibt die PNG-Blöcke `IHDR`, `IDAT` und `IEND` selbst. Das Skript liegt neben dem Logo, ebenfalls
-unter CC0 1.0: `python3 make_sponsor_png.py beispiel-sponsor.png` schreibt dieselbe Datei Byte für Byte.
+640 × 200 pixels, RGBA with an alpha channel: a green badge with rounded, transparent corners, a yellow circle
+with a "B", and "BEISPIEL-SPONSOR" and "GMBH" in white. A short Python script drew it with the standard library
+alone (`zlib`, `struct`, `math`), without an image library. It builds the letters from strokes on a grid of
+6 × 10 units, smooths the edges by each pixel's distance to the stroke centre line and writes the PNG chunks
+`IHDR`, `IDAT` and `IEND` itself. The script lies next to the logo, under CC0 1.0 as well:
+`python3 make_sponsor_png.py beispiel-sponsor.png` writes the same file byte for byte.

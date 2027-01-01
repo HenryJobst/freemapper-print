@@ -1,66 +1,65 @@
 # rummelsburg-competition-layouts
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Ein Sprint in Rummelsburg (Berlin) mit zwei Layouts: A4 in 1:4000 für die älteren Klassen und A3 in 1:3000 für
-die jüngsten. Beide Blätter haben ein Passepartout, einen Titelblock, zwei Logos, einen Maßstabsbalken und unten
-links die Fußzeile. Bahnen gibt es hier noch nicht, sie folgen im Beispiel
+A sprint in Rummelsburg (Berlin) with two layouts: A4 at 1:4000 for the older classes and A3 at 1:3000 for the
+youngest. Both sheets have a passe-partout, a title block, two logos, a scale check bar and a footer at the
+bottom left. There are no courses here yet; they follow in
 [rummelsburg-competition-courses](../rummelsburg-competition-courses/README.md).
 
-![Das A4-Blatt in 1:4000 links, das A3-Blatt in 1:3000 rechts, im selben Maßstab nebeneinander gezeigt](preview.webp)
+![The A4 sheet at 1:4000 on the left, the A3 sheet at 1:3000 on the right, shown at the same scale](preview.webp)
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `freemapper-print.toml` | die Projektdatei |
-| `rummelsburg.omap` | die Karte „Rummelsburger Bucht“ (OOM, 1:4000) |
-| `logos/` | zwei erfundene Logos, siehe [logos/README.md](logos/README.md) |
-| `out/a4-4000.pdf` | Blatt für die älteren Klassen, A4 quer, 1:4000, 0,2 MB |
-| `out/a3-3000.pdf` | Blatt für die jüngsten Klassen, A3 quer, 1:3000, 0,2 MB |
-| `preview.webp` | beide Blätter nebeneinander |
-| `ATTRIBUTION.txt` | Autor und Nutzungserlaubnis der Karte |
+| `freemapper-print.toml` | the project file |
+| `rummelsburg.omap` | the map "Rummelsburger Bucht" (OOM, 1:4000) |
+| `logos/` | two made-up logos, see [logos/README.md](logos/README.md) |
+| `out/a4-4000.pdf` | sheet for the older classes, A4 landscape, 1:4000, 0.2 MB |
+| `out/a3-3000.pdf` | sheet for the youngest classes, A3 landscape, 1:3000, 0.2 MB |
+| `preview.webp` | both sheets side by side |
+| `ATTRIBUTION.txt` | author and permission for the map |
 
-Die Blätter sind deutsch (`event.lang = "de"`), wie für einen Wettkampf in Deutschland. Die Veranstaltung ist
-erfunden: Titel, Datum und Verein gibt es nicht.
+The sheets are in German (`event.lang = "de"`), as for a German event. The event is made up: the title, the date
+and the club do not exist.
 
-## Was das Beispiel zeigt
+## What the example shows
 
-Gemeinsame Elemente und Layout-Elemente. Titelblock, Logos und Maßstabsbalken stehen einmal unter `[[shared]]` und
-erscheinen auf beiden Blättern. Jedes Layout fügt einen eigenen Text `classes` mit seinen Klassen hinzu. Alle
-Elemente hängen an einer Ecke des Kartenausschnitts und sind auf A4 und A3 gleich groß in Millimetern, egal in
-welchem Maßstab die Karte gedruckt wird.
+Shared and layout elements. The title block, the logos and the scale check bar are written once under `[[shared]]`
+and appear on both sheets. Each layout adds its own text element `classes` with its classes. All elements hang on a
+corner of the map frame and have the same size in millimetres on A4 and A3, whatever the print scale of the map.
 
-Platzhalter. Der Titelblock schreibt `{event}`, `{date} · {organiser}` und
-`1:{print_scale} · Äquidistanz {contour_interval}`. Das A4-Blatt zeigt „1:4000 · Äquidistanz 2,5 m“, das A3-Blatt
-„1:3000 · Äquidistanz 2,5 m“. Die 2,5 m stammen aus dem Kartenkopf, `init` schlägt für Sprintkarten 2 m vor und
-muss hier korrigiert werden. Der Maßstabsbalken sagt „200 m = 50 mm“ in 1:4000 und „100 m = 33,3 mm“ in 1:3000.
+Placeholders. The title block writes `{event}`, `{date} · {organiser}` and
+`1:{print_scale} · Äquidistanz {contour_interval}`. The A4 sheet shows "1:4000 · Äquidistanz 2,5 m", the A3 sheet
+"1:3000 · Äquidistanz 2,5 m". The 2.5 m come from the map's header. `init` proposes 2 m for sprint maps, so the
+value had to be corrected. The scale check bar reads "200 m = 50 mm" at 1:4000 and "100 m = 33,3 mm" at 1:3000.
 
-Symbole auf 133 %. Das A3-Layout druckt in 1:3000. Gelände und Symbole wachsen deshalb auf 133 %, wie
-ISSprOM 2019-2 (Abschnitt 3.1) es verlangt.
+Symbols at 133 %. The A3 layout prints at 1:3000, so terrain and symbols grow to 133 % as ISSprOM 2019-2
+(section 3.1) says.
 
-Derselbe Ausschnitt auf beiden Blättern. Die Karte ist ein schräger Streifen von Nordwesten nach Südosten und viel
-größer als ein Blatt. Beide Layouts setzen deshalb `map_frame.crop = true` und legen mit
-`map_frame.centre_map_mm = [25.0, 12.0]` denselben Kartenpunkt in die Mitte des Kartenausschnitts. Das A4-Blatt
-zeigt 277 mm mal 190 mm Karte, das A3-Blatt wegen 1:3000 etwa 300 mm mal 208 mm, also ein wenig mehr
-Umgebung. Die Ecken im Nordosten und Südwesten bleiben weiß, weil dort keine Karte liegt.
+The same section on both sheets. The map is a diagonal strip from north-west to south-east and much larger than a
+sheet. Both layouts therefore set `map_frame.crop = true` and use `map_frame.centre_map_mm = [25.0, 12.0]` to put
+the same map point in the middle of the map frame. The A4 sheet shows 277 mm by 190 mm of map. Because of 1:3000
+the A3 sheet shows about 300 mm by 208 mm, a little more surroundings. The corners in the north-east and the
+south-west stay white, since the map has nothing there.
 
-Der Kopf der Karte. Remo Madella hat in die Karte einen eigenen Kopf gezeichnet: Titel „RUMMELSBURG“, Maßstab,
-Äquidistanz, Vermerk zur Aufnahme, das Logo der MOO Challenge und das von remmaps.it. Dazu kommt ein dünner
-schwarzer Rahmen mit dem Text „A4 sheet“, seine eigene Druckfläche. Beides gehört zur Karte und wird mitgedruckt.
-Der Kopf liegt oben rechts, deshalb hängen die beiden Vereinslogos unten links an den Kartenausschnitt.
+The map's header. Remo Madella drew a header into the map: the title "RUMMELSBURG", scale, contour interval, a survey
+note, the logo of the MOO Challenge and the one of remmaps.it. There is also a thin black frame labelled "A4
+sheet", his own print area. Both belong to the map and print with it. The header sits at the top right, so the two
+club logos hang at the bottom left of the map frame.
 
-Fußzeile. Die Karte hat keine Kartennotizen, aus denen die Fußzeile ihre Quellenangabe nehmen könnte.
-`print.copyright` nennt deshalb von Hand die Karte und ihren Autor. Mit der Zeile von freemapper-print sind das
-zwei Zeilen, und die passen in ein 10-mm-Passepartout unter den Kartenausschnitt.
+Footer. The map has no map notes the footer could take its source line from. `print.copyright` therefore names the
+map and its author by hand. With the freemapper-print line that makes two lines, and they fit below the map frame
+in a 10 mm passe-partout.
 
-## Was `check` meldet
+## What `check` reports
 
-`check` endet mit Exit-Code 1, obwohl beide Blätter in Ordnung sind. Der Grund ist ein einziger Hinweis: Die
-Karte setzt ihre Texte in Calibri, die Schrift ist nicht im Programm, und Arimo springt ein. Das betrifft vor
-allem den Kartenkopf, dessen Buchstaben ein wenig anders aussehen als in OOM. Daran ist auf dem Blatt nichts zu
-ändern, und die Zeile bleibt in jedem Beispiel zur Rummelsburger Karte stehen.
+`check` ends with exit code 1 although both sheets are fine. One note causes it: the map sets its texts in
+Calibri, the font is not in the program, and Arimo stands in. That mostly affects the map header, whose letters
+look a little different from OOM. Nothing on the sheet needs changing, and the line stays in every example that
+uses the Rummelsburg map.
 
-Der zweite Hinweis ist nur zur Information und zählt nicht: Karte und Kartenausschnitt passen nicht zusammen, und
-das ist mit `crop = true` so gewollt.
+The second note is information only and does not count: map and map frame do not match, and `crop = true` says
+that is intended.
 
 ```
 Layout a4-4000: A4 Querformat, Druckmaßstab 1:4000, Kartenmaßstab 1:4000, Geometriefaktor 1,000, Symbolfaktor 1,000.
@@ -72,12 +71,13 @@ Zur Information: Die Karte ist 33,5 mm zu breit und 65,4 mm zu hoch für den Kar
 Layouts mit Hinweisen: 2 von 2.
 ```
 
-Ohne `crop` wäre die zweite Zeile eine Warnung. Mit `--lang en` kommen dieselben Zeilen auf Englisch.
+Without `crop` the second line would be a warning. With `--lang en` the same lines come in English ("Note: the
+font Arimo replaces Calibri.", "Info: the map is 36.6 mm too wide and 66.8 mm too tall for the map frame ...").
 
-## So ist es entstanden
+## How it was made
 
-Mit freemapper-print allein, im Ordner dieses Beispiels. Die Karte hat keine `freemapper.toml`, aus der `init` die
-Kartenart lesen könnte. Sie wird deshalb mit `--kind` genannt:
+With freemapper-print alone, in the folder of this example. The map has no `freemapper.toml` that `init` could read
+the map kind from, so `--kind` names it:
 
 ```sh
 freemapper-print --lang de init . --map rummelsburg.omap --title "Rummelsburger Bucht" --kind sprint
@@ -91,44 +91,44 @@ Warnung: Weder auf A4 noch auf A3 zeigt ein Blatt die Karte im Maßstab 1:4000 o
 …
 ```
 
-`init` findet kein Blatt, auf dem die ganze Karte Platz hat, und bleibt bei A4. Das ist bei diesem Streifen zu
-erwarten. Danach wurde die Projektdatei von Hand bearbeitet:
+`init` finds no sheet that holds the whole map and stays with A4. That is expected for this strip. Then the project
+file was edited by hand:
 
-- `[event]`: Titel „Rummelsburg Sprint“, Datum und Verein ergänzt.
-- Die Äquidistanz von 2 m mit dem Kartenkopf („2.5 m“) verglichen und auf 2,5 m geändert.
-- `[print]` mit der Zeile zu Karte und Autor ergänzt.
-- Im Titelblock die Zeile mit Datum und Verein eingefügt und „Äquidistanz“ vor `{contour_interval}` geschrieben.
-- Die beiden Logos als gemeinsame Elemente unten links am Kartenausschnitt angehängt.
-- Das Layout `a4` durch `a4-4000` und `a3-3000` ersetzt, beide quer mit 10 mm Passepartout, `crop = true` und
-  `centre_map_mm`, je mit einem eigenen Text `classes`.
+- `[event]`: title "Rummelsburg Sprint", date and club added.
+- The proposed contour interval of 2 m compared with the map header ("2.5 m") and changed to 2.5 m.
+- `[print]` added with the line about map and author.
+- In the title block, the line with date and club inserted and "Äquidistanz" written before `{contour_interval}`.
+- The two logos added as shared elements at the bottom left of the map frame.
+- The layout `a4` replaced by `a4-4000` and `a3-3000`, both landscape with a 10 mm passe-partout, `crop = true` and
+  `centre_map_mm`, each with its own text `classes`.
 
-Dann prüfen und die PDFs schreiben. `export` legt den Ordner `out` neben der Projektdatei an.
+Then check and write the PDFs. `export` creates the folder `out` next to the project file.
 
 ```sh
 freemapper-print --lang de check .
 freemapper-print --lang de export .
 ```
 
-`export` gibt dieselben Zeilen wie `check` aus, nennt in der ersten Zeile jedes Layouts den Pfad des PDFs und
-schließt mit der Erinnerung, in Originalgröße zu drucken. Der Exit-Code ist 0, auch wenn `check` Hinweise meldet.
+`export` prints the same lines as `check`, names the path of the PDF in the first line of each layout and ends with
+the reminder to print at actual size. It exits with code 0 even when `check` reports notes.
 
-## Worauf Sie auf dem Blatt achten
+## What to look at on the sheet
 
-- Titelblock und Klassen oben links, Maßstabsbalken unten rechts, Logos und Fußzeile unten links.
-- Der Kartenkopf oben rechts mit den beiden Logos von MOO Berlin und remmaps.it.
-- Die dünnen Linien im Kartenbild, etwa der Rahmen „A4 sheet“. Sie gehören zur Karte.
-- Das A3-Blatt ist ein wenig weiter gezogen als das A4-Blatt, die Straßen und Gebäude sind aber größer gezeichnet.
+- Title block and classes at the top left, scale check bar at the bottom right, logos and footer at the bottom left.
+- The map header at the top right with the two logos of MOO Berlin and remmaps.it.
+- The thin lines in the map image, such as the frame "A4 sheet". They belong to the map.
+- The A3 sheet is drawn a little wider than the A4 sheet, but its streets and buildings are larger.
 
-## Geprüft
+## Checked
 
-- `check` und `export` wie oben, mit den Meldungen oben.
-- Zweimal exportiert: Die PDFs sind Byte für Byte gleich.
-- Die Seiten bei 80 dpi angesehen: Titelblock, Klassen, Logos, Maßstabsbalken und Fußzeile sitzen an ihrem Platz,
-  der Kartenkopf ist vollständig, und kein Element deckt etwas Wichtiges zu.
+- `check` and `export` as above, with the messages above.
+- Exported twice: the PDFs are identical byte for byte.
+- The pages viewed at 80 dpi: title block, classes, logos, scale check bar and footer sit where they should, the
+  map header is complete, and no element covers anything important.
 
-## Neu erzeugen
+## Regenerate
 
-Die PDFs kommen aus `export`. Die Vorschau entsteht mit `pdftoppm` und ImageMagick aus beiden PDFs, bei 60 dpi:
+The PDFs come from `export`. The preview comes from `pdftoppm` and ImageMagick, built from both PDFs at 60 dpi:
 
 ```sh
 tmp=$(mktemp -d)
@@ -141,17 +141,17 @@ magick "$tmp/a4b.png" \( -size 24x1 xc:white \) "$tmp/a3b.png" -background white
 rm -r "$tmp"
 ```
 
-## Drucken
+## Printing
 
-Drucken Sie mit 100 % („Tatsächliche Größe“) und schalten Sie „An Seite anpassen“ aus. Messen Sie den
-Maßstabsbalken auf dem Ausdruck nach, um zu sehen, ob der Drucker das Blatt skaliert hat. Mehr dazu im
-[Handbuch, Kapitel 6](../../docs/manual/de.md#6-layouts-blattformat-maßstab-kartenausschnitt) (Layouts) und
-[Kapitel 7](../../docs/manual/de.md#7-titel-logos-und-andere-blattelemente) (Titel, Logos, Blattelemente).
+Print at 100 % ("Actual size") and switch "Fit to page" off. Measure the scale check bar on the printout to see
+whether the printer scaled the page. More in the
+[manual, chapter 6](../../docs/manual/en.md#6-layouts-paper-size-scale-map-frame) (layouts) and
+[chapter 7](../../docs/manual/en.md#7-title-logos-and-other-sheet-elements) (title, logos, sheet elements).
 
-## Quellen und Lizenz
+## Credits and licence
 
-Die Karte „Rummelsburger Bucht“ zeichnete Remo Madella für die MOO Challenge Berlin 2025. Er hat ihre Nutzung als
-Beispielkarte in diesem öffentlichen Projekt erlaubt. Das ist eine Erlaubnis für die freemapper-Suite, keine offene
-Lizenz; `ATTRIBUTION.txt` hat den Wortlaut. Die Logos sind erfunden und stehen unter CC0 1.0 (siehe
-[logos/README.md](logos/README.md)). Die PDFs entstanden mit
+Remo Madella drew the map "Rummelsburger Bucht" for the MOO Challenge Berlin 2025. He allowed its use as an
+example map in this public project. That is a permission for the freemapper suite, not an open licence;
+`ATTRIBUTION.txt` has the wording. The logos are made up and released under CC0 1.0 (see
+[logos/README.md](logos/README.md)). The PDFs were made with
 [freemapper-print](https://github.com/HenryJobst/freemapper-print).

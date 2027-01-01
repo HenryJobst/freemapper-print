@@ -1,99 +1,99 @@
 # gleisdreieck-scales
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Derselbe Ausschnitt einer Sprintkarte, zweimal gedruckt: in 1:4000 auf A4 und in 1:3000 auf A3. Die Karte ist
-„Gleisdreieck“ von Remo Madella, entstanden für die MOO Challenge Berlin 2025. Es gibt keine Bahnen. Die
-Veranstaltungsdaten sind für das Beispiel erfunden.
+The same section of one sprint map printed twice: at 1:4000 on A4 and at 1:3000 on A3. The map is "Gleisdreieck" by
+Remo Madella, made for the MOO Challenge Berlin 2025. There are no courses. The event data is made up for the
+example.
 
-![Links 1:4000 auf A4, rechts 1:3000 auf A3, im gleichen Maßstab nebeneinander](preview.webp)
+![1:4000 on A4 left, 1:3000 on A3 right, shown at the same scale](preview.webp)
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `freemapper-print.toml` | die Projektdatei mit den beiden Layouts `a4-4000` und `a3-3000` |
-| `gleisdreieck.omap` | die Karte (OOM, 1:4000), unverändert |
-| `ATTRIBUTION.txt` | Autor, Veranstaltung und Nutzungsbedingungen, deutsch und englisch |
-| `out/a4-4000.pdf` | Druck in 1:4000 auf A4 hoch (0,5 MB) |
-| `out/a3-3000.pdf` | Druck in 1:3000 auf A3 hoch (0,7 MB) |
-| `preview.webp` | beide Seiten nebeneinander, mit grauem Seitenrahmen |
+| `freemapper-print.toml` | the project file with the two layouts `a4-4000` and `a3-3000` |
+| `gleisdreieck.omap` | the map (OOM, 1:4000), unchanged |
+| `ATTRIBUTION.txt` | author, event and the terms of use, German and English |
+| `out/a4-4000.pdf` | print at 1:4000 on A4 portrait (0.5 MB) |
+| `out/a3-3000.pdf` | print at 1:3000 on A3 portrait (0.7 MB) |
+| `preview.webp` | both pages side by side, with a grey page frame |
 
-## Was das Beispiel zeigt
+## What the example shows
 
-Die Seiten sind genau A4 und A3, und die Karte darauf hat genau den Maßstab aus der Datei. 100 m messen im PDF bei
-1:4000 genau 25 mm und bei 1:3000 genau 33,3 mm. Der Maßstabsbalken unten rechts sagt es: „200 m = 50 mm“ auf dem
-A4-Blatt, „100 m = 33,3 mm“ auf dem A3-Blatt.
+The pages are exactly A4 and A3, and the map on them has exactly the scale named in the file. A distance of 100 m
+measures 25 mm in the PDF at 1:4000 and 33.3 mm at 1:3000. The scale check bar at the bottom right says so: "200 m
+= 50 mm" on the A4 sheet, "100 m = 33,3 mm" on the A3 sheet.
 
-Die Sprintnorm (ISSprOM 2019-2, Abschnitt 3.1) zeichnet in 1:4000 und empfiehlt 1:3000 für die jüngsten
-Altersklassen. Gelände und Symbole wachsen im gleichen Verhältnis auf 133 % (ADR 0018). Die Zeile von `check` zeigt
-es: Geometriefaktor 1,333, Symbolfaktor 1,333. Ein kleiner Fußweg (Symbol 506) ist in 1:4000 0,27 mm breit und in
-1:3000 0,36 mm. Vergleichen Sie die schmalen Wege im Park rechts oben auf beiden Blättern.
+The sprint standard (ISSprOM 2019-2, section 3.1) draws at 1:4000 and recommends 1:3000 for the youngest age
+groups. Terrain and symbols grow by the same ratio, to 133 % (ADR 0018). The summary line of `check` says so:
+geometry factor 1.333, symbol factor 1.333. A small footpath (symbol 506) is 0.27 mm wide at 1:4000 and 0.36 mm at
+1:3000. Compare the narrow paths in the park in the top right of both sheets.
 
-Beide Blätter haben denselben Mittelpunkt (`map_frame.centre_map_mm = [10.0, 120.0]`). Das A3-Blatt zeigt deshalb
-den A4-Ausschnitt und etwas mehr drumherum: 760 m × 1108 m Gelände auf A4 in 1:4000 und 831 m × 1200 m auf A3 in
-1:3000. Das Papier wächst um den Faktor 1,41, die Karte um 1,33, der größere Maßstab kostet also fast kein Gelände.
+Both sheets have the same centre (`map_frame.centre_map_mm = [10.0, 120.0]`), so the A3 sheet shows the A4 section
+and a bit more around it: 760 m × 1108 m of ground on A4 at 1:4000 and 831 m × 1200 m on A3 at 1:3000. The paper
+grows by a factor of 1.41, the map by 1.33, so the larger scale costs almost no ground.
 
-Die Karte ist größer als beide Kartenausschnitte (etwa 300 mm × 440 mm im Kartenmaßstab). `crop = true` kennzeichnet
-den Schnitt als gewollt, der Hinweis „Karte größer als das Blatt“ ist deshalb nur eine Info-Zeile.
+The map is larger than both frames (about 300 mm × 440 mm at map scale). `crop = true` marks the cut as
+intended, so the "map larger than the sheet" kind is only an Info line.
 
-## Was `check` meldet
+## What `check` reports
 
-`check` endet mit Exitcode 1. Beide Hinweise stammen aus der Karte und stehen auf jedem Blatt jedes
-Gleisdreieck-Beispiels. Die Info-Zeile zum Schnitt zählt nicht mit.
+`check` ends with exit code 1. Both notes come from the map and appear on every sheet of every Gleisdreieck
+example. The Info line about the cut does not count.
 
 ```
-Layout a4-4000: A4 Hochformat, Druckmaßstab 1:4000, Kartenmaßstab 1:4000, Geometriefaktor 1,000, Symbolfaktor 1,000.
-Hinweis: 1 Objekt wird nicht gezeichnet, weil das Symbol unbekannt oder ausgeblendet ist.
-Hinweis: Die Schrift Arimo ersetzt Calibri.
-Zur Information: Die Karte ist 115,5 mm zu breit und 164,2 mm zu hoch für den Kartenausschnitt und wird dort mit Absicht beschnitten (map_frame.crop = true).
-Layout a3-3000: A3 Hochformat, Druckmaßstab 1:3000, Kartenmaßstab 1:4000, Geometriefaktor 1,333, Symbolfaktor 1,333.
-Hinweis: 1 Objekt wird nicht gezeichnet, weil das Symbol unbekannt oder ausgeblendet ist.
-Hinweis: Die Schrift Arimo ersetzt Calibri.
-Zur Information: Die Karte ist 130,3 mm zu breit und 188,3 mm zu hoch für den Kartenausschnitt und wird dort mit Absicht beschnitten (map_frame.crop = true).
-Layouts mit Hinweisen: 2 von 2.
+Layout a4-4000: A4 portrait, print scale 1:4000, map scale 1:4000, geometry factor 1.000, symbol factor 1.000.
+Note: 1 object is not drawn because the symbol is unknown or hidden.
+Note: the font Arimo replaces Calibri.
+Info: the map is 115.5 mm too wide and 164.2 mm too tall for the map frame and is cut there on purpose (map_frame.crop = true).
+Layout a3-3000: A3 portrait, print scale 1:3000, map scale 1:4000, geometry factor 1.333, symbol factor 1.333.
+Note: 1 object is not drawn because the symbol is unknown or hidden.
+Note: the font Arimo replaces Calibri.
+Info: the map is 130.3 mm too wide and 188.3 mm too tall for the map frame and is cut there on purpose (map_frame.crop = true).
+Layouts with notes: 2 of 2.
 ```
 
-- Das nicht gezeichnete Objekt hat das Symbol 714.1 „map area“. Die Kartendatei markiert dieses Symbol als
-  ausgeblendet, und das Programm folgt ihr.
-- Die Karte nennt die Schrift Calibri in vier Symbolen für Postennummern (803.7 und 803.10). Das Programm hat kein
-  Calibri und nimmt Arimo. Die Postennummern auf den Blättern setzt das Programm selbst, nicht diese Symbole.
+- The undrawn object has the symbol 714.1 "map area". The map file marks that symbol as hidden, and the program
+  follows it.
+- The map names the font Calibri in four symbols for control numbers (803.7 and 803.10). The program has no
+  Calibri and takes Arimo. The control numbers on the sheets come from the program, not from these symbols.
 
-## So ist es entstanden
+## How it was made
 
-Zuerst das Projekt aus der Karte. Die Karte hat keine `freemapper.toml`, deshalb braucht `init` die Angabe `--kind`:
+First the project from the map. The map has no `freemapper.toml`, so `init` needs `--kind`:
 
 ```sh
-freemapper-print --lang de init . --map gleisdreieck.omap --kind sprint --title "Maßstäbe Gleisdreieck"
+freemapper-print --lang en init . --map gleisdreieck.omap --kind sprint --title "Scales Gleisdreieck"
 ```
 
-`init` schreibt ein Layout in 1:4000 und warnt, dass kein A4- oder A3-Blatt die ganze Karte in diesem Maßstab zeigt.
-Das stimmt, und das Beispiel löst es mit einem Ausschnitt statt mit einem größeren Blatt. Danach wurde die
-Projektdatei von Hand bearbeitet:
+`init` writes one layout at 1:4000 and warns that no A4 or A3 sheet shows the whole map at that scale. That is
+true, and the example handles it with a section instead of a larger sheet. Then the project file was edited by
+hand:
 
-- Die Äquidistanz von den vorgeschlagenen 2 m auf 2,5 m geändert, wie es der Informationsblock der Karte nennt.
-- `[print]` mit dem Kartennachweis ergänzt. Die Karte hat keine Notizen, die Fußzeile hätte sonst nichts zu zeigen.
-- Der Titelblock zeigt `{event}` und `1:{print_scale} · Äquidistanz {contour_interval}`.
-- Zwei Layouts mit demselben `centre_map_mm`, 10 mm Passepartout und `crop = true`: `a4-4000` und `a3-3000`. Der
-  Mittelpunkt ist so gewählt, dass keiner der Ausschnitte oben oder unten an den Informationsblock der Karte reicht.
+- The contour interval changed from the suggested 2 m to 2.5 m, which the map's information block names.
+- `[print]` added with the map credit. The map has no notes, so there is nothing else for the footer to show.
+- The title block reads `{event}` and `1:{print_scale} · Äquidistanz {contour_interval}`.
+- Two layouts with the same `centre_map_mm`, 10 mm passe-partout and `crop = true`: `a4-4000` and `a3-3000`.
+  The centre was chosen so that neither frame reaches the map's information block at the top and bottom.
 
 ```sh
-freemapper-print --lang de check .
-freemapper-print --lang de export .
+freemapper-print --lang en check .
+freemapper-print --lang en export .
 ```
 
-`export` schreibt `out/a4-4000.pdf` und `out/a3-3000.pdf` und endet mit Exitcode 0.
+`export` writes `out/a4-4000.pdf` and `out/a3-3000.pdf` and ends with exit code 0.
 
-## Geprüft
+## Checked
 
-- Linienbreiten aus dem PDF-Inhalt gelesen: Symbol 506 ist in `a4-4000.pdf` 0,765 pt (0,27 mm) und in
-  `a3-3000.pdf` 1,020 pt (0,36 mm) breit.
-- Seitengrößen mit `pdfinfo`: A4 und A3, beide hoch.
-- Beide PDFs mit `pdftoppm` gezeichnet und angesehen: gleicher Ausschnitt, nichts vom Informationsblock der Karte
-  im Bild, Maßstabsbalken und Fußzeile dort, wo `check` sie hinsetzt.
+- Line widths read from the PDF content: symbol 506 is 0.765 pt (0.27 mm) in `a4-4000.pdf` and 1.020 pt
+  (0.36 mm) in `a3-3000.pdf`.
+- Page sizes from `pdfinfo`: A4 and A3, both portrait.
+- Both PDFs rendered with `pdftoppm` and looked at: the section is the same, nothing of the map's information block
+  shows, the scale check bar and the footer sit where `check` puts them.
 
-## Neu erzeugen
+## Regenerate
 
-Die Vorschau entsteht mit `pdftoppm` und ImageMagick. Auf macOS ist `FONT` der Pfad zu einer Schriftdatei, auf
-Linux und Windows ein Schriftname aus `magick -list font`, etwa `DejaVu-Sans`.
+The preview comes from `pdftoppm` and ImageMagick. On macOS `FONT` is the path to a font file; on Linux and
+Windows it is a font name from `magick -list font`, such as `DejaVu-Sans`.
 
 ```sh
 FONT=/System/Library/Fonts/Helvetica.ttc
@@ -108,18 +108,18 @@ magick "$tmp/l4.png" "$tmp/l3.png" -background white -gravity south +append -str
 rm -r "$tmp"
 ```
 
-Mehr zu Layouts, Kartenausschnitt und Maßstäben: [Handbuch, Kapitel 6](../../docs/manual/de.md#6-layouts-blattformat-maßstab-kartenausschnitt)
-und [Kapitel 9](../../docs/manual/de.md#9-drucken-maßstabsgetreu-am-eigenen-drucker-und-im-copyshop). Ein
-Vereinstraining mit Bahnen auf derselben Karte: [gleisdreieck-training](../gleisdreieck-training/README.md).
+More on layouts, frames and scales: [manual, chapter 6](../../docs/manual/en.md#6-layouts-paper-size-scale-map-frame)
+and [chapter 9](../../docs/manual/en.md#9-printing-at-the-right-scale-at-home-and-in-a-copy-shop). A club training
+with courses on the same map: [gleisdreieck-training](../gleisdreieck-training/README.md).
 
-## Drucken
+## Printing
 
-Drucken Sie mit 100 % („Tatsächliche Größe“) und schalten Sie „An Seite anpassen“ aus. Jede andere Größe zerstört
-den Maßstab. Messen Sie den Maßstabsbalken auf dem Ausdruck nach.
+Print at 100 % ("actual size") with "fit to page" switched off. Any other size breaks the scale. Measure the scale
+check bar on the printout.
 
-## Nachweise
+## Credits
 
-Karte: „Gleisdreieck“ von Remo Madella, MOO Challenge Berlin 2025, unverändert. Remo Madella hat am 12.11.2026
-zugestimmt, dass die freemapper-Suite sie als Beispielkarte nutzt. Das ist eine Erlaubnis für die Suite, keine
-offene Lizenz; `ATTRIBUTION.txt` hat die Einzelheiten. Die PDFs sind mit
-[freemapper-print](https://github.com/HenryJobst/freemapper-print) erstellt.
+Map: "Gleisdreieck" by Remo Madella, MOO Challenge Berlin 2025, unchanged. Remo Madella agreed on 2026-11-12 that
+the freemapper suite may use it as an example map. That is a permission for the suite, not an open licence;
+`ATTRIBUTION.txt` has the details. The PDFs were made with
+[freemapper-print](https://github.com/HenryJobst/freemapper-print).

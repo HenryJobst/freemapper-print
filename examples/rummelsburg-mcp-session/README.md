@@ -1,70 +1,67 @@
 # rummelsburg-mcp-session
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Eine aufgezeichnete Sitzung mit dem MCP-Server von freemapper-print. Ein KI-Agent bekommt eine Trainingsbahn für
-die Rummelsburger Bucht, eine Karte und die Bitte: „Mach daraus einen Fenster-OL mit Fenstern von 12 mm und leg
-das PDF in den Ordner out.“ Er braucht sechs Aufrufe. Die Sitzung lief wirklich, jede Anfrage und jede Antwort
-steht in `session.jsonl`. Der Agent legt das Projekt selbst an, und der Ordner dieses Beispiels ist das Ergebnis.
+A recorded session with the MCP server of freemapper-print. An AI agent gets a training course for the Rummelsburger
+Bucht, a map and the request: "Turn it into window orienteering with 12 mm windows and put the PDF into the folder
+out." It needs six calls. The session really ran, and every request and answer is in `session.jsonl`. The agent
+creates the project itself, and the folder of this example is the result.
 
-![Das A3-Blatt der Trainingsbahn T als Fenster-OL in 1:4000: Karte nur in zehn runden Fenstern um Start, acht Posten und Ziel, dazwischen weißes Papier mit den violetten Strecken](preview.webp)
+![The A3 sheet of the training course T as window orienteering at 1:4000: map only in ten round windows around start, eight controls and finish, white paper with the purple legs between them](preview.webp)
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `session.jsonl` | die Sitzung, eine Nachricht je Zeile |
-| `record_session.py` | das Skript, das die Sitzung abspielt und aufzeichnet |
-| `check_record_session.py` | prüft, dass `record_session.py` einen Ordner mit Inhalt ablehnt |
-| `rummelsburg.omap` | die Karte „Rummelsburger Bucht“ (OOM, 1:4000), Eingabe der Sitzung |
-| `rummelsburg-training.ppen` | die Bahn T als Purple-Pen-Datei von freemapper-courseplan 0.14.1, Eingabe der Sitzung |
-| `freemapper-print.toml` | die Projektdatei, wie die Sitzung sie hinterlassen hat |
-| `out/T.pdf` | das PDF der Sitzung, A3 quer, 1:4000, 0,2 MB |
-| `preview.webp` | das PDF als Bild |
-| `ATTRIBUTION.txt` | Autor und Nutzungserlaubnis der Karte, Herkunft der Bahn |
+| `session.jsonl` | the session, one message per line |
+| `record_session.py` | the script that plays and records the session |
+| `check_record_session.py` | checks that `record_session.py` refuses a folder with content |
+| `rummelsburg.omap` | the map "Rummelsburger Bucht" (OOM, 1:4000), input of the session |
+| `rummelsburg-training.ppen` | course T as a Purple Pen file from freemapper-courseplan 0.14.1, input of the session |
+| `freemapper-print.toml` | the project file as the session left it |
+| `out/T.pdf` | the PDF of the session, A3 landscape, 1:4000, 0.2 MB |
+| `preview.webp` | the PDF as an image |
+| `ATTRIBUTION.txt` | author and permission for the map, origin of the course |
 
-Die Bahn ist ausgedacht und das Training erfunden. Die Bahn T hat acht Posten (31 bis 38) und ist 2,0 km lang. Je
-zwei Punkte, Start und Ziel eingeschlossen, liegen mindestens 134 m auseinander.
+The course is made up and the training is fictitious. Course T has eight controls (31 to 38) and is 2.0 km long.
+Every two points, start and finish included, lie at least 134 m apart.
 
-## Die Sitzung
+## The session
 
-Das Skript startet den Server mit `freemapper-print --lang de mcp`, so wie Claude Code es nach der `.mcp.json` aus
-dem [Handbuch](../../docs/manual/de.md#3-mit-einem-ki-agenten) tut. Die Meldungen kommen deshalb auf Deutsch. Das
-Projekt liegt im Ordner `/home/user/Verein/rummelsburg-training` und das PDF in
-dessen Unterordner `out`. Beide Pfade sind Platzhalter: Die Sitzung lief in einem Arbeitsordner, und das Skript hat
-dessen Pfad beim Aufzeichnen ersetzt. Vor dem ersten Aufruf liegen dort nur die Karte und die Bahndatei.
+The script starts the server with `freemapper-print --lang de mcp`, as Claude Code does with the `.mcp.json` from
+the [manual](../../docs/manual/en.md#3-with-an-ai-agent). The messages are therefore German, like the sheets. The
+project is in the folder `/home/user/Verein/rummelsburg-training` ("Verein" is German for club) and the PDF goes
+into its subfolder `out`. Both paths are placeholders: the session ran in a work folder, and the script replaced its
+path while recording. Before the first call the folder holds only the map and the course file.
 
-Nach der Begrüßung (`initialize`) fragt der Agent die Liste der Werkzeuge ab (`tools/list`). Dann:
+After the greeting (`initialize`) the agent asks for the list of tools (`tools/list`). Then:
 
-1. `init_project` mit Ordner, Karte, Bahndatei, `kind` „sprint“ und dem Titel „Rummelsburg Training“. Die Karte hat
-   keine `freemapper.toml`, aus der die Kartenart käme, deshalb nennt der Agent sie. Das Ergebnis meldet eine
-   Bahn „T“ auf dem Layout `a4-4000`. `fits` ist `false`: Kein Blatt zeigt die ganze Karte. Das Projekt schlägt
-   eine Äquidistanz von 2 m vor und bittet, sie zu prüfen. Der Informationsblock der Karte nennt 2,5 m. Kein
-   Werkzeug ändert `[map]`, deshalb ändert der Agent die Zeile in der Datei selbst. Dasselbe gilt für die
-   Fußzeile: Die Karte hat keine Kartennotizen, also trägt er unter `[print]` eine Zeile zu Karte und Autor ein.
-   Diese beiden Änderungen sind kein MCP-Aufruf und stehen nicht in `session.jsonl`. Das Skript führt sie aus,
-   und dort ist der Abschnitt kommentiert.
-2. `check_project`: `needs_attention` ist `true`, und es gibt drei Warnungen. Auf dem A4-Blatt deckt das Element
-   `title` den Start ab. Die Nummer von Posten 31 überdeckt das Liniensymbol 520.1 der Karte. Und auf jedem Blatt
-   steht der Hinweis „Die Schrift Arimo ersetzt Calibri.“
+1. `init_project` with folder, map, course file, `kind` "sprint" and the title "Rummelsburg Training". The map has
+   no `freemapper.toml` the map kind could come from, so the agent names it. The result reports one course "T" on
+   the layout `a4-4000`. `fits` is `false`: no sheet shows the whole map. The project proposes a contour interval
+   of 2 m and asks to check it. The map's information block says 2.5 m. No tool changes `[map]`, so the agent
+   changes that line in the file itself. The same goes for the footer: the map has no map notes, so under
+   `[print]` it adds a line naming map and author. These two changes are no MCP call and do not show in
+   `session.jsonl`. The script performs them, and that part is commented.
+2. `check_project`: `needs_attention` is `true`, and there are three warnings. On the A4 sheet the element `title`
+   covers the start. The number of control 31 covers the line symbol 520.1 of the map. And every sheet carries the
+   note "Die Schrift Arimo ersetzt Calibri." (the font Arimo replaces Calibri).
 3. `set_layout`:
 
    ```json
    {"project": "/home/user/Verein/rummelsburg-training", "id": "a4-4000", "paper": "A3"}
    ```
 
-   Auf A4 deckt der Titelblock den Start ab. Beim Ausprobieren ragte dort auch das Startfenster über den
-   Kartenausschnitt hinaus, denn die Bahn mit ihren Fenstern ist höher als der A4-Ausschnitt. Der Agent stellt das
-   Layout auf A3 um. Der
-   Rest bleibt, wie `init_project` ihn angelegt hat: 8 mm Passepartout, `crop`, Beschreibungskasten. Die Kennung
-   `a4-4000` bleibt, denn `set_layout` benennt nichts um. Sie sagt jetzt nicht mehr die Wahrheit über das Papier.
-   Wer das stört, ändert die Kennung in der Datei.
+   On A4 the title block covers the start. In a test the start window also reached beyond the map frame, because
+   the course with its windows is taller than the A4 frame. The agent switches the layout to A3. The rest stays as
+   `init_project` made it: 8 mm passe-partout, `crop`, description box. The id `a4-4000` stays, since `set_layout`
+   renames nothing. It no longer tells the truth about the paper. If that bothers you, change the id in the file.
 4. `masks_window`:
 
    ```json
    {"project": "/home/user/Verein/rummelsburg-training", "course": "T", "radius": 12, "assign": true}
    ```
 
-   Das Ergebnis nennt die Abdeckung `window-T` mit zehn Fenstern: Start, die Posten 31 bis 38 und Ziel. Dazu kommen
-   diese Meldungen:
+   The result names the mask `window-T` with ten windows: start, controls 31 to 38 and finish. These messages come
+   with it:
 
    ```
    Abdeckung „window-T“ in /home/user/Verein/rummelsburg-training/freemapper-print.toml eingetragen: 10 Fenster mit 12 mm Radius auf dem Papier bei 1:4000 um den Start, die Posten 31, 32, 33, 34, 35, 36, 37 und 38 und das Ziel der Bahn „T“, mindestens 3 mm auseinander.
@@ -72,22 +69,20 @@ Nach der Begrüßung (`initialize`) fragt der Agent die Liste der Werkzeuge ab (
    Mit check_project sehen Sie das Ergebnis.
    ```
 
-   12 mm auf dem Papier sind in 1:4000 48 m im Gelände. Zwischen zwei Fenstern bleiben mindestens 3 mm (12 m), das
-   ist die Voreinstellung von `gap`. Zwei Fenster mit 12 mm Radius brauchen also 27 mm (108 m) zwischen den
-   Mittelpunkten. Die Punkte der Bahn T liegen mindestens 134 m auseinander, deshalb bleibt jedes Fenster bei
-   12 mm, und `reduced` im Ergebnis ist leer.
-5. `check_project` noch einmal: Der Hinweis zum Titelblock ist weg, und es gibt keinen zur Abdeckung. Kein Posten,
-   keine Strecke und kein Ziel liegt unter ihr. `needs_attention` bleibt `true`, wegen zweier Warnungen: die
-   Schrift (siehe unten) und die Nummer von Posten 31, die das Liniensymbol 520.1 überdeckt. `check_project` nennt
-   dafür Richtung 60,8° mit 5 mm Abstand als freien Platz. Der Agent hat den Vorschlag nicht übernommen, ein Aufruf
-   von `numbers_accept` hätte es getan.
-6. `export_project` mit `out_dir`: Das Ergebnis nennt `T.pdf` mit 1 091 820 Byte, A3, Druckmaßstab 1:4000, die zwei
-   Hinweise des Blatts und die Erinnerung, in Originalgröße zu drucken.
+   12 mm on paper are 48 m on the ground at 1:4000. At least 3 mm (12 m) stay free between two windows, the default
+   of `gap`. Two windows of 12 mm radius therefore need 27 mm (108 m) between their centres. The points of course T
+   lie at least 134 m apart, so every window keeps its 12 mm, and `reduced` in the result is empty.
+5. `check_project` again: the note on the title block is gone, and there is none about the mask. No control, leg or
+   finish lies under it. `needs_attention` stays `true` because of two warnings: the font (see below) and the
+   number of control 31, which covers the line symbol 520.1. `check_project` names direction 60.8° at 5 mm gap as a
+   free place. The agent did not take the proposal; a call to `numbers_accept` would have.
+6. `export_project` with `out_dir`: the result names `T.pdf` with 1,091,820 bytes, A3, print scale 1:4000, the
+   notes of the sheet and the reminder to print at actual size.
 
-Dann schließt das Skript die Verbindung, und der Server endet mit Exit-Code 0.
+Then the script closes the connection, and the server ends with exit code 0.
 
-In der Projektdatei bekommt die Zuordnung der Bahn die Zeile `mask = "window-T"`. Am Ende steht eine neue Tabelle
-mit einem Kommentar, wie sie entstand:
+In the project file the course's assignment gets the line `mask = "window-T"`. At the end comes a new table with a
+comment on how it was made:
 
 ```toml
 # Fenster mit 12 mm Radius auf dem Papier bei 1:4000 um den Start, die Posten 31, 32, 33, 34, 35,
@@ -102,59 +97,58 @@ polygons = [
         …
 ```
 
-Der erste Ring ist der Umriss, ein Rechteck 100 mm außerhalb der Karte, und jeder weitere Ring ist ein Fenster.
-Die übrigen Tabellen der Datei bleiben, Kommentare eingeschlossen.
+The first ring is the outline, a rectangle 100 mm outside the map, and each further ring is a window. The other
+tables of the file stay, comments included.
 
-## Was `check_project` am Ende meldet
+## What `check_project` reports at the end
 
-Zwei Warnungen bleiben.
+Two warnings remain.
 
-- „Die Schrift Arimo ersetzt Calibri.“ Die Karte setzt Texte in Calibri, die Schrift ist nicht im Programm, und Arimo
-  springt ein. Auf dem Blatt ist nichts zu ändern.
-- Die Nummer von Posten 31 deckt das Liniensymbol 520.1. Sie wird trotzdem dort gedruckt, im Fenster um Posten 31.
-  Der Vorschlag von `check_project` (60,8°, 5 mm) ist frei.
+- "Die Schrift Arimo ersetzt Calibri." The map sets texts in Calibri, the font is not in the program, and Arimo
+  stands in. Nothing on the sheet needs changing.
+- The number of control 31 covers the line symbol 520.1. It is printed there all the same, inside the window around
+  control 31. The proposal of `check_project` (60.8°, 5 mm) is free.
 
-Die Sitzung endet also mit `needs_attention: true`, und der Agent exportiert trotzdem. Ein Agent, der das nicht
-will, ruft vor dem Export `numbers_accept` auf. Die Hinweise zur Schrift ändern daran nichts.
+The session therefore ends with `needs_attention: true`, and the agent exports anyway. An agent that does not want
+that calls `numbers_accept` before the export. The font notes would stay either way.
 
-## Die Datei `session.jsonl` lesen
+## Reading `session.jsonl`
 
-Jede Zeile ist ein JSON-Objekt. `from` sagt, wer die Nachricht geschickt hat (`client` ist der Agent, `server` ist
-freemapper-print), und `message` ist die Nachricht, wie sie über die Leitung ging. Die Ergebnisse der Werkzeuge
-sind JSON-Text in `result.content[0].text`. Nur die Antwort auf `tools/list` ist gekürzt, und sie trägt `shortened`,
-um das zu sagen: Jede Eingabe eines Werkzeugs zeigt nur ihre Beschreibung, ohne Typ und Bereich. Der Server meldet
-`version` 0.8.0, weil die Versionsnummer noch nicht erhöht wurde. Die Sitzung lief mit einem Stand nach 0.8.0, der
-die Lücke zwischen Fenstern schon hält (ADR 0063).
+Each line is a JSON object. `from` says who sent the message (`client` is the agent, `server` is freemapper-print),
+and `message` is the message as it went over the wire. The tool results are JSON text in
+`result.content[0].text`. Only the answer to `tools/list` is shortened, and it carries `shortened` to say so: each
+input of a tool shows only its description, without type and range. The server reports `version` 0.8.0 because the
+version number has not been raised yet. The session ran with a build after 0.8.0 that already keeps the gap between
+windows (ADR 0063).
 
-## Geprüft
+## Checked
 
-- Die Sitzung zweimal aufgezeichnet: `session.jsonl`, Projektdatei und PDF sind beide Male Byte für Byte gleich.
-- Die Seite bei 110 dpi angesehen: Die Karte steht nur in den zehn Fenstern, die Strecken laufen über weißes Papier,
-  der Beschreibungskasten oben rechts deckt kein Fenster. Das Fenster um den Start liegt am Rand der Karte und ist
-  dort zum Teil leer, weil die Karte dort endet.
+- The session recorded twice: `session.jsonl`, the project file and the PDF are byte-identical both times.
+- The page viewed at 110 dpi: the map shows only in the ten windows, the legs run over white paper, and the
+  description box at the top right covers no window. The window around the start sits at the edge of the map and is
+  partly empty there, because the map ends.
 
-## Neu erzeugen
+## Regenerate
 
-Im Ordner des Repositorys:
+In the repository folder:
 
 ```sh
 cargo build --locked
 python3 -I examples/rummelsburg-mcp-session/record_session.py target/debug/freemapper-print /tmp/mcp-session
 ```
 
-Der Arbeitsordner `/tmp/mcp-session` muss fehlen oder leer sein. Enthält er etwas, hält das Skript mit einer
-Meldung an und löscht keinen Ordner. Ohne das zweite Argument legt es einen neuen temporären Ordner an. Das Skript
-legt Karte und Bahndatei dieses Beispiels nach `/tmp/mcp-session/Verein/rummelsburg-training`, spielt die Sitzung
-ab, schreibt `session.jsonl` neu und lässt das Projekt mit `freemapper-print.toml` und `out/T.pdf` dort zurück. Die
-Projektdatei und das PDF in diesem Beispiel sind Kopien davon. Die Vorschau kommt aus
-`pdftoppm -r 110 -png -singlefile` und `magick … -quality 88 -define webp:method=6 preview.webp`.
-`python3 -I examples/rummelsburg-mcp-session/check_record_session.py` prüft ohne Build, dass das Skript einen Ordner
-mit Inhalt und eine Datei ablehnt und beide so lässt, wie sie waren.
+The work folder `/tmp/mcp-session` must be missing or empty. If it holds anything, the script stops with a message;
+it deletes no folder. Without the second argument it makes a new temporary folder. The script puts the map and the
+course file of this example into `/tmp/mcp-session/Verein/rummelsburg-training`, plays the session, writes
+`session.jsonl` again and leaves the project with `freemapper-print.toml` and `out/T.pdf` there. The project file and
+the PDF in this example are copies of those. The preview comes from `pdftoppm -r 110 -png -singlefile` and
+`magick … -quality 88 -define webp:method=6 preview.webp`. `python3 -I examples/rummelsburg-mcp-session/check_record_session.py` checks
+without a build that the script refuses a folder with content and a file, and leaves both as they were.
 
-## Quellen und Lizenz
+## Credits and licence
 
-Die Karte „Rummelsburger Bucht“ zeichnete Remo Madella für die MOO Challenge Berlin 2025. Er hat ihre Nutzung als
-Beispielkarte in diesem öffentlichen Projekt erlaubt. Das ist eine Erlaubnis für die freemapper-Suite, keine offene
-Lizenz; `ATTRIBUTION.txt` hat den Wortlaut. Die Bahn entstand mit freemapper-courseplan 0.14.1. Die Sitzung, die
-Skripte und die Vorschau wurden für dieses Beispiel gemacht. Das PDF und die Vorschau entstanden mit
+Remo Madella drew the map "Rummelsburger Bucht" for the MOO Challenge Berlin 2025. He allowed its use as an example
+map in this public project. That is a permission for the freemapper suite, not an open licence; `ATTRIBUTION.txt`
+has the wording. The course was made with freemapper-courseplan 0.14.1. The session, the scripts and the preview
+were made for this example. The PDF and the preview were made with
 [freemapper-print](https://github.com/HenryJobst/freemapper-print).

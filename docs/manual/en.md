@@ -1,6 +1,6 @@
 # freemapper-print user manual
 
-[Website](https://freemapper.de/en/) · [Deutsch](de.md) · [README](../../README.en.md)
+[Website](https://freemapper.de/) · [Deutsch](de.md) · [README](../../README.md)
 
 This manual grows with the program. Chapters 2, 3 and 5 to 12 are written. In the end it should lead step by
 step from the finished OOM map and the Purple Pen file to the printed sheets, without needing experience with
@@ -230,7 +230,7 @@ changes in the file with its own means, or you do. `check_project` then shows wh
 
 ### An example
 
-The example [examples/rummelsburg-mcp-session](../../examples/rummelsburg-mcp-session/README.en.md) records a real
+The example [examples/rummelsburg-mcp-session](../../examples/rummelsburg-mcp-session/README.md) records a real
 session. The request to the agent is roughly: "Turn it into window orienteering with 12 mm windows and put the PDF
 into the folder out." The map and course T (8 controls, 2.0 km) are already in the folder.
 
@@ -264,7 +264,7 @@ The work takes three commands:
 3. `export` writes one PDF per layout, or one per course when the project has a course file. A course with map
    exchanges gets several (chapter 8).
 
-The example [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.en.md)
+The example [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.md)
 shows the whole way with every command and its output.
 
 ### Map files: `.omap` and OCAD `.ocd`
@@ -630,7 +630,7 @@ For a contour orienteering sheet (only the contours), `only:101,102,103` keeps c
 add `601.1` to keep the north lines of the map (a list names exact codes, `601` does not take in `601.1`). For
 a sheet without paths use `no-paths`.
 
-The example [`siebengebirge-views`](../../examples/siebengebirge-views/README.en.md) prints one forest map three
+The example [`siebengebirge-views`](../../examples/siebengebirge-views/README.md) prints one forest map three
 times, complete, as contour orienteering and without paths:
 
 ![The same forest map three times at 1:7500: complete, contours only and without paths](../../examples/siebengebirge-views/preview.webp)
@@ -828,8 +828,8 @@ says so. The credit line is drawn after everything else on the sheet, so no elem
 A course sheet is a layout with the course drawn on the map in purple. The project file links to the file from
 your course-setting program, and `check` and `export` do the rest: one sheet per course, with control numbers and,
 for Purple Pen files, the control descriptions. A course with map exchanges gets a sheet for each of its parts. The example
-[examples/rummelsburg-competition-courses](../../examples/rummelsburg-competition-courses/README.en.md) goes through
-all of it with every command and its output. [examples/gleisdreieck-training](../../examples/gleisdreieck-training/README.en.md)
+[examples/rummelsburg-competition-courses](../../examples/rummelsburg-competition-courses/README.md) goes through
+all of it with every command and its output. [examples/gleisdreieck-training](../../examples/gleisdreieck-training/README.md)
 is a smaller one, a club training with two courses.
 
 ### Where courses come from
@@ -1761,8 +1761,8 @@ such as two building corners or the ends of a straight stretch of street. For 10
 | 1:3000 | 33.3 mm |
 
 If the value is off, the printer has scaled. Check the print dialog. The examples
-[examples/gleisdreieck-scales](../../examples/gleisdreieck-scales/README.en.md) and
-[examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.en.md) each show
+[examples/gleisdreieck-scales](../../examples/gleisdreieck-scales/README.md) and
+[examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.md) each show
 one map at 1:4000 on A4 and at 1:3000 on A3.
 
 ### Notes about printing the map
@@ -2040,8 +2040,8 @@ elements, the frame line and the footer. The program always prints the legs betw
 need the direction, and leaving the line out gains the training nothing.
 
 Two examples go through everything with each command:
-[examples/gleisdreieck-training-window](../../examples/gleisdreieck-training-window/README.en.md) for window
-orienteering and [examples/gleisdreieck-training-corridor](../../examples/gleisdreieck-training-corridor/README.en.md)
+[examples/gleisdreieck-training-window](../../examples/gleisdreieck-training-window/README.md) for window
+orienteering and [examples/gleisdreieck-training-corridor](../../examples/gleisdreieck-training-corridor/README.md)
 for corridor orienteering.
 
 ### The mask in the project file

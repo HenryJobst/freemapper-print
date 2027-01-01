@@ -1,6 +1,6 @@
 # Handbuch zu freemapper-print
 
-[Website](https://freemapper.de) · [English](en.md) · [README](../../README.md)
+[Website](https://freemapper.de/de/) · [English](en.md) · [README](../../README.de.md)
 
 Dieses Handbuch wächst mit dem Programm. Geschrieben sind die Kapitel 2, 3 und 5 bis 12. Am Ende soll es
 Schritt für Schritt von der fertigen OOM-Karte und der Purple-Pen-Datei zu den gedruckten Kartenblättern führen,
@@ -237,7 +237,7 @@ Datei noch stimmt.
 
 ### Ein Beispiel
 
-Das Beispiel [examples/rummelsburg-mcp-session](../../examples/rummelsburg-mcp-session/README.md) zeichnet eine
+Das Beispiel [examples/rummelsburg-mcp-session](../../examples/rummelsburg-mcp-session/README.de.md) zeichnet eine
 echte Sitzung auf. Die Bitte an den Agenten lautet sinngemäß: „Mach daraus einen Fenster-OL mit Fenstern von 12 mm
 und leg das PDF in den Ordner out.“ Karte und Bahn T (8 Posten, 2,0 km) liegen schon im Ordner.
 
@@ -272,7 +272,7 @@ Der Ablauf hat drei Befehle:
 3. `export` schreibt je Layout ein PDF, bei einem Projekt mit Bahndatei je Bahn eines. Eine Bahn mit
    Kartenwechseln bekommt mehrere (Kapitel 8).
 
-Das Beispiel [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.md)
+Das Beispiel [examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.de.md)
 zeigt den ganzen Weg mit allen Befehlen und Ausgaben.
 
 ### Kartendateien: `.omap` und OCAD-`.ocd`
@@ -651,7 +651,7 @@ Für einen Isohypsen-OL (nur Höhenlinien) behält `only:101,102,103` Höhenlini
 `601.1` bleiben die Nordlinien der Karte (eine Liste nennt genaue Codes, `601` nimmt `601.1` nicht mit). Für ein Blatt
 ohne Wege dient `no-paths`.
 
-Das Beispiel [`siebengebirge-views`](../../examples/siebengebirge-views/README.md) druckt eine Waldkarte dreimal,
+Das Beispiel [`siebengebirge-views`](../../examples/siebengebirge-views/README.de.md) druckt eine Waldkarte dreimal,
 vollständig, als Isohypsen-OL und ohne Wege:
 
 ![Dieselbe Waldkarte dreimal in 1:7500: vollständig, nur Höhenlinien und ohne Wege](../../examples/siebengebirge-views/preview.webp)
@@ -857,8 +857,8 @@ Element kann sie verdecken.
 Ein Bahnblatt ist ein Layout, auf dem die Bahn in Violett über der Karte liegt. Die Projektdatei verweist auf die
 Datei Ihres Bahnlegungsprogramms, den Rest erledigen `check` und `export`: ein Blatt je Bahn, mit Postennummern
 und, bei Purple-Pen-Dateien, der Postenbeschreibung. Eine Bahn mit Kartenwechseln bekommt für jeden Teil ein Blatt. Das Beispiel
-[examples/rummelsburg-competition-courses](../../examples/rummelsburg-competition-courses/README.md) geht alles mit
-jedem Befehl und seiner Ausgabe durch. [examples/gleisdreieck-training](../../examples/gleisdreieck-training/README.md)
+[examples/rummelsburg-competition-courses](../../examples/rummelsburg-competition-courses/README.de.md) geht alles mit
+jedem Befehl und seiner Ausgabe durch. [examples/gleisdreieck-training](../../examples/gleisdreieck-training/README.de.md)
 ist ein kleineres, ein Vereinstraining mit zwei Bahnen.
 
 ### Woher die Bahnen kommen
@@ -1833,8 +1833,8 @@ zwei Punkten, deren Abstand Sie kennen, etwa zwei Gebäudeecken oder den Enden e
 | 1:3000 | 33,3 mm |
 
 Weicht das Maß ab, hat der Drucker skaliert. Prüfen Sie dann den Druckdialog. Die Beispiele
-[examples/gleisdreieck-scales](../../examples/gleisdreieck-scales/README.md) und
-[examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.md) zeigen je eine
+[examples/gleisdreieck-scales](../../examples/gleisdreieck-scales/README.de.md) und
+[examples/rummelsburg-competition-layouts](../../examples/rummelsburg-competition-layouts/README.de.md) zeigen je eine
 Karte in 1:4000 auf A4 und in 1:3000 auf A3.
 
 ### Hinweise zum Druck der Karte
@@ -2124,8 +2124,8 @@ Kontrollstrecke, andere Blattelemente, die Rahmenlinie und die Fußzeile. Auch d
 druckt das Programm immer, denn die Läufer brauchen die Richtung, und ohne die Linie gewinnt das Training nichts.
 
 Zwei Beispiele gehen alles mit jedem Befehl durch:
-[examples/gleisdreieck-training-window](../../examples/gleisdreieck-training-window/README.md) für Fenster-OL und
-[examples/gleisdreieck-training-corridor](../../examples/gleisdreieck-training-corridor/README.md) für Korridor-OL.
+[examples/gleisdreieck-training-window](../../examples/gleisdreieck-training-window/README.de.md) für Fenster-OL und
+[examples/gleisdreieck-training-corridor](../../examples/gleisdreieck-training-corridor/README.de.md) für Korridor-OL.
 
 ### Die Abdeckung in der Projektdatei
 
