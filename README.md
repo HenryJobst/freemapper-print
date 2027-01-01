@@ -1,206 +1,201 @@
 # freemapper-print
 
-[Website](https://freemapper.de) · [English version](README.en.md) · [Handbuch](docs/manual/de.md) · [Glossar](docs/glossary.md) · [Änderungen](CHANGELOG.md)
+[Website](https://freemapper.de/) · [Deutsche Version](README.de.md) · [User manual](docs/manual/en.md) · [Glossary](docs/glossary.md) · [Changes](CHANGELOG.md)
 
 
 <!-- badges:start -->
-[![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=Version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-print?label=version)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-print/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-print/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-print?label=Commits)](https://github.com/HenryJobst/freemapper-print/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-print/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-print/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1347-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-70k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-10_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1347-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-70k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-10_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-99-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-99-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
-[![KI-Aufwand (Claude API): 1.366 $](https://img.shields.io/badge/KI--Aufwand%20%28Claude%20API%29-1.366%20%24-8A2BE2)](docs/ai-cost/history.csv)
+[![AI effort (Claude API): $1,366](https://img.shields.io/badge/AI%20effort%20%28Claude%20API%29-%241%2C366-8A2BE2)](docs/ai-cost/history.csv)
 <!-- claude-cost:end -->
-[Was die Zahl bedeutet](docs/ai-cost/README.md)
+[What the number means](docs/ai-cost/README.md#english)
 
-<p align="center"><a href="examples/README.md"><img src="docs/manual/img/sheet-elements.webp" alt="Ein A4-Blatt in 1:4000 auf der Karte Gleisdreieck mit Titelblock links oben, Kompass-Logo links unten, Kontrollstrecke rechts unten und der Namensnennung unter dem Rahmen" width="760"></a><br><sub>Ein Blatt auf der Karte „Gleisdreieck“ von Remo Madella (MOO Challenge Berlin 2025): A4 quer in 1:4000 mit Titelblock, Logo, Kontrollstrecke und Namensnennung. Ein Klick öffnet die <a href="examples/README.md">Beispiele</a>.</sub></p>
+<p align="center"><a href="examples/README.md"><img src="docs/manual/img/sheet-elements.webp" alt="An A4 sheet at 1:4000 on the Gleisdreieck map with a title block at the top left, a compass logo at the bottom left, a scale check bar at the bottom right and the credit line below the frame" width="760"></a><br><sub>A sheet on the map "Gleisdreieck" by Remo Madella (MOO Challenge Berlin 2025): A4 landscape at 1:4000 with title block, logo, scale check bar and credit line. Click to open the <a href="examples/README.md">examples</a>.</sub></p>
 
-freemapper-print macht aus einer fertigen OL-Karte und den Bahnen aus einem Bahnlegungsprogramm die
-druckfertigen Kartenblätter, ein Blatt je Bahn oder, wenn unterwegs die Karte wechselt, eines je Teil. Es ist das Gegenstück zu
-[freemapper](https://github.com/HenryJobst/freemapper): freemapper liefert den Ausgangsstand der Karte,
-gezeichnet wird in OpenOrienteering Mapper (OOM), und freemapper-print bringt die fertige Karte aufs Papier. Zum Zeichnen
-im Gelände bringt die App [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) die Karte auf ein Android-Tablet
-und zurück. Das gilt nur für OOM; die OCAD-Datei von freemapper bearbeitet man mobil mit der OCAD App.
+freemapper-print turns a finished orienteering map and the courses from a course-setting program into
+ready-to-print sheets, one sheet per course, or one per part when the map changes on the way. It is the counterpart to
+[freemapper](https://github.com/HenryJobst/freemapper): freemapper produces the starter map, the mapper draws in
+OpenOrienteering Mapper (OOM), and freemapper-print puts the finished map on paper. For drawing in the terrain, the app
+[freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) takes the map to an Android tablet and back.
+This is only for OOM; the OCAD file from freemapper is edited on mobile devices with the OCAD App.
 
-Das kann es schon:
+What it does already:
 
-- eine fertige Karte aus OOM (`.omap`) oder OCAD (`.ocd`) im exakten Druckmaßstab als Vektor-PDF ausgeben, auf A6 bis A2 oder einer frei gewählten Seitengröße, auch in
-  einem anderen Maßstab mit den Symbolgrößen, die die Norm vorschreibt (zum Beispiel 1:3000 für die jüngsten
-  Klassen mit Symbolen auf 133 %);
-- eine Projektdatei je Veranstaltung mit beliebig vielen Layouts: angelegt mit `init`, geprüft mit `check`, als
-  PDFs geschrieben mit `export`;
-- auf jedem Blatt Passepartout, Rahmenlinie und eine Fußzeile mit Quellenangaben und Namensnennung; als Elemente,
-  die man selbst platziert, Titelblock und Texte mit Platzhaltern, Vereins- und Sponsorenlogos (PNG, JPEG, SVG)
-  und eine Kontrollstrecke zum Nachmessen;
-- Nordlinien immer mitdrucken, auch ergänzen, wenn die Karte keine hat;
-- die Grundfläche der Sprintkarten von freemapper mitdrucken, immer und ohne Schalter (am besten in Farbe);
-- Bahnen aus Purple Pen (`.ppen`) und aus jedem Programm, das IOF-XML 3.0 schreibt (Condes, OCAD-Bahnlegung),
-  in der Projektdatei verknüpfen und bei jedem Lauf neu lesen;
-- ein Blatt je Bahn, mit dem Bahnaufdruck in Violett, aufgeteilt in unteres und oberes Violett, und der
-  Postenbeschreibung aus Purple-Pen-Dateien (IOF-XML kennt keine Beschreibungen), mit Symbolen, Texten oder beidem,
-  eigenen Textzeilen und Legende, auf Wunsch in mehreren Spalten;
-- Kreisgröße, Linienbreite, Postennummern, Mittelpunkt und Violett so drucken, wie sie in Purple Pen eingestellt sind,
-  oder mit `course_appearance = "standard"` nach der Norm;
-- Platzhalter in Texten aus Purple Pen wie `$(CourseName)` für jedes Blatt ausfüllen;
-- Bahnen mit Gabelungen und Schleifen aus Purple Pen (Staffeln, Massenstarts): Jede gewählte Variante wird als
-  eigenes Blatt und eigenes PDF gedruckt, `<Bahn> <Code>`, mit den Postennummern und der Postenbeschreibung ihres
-  eigenen Wegs. Welche Varianten gedruckt werden, steht in der Zuordnung der Bahn in der Projektdatei (über MCP
-  schreibt sie das Werkzeug `set_variations`), in der Staffelzuordnung von Purple Pen oder kommt von
-  `export --variant`;
-- Bahnen mit Kartenwechseln und Kartenwenden aus Purple Pen in Teilen drucken: Jeder Teil hat seinen eigenen
-  Kartenausschnitt, seine Postennummern und seine Postenbeschreibung. Nach einem Kartenwechsel ist der nächste Teil ein
-  eigenes PDF, eine Kartenwende ergibt ein PDF mit Vorder- und Rückseite. `split = false` in der Projektdatei lässt die
-  Bahn auf einem Blatt;
-- Postennummern dort, wo die Bahndatei sie hinsetzt, oder vom Programm so platziert, dass sie Strecken, Kreise und
-  die Punkt- und Liniensymbole der Karte frei lassen; `check` schlägt einen besseren Platz vor, `numbers accept`
-  schreibt ihn ins Projekt;
-- die Postenbeschreibung je Bahn platzieren: an eine feste Stelle oder an einen freien Platz, den das Programm sucht,
-  wo der Kasten nichts von der Bahn, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt er nicht,
-  werden die Zellen kleiner, höchstens bis `[print] min_cell_mm`; findet sich gar kein Platz, druckt das Programm ihn
-  trotzdem mit Warnung, lässt ihn weg oder setzt ihn auf eine Rückseite (`descriptions`);
-- `init --courses` legt ein Projekt aus einer Bahndatei an, `init --update` nimmt neue Bahnen und Druckmaßstäbe der Datei später in das Projekt auf, ohne Bestehendes zu ändern; `export` schreibt ein PDF je Bahn (mehrere bei einer Bahn mit Kartenwechseln), mit `--course` nur
-  gewählte Bahnen, mit `--single-file` ein PDF mit allen Bahnen;
-- `init` und `frames` machen aus den Papierrahmen, die freemapper zu einer Karte führt (A6 bis A2), Layouts, eines je
-  Rahmen, auf den Rahmen zentriert und im Kartenmaßstab gedruckt;
-- die Bahnsymbole in der Größe, die die Norm für den Druckmaßstab vorgibt, etwa Postenkreise von 7,5 mm auf einer
-  Waldkarte in 1:10000;
-- prüfen, ob die Bahn zur Karte passt: Das Programm liest Purple Pen mit der y-Achse nach oben und erkennt sie bei
-  IOF-XML, prüft den Kartenmaßstab, vergleicht die Posten mit Breite und Länge und hält bei einer zweifelhaften
-  Einpassung an;
-- Abdeckungen für Fenster- und Korridor-OL: Eine Abdeckung verbirgt die Karte auf dem Blatt einer Bahn bis auf
-  Fenster oder einen Korridor. Bahnaufdruck, Postenbeschreibung, Titel und Fußzeile bleiben überall stehen, auch
-  die Strecken zwischen den Fenstern;
-- `masks window` legt runde Fenster um die Posten einer Bahn, mit einem Radius in Millimetern auf dem Papier und
-  auf Wunsch einem eigenen Radius je Posten. Die Fenster überlappen sich nie: Zwischen zwei Fenstern bleiben
-  mindestens 3 mm Papier, und wo Posten nah beieinander liegen, werden die Fenster kleiner. `masks corridor` macht aus einer Linie, die Sie vorgeben, einen
-  Korridor mit einstellbarer Breite. Einen automatischen Korridor gibt es nicht, denn kein Regelwerk sagt, wo er
-  verläuft;
-- Abdeckungen auch von Hand in die Projektdatei schreiben; das White-out aus Purple Pen druckt das Programm als
-  Abdeckung der Bahnen, für die es gilt;
-- `check` warnt vor Posten, Pflichtstrecken, Sperrgebieten und anderem Bahnaufdruck, die unter einer Abdeckung
-  liegen;
-- einen MCP-Server (`freemapper-print mcp`) mit achtzehn Werkzeugen, über den ein KI-Agent wie Claude Code ein Projekt
-  liest, prüft, Abdeckungen, Postennummern, die Lage der Postenbeschreibung, Layouts und Blattelemente einträgt und die PDFs schreibt;
-- Meldungen und Hilfe auf Deutsch und Englisch; ein volles Laufwerk hinterlässt kein halbes PDF, und das Programm
-  schreibt nie durch einen Link am Ziel.
-- einen Editor im Browser (`freemapper-print edit`, ab Version 0.7.0): Blattvorschau, genau so gezeichnet wie im PDF, Elemente und Postennummern
-  ziehen, Layouts und Elemente in Formularen ändern, Fenster- und Korridormasken anlegen, prüfen und PDFs
-  schreiben; jede Änderung steht sofort in der Projektdatei, mit Rückgängig und Wiederholen;
-- `freemapper-print update` installiert das neueste signierte Release über das Programm, `--rollback` kehrt zurück, und eine tägliche Prüfung meldet eine neuere Version (ab Version 0.8.0; siehe Installation).
-- `check --json` und `export --json` geben das Ergebnis als ein JSON-Dokument mit einem Feld `version` aus, für Programme, die freemapper-print aufrufen; das Handbuch listet die Felder.
-- OCAD-Karten (`.ocd`, OCAD 12 und neuer) in jedem Befehl lesen, neben `.omap`: Die Symbole werden über ihre Nummer den eingebauten Sätzen (ISSprOM 2019, Schulkarte 2019) zugeordnet, und `check` nennt jedes Objekt, das wegfällt. Eine Waldkarte nach ISOM wird gegen die Sprint- und Schulsätze gelesen und mit Sprintsymbolen gedruckt, deshalb warnt `check` davor. Eigene Symbolsätze fallen mit einem Hinweis weg. Die Objekte der OCAD-Bahnlegung werden nicht gelesen; die Bahnen kommen aus Purple Pen oder IOF-XML (siehe Handbuch, Kapitel 5).
+- print a finished OOM map (`.omap`) or OCAD map (`.ocd`) at the exact scale as a vector PDF, on A6 to A2 or a page size of your choice, also at a different scale
+  with the symbol sizes the standard prescribes (for example 1:3000 for the youngest classes with symbols at
+  133 %);
+- one project file per event with any number of layouts: created with `init`, checked with `check`, written as
+  PDFs with `export`;
+- on every sheet a passe-partout, a frame line and a footer with source notes and credit; as elements you place
+  yourself, a title block and texts with placeholders, club and sponsor logos (PNG, JPEG, SVG) and a scale check
+  bar to measure against;
+- always print the map's north lines, and add them when the map has none;
+- print the base area of freemapper's sprint maps, always and without a switch (best printed in colour);
+- link courses from Purple Pen (`.ppen`) and from any program that writes IOF XML 3.0 (Condes, OCAD course
+  setting) in the project file, and read them again on every run;
+- one sheet per course, with the course overprint in purple, split into lower and upper purple, and the control
+  description from Purple Pen files (IOF XML has no descriptions), with symbols, texts or both, own text lines and a
+  key, in several columns if you like;
+- print circle size, line width, control numbers, centre dot and purple as set in Purple Pen, or after the standard
+  with `course_appearance = "standard"`;
+- fill in the placeholders of texts from Purple Pen, such as `$(CourseName)`, for each sheet;
+- courses with forks and loops from Purple Pen (relays, mass starts): each chosen variation prints as a sheet and a
+  PDF of its own, `<course> <code>`, with the control numbers and control description of its own route. The
+  variations to print come from the course's assignment in the project file (over MCP the tool `set_variations`
+  writes it), from Purple Pen's relay team table, or from `export --variant`;
+- courses with map exchanges and map flips from Purple Pen print in parts: each part has its own map section, control
+  numbers and control description. After a map exchange the next part is a PDF of its own; a map flip gives one PDF
+  with front and back. `split = false` in the project file keeps the course on one sheet;
+- control numbers where the course file puts them, or placed by the program so that they leave legs, circles and
+  the map's point and line symbols free; `check` suggests a better place, `numbers accept` writes it into the
+  project;
+- place the control description per course: at a fixed spot, or at a free spot the program finds, where the box
+  covers no part of the course, no other element and as little map as possible. If it does not fit, the cells get
+  smaller, down to `[print] min_cell_mm`; if no spot is free at all, the program prints it anyway with a warning,
+  leaves it out or puts it on a back page (`descriptions`);
+- `init --courses` creates a project from a course file, and `init --update` later adds the file's new courses and print scales to the project without changing anything that exists; `export` writes one PDF per course (several for a course with map exchanges), with `--course`
+  only chosen courses, with `--single-file` one PDF with all courses;
+- `init` and `frames` turn the paper frames freemapper keeps for a map (A6 to A2) into layouts, one per frame, centred on
+  the frame and printed at the map scale;
+- the course symbols at the size the standard sets for the print scale, such as control circles of 7.5 mm on a
+  forest map at 1:10000;
+- check that the course fits the map: the program reads Purple Pen with the y axis up and detects it in IOF XML,
+  checks the map scale, compares the controls with latitude and longitude, and stops on a doubtful fit;
+- masks for window and corridor orienteering: a mask hides the map on a course's sheet except for windows or a
+  corridor. Course overprint, control description, title and footer stay everywhere, including the legs between
+  windows;
+- `masks window` puts round windows around a course's controls, with a radius in millimetres on paper and, if
+  wanted, its own radius per control. The windows never overlap: at least 3 mm of paper stays between two, and
+  where controls lie close together the windows get smaller. `masks corridor` turns a line you give into a corridor of adjustable width.
+  There is no automatic corridor, because no rule set says where it runs;
+- masks can also be written by hand into the project file; the program prints Purple Pen's white-out as a mask
+  of the courses it applies to;
+- `check` warns about controls, mandatory legs, out-of-bounds areas and other course overprint that lie under a
+  mask;
+- an MCP server (`freemapper-print mcp`) with eighteen tools, through which an AI agent such as Claude Code reads
+  and checks a project, enters masks, number positions, description placements, layouts and sheet elements, and writes the PDFs;
+- messages and help in German and English; a full disk leaves no half-written PDF, and the program never writes
+  through a link at the target.
+- an editor in the browser (`freemapper-print edit`, from version 0.7.0 on): a sheet preview drawn exactly as in the PDF, dragging elements and control
+  numbers, forms for layouts and elements, window and corridor masks, check and PDF export; every change is
+  written to the project file at once, with undo and redo;
+- `freemapper-print update` installs the newest signed release over the program, `--rollback` goes back, and a daily
+  check reports a newer version (from version 0.8.0 on; see Installation).
+- `check --json` and `export --json` print the result as one JSON document with a `version` field, for programs that call freemapper-print; the manual lists the fields.
+- read OCAD maps (`.ocd`, OCAD 12 and later) in every command, next to `.omap`: symbols are matched by number to the built-in sets (ISSprOM 2019, school map 2019), and `check` names every object it leaves out. A forest map drawn to ISOM is read against the sprint and school sets and prints with sprint symbols, so `check` warns about it. Own symbol sets are left out with a note. OCAD's course-setting objects are not read; courses come from Purple Pen or IOF XML (see the manual, chapter 5).
 
-Geplant ist:
+Planned:
 
-- die Symbole einer OCAD-Datei übersetzen, die die eingebauten Sätze nicht kennen, später.
+- translating the symbols of an OCAD file that the built-in sets do not know, later.
 
-Das Programm braucht kein OCAD und läuft auf macOS, Linux und Windows.
+The program needs no OCAD and runs on macOS, Linux and Windows.
 
-## Teil der freemapper-Suite
+## Part of the freemapper suite
 
-freemapper-print ist eines von mehreren Programmen rund um dieselben Karten. Der Code, den sie gemeinsam brauchen,
-liegt in [freemapper-core](https://github.com/HenryJobst/freemapper-core), einer Bibliothek aus kleinen
-Rust-Crates, die jedes Programm in einer festen Version einbindet, statt den Code zu kopieren. freemapper-print
-legt alle auf einen Tag fest, jetzt v0.56.0. Es nutzt daraus `freemapper-text` (Programmtexte),
-`freemapper-rules` (Regelprofile), `freemapper-fs` (sicheres Schreiben von Dateien), `freemapper-omap`
-(Kartenmodell und Kartenleser) und `freemapper-course` (Bahnen, Bahndateien und die Lage der Postennummern). Der
-Renderer (`freemapper-render`) liegt seit core v0.9.0 auch dort, der Seitenaufbau seit v0.13.0, der Bahnaufdruck seit
-v0.15.0 und die Druckregeln samt Maßstabstabellen (`freemapper-printrules`, wie stark Symbole bei einem anderen
-Druckmaßstab wachsen) seit v0.16.0. Auch der Editor-Server (`freemapper-web`) und die Selbstaktualisierung
-(`freemapper-update`) kommen aus core.
+freemapper-print is one of several programs around the same maps. The code that they share lives in
+[freemapper-core](https://github.com/HenryJobst/freemapper-core), a library of small Rust crates that each program
+takes in a fixed version instead of copying it. freemapper-print pins one tag for all of them, now v0.56.0. It uses
+`freemapper-text` (program texts), `freemapper-rules` (rule profiles), `freemapper-fs` (safe file writing),
+`freemapper-omap` (map model and reader) and `freemapper-course` (courses, course files and where control numbers
+go) from it. The renderer (`freemapper-render`) lives there too since core v0.9.0, the page builder since v0.13.0,
+the course overprint since v0.15.0, and the print rules and scale tables (`freemapper-printrules`, how much symbols
+grow at another print scale) since v0.16.0. The editor server (`freemapper-web`) and the self-update
+(`freemapper-update`) come from core as well.
 
-## Beispiele
+## Examples
 
-Die Bilder stammen aus dem [Handbuch](docs/manual/de.md) und zeigen zwei Sprintkarten von Remo Madella, Gleisdreieck
-und Rummelsburg (MOO Challenge Berlin 2025), die hier mit seiner Erlaubnis stehen. Die Bahnen auf Gleisdreieck sind
-mit freemapper-courseplan 0.14.1 gemacht, Datum und Verein auf den Blättern sind erfunden. Ein Klick auf ein Bild
-öffnet das Kapitel, das es erklärt.
+The pictures come from the [manual](docs/manual/en.md) and show two sprint maps by Remo Madella, Gleisdreieck and
+Rummelsburg (MOO Challenge Berlin 2025), used here with his permission. The courses on Gleisdreieck were made with
+freemapper-courseplan 0.14.1; the date and the club on the sheets are made up. A click on a picture opens the
+chapter that explains it.
 
-<a href="docs/manual/de.md#fenster-um-die-posten-masks-window"><img src="docs/manual/img/mask-window.webp" width="440"
-alt="Fenster-OL auf der Karte Gleisdreieck, A4 hochkant in 1:4000: die Karte nur in zehn getrennten runden Fenstern um Start, Posten und Ziel, dazwischen weißes Papier mit den violetten Strecken"></a>
+<a href="docs/manual/en.md#windows-around-the-controls-masks-window"><img src="docs/manual/img/mask-window.webp" width="440"
+alt="Window orienteering on the Gleisdreieck map, A4 portrait at 1:4000: the map only in ten separate round windows around start, controls and finish, white paper with the purple legs between them"></a>
 
-**Fenster-OL** (Gleisdreieck, Remo Madella): `masks window --course A --assign` mit den Voreinstellungen legt zehn
-Fenster von 15 mm Radius auf dem Papier um Start, Posten und Ziel. Zwischen zwei Fenstern bleiben mindestens 3 mm
-weißes Papier; wo zwei Posten nah beieinander liegen, werden die Fenster kleiner. Hier liegt kein Postenpaar so nah.
-Mehr im Kapitel [Fenster um die Posten](docs/manual/de.md#fenster-um-die-posten-masks-window).
+**Window orienteering** (Gleisdreieck, Remo Madella): `masks window --course A --assign` with its defaults puts ten
+windows of 15 mm radius on paper around start, controls and finish. At least 3 mm of white paper stays between two
+windows, and windows get smaller where two controls lie close together; here no pair does. More in the chapter
+[Windows around the controls](docs/manual/en.md#windows-around-the-controls-masks-window).
 
-<a href="docs/manual/de.md#ein-korridor-entlang-einer-linie-masks-corridor"><img src="docs/manual/img/mask-corridor.webp" width="640"
-alt="Korridor-OL auf der Karte Gleisdreieck: ein schmaler Streifen Karte entlang der Strecken durch alle fünf Posten, sonst weißes Papier, oben rechts die Postenbeschreibung"></a>
+<a href="docs/manual/en.md#a-corridor-along-a-line-masks-corridor"><img src="docs/manual/img/mask-corridor.webp" width="640"
+alt="Corridor orienteering on the Gleisdreieck map: a narrow strip of map along the legs through all five controls, white paper elsewhere, the control descriptions at the top right"></a>
 
-**Korridor-OL** (Gleisdreieck, Remo Madella): Bahn B mit fünf Posten (1,4 km) in einem Korridor von 12 mm Breite
-entlang ihrer Strecken. Zwei Strecken kreuzen sich, deshalb entsteht der Korridor aus zwei Stücken. Mehr im Kapitel
-[Ein Korridor entlang einer Linie](docs/manual/de.md#ein-korridor-entlang-einer-linie-masks-corridor).
+**Corridor orienteering** (Gleisdreieck, Remo Madella): course B with five controls (1.4 km) in a corridor 12 mm
+wide along its legs. Two legs cross, so the corridor is made in two pieces. More in the chapter
+[A corridor along a line](docs/manual/en.md#a-corridor-along-a-line-masks-corridor).
 
-<a href="docs/manual/de.md#wie-groß-die-symbole-sind"><img src="docs/manual/img/scale-comparison.webp" width="640"
-alt="Dieselbe Stelle der Karte Gleisdreieck in 1:4000 links und in 1:3000 rechts; rechts sind Symbole und Linien größer"></a>
+<a href="docs/manual/en.md#how-large-the-symbols-are"><img src="docs/manual/img/scale-comparison.webp" width="640"
+alt="The same spot on the Gleisdreieck map at 1:4000 on the left and at 1:3000 on the right; symbols and lines are larger on the right"></a>
 
-**Zwei Maßstäbe** (Gleisdreieck, Remo Madella): dieselbe Stelle in 1:4000 und in 1:3000, je 80 mm × 60 mm in
-Originalgröße. Bei 1:3000 wachsen alle Symbole nach ISSprOM auf 133 %. Mehr im Kapitel
-[Wie groß die Symbole sind](docs/manual/de.md#wie-groß-die-symbole-sind).
+**Two scales** (Gleisdreieck, Remo Madella): the same spot at 1:4000 and at 1:3000, each 80 mm × 60 mm at actual
+size. At 1:3000 every symbol grows to 133 % as ISSprOM requires. More in the chapter
+[How large the symbols are](docs/manual/en.md#how-large-the-symbols-are).
 
-<a href="docs/manual/de.md#das-pdf-erzeugen"><img src="docs/manual/img/render-map.webp" width="640"
-alt="Die ganze Karte Rummelsburg auf einer A3-Seite quer in 1:4000, in der Mitte, mit der Namensnennung in kleiner Schrift unten links"></a>
+<a href="docs/manual/en.md#creating-the-pdf"><img src="docs/manual/img/render-map.webp" width="640"
+alt="The whole Rummelsburg map on an A3 landscape page at 1:4000, with the credit line in small type at the bottom left"></a>
 
-**Nur die Karte** (Rummelsburg, Remo Madella): `render` schreibt die ganze Karte als PDF auf eine A3-Seite in 1:4000,
-ohne Projektdatei. Mehr im Kapitel [Das PDF erzeugen](docs/manual/de.md#das-pdf-erzeugen).
+**The map alone** (Rummelsburg, Remo Madella): `render` writes the whole map as a PDF on an A3 page at 1:4000, without
+a project file. More in the chapter [Creating the PDF](docs/manual/en.md#creating-the-pdf).
 
-<a href="docs/manual/de.md#12-der-editor-im-browser"><img src="docs/manual/img/editor-window-mask.webp" width="640"
-alt="Der Editor im Browser: links der Projektbaum, in der Mitte die Blattvorschau mit der Karte Gleisdreieck in runden Fenstern, rechts die Eigenschaften der Abdeckung window-A"></a>
+<a href="docs/manual/en.md#12-the-editor-in-the-browser"><img src="docs/manual/img/editor-window-mask.webp" width="640"
+alt="The editor in the browser: the project tree on the left, the sheet preview with the Gleisdreieck map in round windows in the middle, the properties of the mask window-A on the right"></a>
 
-**Der Editor** (Gleisdreieck, Remo Madella): die Blattvorschau ist genau das spätere PDF. Hier steht die Fenstermaske
-gerade im Baum. Jede Änderung steht sofort in der Projektdatei. Mehr im Kapitel
-[Der Editor im Browser](docs/manual/de.md#12-der-editor-im-browser).
+**The editor** (Gleisdreieck, Remo Madella; German interface): the sheet preview is exactly what the PDF will show.
+Here the window mask has just appeared in the tree. Every change is in the project file at once. More in the chapter
+[The editor in the browser](docs/manual/en.md#12-the-editor-in-the-browser).
 
-Die vollständigen Beispielprojekte mit Projektdatei, Eingabedateien, PDFs und Vorschaubild liegen in
+The complete example projects with project file, inputs, PDFs and a preview image are in
 [`examples/`](examples/README.md): [`gleisdreieck-scales`](examples/gleisdreieck-scales/README.md),
 [`rummelsburg-competition-layouts`](examples/rummelsburg-competition-layouts/README.md),
 [`rummelsburg-competition-courses`](examples/rummelsburg-competition-courses/README.md),
 [`gleisdreieck-training`](examples/gleisdreieck-training/README.md),
 [`gleisdreieck-training-window`](examples/gleisdreieck-training-window/README.md),
 [`gleisdreieck-training-corridor`](examples/gleisdreieck-training-corridor/README.md),
-[`rummelsburg-mcp-session`](examples/rummelsburg-mcp-session/README.md) sowie, auf einer erzeugten Waldkarte,
-[`siebengebirge-views`](examples/siebengebirge-views/README.md) (Isohypsen-OL und Ultimate-OL).
+[`rummelsburg-mcp-session`](examples/rummelsburg-mcp-session/README.md) and, on a generated forest map,
+[`siebengebirge-views`](examples/siebengebirge-views/README.md) (contour and ultimate orienteering).
 
 ## Status
 
-Die aktuelle Version ist [v0.23.0](https://github.com/HenryJobst/freemapper-print/releases/tag/v0.23.0) vom 28. Dezember 2026 (was neu ist, steht in den [Änderungen](CHANGELOG.md)). Sie druckt eine fertige
-OOM-Karte maßstabsgetreu (`freemapper-print render`) und macht aus einer Projektdatei fertige Blätter mit
-Layouts, Titelblock, Logos und Kontrollstrecke (`init`, `check`, `export`). Bahnen, Bahnaufdruck, Postenbeschreibung und
-Postennummern (M3) gehören dazu. Der Meilenstein M4, Abdeckungen für Fenster- und Korridor-OL, gehört
-dazu. Der Meilenstein M5, der MCP-Server für KI-Agenten, gehört seit dieser Version dazu. Der Editor im Browser (M6, `freemapper-print edit`) gehört seit dieser Version dazu. Die erste Version richtet sich an Vereinstrainings in Stadt und
-Park: Sprintkarten auf A4, gedruckt am eigenen Drucker oder im Copyshop. Mehr steht im
-[Design](docs/superpowers/specs/2026-11-08-freemapper-print-design.md), im [Glossar](docs/glossary.md) und in den
-[Architekturentscheidungen](docs/adr/README.md).
+The current version is [v0.23.0](https://github.com/HenryJobst/freemapper-print/releases/tag/v0.23.0) of 28 December 2026 (see the [changes](CHANGELOG.md) for what is new). It prints a finished OOM map at the exact scale
+(`freemapper-print render`) and turns a project file into finished sheets with layouts, title block, logos and
+scale check bar (`init`, `check`, `export`). Courses, the course overprint, control descriptions and control
+numbers (M3) are part of it. Milestone M4, masks for window and corridor orienteering, is part of it.
+Milestone M5, the MCP server for AI agents, is part of this version. The browser editor (M6, `freemapper-print edit`) is part of this version.
+The first version targets club training in towns and parks: sprint maps on A4, printed at home or in a
+copy shop. More in the [design](docs/superpowers/specs/2026-11-08-freemapper-print-design.md), the
+[glossary](docs/glossary.md) and the [architecture decisions](docs/adr/README.md).
 
 ## Installation
 
-freemapper-print ist ein einzelnes Programm ohne Installer:
+freemapper-print is a single program without an installer:
 
-1. Auf der [Release-Seite](https://github.com/HenryJobst/freemapper-print/releases/latest) das Archiv für das
-   eigene System herunterladen:
+1. Download the archive for your system from the
+   [release page](https://github.com/HenryJobst/freemapper-print/releases/latest):
    - Windows: `freemapper-print-…-windows-x86_64.zip`
-   - macOS mit Apple-Chip (M1 und neuer): `freemapper-print-…-macos-arm64.tar.gz`
-   - macOS mit Intel-Prozessor: `freemapper-print-…-macos-x86_64.tar.gz`
-   - Linux: `freemapper-print-…-linux-x86_64.tar.gz` (ARM-Rechner: `linux-arm64`)
-2. Das Archiv entpacken. Der Ordner enthält `freemapper-print` bzw. `freemapper-print.exe`.
-3. Beim ersten Start warnt das System, weil das Programm nicht signiert ist. Unter Windows „Weitere
-   Informationen“ und dann „Trotzdem ausführen“ wählen. Unter macOS in „Systemeinstellungen › Datenschutz &
-   Sicherheit“ auf „Trotzdem öffnen“ klicken, oder im Terminal im entpackten Ordner
-   `xattr -d com.apple.quarantine freemapper-print` ausführen. Unter Linux reicht notfalls
-   `chmod +x freemapper-print`.
-4. Im Terminal im entpackten Ordner prüfen: `./freemapper-print --version` (Windows:
+   - macOS with Apple chip (M1 and newer): `freemapper-print-…-macos-arm64.tar.gz`
+   - macOS with Intel processor: `freemapper-print-…-macos-x86_64.tar.gz`
+   - Linux: `freemapper-print-…-linux-x86_64.tar.gz` (ARM computers: `linux-arm64`)
+2. Unpack the archive. The folder contains `freemapper-print` or `freemapper-print.exe`.
+3. On the first start the system warns because the program is not signed. On Windows choose "More info", then
+   "Run anyway". On macOS click "Open Anyway" in "System Settings › Privacy & Security", or run
+   `xattr -d com.apple.quarantine freemapper-print` in Terminal in the unpacked folder. On Linux, run
+   `chmod +x freemapper-print` if needed.
+4. Check in a terminal in the unpacked folder: `./freemapper-print --version` (Windows:
    `.\freemapper-print.exe --version`).
 
-Ein KI-Agent, der Befehle ausführen kann (Claude Code, Codex), übernimmt Herunterladen, Prüfen und Anmelden auch selbst: Sie sagen ihm „Lies AGENTS.md von github.com/HenryJobst/freemapper-print und richte freemapper-print ein.“ Das Archiv enthält neben dem Programm die READMEs, die Lizenz, das Handbuch und die `AGENTS.md`.
+An AI agent that can run commands (Claude Code, Codex) can also do the download, the check and the registration for you: tell it "Read AGENTS.md from github.com/HenryJobst/freemapper-print and set up freemapper-print." Besides the program, the archive holds the READMEs, the licence, the manual and `AGENTS.md`.
 
-### Aktualisieren
+### Updates
 
-Ab Version 0.8.0 aktualisiert sich ein Release-Build selbst: `freemapper-print update` installiert nach Rückfrage das neueste Release an Ort und Stelle, prüft vorher dessen minisign-Signatur und hebt die alte Version als `freemapper-print.previous` auf; `freemapper-print update --rollback` kehrt zurück. Die tägliche Prüfung nach `init`, `check`, `export` und `render` sowie beim Start von `mcp` und `edit` meldet in einer Zeile, wenn es eine neuere Version gibt. Die Prüfung fragt höchstens einmal am Tag bei GitHub das Aktualisierungsmanifest und dessen Signatur ab, mit einem User-Agent, der Programm, Version und Repository nennt, und sendet keine Daten über Sie oder Ihr Projekt. `freemapper-print update --mode off` oder `FREEMAPPER_PRINT_UPDATE=off` schaltet sie ab. Ein selbst gebautes Programm sagt stattdessen, wie man es aktualisiert. Kapitel 2 des [Handbuchs](docs/manual/de.md#2-installation) nennt die Schalter und Ordner.
+From version 0.8.0 on, a release build updates itself: `freemapper-print update` installs the newest release in place after asking, checks its minisign signature first and keeps the old version as `freemapper-print.previous`; `freemapper-print update --rollback` goes back. The daily check, after `init`, `check`, `export` and `render` and at the start of `mcp` and `edit`, tells you in one line when a newer version exists. The check asks GitHub for the update manifest and its signature at most once a day, with a User-Agent that names the program, its version and the repository, and sends no data about you or your project. `freemapper-print update --mode off` or `FREEMAPPER_PRINT_UPDATE=off` stops it. A program built from source says how to update it instead. Chapter 2 of the [manual](docs/manual/en.md#2-installation) lists the switches and folders.
 
-## Selbst bauen (für Entwickler)
+## Building from source (for developers)
 
 ```sh
 git clone https://github.com/HenryJobst/freemapper-print
@@ -208,13 +203,13 @@ cd freemapper-print
 cargo build --release
 ```
 
-`rust-toolchain.toml` legt die Rust-Version fest; `rustup` installiert sie beim ersten Bauen. Vor jedem Commit
-prüft [lefthook](https://github.com/evilmartians/lefthook) Formatierung und clippy (`lefthook install`).
+`rust-toolchain.toml` fixes the Rust version; `rustup` installs it on the first build. Before each commit,
+[lefthook](https://github.com/evilmartians/lefthook) checks formatting and clippy (`lefthook install`).
 
-freemapper-print hängt von [freemapper-core](https://github.com/HenryJobst/freemapper-core) ab, in einer festen
-Version (ein Git-Tag). Zum normalen Bauen genügt das, Cargo holt die Crates selbst. Wer gleichzeitig an
-freemapper-core arbeitet, legt es neben freemapper-print ab (`../freemapper-core`) und trägt in der `Cargo.toml`
-vorübergehend den lokalen Ordner ein:
+freemapper-print depends on [freemapper-core](https://github.com/HenryJobst/freemapper-core) in a fixed version (a
+git tag). For a normal build that is all there is to it, Cargo fetches the crates itself. If you work on
+freemapper-core at the same time, check it out next to freemapper-print (`../freemapper-core`) and add the local
+folder to `Cargo.toml` for now:
 
 ```toml
 [patch."https://github.com/HenryJobst/freemapper-core"]
@@ -223,68 +218,62 @@ freemapper-rules = { path = "../freemapper-core/crates/freemapper-rules" }
 freemapper-fs = { path = "../freemapper-core/crates/freemapper-fs" }
 ```
 
-Dieser Eintrag gilt nur zum Entwickeln. Auf `main` steht nie ein `[patch]`. Die Einzelheiten stehen in der README
-von freemapper-core.
+This entry is for development only. `main` never carries a `[patch]`. The freemapper-core README has the details.
 
-## Benutzung
+## Usage
 
-### Eine Veranstaltung
-
-```sh
-freemapper-print init stadtsprint --map rummelsburg.omap --title "Stadtsprint Rummelsburg"
-freemapper-print check stadtsprint
-freemapper-print export stadtsprint
-```
-
-Die Karte darf eine OCAD-Datei sein (`--map rummelsburg.ocd`). `init` meldet nicht, was der Import weglässt. Rufen Sie deshalb vor dem ersten `export` `check` auf und lesen Sie die Hinweise.
-
-`init` legt im Ordner `stadtsprint` die Projektdatei `freemapper-print.toml` an: ein Layout im Maßstab der
-Karte auf A4 oder A3, einen Titelblock, eine Kontrollstrecke und einen Vorschlag für die Äquidistanz, den Sie an
-der Karte prüfen. In der Datei ergänzen Sie weitere Layouts, Logos und Texte. `check` zeichnet jedes Layout,
-ohne etwas zu schreiben, und listet die Hinweise: Karte zu groß für den Kartenausschnitt, Passepartout zu
-schmal für die Fußzeile, Logo nicht lesbar und so weiter. `export` schreibt je Layout ein PDF in den Ordner
-`out` neben der Projektdatei, benannt nach der Layout-ID. Das [Handbuch](docs/manual/de.md#5-eine-veranstaltung-anlegen)
-beschreibt die Projektdatei Schlüssel für Schlüssel.
-
-### Bahnen
+### An event
 
 ```sh
-freemapper-print init stadtsprint --map rummelsburg.omap --title "Stadtsprint Rummelsburg" --courses courses.ppen
-freemapper-print check stadtsprint
-freemapper-print numbers accept stadtsprint --course A --control 49 --sheet
-freemapper-print descriptions set stadtsprint --course A --at auto --fallback back
-freemapper-print export stadtsprint
+freemapper-print init citysprint --map rummelsburg.omap --title "Stadtsprint Rummelsburg"
+freemapper-print check citysprint
+freemapper-print export citysprint
 ```
 
-`--courses` nimmt eine `.ppen`-Datei oder IOF-XML 3.0 (`.xml`). `init` liest sie zuerst und passt sie an die Karte
-an, eine Datei, die nicht zur Karte gehört, stoppt `init` also vor dem Schreiben. Danach legt es die Layouts an,
-eine Zuordnung für jede Bahn und, bei einer `.ppen`, einen Kasten für die Postenbeschreibung. Die Projektdatei
-speichert den Pfad zur Bahndatei, und jedes `check` und `export` liest sie neu: Eine Änderung in Purple Pen
-braucht kein neues `init`. Bekommt die Datei später eine neue Bahn, auch mit neuem Druckmaßstab, nimmt
-`freemapper-print init stadtsprint --update` sie ins Projekt auf: ein Layout je neuem Maßstab, eine Zuordnung je neuer
-Bahn, sonst ändert sich nichts (`--dry-run` zeigt es vorher).
+The map may be an OCAD file (`--map rummelsburg.ocd`). `init` does not report what the import leaves out, so run `check` before the first `export` and read its notes.
 
-`check` geht jede Bahn durch und listet die Hinweise: Die Bahn passt nicht zur Karte, ein Posten liegt außerhalb
-des Ausschnitts, ein Blattelement deckt einen Posten ab, eine Postennummer liegt auf einer Strecke oder einem
-Kartensymbol und so weiter. Bei einer Nummer im Konflikt schlägt der Hinweis einen Platz vor. `numbers accept`
-übernimmt den Vorschlag für eine Bahn (`--sheet`) oder für alle Bahnen auf ihrem Layout (`--layout-wide`) und hängt
-ihn als Tabelle `[[numbers]]` an die Projektdatei an; alles davor bleibt unverändert. Mit `--direction` und `--gap`
-setzen Sie einen eigenen Platz.
+`init` creates the project file `freemapper-print.toml` in the folder `citysprint`: one layout at the map's
+scale on A4 or A3, a title block, a scale check bar and a proposed contour interval for you to check against the
+map. In the file you add more layouts, logos and texts. `check` draws every layout without writing anything and
+lists the notes: map too large for the map frame, passe-partout too narrow for the footer, logo unreadable, and so
+on. `export` writes one PDF per layout into the folder `out` next to the project file, named after the layout id.
+The [manual](docs/manual/en.md#5-setting-up-an-event) describes the project file key by key.
 
-`descriptions set` gibt einer Bahn eine eigene Lage für die Postenbeschreibung, hier einen freien Platz, den das
-Programm sucht, und eine Rückseite, wenn keiner frei ist. `descriptions` zeigt, wohin der Kasten jeder Bahn kam, und
-`descriptions accept` hält die gefundene Stelle fest.
+### Courses
 
-`export` schreibt je Bahn oder Teil ein PDF in den Ordner `out`, benannt nach der Bahn oder dem Teil. `--course <NAME>` (wiederholbar)
-exportiert nur diese Bahnen, `--single-file` schreibt alle Bahnen in ein PDF mit einer Seite je Bahn oder Teil, und
-`--layout` exportiert ein Layout ohne Bahnen. Bei einer Bahn mit Gabelungen oder Schleifen exportiert
-`--course Gabel --variant A --variant B` diese beiden Varianten; `check` nennt die Codes. Eine Bahn mit
-Kartenwechseln ergibt ein PDF je Teil, etwa `Wechsel-1.pdf` und `Wechsel-2.pdf`, und `--course Wechsel-2` exportiert
-eines davon. Das
-[Handbuch](docs/manual/de.md#8-bahnen) geht die Schlüssel der Projektdatei, die Einpassungsfehler und die Hinweise
-durch.
+```sh
+freemapper-print init citysprint --map rummelsburg.omap --title "Stadtsprint Rummelsburg" --courses courses.ppen
+freemapper-print check citysprint
+freemapper-print numbers accept citysprint --course A --control 49 --sheet
+freemapper-print descriptions set citysprint --course A --at auto --fallback back
+freemapper-print export citysprint
+```
 
-### Fenster- und Korridor-OL
+`--courses` takes a `.ppen` file or IOF XML 3.0 (`.xml`). `init` reads it and fits it to the map first, so a
+file that does not belong to the map stops `init` before it writes anything. It then creates the layouts, an
+assignment for every course and, for a `.ppen`, a control description box. The project file stores the path to
+the course file, and every `check` and `export` reads it again, so a change in Purple Pen needs no new `init`. If the file later gets a new course, also one at a new print
+scale, `freemapper-print init citysprint --update` takes it into the project: a layout for each new scale, an
+assignment for each new course, nothing else changes (`--dry-run` shows it first).
+
+`check` goes through every course and lists the notes: the course does not fit the map, a control lies outside the
+frame, a sheet element covers a control, a control number lies on a leg or a map symbol, and so on. For a number in
+conflict the note proposes a place. `numbers accept` takes that proposal for one course (`--sheet`) or for every
+course on its layout (`--layout-wide`) and appends it to the project file as a `[[numbers]]` table, with
+everything before it left unchanged. `--direction` and `--gap` set your own place.
+
+`descriptions set` gives one course a placement of its own for the control description, here a free spot the
+program searches, and a back page when none is free. `descriptions` shows where the box of each course went, and
+`descriptions accept` keeps the spot it found.
+
+`export` writes one PDF per course or part into the folder `out`, named after it. `--course <NAME>` (repeatable)
+exports only those courses, `--single-file` writes all courses into one PDF with a page per course or part, and `--layout`
+exports a layout without courses. For a course with forks or loops, `--course Gabel --variant A --variant B`
+exports those two variations; `check` lists the codes. A course with map exchanges gives one PDF per part, such as
+`Wechsel-1.pdf` and `Wechsel-2.pdf`, and `--course Wechsel-2` exports one of them. The [manual](docs/manual/en.md#8-courses) goes through the
+project file keys, the fit errors and the notes.
+
+### Window and corridor orienteering
 
 ```sh
 freemapper-print masks window stadtsprint --course A --radius 15 --assign
@@ -292,107 +281,106 @@ freemapper-print masks corridor stadtsprint --points "-92,2.3;-60,4.4;-28,-2.5;-
 freemapper-print check stadtsprint
 ```
 
-`masks window` legt um jeden Posten der Bahn A ein rundes Fenster, auch um Start und Ziel, und `--assign` druckt
-die Bahn damit. Der Radius gilt in Millimetern auf dem Papier; `--controls` wählt Posten aus, `--radius-for 35=20`
-gibt einem Posten ein größeres Fenster. Zwischen zwei Fenstern bleiben mindestens 3 mm Papier (`--gap`); wo zwei
-Posten dafür zu nah beieinander liegen, werden beide Fenster kleiner, und der Befehl nennt sie. `masks corridor` legt einen Korridor von 12 mm Breite entlang der Punkte,
-in Karten-mm mit der y-Achse nach oben, wie die Statusleiste des Kartenprogramms sie zeigt. Beide hängen eine Tabelle
-`[[masks]]` an die Projektdatei an; alles davor bleibt unverändert. `check` meldet danach Posten und
-Bahnaufdruck, die unter der Abdeckung liegen. Das [Handbuch](docs/manual/de.md#11-abdeckungen-für-fenster--und-korridor-ol)
-beschreibt die Abdeckungen, ihre Grenzen und das White-out aus Purple Pen.
+`masks window` puts a round window around each control of course A, the start and the finish included, and
+`--assign` prints the course with it. The radius counts in millimetres on paper; `--controls` picks controls, and
+`--radius-for 35=20` gives one control a larger window. At least 3 mm of paper stays between two windows (`--gap`);
+where two controls are too close for that, both windows get smaller, and the command names them. `masks corridor` lays a corridor 12 mm wide along the
+points, in map mm with the y axis up, as the status bar of the mapping program shows them. Both append a `[[masks]]` table to the
+project file; everything before it stays unchanged. `check` then reports controls and overprint under the mask.
+The [manual](docs/manual/en.md#11-masks-for-window-and-corridor-orienteering) describes masks, their limits and
+Purple Pen's white-out.
 
-### Nur die Karte
+### The map alone
 
 ```sh
 freemapper-print render rummelsburg.omap --out rummelsburg-3000-a3.pdf --paper a3 --scale 3000
 ```
 
-Das schreibt die Sprintkarte als PDF auf eine A3-Seite im Maßstab 1:3000, ohne Titel und Kontrollstrecke. Die
-wichtigsten Optionen:
+This writes the sprint map as a PDF on an A3 page at 1:3000, without title or scale check bar. The main options:
 
-- `--paper a4|a3` wählt das Papier (Standard A4), `--orientation auto|portrait|landscape` die Ausrichtung. Bei
-  `auto` nimmt das Programm die Ausrichtung, die weniger von der Karte abschneidet.
-- `--scale <Zahl>` setzt den Druckmaßstab, zum Beispiel 4000 für 1:4000. Ohne die Option gilt der Maßstab der
-  Karte. Bei einem größeren Maßstab wachsen die Symbole so, wie es die Norm vorschreibt: eine Sprintkarte in
-  1:3000 auf 133 %, eine Waldkarte in 1:10000 auf 150 %. Einen kleineren Maßstab als den der Norm (Sprint
-  1:5000) druckt das Programm mit Symbolen in Normgröße und warnt, dass der Druck nur fürs Training taugt.
-  Erlaubt ist jeder Maßstab von 1:500 bis 1:8000 (Sprint) und von 1:5000 bis 1:25000 (Wald); ohne Zeile in der
-  Tabelle der Norm warnt das Programm ebenso.
-- `--kind sprint|schoolyard|forest` gibt die Kartenart vor, falls das Programm sie weder aus `freemapper.toml`
-  noch aus der Kartendatei erkennt.
-- `--show-sheet-objects` druckt auch den Informationsblock von freemapper: Titel, Maßstab, Maßstabsleiste und
-  Namensnennung. Die Nordlinien gehören zur Karte und stehen im PDF, solange keine Trainingsansicht sie weglässt.
-- `--view <Ansicht>` (mehrfach möglich) lässt für ein Training Symbole weg: `no-paths`, `brown-only`, `no-north-lines`,
-  `no:<Code>,…` oder `only:<Code>,…`. Bei `export` landen die PDFs dann in `out/<Ansicht>`.
-- `--lang de|en` wählt die Sprache der Meldungen; ohne die Option entscheiden `FREEMAPPER_LANG` und
-  die Spracheinstellung des Systems.
+- `--paper a4|a3` picks the paper (default A4), `--orientation auto|portrait|landscape` the orientation. With
+  `auto` the program takes the orientation that cuts off less of the map.
+- `--scale <number>` sets the print scale, for example 4000 for 1:4000. Without it the scale of the map applies.
+  At a larger scale the symbols grow as the standard sets: a sprint map at 1:3000 to 133 %, a forest map at
+  1:10000 to 150 %. A scale smaller than the standard's base (sprint 1:5000) keeps the symbols at their
+  standard size, and the program warns that the print is for training only. Any scale from 1:500 to 1:8000
+  (sprint) and from 1:5000 to 1:25000 (forest) is allowed; one with no row in the standard's table gets a
+  warning too.
+- `--kind sprint|schoolyard|forest` sets the map kind if the program can tell it neither from `freemapper.toml`
+  nor from the map file.
+- `--show-sheet-objects` also prints freemapper's information block: title, scale, scale bar and credits.
+  North lines belong to the map and are in the PDF unless a training view leaves them out.
+- `--view <view>` (repeatable) leaves symbols out for a training: `no-paths`, `brown-only`, `no-north-lines`,
+  `no:<code>,…` or `only:<code>,…`. With `export` the PDFs then go to `out/<view>`.
+- `--lang de|en` picks the language of the messages; without it `FREEMAPPER_LANG` and the system's
+  language settings decide.
 
-Passt die Karte nicht auf die Seite, schreibt das Programm das PDF trotzdem und meldet, wie viele Millimeter
-fehlen. Es nennt auch Objekte, die es nicht oder nur vereinfacht gezeichnet hat.
+If the map does not fit on the page, the program writes the PDF anyway and says how many millimetres are
+missing. It also lists objects it did not draw, or drew in simplified form.
 
-Die Grundfläche einer Sprintkarte von freemapper (Kartenteil `base`) gehört zur Karte und steht immer im PDF. Für
-den Überstand zählt sie nicht, denn sie reicht über die Karte hinaus. Solche Karten am besten farbig drucken:
-In Graustufen ist ihr helles Braun kaum vom Papier zu unterscheiden.
+The base area of a freemapper sprint map (map part `base`) belongs to the map and is always in the PDF. It does
+not count for the overflow, because it reaches beyond the map. Print such maps in colour; in greyscale its light
+brown is hard to tell from paper.
 
-Drucken Sie das PDF in Originalgröße (100 %, „Tatsächliche Größe“) und schalten Sie „An Seite anpassen“
-aus. Sonst stimmt der Maßstab nicht. Das Handbuch erklärt das Drucken im Kapitel
-[Drucken](docs/manual/de.md#9-drucken-maßstabsgetreu-am-eigenen-drucker-und-im-copyshop).
+Print the PDF at actual size (100 %) and switch "fit to page" off. Otherwise the scale is wrong. The manual
+explains printing in the chapter
+[Printing](docs/manual/en.md#9-printing-at-the-right-scale-at-home-and-in-a-copy-shop).
 
-### Der Editor im Browser
+### The editor in the browser
 
 ```sh
-freemapper-print edit meine-veranstaltung
+freemapper-print edit my-event
 ```
 
-Öffnet das Projekt in Ihrem Browser. Das Programm gibt eine Adresse auf 127.0.0.1 mit einem zufälligen
-Kennzeichen aus; mit `--no-browser` öffnet es den Browser nicht, mit `--port` legt man den Port fest. Das Blatt
-auf dem Bildschirm ist genau so gezeichnet wie im PDF. Sie verschieben Elemente mit der Maus oder den Pfeiltasten,
-ziehen Postennummern oder setzen sie in einem Formular, ändern Layouts und Elemente in Formularen, legen Fenster- und Korridormasken an, prüfen und exportieren. Es gibt keinen
-Speichern-Knopf: Jede Änderung steht sofort in der Projektdatei. Strg+C beendet den Editor. Das Handbuch erklärt
-alles im Kapitel [Der Editor im Browser](docs/manual/de.md#12-der-editor-im-browser).
+Opens the project in your browser. The program prints an address on 127.0.0.1 with a random token; `--no-browser`
+leaves the browser closed, `--port` fixes the port. The sheet on screen is drawn exactly as in the PDF. You move
+elements with the mouse or the arrow keys, drag control numbers or place them in a form, change layouts and
+elements in forms, add window and corridor masks, check and export. There is no Save button: every change is in
+the project file at once. Ctrl+C ends the editor. The manual explains all of it in the chapter
+[The editor in the browser](docs/manual/en.md#12-the-editor-in-the-browser).
 
-### Start ohne Argumente (Windows)
+### Start without arguments (Windows)
 
-Unter Windows öffnet ein Doppelklick auf `freemapper-print.exe` (oder ein einfaches `freemapper-print` in der
-Konsole) eine Startseite in Ihrem Browser. Karte und, wenn Sie möchten, Bahndatei wählen Sie in einer Liste auf
-der Seite, das Programm legt das Projekt wie `init` an und zeigt den Editor. Die Seite listet auch Ihre letzten
-Projekte und öffnet eines mit einem Klick. „Fertig“ beendet das Programm. Unter macOS und Linux zeigt ein Start
-ohne Argumente die Hilfe. Der Windows-Build übersetzt den Start
-und prüft die Regel, die ihn erkennt; den Doppelklick hat noch niemand von Hand ausprobiert. Das Handbuch beschreibt es unter
-[Start ohne Argumente](docs/manual/de.md#start-ohne-argumente).
+On Windows, a double click on `freemapper-print.exe` (or a bare `freemapper-print` in a console) opens a start
+page in your browser. You choose a map and, if you like, a course file in a list on the page, the program creates
+the project like `init` and shows the editor. The page also lists your recent projects and opens one with a click.
+Done ends the program. On macOS and Linux a start without arguments prints the help. The Windows build compiles it
+and tests the rule that detects it; nobody has tried the double click by hand. The
+manual describes it in
+[Start without arguments](docs/manual/en.md#start-without-arguments).
 
-## Mit einem KI-Agenten
+## With an AI agent
 
-`freemapper-print mcp` startet einen MCP-Server auf Standardein- und -ausgabe. Ein KI-Agent wie Claude Code ruft
-darüber dieselben Schritte auf wie die Kommandozeile: `project_info`, `check_project`, `list_courses` und `list_descriptions` lesen,
-`init_project`, `update_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` und `assign_mask`
-schreiben in die Projektdatei, `export_project` schreibt die PDFs. Für Claude Code genügt eine Datei `.mcp.json`
-im Ordner, in dem Sie Claude Code starten:
+`freemapper-print mcp` starts an MCP server on standard input and output. Through it an AI agent such as Claude
+Code runs the same steps as the command line: `project_info`, `check_project`, `list_courses` and `list_descriptions` read,
+`init_project`, `update_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `add_frame_layouts`, `set_element`, `set_description_placement` and `assign_mask`
+write into the project file, and `export_project` writes the PDFs. For Claude Code a file `.mcp.json` in the
+folder you start Claude Code in is enough:
 
 ```json
 {
   "mcpServers": {
     "freemapper-print": {
       "command": "/home/user/bin/freemapper-print",
-      "args": ["--lang", "de", "mcp"]
+      "args": ["--lang", "en", "mcp"]
     }
   }
 }
 ```
 
-`command` ist der absolute Pfad zum entpackten Programm. Auch in den Aufrufen gelten nur absolute Pfade, denn der
-Server kennt den Arbeitsordner des Agenten nicht. Die Werkzeuge, die schreiben, kommen sich nicht in die Quere,
-und die Kommentare der Projektdatei bleiben bis auf wenige Fälle stehen, die das Handbuch nennt. Bricht der Agent einen langen Export ab, endet
-er nach dem Blatt, an dem er gerade zeichnet. Das [Handbuch](docs/manual/de.md#3-mit-einem-ki-agenten) beschreibt jedes Werkzeug, das Beispiel
-[`rummelsburg-mcp-session`](examples/rummelsburg-mcp-session/README.md) zeigt eine echte Sitzung: Fenster-OL aus einer
-Trainingsbahn, geprüft und als PDF geschrieben.
+`command` is the absolute path of the unpacked program. The calls take absolute paths only, too, because the
+server does not know the agent's working folder. The tools that write do not get in each other's way, and the
+comments in the project file stay, apart from a few cases the manual lists. The agent can cancel a long export; it stops after the sheet in hand. The
+[manual](docs/manual/en.md#3-with-an-ai-agent) describes every tool, and the example
+[`rummelsburg-mcp-session`](examples/rummelsburg-mcp-session/README.md) shows a real session: window
+orienteering from a training course, checked and written as a PDF.
 
-Für KI-Agenten gibt es eine [AGENTS.md](AGENTS.md) (englisch), die auch in jedem Release-Archiv liegt: Sie erklärt einem Agenten, wie er das Programm installiert und aktualisiert und über MCP oder die Kommandozeile bedient.
+For AI agents there is an [AGENTS.md](AGENTS.md), which also ships in every release archive: it tells an agent how to install and update the program and how to use it through MCP or the command line.
 
-## Lizenz und Namensnennung
+## Licence and credit
 
-freemapper-print steht unter der [AGPL-3.0-or-later](LICENSE), wie freemapper. Es übernimmt Code aus freemapper
-und darf Code aus OOM übernehmen, der GPL-3 steht (ADR 0067).
+freemapper-print is licensed [AGPL-3.0-or-later](LICENSE), like freemapper. It takes over code from freemapper
+and may take over code from OOM, which is GPL-3 (ADR 0067).
 
-Das Programm bettet die Schrift Arimo ein (Arial-kompatibel, SIL Open Font License 1.1). Ihre Lizenz liegt in
-den Release-Archiven als `FONT-LICENSE.txt`.
+The program embeds the Arimo font (Arial-compatible, SIL Open Font License 1.1). Its licence is in the release
+archives as `FONT-LICENSE.txt`.

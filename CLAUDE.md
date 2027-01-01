@@ -18,7 +18,7 @@ before changing code.
   errors, CLI help, MCP tool descriptions). A subagent that writes such text reads and applies both skills'
   SKILL.md files.
 - Every significant decision gets an ADR in `docs/adr/` in the same branch. Every merged feature or fix gets an
-  entry under "Unveröffentlicht"/"Unreleased" in `CHANGELOG.md` and `CHANGELOG.en.md`.
+  entry under "Unveröffentlicht"/"Unreleased" in `CHANGELOG.md` and `CHANGELOG.de.md`.
 - Dependencies must be at least two weeks old (ADR 0006). The toolchain is pinned (ADR 0007).
 - Core crates (`freemapper-text`, `-rules`, `-fs`, `-omap`, `-course`, `-render`) are git dependencies pinned to one tag; their own
   crates are exempt from ADR 0006 (ADR 0042). `lib.rs` re-exports omap, course and render as `omap`, `course`, `placement` and `render`
@@ -44,14 +44,14 @@ before changing code.
   branch; merge with `--no-ff` into main; run them again on main; push to both remotes; watch CI on GitHub;
   then remove the worktree and branch and run `cargo clean` (target/ grows to tens of GB).
   Delete temporary builds in the session scratchpad too (reviewers' probe builds reach gigabytes).
-- Before every push, check that README.md and README.en.md are current (status, version, what works,
+- Before every push, check that README.md and README.de.md are current (status, version, what works,
   installation, usage) and fix them in the same push.
 - Commits: Conventional Commits with a scope (`feat(render): …`, `fix(omap): …`, `docs(adr): …`), English
   subject, small logical units.
 - Release when the user asks: bump `[workspace.package] version`, `cargo update -w`, turn "Unveröffentlicht"/
   "Unreleased" into `## [x.y.z] - YYYY-MM-DD` in both changelogs, set the version, link and date in the first
   sentence of the "Status" section of both READMEs, annotated tag `vX.Y.Z`, push the tag;
-  `release.yml` builds the archives and takes the notes from CHANGELOG.en.md.
+  `release.yml` builds the archives and takes the notes from CHANGELOG.md.
 - Every generated output (PDF metadata, visible credit line, notes) names freemapper-print and its public
   GitHub link.
 - Test fixtures name source, date or commit, and licence in a README next to them.

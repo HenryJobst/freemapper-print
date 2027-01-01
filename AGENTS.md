@@ -2,8 +2,8 @@
 
 This file tells an AI agent how to install freemapper-print and how to use it for a person who wants a finished
 orienteering map on paper. It ships in every release archive next to the program. People read
-[README.en.md](README.en.md) (English) or [README.md](README.md) (German); the [user manual](docs/manual/en.md)
-has the details. The suite website is <https://freemapper.de/en/>.
+[README.md](README.md) (English) or [README.de.md](README.de.md) (German); the [user manual](docs/manual/en.md)
+has the details. The suite website is <https://freemapper.de/>.
 
 freemapper-print turns a finished OpenOrienteering Mapper map (`.omap`) or OCAD map (`.ocd`) and, if there are any, the courses from
 Purple Pen (`.ppen`) or from any program that writes IOF XML 3.0 into exact-scale vector PDFs: 1 mm on paper is the
@@ -468,7 +468,7 @@ This section is for coding agents in a clone of the repository, not for using th
 - Source code and technical docs are English; terms follow [`docs/glossary.md`](docs/glossary.md). User docs are in
   German and English. German text says "Bundesland" for a state.
 - Decisions are recorded in [`docs/adr/`](docs/adr/README.md); every change gets a changelog entry in
-  `CHANGELOG.md` and `CHANGELOG.en.md`.
+  `CHANGELOG.md` and `CHANGELOG.de.md`.
 - A start without arguments: on Windows with a console it opens the start page (ADR 0083) and blocks until the
   page says Done. An agent never runs the program without a command: even in a pseudo-terminal on Windows it
   would wait for a person at the browser. On macOS and Linux a bare start prints the help. For tests,

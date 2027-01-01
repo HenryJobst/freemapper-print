@@ -1,149 +1,148 @@
 # gleisdreieck-training
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Ein Vereinstraining auf der Karte „Gleisdreieck“ von Remo Madella (MOO Challenge Berlin 2025): Bahn A mit 8 Posten
-und 2,4 km, Bahn B mit 5 Posten und 1,4 km, beide in 1:4000 auf A4. Jede Bahn bekommt ein Blatt mit Titelblock,
-Vereinszeichen, Maßstabsbalken und Postenbeschreibung. Die Bahnen sind für das Beispiel erfunden, ebenso die
-Veranstaltung, das Datum und der Verein.
+A club training on the map "Gleisdreieck" by Remo Madella (MOO Challenge Berlin 2025): course A with 8 controls and
+2.4 km, course B with 5 controls and 1.4 km, both at 1:4000 on A4. Each course gets a sheet with title block, club
+logo, scale check bar and control descriptions. The courses are made up for the example, and so are the event, the
+date and the club.
 
-![Blatt der Bahn A, A4 hoch in 1:4000: violette Strecken und Nummern auf der Karte, Titelblock links oben, Vereinszeichen rechts oben, Beschreibungskasten links unten](preview.webp)
+![Sheet of course A, A4 portrait at 1:4000: purple legs and numbers on the map, title block at the top left, club logo at the top right, description box at the bottom left](preview.webp)
 
-Die Vorschau zeigt das Blatt A. Das Blatt B ist `out/B.pdf`.
+The preview shows sheet A. Sheet B is `out/B.pdf`.
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `freemapper-print.toml` | die Projektdatei mit zwei Layouts, eines je Bahn, und einer Nummernkorrektur |
-| `gleisdreieck-training.ppen` | die Bahnen A und B als Purple-Pen-Datei, erstellt mit freemapper-courseplan 0.14.1 |
-| `gleisdreieck.omap` | die Karte (OOM, 1:4000), unverändert |
-| `logos/kompass.svg` | das Vereinszeichen, ein Kompasszeichen, für dieses Beispiel gezeichnet (CC0) |
-| `ATTRIBUTION.txt` | Autor, Veranstaltung und Nutzungsbedingungen, deutsch und englisch |
-| `out/A.pdf` | Blatt der Bahn A, A4 hoch, 1:4000 (0,5 MB) |
-| `out/B.pdf` | Blatt der Bahn B, A4 hoch, 1:4000 (0,5 MB) |
-| `preview.webp` | das Blatt A als Bild |
+| `freemapper-print.toml` | the project file with two layouts, one per course, and one number correction |
+| `gleisdreieck-training.ppen` | the courses A and B as a Purple Pen file, made with freemapper-courseplan 0.14.1 |
+| `gleisdreieck.omap` | the map (OOM, 1:4000), unchanged |
+| `logos/kompass.svg` | the club logo, a compass mark drawn for this example (CC0) |
+| `ATTRIBUTION.txt` | author, event and the terms of use, German and English |
+| `out/A.pdf` | sheet of course A, A4 portrait, 1:4000 (0.5 MB) |
+| `out/B.pdf` | sheet of course B, A4 portrait, 1:4000 (0.5 MB) |
+| `preview.webp` | sheet A as an image |
 
-Die Blätter sind deutsch (`event.lang = "de"`).
+The sheets are in German (`event.lang = "de"`).
 
-## Was Sie auf dem Blatt sehen
+## What to look at
 
-- Bahn A hat 8 Posten auf 2,4 km, mit geraden Strecken. Die Strecke von Posten 7 zu Posten 8 quert die
-  Bahngleise.
-- Der Beschreibungskasten steht links unten, wo keine Strecke läuft. Rechts oben, wo `init` ihn hinsetzt, deckte
-  er die Nummer von Posten 3.
-- Der Titelblock nennt Bahn, Länge und Postenzahl: „Vereinstraining Gleisdreieck · Bahn A“, „8 Posten“. Bei Bahn B
-  steht dort „5 Posten“.
-- Das Vereinszeichen sitzt rechts oben. Es ist ein kleines Zeichen in Blau und Orange, für dieses Beispiel
-  gezeichnet und unter CC0 freigegeben.
-- Der Maßstabsbalken rechts unten misst 200 m = 50 mm. Die Fußzeile unter dem Rahmen nennt den Kartenautor, die
-  Bahnen und freemapper-print.
-- Bahn B liegt am Südrand der Karte, wo der Informationsblock der Karte steht (Logos, Maßstab, Titel). Der
-  Ausschnitt von Blatt B endet knapp darüber. Ein eigener, kleiner Maßstabsbalken bündig am unteren Rand deckt den
-  letzten Millimeter eines Logos ab, der noch hineinreichte.
+- Course A has 8 controls on 2.4 km, with straight legs. The leg from control 7 to control 8 crosses the railway
+  tracks.
+- The description box sits at the bottom left, where no leg runs. At the top right, where `init` puts it, it
+  covered the number of control 3.
+- The title block names the course, length and number of controls: "Vereinstraining Gleisdreieck · Bahn A", "8 Posten".
+  Course B reads "5 Posten".
+- The club logo is at the top right. It is a small mark in blue and orange, drawn for this example and released
+  under CC0.
+- The scale check bar at the bottom right measures 200 m = 50 mm. The footer below the frame names the map author,
+  the courses and freemapper-print.
+- Course B lies at the southern edge of the map, where the map's own information block sits (logos, scale, title).
+  The frame of sheet B ends just above it. A small scale check bar of its own, flush with the lower edge, covers
+  the last millimetre of a logo that still reached in.
 
-## Die Bahnen
+## The courses
 
-Die Datei stammt aus freemapper-courseplan 0.14.1. A beginnt im Südosten des Ausschnitts und endet im Westen. B
-bleibt im Südosten. Die Postencodes sind 31 bis 38 bei A und 41 bis 45 bei B. Eine Purple-Pen-Datei enthält die
-Positionen, die Lage jeder Postennummer und die Beschreibungen, das Programm braucht für die Blätter nichts
-weiter.
+The file comes from freemapper-courseplan 0.14.1. A starts in the south-east of the section and ends in the west.
+B stays in the south-east. Control codes are 31 to 38 for A and 41 to 45 for B. A Purple Pen file holds the
+positions, the position of each control number and the descriptions, so the program needs nothing else for the
+sheets.
 
-## Was `check` meldet
+## What `check` reports
 
-`check` endet mit Exitcode 1. Zwei Hinweise je Blatt stammen aus der Karte. Die Info-Zeilen zählen nicht mit.
+`check` ends with exit code 1. Two notes per sheet come from the map. The Info lines do not count.
 
 ```
-Zur Information: Die geografischen Koordinaten wurden nicht geprüft, denn kein Posten hat sowohl eine Kartenposition als auch geografische Koordinaten.
-Bahn „A“ auf Layout a4-a: A4 Hochformat, Druckmaßstab 1:4000, Kartenmaßstab 1:4000, Geometriefaktor 1,000, Symbolfaktor 1,000.
-Hinweis: 1 Objekt wird nicht gezeichnet, weil das Symbol unbekannt oder ausgeblendet ist.
-Hinweis: Die Schrift Arimo ersetzt Calibri.
-Zur Information: Die Karte ist 115,5 mm zu breit und 164,2 mm zu hoch für den Kartenausschnitt und wird dort mit Absicht beschnitten (map_frame.crop = true).
-Bahn „B“ auf Layout a4-b: A4 Hochformat, Druckmaßstab 1:4000, Kartenmaßstab 1:4000, Geometriefaktor 1,000, Symbolfaktor 1,000.
-Hinweis: 1 Objekt wird nicht gezeichnet, weil das Symbol unbekannt oder ausgeblendet ist.
-Hinweis: Die Schrift Arimo ersetzt Calibri.
-Zur Information: Die Karte ist 115,5 mm zu breit und 164,2 mm zu hoch für den Kartenausschnitt und wird dort mit Absicht beschnitten (map_frame.crop = true).
+Info: latitude and longitude were not checked, because no control has both a map position and latitude and longitude.
+Course "A" on layout a4-a: A4 portrait, print scale 1:4000, map scale 1:4000, geometry factor 1.000, symbol factor 1.000.
+Note: 1 object is not drawn because the symbol is unknown or hidden.
+Note: the font Arimo replaces Calibri.
+Info: the map is 115.5 mm too wide and 164.2 mm too tall for the map frame and is cut there on purpose (map_frame.crop = true).
+Course "B" on layout a4-b: A4 portrait, print scale 1:4000, map scale 1:4000, geometry factor 1.000, symbol factor 1.000.
+Note: 1 object is not drawn because the symbol is unknown or hidden.
+Note: the font Arimo replaces Calibri.
+Info: the map is 115.5 mm too wide and 164.2 mm too tall for the map frame and is cut there on purpose (map_frame.crop = true).
 Layout a4-a: ...
 Layout a4-b: ...
-Mit Hinweisen: 2 von 2 Bahnen, 2 von 2 Layoutblättern.
+With notes: 2 of 2 courses, 2 of 2 layout sheets.
 ```
 
-Die Zeilen der beiden Layoutblätter ohne Bahn wiederholen dieselben Hinweise. Dazu kommen Info-Zeilen, dass die
-Platzhalter `{course}`, `{length_km}` und `{controls}` dort leer bleiben. `export` schreibt nur die Bahnen.
+The lines for the two layout sheets without a course repeat the same notes. They add Info lines that the placeholders
+`{course}`, `{length_km}` and `{controls}` stay empty there. `export` writes the courses only.
 
-- Das nicht gezeichnete Objekt hat das Symbol 714.1 „map area“. Die Kartendatei markiert dieses Symbol als
-  ausgeblendet, und das Programm folgt ihr.
-- Die Karte nennt die Schrift Calibri in vier Symbolen für Postennummern (803.7 und 803.10). Das Programm nimmt
-  Arimo. Die Postennummern auf den Blättern setzt das Programm selbst, nicht diese Symbole.
+- The undrawn object has the symbol 714.1 "map area". The map file marks that symbol as hidden, and the program
+  follows it.
+- The map names the font Calibri in four symbols for control numbers (803.7 and 803.10). The program takes Arimo.
+  The control numbers on the sheets come from the program, not from these symbols.
 
-Zu den Blättern selbst hat `check` nichts weiter zu sagen.
+`check` has nothing else to say about the sheets.
 
-## So ist es entstanden
+## How it was made
 
-Nur mit freemapper-print, im Ordner dieses Beispiels. Zuerst das Projekt aus Karte und Bahndatei. Die Karte hat
-keine `freemapper.toml`, deshalb braucht `init` die Angabe `--kind`:
+With freemapper-print alone, in this example's folder. First the project from map and course file. The map has no
+`freemapper.toml`, so `init` needs `--kind`:
 
 ```sh
-freemapper-print --lang de init . --map gleisdreieck.omap --kind sprint --title "Vereinstraining Gleisdreieck" \
+freemapper-print --lang en init . --map gleisdreieck.omap --kind sprint --title "Club training Gleisdreieck" \
   --courses gleisdreieck-training.ppen
 ```
 
 ```
-Kartenart: Sprintkarten, wie mit --kind angegeben.
-Bahndatei gleisdreieck-training.ppen gelesen: 2 Bahnen, an die Karte angepasst.
-Suche ein A4- oder A3-Blatt, das die Karte in 1:4000 zeigt …
-./freemapper-print.toml geschrieben mit einem Layout und 2 Bahnzuordnungen, für Sprintkarten.
-Layout a4-4000 bei 1:4000: A4, Passepartout 8 mm, für „A“, „B“.
-Warnung: Kein A4- oder A3-Blatt zeigt die Karte bei 1:4000 ohne Hinweise oder Fehler, deshalb bleibt Layout a4-4000 bei A4. check meldet das.
+Map kind: sprint maps, as --kind says.
+Read the course file gleisdreieck-training.ppen: 2 courses, fitted to the map.
+Looking for an A4 or A3 sheet that shows the map at 1:4000 …
+Wrote ./freemapper-print.toml with one layout and 2 course assignments, for sprint maps.
+Layout a4-4000 at 1:4000: A4, passe-partout 8 mm, for "A", "B".
+Warning: no A4 or A3 sheet shows the map at 1:4000 without notes or errors, so layout a4-4000 keeps A4. check reports this.
 ...
 ```
 
-Die Warnung stimmt: Die Karte ist viel größer als ein Blatt. Ein Bahnblatt schneidet die Karte mit Absicht auf die
-Bahn zu, deshalb hat die Projektdatei `map_frame.crop = true`. Danach wurde sie von Hand bearbeitet:
+The warning is fair: the map is far larger than a sheet. A course sheet cuts the map to the course on purpose, so
+the project file got `map_frame.crop = true`. Then it was edited by hand (the file keeps German comments):
 
-- `[event]`: Datum und Veranstalter ergänzt. Die Äquidistanz von den vorgeschlagenen 2 m auf die 2,5 m aus dem
-  Informationsblock der Karte geändert.
-- `[print]` mit dem Kartennachweis und dem Bahnnachweis. Die Karte hat keine eigenen Notizen.
-- Der Titelblock zeigt `{event} · Bahn {course}`, `{date} · {length_km} km · {controls} Posten` und
+- `[event]`: date and organiser added. The contour interval changed from the suggested 2 m to the 2.5 m of the
+  map's information block.
+- `[print]` with the map credit and the courses credit. The map has no notes of its own.
+- The title block shows `{event} · Bahn {course}`, `{date} · {length_km} km · {controls} Posten` and
   `1:{print_scale} · Äquidistanz {contour_interval}`.
-- Das Logo `logos/kompass.svg` rechts oben, 14 mm breit.
-- Zwei Layouts statt einem, jedes mit `centre_map_mm`, 10 mm Passepartout und `crop = true`: `a4-a` für Bahn A und
-  `a4-b` für Bahn B. Die Mittelpunkte richten sich nach den Strecken und nach dem Informationsblock der Karte:
-  Blatt A endet unter Titel und Logos am oberen Kartenrand, Blatt B über den Logos am unteren.
-- Der Beschreibungskasten links unten in beiden Ausschnitten.
-- Das Layout `a4-b` blendet den gemeinsamen Maßstabsbalken aus und hat einen eigenen, bündig am unteren Rand.
+- The logo `logos/kompass.svg` at the top right, 14 mm wide.
+- Two layouts instead of one, each with `centre_map_mm`, 10 mm passe-partout and `crop = true`: `a4-a` for course A
+  and `a4-b` for course B. The centres come from the legs and from the information block of the map: sheet A ends
+  below the title and logos at the top of the map, sheet B above the logos at the bottom.
+- The description box at the bottom left of both frames.
+- Layout `a4-b` hides the shared scale check bar and has its own, flush with the lower edge.
 
-Dann `check` und die eine Korrektur, die es vorschlug. Auf Blatt B lag die Nummer von Posten 43 (Nummer 3) auf einem
-Liniensymbol der Karte:
-
-```sh
-freemapper-print --lang de check .
-freemapper-print --lang de numbers accept . --course B --control 43 --sheet
-```
-
-```
-Korrektur für die Nummer von Posten 43 für Bahn „B“ in ./freemapper-print.toml eingetragen: Richtung 299,5° mit einem Abstand von 5 mm. Mit check sehen Sie das Ergebnis.
-```
-
-`numbers accept` hängt eine Tabelle `[[numbers]]` an die Projektdatei an. Die Nummer steht jetzt unten rechts von
-ihrem Kreis. Zuletzt die PDFs:
+Then `check` and the one correction it proposed. On sheet B the number of control 43 (number 3) lay on a line
+symbol of the map:
 
 ```sh
-freemapper-print --lang de export .
+freemapper-print --lang en check .
+freemapper-print --lang en numbers accept . --course B --control 43 --sheet
 ```
 
-`export` schreibt `out/A.pdf` und `out/B.pdf` und endet mit Exitcode 0.
+```
+Added a correction for the number of control 43 for course "B" to ./freemapper-print.toml: direction 299.5° with a gap of 5 mm. Run check to see the result.
+```
 
-## Geprüft
+`numbers accept` appended a `[[numbers]]` table to the project file. The number now stands below and to the right of
+its circle. Last the PDFs:
 
-- `check` und `export` wie oben, mit den obigen Meldungen.
-- Beide PDFs mit `pdftoppm` bei 100 dpi gezeichnet und angesehen: Karte, violette Bahn und Nummern, keine Nummer
-  und kein Element auf einem Posten, Beschreibungskasten vollständig und links unten, Titelblock und Logo frei von
-  der Bahn.
-- Blatt B bei 250 dpi am unteren Rand: Neben dem Maßstabsbalken ist nichts vom Logo der Karte zu sehen.
-- Seitengröße mit `pdfinfo`: A4 hoch.
+```sh
+freemapper-print --lang en export .
+```
 
-## Neu erzeugen
+`export` writes `out/A.pdf` and `out/B.pdf` and ends with exit code 0.
 
-Die PDFs entstehen aus den Befehlen oben. Die Vorschau stammt vom Blatt A:
+## Checked
+
+- `check` and `export` as above, with the messages above.
+- Both PDFs rendered with `pdftoppm` at 100 dpi and looked at: map, purple course and numbers, no number or
+  element on a control, description box complete and at the bottom left, title block and logo free of the course.
+- Sheet B at 250 dpi along the lower edge: no part of the map's logo shows beside the scale check bar.
+- Page size from `pdfinfo`: A4 portrait.
+
+## Regenerate
+
+The PDFs come from the commands above. The preview comes from sheet A:
 
 ```sh
 pdftoppm -r 105 -png -singlefile out/A.pdf preview
@@ -151,18 +150,16 @@ magick preview.png -strip -sampling-factor 4:2:0 -quality 88 -define webp:method
 rm preview.png
 ```
 
-Mehr zu Bahnen: [Handbuch, Kapitel 8](../../docs/manual/de.md#8-bahnen). Dasselbe Projekt mit Fensterabdeckung:
+More on courses: [manual, chapter 8](../../docs/manual/en.md#8-courses). The same project with a window mask:
 [gleisdreieck-training-window](../gleisdreieck-training-window/README.md).
 
-## Drucken
+## Printing
 
-Drucken Sie mit 100 % („Tatsächliche Größe“) und schalten Sie „An Seite anpassen“ aus. Messen Sie den
-Maßstabsbalken auf dem Ausdruck nach.
+Print at 100 % ("actual size") with "fit to page" switched off. Measure the scale check bar on the printout.
 
-## Nachweise
+## Credits
 
-Karte: „Gleisdreieck“ von Remo Madella, MOO Challenge Berlin 2025, unverändert. Remo Madella hat am 12.11.2026
-zugestimmt, dass die freemapper-Suite sie als Beispielkarte nutzt. Das ist eine Erlaubnis für die Suite, keine
-offene Lizenz; `ATTRIBUTION.txt` hat die Einzelheiten. Bahnen: erstellt mit freemapper-courseplan 0.14.1. Das
-Vereinszeichen ist unter CC0 freigegeben. Die PDFs sind mit
-[freemapper-print](https://github.com/HenryJobst/freemapper-print) erstellt.
+Map: "Gleisdreieck" by Remo Madella, MOO Challenge Berlin 2025, unchanged. Remo Madella agreed on 2026-11-12 that
+the freemapper suite may use it as an example map. That is a permission for the suite, not an open licence;
+`ATTRIBUTION.txt` has the details. Courses: made with freemapper-courseplan 0.14.1. The club logo is released under
+CC0. The PDFs were made with [freemapper-print](https://github.com/HenryJobst/freemapper-print).

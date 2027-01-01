@@ -1,69 +1,69 @@
 # rummelsburg-competition-courses
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Der Sprint in Rummelsburg aus [rummelsburg-competition-layouts](../rummelsburg-competition-layouts/README.md),
-jetzt mit Bahnen. Drei Bahnen kommen aus einer Datei von freemapper-courseplan: Kurz, Mittel und Lang, alle auf A3
-in 1:4000. Jedes Blatt zeigt die Bahn mit Postennummern, die Postenbeschreibung, ein Sperrgebiet und eine verbotene
-Querung. Lang hat dazu eine markierte Strecke ins Ziel. Der Ordner `iof/` enthält dieselben Bahnen als IOF-XML 3.0.
-Diese Blätter haben keine Postenbeschreibung, weil das Format keine kennt.
+The sprint in Rummelsburg from [rummelsburg-competition-layouts](../rummelsburg-competition-layouts/README.md),
+now with courses. Three courses come from a file made by freemapper-courseplan: Kurz (short), Mittel (middle) and
+Lang (long), all on A3 at 1:4000. Each sheet shows the course with control numbers, the control descriptions, an
+out-of-bounds area and a forbidden crossing. Lang also has a marked route to the finish. The folder `iof/` holds
+the same courses as IOF XML 3.0. Those sheets have no control descriptions, because the format has none.
 
-![Das Blatt der Bahn Lang, A3 quer in 1:4000, mit dem Beschreibungskasten oben rechts](preview.webp)
+![The sheet of course Lang, A3 landscape at 1:4000, with the description box at the top right](preview.webp)
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `freemapper-print.toml` | die Projektdatei für `courses.ppen` |
-| `courses.ppen` | die drei Bahnen als Purple-Pen-Datei, von freemapper-courseplan 0.14.1 geschrieben |
-| `courses.xml` | dieselben Bahnen als IOF-XML 3.0 `CourseData` |
-| `rummelsburg.omap` | die Karte „Rummelsburger Bucht“ (OOM, 1:4000) |
-| `ATTRIBUTION.txt` | Autor und Nutzungserlaubnis der Karte, Herkunft der Bahnen |
-| `out/Kurz.pdf`, `out/Mittel.pdf`, `out/Lang.pdf` | die Blätter der drei Bahnen aus `courses.ppen`, je 0,2 MB |
-| `iof/freemapper-print.toml` | die Projektdatei für `courses.xml`, sie liest die Karte aus dem Ordner darüber |
-| `iof/out/Kurz.pdf`, `iof/out/Mittel.pdf`, `iof/out/Lang.pdf` | dieselben Bahnen aus `courses.xml` |
-| `preview.webp` | das Blatt der Bahn Lang |
+| `freemapper-print.toml` | the project file for `courses.ppen` |
+| `courses.ppen` | the three courses as a Purple Pen file, written by freemapper-courseplan 0.14.1 |
+| `courses.xml` | the same courses as IOF XML 3.0 `CourseData` |
+| `rummelsburg.omap` | the map "Rummelsburger Bucht" (OOM, 1:4000) |
+| `ATTRIBUTION.txt` | author and permission for the map, origin of the courses |
+| `out/Kurz.pdf`, `out/Mittel.pdf`, `out/Lang.pdf` | the sheets of the three courses from `courses.ppen`, 0.2 MB each |
+| `iof/freemapper-print.toml` | the project file for `courses.xml`; it reads the map from the folder above |
+| `iof/out/Kurz.pdf`, `iof/out/Mittel.pdf`, `iof/out/Lang.pdf` | the same courses from `courses.xml` |
+| `preview.webp` | the sheet of course Lang |
 
-Die Blätter sind deutsch (`event.lang = "de"`). Die Bahnen sind ausgedacht und die Veranstaltung ist erfunden:
-Titel, Datum und Verein gibt es nicht.
+The sheets are in German (`event.lang = "de"`). The courses are made up and the event is fictitious: the title, the
+date and the club do not exist.
 
-## Die Bahnen
+## The courses
 
-| Bahn | Länge | Posten | Blatt |
+| Course | Length | Controls | Sheet |
 |---|---|---|---|
-| Kurz | 1,2 km | 4 | A3 quer, 1:4000 |
-| Mittel | 1,9 km | 7 | A3 quer, 1:4000 |
-| Lang | 2,8 km | 10 | A3 quer, 1:4000 |
+| Kurz | 1.2 km | 4 | A3 landscape, 1:4000 |
+| Mittel | 1.9 km | 7 | A3 landscape, 1:4000 |
+| Lang | 2.8 km | 10 | A3 landscape, 1:4000 |
 
-Die Bahnen teilen sich Start und Ziel und die Posten 31 bis 41. Jeder Posten steht auf einem Objekt der Karte.
-freemapper-courseplan hat die Beschreibungen geschrieben und für jede der 21 Nummern eine feste Lage in die Datei
-gesetzt. freemapper-print übernimmt sie so, wie sie in der Datei stehen.
+The courses share start and finish and the controls 31 to 41. Each control sits on a feature of the map.
+freemapper-courseplan wrote the descriptions and put a fixed position into the file for each of the 21 numbers.
+freemapper-print takes them as they stand in the file.
 
-Drei Sonderobjekte kommen aus der Datei:
+Three special objects come from the file:
 
-- Ein Sperrgebiet, ein schraffiertes Feld zwischen zwei Häuserzeilen in der Mitte der Karte, knapp nördlich von
-  Posten 32. Es gilt für alle Bahnen.
-- Eine verbotene Querung, ein kleines Kreuz am östlichen Rand der Karte neben Posten 39. Auch sie gilt für alle
-  Bahnen.
-- Auf Lang eine markierte Strecke vom letzten Posten ins Ziel, gestrichelt am nordöstlichen Kartenrand entlang. Die
-  Postenbeschreibung nennt ihre Länge in der letzten Zeile, 470 m.
+- An out-of-bounds area, a hatched patch between two rows of houses in the middle of the map, just north of
+  control 32. It applies to all courses.
+- A forbidden crossing, a small cross at the eastern edge of the map next to control 39. It applies to all courses
+  too.
+- On Lang a marked route from the last control to the finish, dashed along the north-eastern edge of the map. The
+  description box gives its length in the last row, 470 m.
 
-Blatt und Ausschnitt. Alle drei Bahnen drucken auf demselben Layout `a3-4000`: A3 quer, 10 mm Passepartout,
-`crop = true`. Die Bahn Lang spannt über fast die ganze Karte. Ein A4-Blatt wäre knapp. Ein Versuch mit A4 zeigt
-auf den Blättern Mittel und Lang, dass der Titelblock die Nummer von Posten 34 abdeckt. `map_frame.centre_map_mm = [30.0, -10.0]` schiebt
-den Ausschnitt nach Osten. Der Beschreibungskasten oben rechts liegt dann rechts neben dem Kopf der Karte, statt
-dessen Schriftzug „RUMMELSBURG“ zu verdecken.
+Sheet and section. All three courses print on the same layout `a3-4000`: A3 landscape, 10 mm passe-partout,
+`crop = true`. Lang spans almost the whole map. An A4 sheet would be tight, and a test with A4 shows the title
+block covering the number of control 34 on the sheets of Mittel and Lang. `map_frame.centre_map_mm =
+[30.0, -10.0]` shifts the section to the east. The description box at the top right then sits next to the map's
+header instead of hiding its "RUMMELSBURG" lettering.
 
-## Postennummern
+## Control numbers
 
-Zwei Hinweise von `check` betreffen Nummern, und beide kommen schon aus den Positionen in der Datei.
+Two notes of `check` concern numbers, and both come from positions already in the file.
 
-Bahn Kurz, Posten 36. Die Nummer überdeckt das Liniensymbol 410.2 der Karte. `check` schlägt dieselbe Richtung
-mit 2 mm Abstand statt 1,5 mm vor, und dort ist sie frei:
+Course Kurz, control 36. The number covers the line symbol 410.2 of the map. `check` proposes the same direction at
+2 mm instead of 1.5 mm, and that place is free:
 
 ```
 Hinweis: Auf dem Blatt der Bahn „Kurz“ überdeckt die Nummer von Posten 36 das Liniensymbol 410.2 der Karte. Sie wird trotzdem dort gedruckt. Frei ist Richtung 111,3° mit 2 mm Abstand. Um diese Lage zu nutzen, rufen Sie numbers accept mit --course „Kurz“, --control 36 und --sheet oder --layout-wide auf.
 ```
 
-`numbers accept` übernimmt den Vorschlag für dieses eine Blatt:
+`numbers accept` takes the proposal for this one sheet:
 
 ```sh
 freemapper-print --lang de numbers accept . --course Kurz --control 36 --sheet
@@ -73,26 +73,26 @@ freemapper-print --lang de numbers accept . --course Kurz --control 36 --sheet
 Korrektur für die Nummer von Posten 36 für Bahn „Kurz“ in ./freemapper-print.toml eingetragen: Richtung 111,3° mit einem Abstand von 2 mm. Mit check sehen Sie das Ergebnis.
 ```
 
-Die Projektdatei endet dann mit einer Tabelle `[[numbers]]` mit Richtung, Abstand und der Lage in der Datei
-(`base_seen`). Verschiebt jemand die Nummer später in der Bahndatei, meldet `check` die Korrektur als veraltet.
+The project file then ends with a `[[numbers]]` table holding direction, gap and the position the file had
+(`base_seen`). If someone later moves the number in the course file, `check` reports the correction as stale.
 
-Bahn Mittel, Posten 34. Die Nummer überdeckt das Liniensymbol 520.1, und es gibt keinen freien Platz. Der Vorschlag
-ist die Lage, die schon in der Datei steht, nämlich die am wenigsten verdeckte. Es gibt also nichts zu übernehmen,
-und der Hinweis bleibt. Er ist eine Warnung, kein Fehler: Die Nummer steht dort, wo die Bahnlegerin oder der
-Bahnleger sie hingesetzt hat. Wer sie anders will, setzt die Nummer in der Bahndatei neu.
+Course Mittel, control 34. The number covers the line symbol 520.1, and no place is free. The proposal is the
+position the file already has, the least covered one. There is nothing to accept, and the note stays. It is a
+warning, not an error: the number stands where the course setter put it. Whoever wants it elsewhere sets the
+number again in the course file.
 
-## Was `check` meldet
+## What `check` reports
 
-Nach der Korrektur bleiben zwei Hinweise, und `check` endet mit Exit-Code 1.
+Two notes remain after the correction, and `check` ends with exit code 1.
 
-- Der Hinweis zu Posten 34 der Bahn Mittel, siehe oben.
-- Auf jedem Blatt der Hinweis „Die Schrift Arimo ersetzt Calibri.“ Die Karte setzt Texte in Calibri, die Schrift ist
-  nicht im Programm, und Arimo springt ein. Das betrifft vor allem den Kartenkopf. Auf dem Blatt ist nichts zu
-  ändern.
+- The note on control 34 of course Mittel, see above.
+- On every sheet the note "Die Schrift Arimo ersetzt Calibri." (the font Arimo replaces Calibri). The map sets
+  texts in Calibri, the font is not in the program, and Arimo stands in. That mostly affects the map header.
+  Nothing on the sheet needs changing.
 
-Die Zeilen „Zur Information“ zählen nicht mit. Das Blatt schneidet die Karte mit Absicht, und die Datei hat keine
-Breiten- und Längengrade, die das Programm prüfen könnte. Danach prüft `check` das Layout als Blatt ohne Bahn, so
-wie `export --layout` es schreibt. Dort bleiben die Platzhalter für die Bahn leer. Gekürzt:
+The "Zur Information" (Info) lines do not count. The sheet cuts the map on purpose, and the file has no latitude and
+longitude for the program to check. After the courses, `check` checks the layout as a sheet without a course, as
+`export --layout` writes it; there the course placeholders stay empty. Shortened:
 
 ```
 Zur Information: Die geografischen Koordinaten wurden nicht geprüft, denn kein Posten hat sowohl eine Kartenposition als auch geografische Koordinaten.
@@ -106,16 +106,16 @@ Hinweis: Die Schrift Arimo ersetzt Calibri.
 Layout a3-4000: A3 Querformat, Druckmaßstab 1:4000, Kartenmaßstab 1:4000, Geometriefaktor 1,000, Symbolfaktor 1,000.
 Hinweis: Die Schrift Arimo ersetzt Calibri.
 Zur Information: Der Text title nutzt {course}, der nur auf Bahnblättern gefüllt wird. Auf diesem Blatt bleibt er leer.
-… (zwei weitere Zeilen zu {length_km} und {controls})
+… (two more lines for {length_km} and {controls})
 Mit Hinweisen: 3 von 3 Bahnen, 1 von 1 Layoutblatt.
 ```
 
-Mit `--lang en` kommen dieselben Zeilen auf Englisch.
+With `--lang en` the same lines come in English.
 
-## So ist es entstanden
+## How it was made
 
-Mit freemapper-print allein, im Ordner dieses Beispiels. Zuerst das Projekt aus Karte und Bahndatei. Die Karte hat
-keine `freemapper.toml`, deshalb nennt `--kind` die Kartenart:
+With freemapper-print alone, in the folder of this example. First the project from map and course file. The map has
+no `freemapper.toml`, so `--kind` names the map kind:
 
 ```sh
 freemapper-print --lang de init . --map rummelsburg.omap --title "Rummelsburg Sprint" --kind sprint --courses courses.ppen
@@ -131,22 +131,22 @@ Warnung: Kein A4- oder A3-Blatt zeigt die Karte bei 1:4000 ohne Hinweise oder Fe
 …
 ```
 
-Aus dem Druckmaßstab der Datei (4000 für alle drei Bahnen) macht `init` ein Layout. Ein Bahnblatt braucht kein Papier
-für die ganze Karte, deshalb wurde das Layout von Hand geändert. Die y-Achse muss niemand bestätigen: Purple Pen
-schreibt sie immer nach oben, und das Programm liest die Datei so.
+From the file's print scale (4000 for all three courses) `init` makes one layout. A course sheet does not need paper
+for the whole map, so the layout was changed by hand. Nobody has to confirm the y axis: Purple Pen always writes it
+pointing up, and the program reads the file so.
 
-Von Hand bearbeitet:
+Edited by hand:
 
-- `[event]`: Datum und Verein ergänzt.
-- Die vorgeschlagene Äquidistanz von 2 m mit dem Kartenkopf verglichen und auf 2,5 m geändert.
-- `[print]` mit der Zeile zu Karte und Autor ergänzt, wie im Beispiel mit den Layouts.
-- Der Titelblock zeigt `{event} · Bahn {course}`, dann `{length_km} km · {controls} Posten` und
+- `[event]`: date and club added.
+- The proposed contour interval of 2 m compared with the map header and changed to 2.5 m.
+- `[print]` added with the line about map and author, as in the layouts example.
+- The title block shows `{event} · Bahn {course}`, then `{length_km} km · {controls} Posten` and
   `1:{print_scale} · Äquidistanz {contour_interval}`.
-- Das Layout `a4-4000` durch `a3-4000` ersetzt: A3 quer, 10 mm Passepartout, `crop = true`, `centre_map_mm` und
-  der Beschreibungskasten oben rechts mit den 6 mm Zellen des Regelprofils.
-- Die drei Zuordnungen auf `a3-4000` gestellt.
+- The layout `a4-4000` replaced by `a3-4000`: A3 landscape, 10 mm passe-partout, `crop = true`, `centre_map_mm`
+  and the description box at the top right with the 6 mm cells of the rule profile.
+- The three assignments moved to `a3-4000`.
 
-Dann prüfen, die Korrektur übernehmen (siehe oben), noch einmal prüfen und die PDFs schreiben:
+Then check, take the correction (see above), check again and write the PDFs:
 
 ```sh
 freemapper-print --lang de check .
@@ -155,14 +155,14 @@ freemapper-print --lang de check .
 freemapper-print --lang de export .
 ```
 
-`export` schreibt je Bahn ein PDF in den Ordner `out`, benannt nach der Bahn, und endet mit Exit-Code 0.
+`export` writes one PDF per course into the folder `out`, named after the course, and exits with code 0.
 
-### Dieselben Bahnen als IOF-XML
+### The same courses as IOF XML
 
-`courses.xml` hat dieselben Posten an denselben Kartenpositionen (in Millimetern, y nach oben), dieselben Bahnen,
-dazu `Map/Scale` 4000, die Länge jeder Bahn und die Lage jeder Nummer als `MapTextPosition`. Anders als die
-Purple-Pen-Datei hat sie zu 13 Punkten auch Breiten- und Längengrade. IOF-XML kennt keine Postenbeschreibungen,
-Sonderobjekte, Knicke oder Druckmaßstäbe.
+`courses.xml` holds the same controls at the same map positions (in millimetres, y up) and the same courses, plus
+`Map/Scale` 4000, each course's length and the position of each number as `MapTextPosition`. Unlike the Purple Pen
+file it also has latitude and longitude for 13 points. IOF XML has no control descriptions, special objects, bends or
+print scales.
 
 ```sh
 freemapper-print --lang de init iof --map rummelsburg.omap --title "Rummelsburg Sprint" --kind sprint --courses courses.xml
@@ -171,38 +171,39 @@ freemapper-print --lang de check iof
 freemapper-print --lang de export iof
 ```
 
-`init` schreibt `iof/freemapper-print.toml` mit einem Layout im Kartenmaßstab und ohne Beschreibungskasten. Der
-Titelblock nennt die Bahn, weil ihr Name sonst nirgends auf dem Blatt steht. Die Projektdatei wurde wie oben von
-Hand ausgebaut: A3 quer, `crop = true`, derselbe `centre_map_mm`, Karte aus dem Ordner darüber (`../rummelsburg.omap`).
-Ein `course_y_axis` braucht es nicht, denn die Breiten- und Längengrade entscheiden über die Achse. Das Programm
-vergleicht sie mit den Kartenpositionen: 13 Posten weichen höchstens 0,1 m voneinander ab. `check` zeigt dieselben
-beiden Hinweise wie oben, die Schrift auf jedem Blatt und die Nummer von Posten 34 der Bahn Mittel, und endet mit
-Exit-Code 1. Dazu kommen Zeilen zur Information: „Die Bahndatei hat keine Postenbeschreibungen.“ und je Bahn
-„kommt aus IOF-XML“.
+`init` writes `iof/freemapper-print.toml` with one layout at the map scale and no description box. The title block
+names the course, since otherwise its name appears nowhere on the sheet. The project file was filled in by hand as
+above: A3 landscape, `crop = true`, the same `centre_map_mm`, and the map from the folder above
+(`../rummelsburg.omap`). No `course_y_axis` is needed, because latitude and longitude settle the axis. The program
+compares them with the map positions: 13 controls differ by 0.1 m at most. `check` shows the same two notes as
+above, the font on every sheet and the number of control 34 of course Mittel, and ends with exit code 1. There are
+also Info lines: "Die Bahndatei hat keine Postenbeschreibungen." (the course file has no control descriptions) and
+one "kommt aus IOF-XML" (comes from IOF XML) per course.
 
-Gegenüber `out/` fehlen den Blättern in `iof/out/` der Beschreibungskasten, das Sperrgebiet, die verbotene Querung
-und die markierte Strecke. Der letzte Schenkel der Bahn Lang ist eine einfache Linie.
+Compared with `out/`, the sheets in `iof/out/` lack the description box, the out-of-bounds area, the forbidden
+crossing and the marked route. The last leg of course Lang is a plain line.
 
-## Worauf Sie auf dem Blatt achten
+## What to look at on the sheet
 
-- Die Nummer von Posten 36 der Bahn Kurz sitzt nach der Korrektur 2 mm vom Kreis entfernt und deckt das
-  Liniensymbol nicht mehr ab.
-- Das Sperrgebiet liegt knapp nördlich von Posten 32 und das Kreuz östlich von Posten 39, beide auf allen drei
-  Blättern.
-- Auf Lang läuft die gestrichelte Strecke am Nordostrand entlang ins Ziel.
-- Der Beschreibungskasten deckt weder einen Posten noch den Kartenkopf ab.
+- The number of control 36 on course Kurz sits 2 mm from the circle after the correction and no longer covers the
+  line symbol.
+- The out-of-bounds area lies just north of control 32 and the cross east of control 39, both on all three
+  sheets.
+- On Lang the dashed route runs along the north-eastern edge to the finish.
+- The description box covers neither a control nor the map header.
 
-## Geprüft
+## Checked
 
-- `check` und `export` wie oben, mit den Meldungen oben, für beide Projektdateien.
-- Die Blätter der Bahn Lang zweimal exportiert: Die PDFs sind Byte für Byte gleich.
-- Die drei Seiten in `out/` bei 80 dpi angesehen, Lang bei 170 dpi in Ausschnitten, dazu das IOF-Blatt der Bahn
-  Lang: Die Posten sitzen an ihren Objekten, Sperrgebiet, Kreuz und markierte Strecke sind violett gedruckt, und
-  der Beschreibungskasten liegt frei.
+- `check` and `export` as above, with the messages above, for both project files.
+- The sheet of course Lang exported twice: the PDFs are identical byte for byte.
+- The three pages in `out/` viewed at 80 dpi, Lang at 170 dpi in sections, plus the IOF sheet of course Lang: the
+  controls sit on their features, the out-of-bounds area, the cross and the marked route print in purple, and
+  the description box is clear.
 
-## Neu erzeugen
+## Regenerate
 
-Die PDFs kommen aus `export`. Die Vorschau entsteht mit `pdftoppm` und ImageMagick, in einem temporären Ordner:
+The PDFs come from `export` as above. The preview comes from `pdftoppm` and ImageMagick, working in a temporary
+folder:
 
 ```sh
 tmp=$(mktemp -d)
@@ -211,16 +212,16 @@ magick "$tmp/lang.png" -bordercolor gray60 -border 1 -bordercolor white -border 
 rm -r "$tmp"
 ```
 
-## Drucken
+## Printing
 
-Drucken Sie mit 100 % („Tatsächliche Größe“) und schalten Sie „An Seite anpassen“ aus. Messen Sie den
-Maßstabsbalken auf dem Ausdruck nach, um zu sehen, ob der Drucker das Blatt skaliert hat. Mehr zu Bahnen im
-[Handbuch, Kapitel 8](../../docs/manual/de.md#8-bahnen).
+Print at 100 % ("Actual size") and switch "Fit to page" off. Measure the scale check bar on the printout to see
+whether the printer scaled the page. More on courses in the
+[manual, chapter 8](../../docs/manual/en.md#8-courses).
 
-## Quellen und Lizenz
+## Credits and licence
 
-Die Karte „Rummelsburger Bucht“ zeichnete Remo Madella für die MOO Challenge Berlin 2025. Er hat ihre Nutzung als
-Beispielkarte in diesem öffentlichen Projekt erlaubt. Das ist eine Erlaubnis für die freemapper-Suite, keine offene
-Lizenz; `ATTRIBUTION.txt` hat den Wortlaut. Die Bahnen in `courses.ppen` und `courses.xml` entstanden mit
-freemapper-courseplan 0.14.1. Die PDFs wurden mit [freemapper-print](https://github.com/HenryJobst/freemapper-print)
-gemacht.
+Remo Madella drew the map "Rummelsburger Bucht" for the MOO Challenge Berlin 2025. He allowed its use as an
+example map in this public project. That is a permission for the freemapper suite, not an open licence;
+`ATTRIBUTION.txt` has the wording. The courses in `courses.ppen` and `courses.xml` were made with
+freemapper-courseplan 0.14.1. The PDFs were made with
+[freemapper-print](https://github.com/HenryJobst/freemapper-print).

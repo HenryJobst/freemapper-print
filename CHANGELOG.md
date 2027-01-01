@@ -1,685 +1,670 @@
-# Änderungen
+# Changes
 
-[English version](CHANGELOG.en.md) · [Handbuch](docs/manual/de.md)
+[Deutsche Version](CHANGELOG.de.md) · [User manual](docs/manual/en.md)
 
-Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. Das Format folgt
-[Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
+All notable changes to freemapper-print are listed here, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unveröffentlicht]
+## [Unreleased]
+
+### Changed
+
+- English comes first: `README.md`, `CHANGELOG.md` and the other documents are English, German is in `X.de.md`.
 
 ## [0.23.0] - 2026-12-28
 
-### Geändert
+### Changed
 
-- Bestehende Projekte ändern sich: Eine Bahn aus Purple Pen mit Kartenwechseln oder Kartenwenden wird jetzt in Teilen gedruckt, eine Seite je Teil. Bisher stand die ganze Bahn auf einem Blatt; mit `split = false` in der Zeile `[[assignments]]` der Bahn bleibt es dabei. Bei einem Kartenwechsel oder mehr als einer Kartenwende entstehen statt `X.pdf` mehrere Dateien, etwa `X-1.pdf` und `X-2.pdf`. Eine `X.pdf` aus einem früheren Export bleibt dann im Ordner und zeigt weiter die ganze Bahn; löschen Sie sie. Eine Bahn mit einer einzigen Kartenwende behält `X.pdf`, jetzt mit Vorder- und Rückseite, und ein neuer Export ersetzt die alte Datei (#35, ADR 0099).
-- `export --variant` und `variants` in `export_project` brauchen die Bahn mit Gabelungen oder Schleifen selbst. Steht in `--course` oder `courses` eine Variante oder ein Teil, ist das ein Fehler, in der Befehlszeile mit Exit-Code 2. Bisher druckte `--course "Gabel A" --variant B` die Variante A und überging das B (#35, ADR 0099).
-- `$(CoursePart)` in Texten aus Purple Pen druckt die Nummer des Teils. Auf einem Blatt mit der ganzen Bahn bleibt es leer (#35, ADR 0099).
-- Der Editor verschiebt kein Element und keine Nummer und legt keine Maske an, wenn sich die Karte, die Bahndatei oder eine andere Datei des Projekts geändert hat, seit das Blatt gezeichnet wurde. Er zeichnet das Blatt neu, und Sie wiederholen die Änderung (#35, ADR 0099).
-- Bahnblätter mit eigenem Seitenmaß (`page_mm`) können einen anderen Kartenausschnitt bekommen. Ob ein Sonderobjekt aus Purple Pen, etwa eine Getränkestelle, mit auf das Blatt passt, prüft das Programm jetzt an der wirklichen Seite. Bisher nahm es das Papierformat, ohne Angabe A4. `centre_map_mm` legt die Mitte der Karte fest (ADR 0099).
-- freemapper-core steigt auf v0.56.0.
-- CI teilt die Mutationstests eines Pull Requests auf bis zu 16 parallele Jobs auf, einen je angefangene 50 Mutanten (Ergänzung zu ADR 0072).
+- Existing projects change: a Purple Pen course with map exchanges or map flips now prints in parts, one page per part. Until now the whole course was on one sheet; `split = false` in the `[[assignments]]` row of the course goes back to that. With a map exchange or more than one map flip, several files take the place of `X.pdf`, such as `X-1.pdf` and `X-2.pdf`. An `X.pdf` from an earlier export then stays in the folder and still shows the whole course, so delete it. A course with a single map flip keeps `X.pdf`, now with front and back, and a new export replaces the old file (#35, ADR 0099).
+- `export --variant` and `variants` of `export_project` need the course with forks or loops itself. A variation or a part in `--course` or `courses` is an error, on the command line with exit code 2. Until now `--course "Gabel A" --variant B` printed variation A and dropped the B (#35, ADR 0099).
+- `$(CoursePart)` in texts from Purple Pen prints the number of the part. It stays empty on a sheet with the whole course (#35, ADR 0099).
+- The editor refuses to move an element or a number, or to add a mask, when the map, the course file or another file of the project changed after the sheet was drawn. It draws the sheet again, and you repeat the change (#35, ADR 0099).
+- Course sheets with a page size of their own (`page_mm`) can show a different map section. The program now takes the real page to test whether a special object from Purple Pen, such as a water point, fits on the sheet. Until now it took the paper size, A4 if none was given. `centre_map_mm` fixes the centre of the map (ADR 0099).
+- freemapper-core moves to v0.56.0.
+- CI splits the mutation tests of a pull request into up to 16 parallel jobs, one per started 50 mutants (amendment to ADR 0072).
 
-### Hinzugefügt
+### Added
 
-- Jeder Teil einer Bahn hat seinen eigenen Kartenausschnitt, seine Posten, Postennummern und Postenbeschreibung. Zwei Teile, die eine Kartenwende verbindet, sind Vorder- und Rückseite eines PDFs mit zwei Seiten in gleicher Ausrichtung (#35, ADR 0099).
-- `part = n` in `[[assignments]]`, `[[numbers]]` und `[[description_placements]]` gibt einem Teil ein eigenes Layout, eine eigene Abdeckung, Nummernkorrektur oder Platzierung der Beschreibung. `no_mask = true` druckt einen Teil ohne die Abdeckung seiner Bahn (#35, ADR 0099).
-- Befehle und MCP-Werkzeuge nehmen einen Teil beim Namen, etwa `export --course "X-2"` oder `--course "Gabel A-2"` für einen Teil einer Variante. Der Editor führt die Teile auf und bearbeitet ihre Zeilen (#35, ADR 0099).
-- `check` und `export` nennen die Teile und Dateien einer Bahn (`course_parts`). `check` warnt bei Vorder- und Rückseite in verschiedener Größe, einer zweiten Kartenwende nacheinander, zu vielen Teilen, einer Abdeckung, die Posten anderer Teile zeigt, einer belegten Rückseite und Zeilen für Teile, die es nicht gibt (#35, ADR 0099).
-- `check --json`, `export --json` und die MCP-Werkzeuge haben für einen Teil die Felder `base_course` und `part`. In `export --json` und `export_project` haben Vorder- und Rückseite dazu `page` (#35, ADR 0099).
+- Each part of a course has its own map section, controls, control numbers and control description. Two parts joined by a map flip are front and back of one PDF of two pages, in the same orientation (#35, ADR 0099).
+- `part = n` in `[[assignments]]`, `[[numbers]]` and `[[description_placements]]` gives one part a layout, mask, number correction or description placement of its own. `no_mask = true` prints a part without the mask of its course (#35, ADR 0099).
+- Commands and MCP tools take a part by name, for example `export --course "X-2"` or `--course "Gabel A-2"` for a part of a variation. The editor lists the parts and edits their rows (#35, ADR 0099).
+- `check` and `export` name the parts and files of a course (`course_parts`). `check` warns about front and back of different sizes, a second map flip in a row, too many parts, a mask that shows controls of other parts, a back page that is taken, and rows for parts that do not exist (#35, ADR 0099).
+- `check --json`, `export --json` and the MCP tools have the fields `base_course` and `part` for a part. In `export --json` and `export_project`, front and back also have `page` (#35, ADR 0099).
 
-### Behoben
+### Fixed
 
-- Hat neben `Gabel` auch eine Bahn `Gabel A` Gabelungen, erscheinen ihre Sonderobjekte nicht mehr auf der Variante A von `Gabel`. Das gilt auch, wenn das Programm die Gabelungen von `Gabel A` nicht lesen kann (ADR 0099).
-- Eine präparierte Bahndatei mit sehr vielen Sonderobjekten und Varianten konnte mehrere Gigabyte Arbeitsspeicher belegen. Das Programm lehnt sie jetzt mit einer Meldung ab (ADR 0099).
-- Editor: Ein Korridor, auf dem Blatt einer Bahn gezeichnet und einer anderen zugewiesen, lag an der falschen Stelle (#35, ADR 0099).
-- Editor: Ein Formular, das offen blieb, während Sie ein anderes Blatt wählten, schrieb auf das vorige Blatt (#35, ADR 0099).
-- Haben zwei Bahnen denselben Namen, meldet `check` eine Zeile `[[numbers]]` für einen Posten, den nur die zweite Bahn anläuft, nicht mehr als wirkungslos (#35).
-- Haben mehrere Bahnen denselben Namen, sagt der Hinweis zu einer Postennummer, dass eine Korrektur für das Blatt bei allen gilt. Das sagen auch der Editor und die Fehlermeldung von `numbers accept --layout-wide` (#35).
+- When a course `Gabel A` has forks as well as `Gabel`, its special objects no longer show on variation A of `Gabel`. The same holds when the program cannot read the forks of `Gabel A` (ADR 0099).
+- A crafted course file with a very large number of special objects and variations could take several gigabytes of memory. The program now refuses it with a message (ADR 0099).
+- Editor: a corridor drawn on the sheet of one course and assigned to another landed in the wrong place (#35, ADR 0099).
+- Editor: a form left open while you chose another sheet wrote to the previous sheet (#35, ADR 0099).
+- When two courses have the same name, `check` no longer reports a `[[numbers]]` row as having no effect when only the second course visits its control (#35).
+- When several courses have the same name, the note about a control number says that a correction for the sheet applies to all of them. So do the editor and the error message of `numbers accept --layout-wide` (#35).
 
 ## [0.22.1] - 2026-12-26
 
-### Behoben
+### Fixed
 
-- Sprintkarten in 1:1000, die freemapper als OCAD-Datei geschrieben hat, druckt das Programm mit Symbolen in Normgröße. Bisher waren sie nur ein Viertel so groß (core ADR 0051).
-- Sprintkarten, die freemapper als OCAD-Datei geschrieben hat, drucken dieselben Flächen und Linien wie die `.omap`. Bisher fehlten die beige Grundfläche und je nach Karte Wasserflächen, Uferlinien und befestigte Flächen. Das gilt auch für früher geschriebene Dateien. Flächen, die über den Zeichenbereich von OCAD hinausreichen, schreibt freemapper nicht in die Datei; sie fehlen weiterhin. OCAD-Dateien aus anderen Programmen werden wie bisher gelesen (#46, core ADR 0051).
-- freemapper-core wechselt auf v0.55.2.
+- Sprint maps at 1:1000 that freemapper wrote as OCAD files now print with symbols at the size of the specification. Until now they were a quarter of it (core ADR 0051).
+- Sprint maps that freemapper wrote as OCAD files print the same areas and lines as the `.omap`. Until now the beige base area was missing and, depending on the map, water areas, bank lines and paved areas. This includes files written earlier. freemapper does not write areas that reach beyond the drawing area of OCAD to the file, so they are still missing. OCAD files from other programs are read as before (#46, core ADR 0051).
+- freemapper-core moves to v0.55.2.
 
 ## [0.22.0] - 2026-12-24
 
-### Hinzugefügt
+### Added
 
-- Die Postenbeschreibung druckt die Textzeilen, die in Purple Pen über und unter einem Posten stehen, und eine Legende für Symbole mit eigenem Text (#33, ADR 0097).
-- Die Postenbeschreibung kann Texte zeigen, statt der Symbole oder in einer Spalte daneben, auf Deutsch oder Englisch. Es gilt, was in Purple Pen für die Bahn eingestellt ist; der Schlüssel `content` am Element legt es für ein Layout fest (#33, ADR 0097).
-- `columns` verteilt die Postenbeschreibung auf bis zu vier Spalten, am Element des Layouts oder für eine Bahn mit `descriptions set --columns` (#33, ADR 0097).
-- `check` meldet, wenn die Texte der Postenbeschreibungen nicht lesbar sind (`description_texts_unread`) oder eigene Symboltexte nur in einer anderen Sprache vorliegen (`description_text_language`).
-- Platzhalter in Texten aus Purple Pen wie `$(CourseName)` oder `$(PrintScale)` füllt das Programm für jedes Bahnblatt aus. Bisher standen sie wörtlich auf der Karte. `$(RelayTeam)` und `$(RelayLeg)` werden zu Strichen. `check` nennt unbekannte Platzhalter und fehlende Werte (#44, ADR 0098).
+- The control description prints the text lines that Purple Pen has above and below a control, and a key for symbols with a text of their own (#33, ADR 0097).
+- The control description can show texts, in place of the symbols or in a column beside them, in German or English. The setting of the course in Purple Pen applies; the element key `content` sets it for a layout (#33, ADR 0097).
+- `columns` spreads the control description over up to four columns, on the element of the layout or for one course with `descriptions set --columns` (#33, ADR 0097).
+- `check` reports when the texts of the control descriptions cannot be read (`description_texts_unread`) or when own symbol texts exist only in another language (`description_text_language`).
+- The program fills in placeholders in texts from Purple Pen, such as `$(CourseName)` or `$(PrintScale)`, for each course sheet. Before, they stood on the map as written. `$(RelayTeam)` and `$(RelayLeg)` become dashes. `check` names unknown placeholders and missing values (#44, ADR 0098).
 
-### Geändert
+### Changed
 
-- Bahnblätter übernehmen die Darstellungseinstellungen aus Purple Pen: Größe der Postenkreise, Linienbreite, Höhe, Fettdruck und Umrandung der Postennummern, Mittelpunkt und Violett. Blätter, deren Bahndatei hier von der Norm abweicht, sehen deshalb anders aus als bisher; `check` nennt die Abweichungen als Information. `course_appearance = "standard"` unter `[sources]` stellt auf die Normmaße zurück. Werte außerhalb der Grenzen gelten nicht, und `check` warnt (#32, ADR 0096).
-- freemapper-core wechselt auf v0.53.0 (core ADR 0064, 0065).
+- Course sheets take the appearance settings of Purple Pen: size of the control circles, line width, height, bold type and outline of the control numbers, centre dot and purple. Sheets whose course file differs from the standard here look different than before; `check` names the differences as Info. `course_appearance = "standard"` under `[sources]` goes back to the standard sizes. Values outside the limits do not apply, and `check` warns (#32, ADR 0096).
+- freemapper-core moves to v0.53.0 (core ADR 0064, 0065).
 
-### Behoben
+### Fixed
 
-- Eine Strecke, die nur am Anfang abgeflaggt ist, hat in der Postenbeschreibung das Symbol 13.1 wie in Purple Pen. Vorher stand dort 13.2, das Symbol für eine ganz abgeflaggte Strecke.
+- A leg flagged only at its beginning has the symbol 13.1 in the control description, as in Purple Pen. Before, it had 13.2, the symbol for a leg flagged all the way.
 
 ## [0.21.0] - 2026-12-23
 
-### Hinzugefügt
+### Added
 
-- Eine Kartenausgabe aus Purple Pen druckt als Querstrich über der Pflichtstrecke zum Start, auch in der Mitte dieser Strecke. Die Postenbeschreibung nennt sie in einer eigenen Zeile mit der Länge bis zum Start. Vorher erschien sie als zweiter Start. Der Hinweis, die Kartenausgabe diene als Start, entfällt (#30, ADR 0093).
-- Die Postenbeschreibung hat eine Zeile für eine Strecke, die nur am Anfang abgeflaggt ist, mit der Länge dieses Teils. Ist die letzte Strecke nur am Ende abgeflaggt, steht beim Ziel das Symbol 14.2. `check` meldet auch abgeflaggte Teile einer Strecke, die unter einer Abdeckung liegen (#29, ADR 0093).
-- Alle Sonderobjekte aus Purple Pen werden gedruckt: neu sind Passermarke, optionale Querungsstelle, temporäres Bauwerk, Bild (PNG und JPEG), Rechteck und Ellipse. `check` nennt nur noch Bilder, die das Programm nicht lesen kann (#31, ADR 0094).
-- Linien und Texte aus Purple Pen haben die Farbe, Breite, Linienart und den Schriftschnitt der Bahndatei. Vorher waren sie immer einfach violett. `check` nennt Schriften, die Arimo ersetzt (#31, ADR 0094).
+- A map issue point from Purple Pen prints as a bar across the marked route to the start, also in the middle of that route. The control description gives it a row of its own with the length to the start. Before, it appeared as a second start. The note that the map issue point is used as the start is gone (#30, ADR 0093).
+- The control description has a row for a leg flagged only at its beginning, with the length of that part. If the last leg is flagged only at its end, the finish row has the symbol 14.2. `check` also reports flagged parts of a leg that lie under a mask (#29, ADR 0093).
+- All special objects from Purple Pen print. New are the registration mark, the optional crossing point, the temporary construction, the image (PNG and JPEG), the rectangle and the ellipse. `check` only names images the program cannot read (#31, ADR 0094).
+- Lines and texts from Purple Pen have the colour, width, line kind and typeface of the course file. Before, they were always single and purple. `check` names the fonts Arimo replaces (#31, ADR 0094).
 
-### Geändert
+### Changed
 
-- freemapper-core wechselt auf v0.51.0 (core ADR 0059, 0062, 0063).
+- freemapper-core moves to v0.51.0 (core ADR 0059, 0062, 0063).
 
-### Behoben
+### Fixed
 
-- Texte aus Purple Pen haben ihre richtige Größe. Vorher waren sie etwa 28 % zu klein, weil das Programm die Ziffernhöhe als Schriftgröße nahm.
-- `scripts/e2e.sh` endet auch dann von selbst, wenn ein Namensfilter alle Tests einer Datei auslässt. Vorher blieb ein Chrome offen, und das Skript hing.
+- Texts from Purple Pen have their right size. They were about 28 % too small, because the program took the digit height as the font size.
+- `scripts/e2e.sh` also ends by itself when a name filter leaves out every test of a file. Before, a Chrome stayed open and the script hung.
 
 ## [0.20.1] - 2026-12-23
 
-### Behoben
+### Fixed
 
-- `check` und `export` nennen die Sonderobjekte aus Purple Pen, die noch nicht gedruckt werden: Passermarke, optionale Querungsstelle, temporäres Bauwerk und Bild. Seit v0.20.0 fehlten sie ohne Hinweis auf den Blättern. `check` endet bei ihnen wieder mit Exit-Code 1 (ADR 0092).
-- Der Editor verliert keine Schritte mehr. Wer ein Element mit den Pfeiltasten verschob und zum nächsten wechselte, während das Blatt noch gezeichnet wurde, verlor die wartenden Schritte des ersten.
-- Der Editor zeichnet das Blatt neu, wenn ein Logo oder die Staffelzuordnung neu gespeichert wird. Vorher zeigte die Vorschau das alte Logo, bis sich Projekt-, Karten- oder Bahndatei änderte.
-- Die Beschreibung einer Score-Bahn führt die Posten nach Punkten auf, die niedrigsten zuerst, dann nach Code, wie Purple Pen. Vorher zählte nur der Code (ADR 0091).
-- Das Handbuch beschreibt, wie eine teilweise abgeflaggte Strecke seit v0.20.0 gedruckt wird.
-- Das Handbuch verlinkt TOML auf `https://toml.io/en/`. Die deutsche Adresse `toml.io/de/` gibt es nicht mehr.
+- `check` and `export` name the Purple Pen special objects that do not print yet: registration mark, optional crossing point, temporary construction and image. Since v0.20.0 they were missing on the sheets without a note. `check` exits 1 for them again (ADR 0092).
+- The editor no longer loses steps. If you moved an element with the arrow keys and went on to the next one while the sheet was still being drawn, the waiting steps of the first element were dropped.
+- The editor draws the sheet again when a logo or the team table is saved again. Before, the preview kept the old logo until the project, map or course file changed.
+- The description of a score course lists the controls by points, lowest first, then by code, as Purple Pen does. Before, it went by code only (ADR 0091).
+- The manual describes how a partly flagged leg prints since v0.20.0.
+- The German manual links TOML at `https://toml.io/en/`. The German address `toml.io/de/` no longer exists.
 
 ## [0.20.0] - 2026-12-15
 
-### Geändert
+### Changed
 
-- Score-Bahnen zeigen die Punkte der Posten. In der Beschreibung stehen sie in der Spalte, die `score-column` der Bahn nennt (A, B, H oder keine), und auf der Karte kann der neue Layout-Schlüssel `score_points` sie hinter den Code schreiben (`33-5` oder `33(5)`; Standard aus). `set_layout` und das Layout-Formular des Editors kennen ihn. freemapper-core wechselt auf v0.46.0 (core ADR 0058), ADR 0091.
-- Eine Strecke, die Purple Pen nur am Anfang oder am Ende ausflaggt (`beginning-part`, `end-part`), druckt jetzt ab oder bis zur Biegung gestrichelt wie eine Pflichtstrecke, der Rest bleibt eine durchgezogene Linie. Vorher erschien sie ganz durchgezogen. Das Kartenwechselzeichen in der Streckenmitte wird noch nicht gezeichnet. Dazu wechselt freemapper-core auf v0.45.0 (core ADR 0057).
-- Der Editor hat ein eigenes Aussehen (ADR 0090), hell und dunkel: flache Farben mit dem Orange des Postenschirms als Akzent, ein Piktogramm vor jeder Baumzeile und jedem Hinweis, ein silberner Hintergrund hinter dem Blatt, neu gestaltete Menüs und Bedienelemente. Die Knöpfe „Alle Blätter prüfen“ und „Dieses Blatt als PDF“ stehen jetzt auch über dem Blatt. Titelblock, Logo, Maßstabsleiste, Zeilen mit Nachweis oder Urheberrecht und Postenbeschreibung haben je ein eigenes Piktogramm. Das Blatt passt sich neu ein, wenn Hinweise erscheinen oder verschwinden, und wird nicht mehr unten abgeschnitten.
-- freemapper-core wechselt auf v0.43.0. Der Look des Editors kommt jetzt aus dem Core (`suite-signage.css`, nur mit der Klasse `signage` auf dem `<body>`, core ADR 0055); die Seite von freemapper und courseplan ändert sich dadurch nicht.
-- freemapper-core wechselt auf v0.44.0. `Stop` hat das Feld `points` (Purple Pen `course-control/@points`); Print liest es noch nicht aus.
-- freemapper-core wechselt auf v0.42.0. `check` meldet die Purple-Pen-Sonderobjekte Registrierungsmarke, optionaler Übergang, zeitweiliger Bau, Bild und Beschreibung nicht mehr als unbekanntes Element.
-- freemapper-core wechselt auf v0.41.1 und serde auf 1.0.230, weil serde 1.0.229 zurückgezogen wurde.
-- freemapper-core wechselt auf v0.40.0; daher kommen die freien Maßstabsbereiche und das Lesen einer `.ocd` unter 1:4000 mit vergrößerten Symbolen.
-- Druck in freien Maßstäben (ADR 0089): Karten von freemapper in jedem Maßstab von 1:500 bis 1:8000 (Sprint) und von 1:5000 bis 1:25000 (Wald) lassen sich drucken, ohne dass die Symbole doppelt wachsen. Der Symbolfaktor ist die Vergrößerung im Druckmaßstab geteilt durch die im Kartenmaßstab. Ein Maßstab außerhalb des Bereichs wird abgelehnt, und die Meldung nennt den Bereich. Das gilt auch für eine `.ocd`, die freemapper in so einem Maßstab geschrieben hat: freemapper-core liest die Sprintsymbole einer OCAD-Datei mit einer Maßstabszahl unter 4000 jetzt so vergrößert, wie freemapper sie schreibt. Vorher druckte eine solche Datei in 1:3000 die Symbole auf 75 % der Normgröße, in 1:2000 auf 50 %. In 1:1000 bleibt es wie bisher, denn dort ist eine Schulhofkarte ohne Symbol des Schulsatzes von einer Sprintkarte nicht zu unterscheiden.
-- Ein Druckmaßstab ohne Zeile in der Tabelle der Norm, der die Symbole vergrößert (etwa Sprint 1:2000), warnt mit eigenem Text, dass die Symbole nach derselben Regel wachsen, statt zu behaupten, die Karte werde verkleinert. Die Kartenart ohne `freemapper.toml` wird im ganzen Bereich erkannt.
+- Score courses show the points of their controls. In the description they stand in the column the course's `score-column` names (A, B, H or none), and on the map the new layout key `score_points` can write them behind the code (`33-5` or `33(5)`; off by default). `set_layout` and the editor's layout form take it. freemapper-core moves to v0.46.0 (core ADR 0058), ADR 0091.
+- A leg that Purple Pen flags only at its beginning or its end (`beginning-part`, `end-part`) now prints dashed like a marked route up to or from the bend, and a solid line for the rest. Before, it printed solid all the way. The map issue point in the middle of a leg is not drawn yet. freemapper-core moves to v0.45.0 for this (core ADR 0057).
+- The editor has its own look (ADR 0090), light and dark: flat colour with the orange of the control flag as its accent, a pictogram before each tree row and each note, a silver background behind the sheet, restyled menus and controls. The buttons "Check all sheets" and "This sheet as PDF" now also sit above the sheet. Title block, logo, scale check bar, credit and copyright lines and the control descriptions each have their own pictogram. The sheet is fitted again when notes appear or disappear, so it is no longer cut off at the bottom.
+- freemapper-core moves to v0.43.0. The editor's look now comes from the core (`suite-signage.css`, only with the class `signage` on `<body>`, core ADR 0055); the pages of freemapper and courseplan do not change because of it.
+- freemapper-core moves to v0.44.0. `Stop` has the field `points` (Purple Pen `course-control/@points`); print does not use it yet.
+- freemapper-core moves to v0.42.0. `check` no longer reports the Purple Pen special objects registration mark, optional crossing point, temporary construction, image and descriptions as an unknown element.
+- freemapper-core moves to v0.41.1 and serde to 1.0.230, because serde 1.0.229 was yanked.
+- freemapper-core moves to v0.40.0, which brings the free scale ranges and reads an `.ocd` below 1:4000 with enlarged symbols.
+- Printing at free scales (ADR 0089): maps from freemapper at any scale from 1:500 to 1:8000 (sprint) and from 1:5000 to 1:25000 (forest) print without the symbols growing twice. The symbol factor is the enlargement at the print scale divided by the one at the map scale. A scale outside the range is refused, and the message names the range. This holds for an `.ocd` that freemapper wrote at such a scale too: freemapper-core now reads the sprint symbols of an OCAD file with a scale denominator below 4000 enlarged the way freemapper writes them. Before, such a file printed at 1:3000 with the symbols at 75 % of the standard size, at 1:2000 at 50 %. At 1:1000 nothing changes, because a schoolyard map without a school-set symbol cannot be told from a sprint map there.
+- A print scale with no row in the standard's table that enlarges the symbols (for example sprint 1:2000) warns with a text of its own saying the symbols grow by the same rule, instead of claiming the map is reduced. Without `freemapper.toml` the map kind is recognised across the whole range.
 
-### Behoben
+### Fixed
 
-- Nach „Fertig“ ersetzt der Editor die Oberfläche durch eine Seite „Der Editor ist beendet“. Vorher blieb ein Editor stehen, der aussah wie bei der Arbeit und nicht mehr antwortete.
-- In der Menüleiste des Editors schließt ein zweites geöffnetes Menü das erste. Auch ein Klick daneben, ein Klick auf einen Eintrag und Escape schließen ein offenes Menü.
-- Die Postenbeschreibung zählt die Posten ab der ersten Postennummer des Kurses (`control-number` in der `.ppen`), wie die Nummern auf der Karte. Vorher begann sie immer bei 1.
+- After "Done" the editor replaces its page with one that says "The editor has ended". Before, an editor that looked at work but no longer answered stayed on screen.
+- In the editor's menu bar, a second menu that opens closes the first. A click elsewhere, a click on an entry and Escape also close an open menu.
+- The control description counts the controls from the course's first control number (`control-number` in the `.ppen`), like the numbers on the map. It used to start at 1 every time.
 
-### Sicherheit
+### Security
 
-- `serde_json` 1.0.157 behebt RUSTSEC-2026-0649, dazu wechselt freemapper-core auf v0.39.0. Das Programm nutzt den betroffenen `RawValue` nicht. Die Version ist jünger als zwei Wochen; Sicherheitskorrekturen sind von dieser Regel ausgenommen (ADR 0089).
+- `serde_json` 1.0.157 fixes RUSTSEC-2026-0649; freemapper-core moves to v0.39.0 for it. The program does not use the affected `RawValue`. The version is younger than two weeks; security fixes are exempt from that rule (ADR 0089).
 
 ## [0.19.0] - 2026-12-06
 
-### Hinzugefügt
+### Added
 
-- Liest OCAD-Dateien (`.ocd`, OCAD 12 und neuer) in jedem Befehl, der eine `.omap` nahm: `render`, `init`, `check`, `export`, `frames`, den Editor, die Startseite und die MCP-Werkzeuge (ADR 0087, Issue #25). Das Programm erkennt die Datei an den ersten Bytes, nicht am Namen. Die Symbole werden über ihre Nummer den eingebauten Sätzen zugeordnet, ISSprOM 2019 und Schulkarte 2019, und die Karte druckt mit den Farben und Symbolen dieses Satzes. Ein Symbol, das die Sätze nicht kennen, fällt weg und wird genannt, nie geraten. Eine Datei mit einem Format älter als OCAD 12, eine, in der kein Objekt ein Symbol bekommt, und eine beschädigte lehnt das Programm mit einem Satz ab, der sagt, was zu tun ist.
-- Importhinweise mit festen Arten: `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut` und `ocd_forest_symbols` (Warnungen), `ocd_template_ignored`, `ocd_hidden_ignored` und `ocd_sheet_objects_ignored` (Information), auf Deutsch und Englisch. `check` gibt sie einmal vor den Hinweisen der Blätter aus, `export --json` setzt sie an den Anfang von `notes`, und `check --json` und `check_project` führen sie in der neuen Liste `map_file`, die fehlt, wenn sie leer ist. `version` bleibt 1. Eine Warnung dort setzt `needs_attention`, `check` endet bei einer OCAD-Karte mit nicht zugeordneten Symbolen also mit Exit-Code 1, auch wenn alle Blätter in Ordnung sind. `init` gibt die Hinweise nicht aus: Rufen Sie vor dem ersten `export` `check` auf.
-- Grenzen, alle im Handbuch genannt (Kapitel 5): Karten mit eigenen Symbolnummern drucken wenige Objekte oder werden abgelehnt, und eine Waldkarte nach ISOM wird gegen die Sprint- und Schulsätze gelesen und mit Sprintsymbolen gedruckt, deshalb warnt `check` (`ocd_forest_symbols`), wenn die Kartenart `forest` ist; der Ausweg ist in beiden Fällen, die Karte in OpenOrienteering Mapper als `.omap` zu speichern; eine OCAD-Datei hat keine Papierrahmen, `frames` meldet also keine; Hintergrundkarten, Grafiken, Bilder und die Objekte der OCAD-Bahnlegung werden nicht gedruckt; Texte mit Rahmen oder Formatierung werden als einfacher Text gedruckt; gedrehte Flächenmuster werden nicht gelesen. Eine Datei, die freemapper geschrieben hat, druckt ohne ihre Blattobjekte und ohne die Fläche für begehbares Gebiet, und zentrierte oder rechtsbündige Texte verlieren ihre Ausrichtung.
+- Reads OCAD files (`.ocd`, OCAD 12 and later) in every command, wherever an `.omap` was taken: `render`, `init`, `check`, `export`, `frames`, the editor, the start page and the MCP tools (ADR 0087, issue #25). The program recognises the file by its first bytes, not by its name. Symbols are matched by number to the built-in sets, ISSprOM 2019 and the school map 2019, and the map prints with the colours and symbols of that set. A symbol the sets do not know is left out and named, never guessed. A file with a format older than OCAD 12, one where no object gets a symbol, and a damaged one are refused with a sentence that says what to do.
+- Import notes with stable kinds: `ocd_symbol_unmapped`, `ocd_mostly_unmapped`, `ocd_object_unsupported`, `ocd_objects_cut` and `ocd_forest_symbols` (warnings), `ocd_template_ignored`, `ocd_hidden_ignored` and `ocd_sheet_objects_ignored` (Info), in German and English. `check` prints them once before the notes of the sheets, `export --json` puts them first in `notes`, and `check --json` and `check_project` carry them in the new list `map_file`, which is left out when empty. `version` stays 1. A warning there sets `needs_attention`, so `check` exits 1 for an OCAD map with unmapped symbols even when every sheet is clean. `init` does not print the notes: run `check` before the first `export`.
+- Limits, all named in the manual (chapter 5): maps with their own symbol numbers print few objects or are refused, and a forest map drawn to ISOM is matched against the sprint and school sets and prints with sprint symbols, which is why `check` warns (`ocd_forest_symbols`) when the map kind is `forest`; the way out for both is to save the map as `.omap` in OpenOrienteering Mapper; an OCAD file has no paper frames, so `frames` reports none; background maps, graphics, images and OCAD's course-setting objects are not printed; framed and formatted texts print as plain text; rotated area patterns are not read. A file that freemapper wrote prints without its sheet objects and without the walkable-area fill, and centred or right-aligned texts lose their alignment.
 
-### Geändert
+### Changed
 
-- Die Hilfetexte, die Startseite und die Beschreibungen der MCP-Werkzeuge sagen „Kartendatei“ und nennen `.ocd` neben `.omap`. Die Dateiauswahl listet beide.
-- Übernimmt freemapper-core v0.38.0, das OCAD-Dateien liest, nach v0.37.0 (Bahndaten für freemapper-courseplan). Die gedruckten PDFs aller Beispiele bleiben Byte für Byte gleich.
+- The help texts, the start page and the MCP tool descriptions say "map file" and name `.ocd` next to `.omap`. The file picker lists both.
+- Takes freemapper-core v0.38.0, which reads OCAD files, after v0.37.0 (course data for freemapper-courseplan). The printed PDFs of all examples stay byte for byte the same.
 
 ## [0.18.0] - 2026-12-06
 
-### Hinzugefügt
+### Added
 
-- Bahnen mit Gabelungen und Schleifen aus Purple Pen werden gedruckt (ADR 0086, Issue #22). Jede gewählte Variante wird eine eigene Bahn namens `<Bahn> <Code>`, mit eigenem Blatt und PDF (`Gabel A.pdf`), den Postennummern und der Postenbeschreibung ihres Wegs und ihrer Länge. Die Codes folgen den Buchstaben von Purple Pen; Groß- und Kleinschreibung zählt. Gewählt wird an drei Stellen: `variations = ["A", "B"]` in der Zuordnung `[[assignments]]` der Bahn, eine Staffelzuordnung aus dem IOF-XML-Staffelexport von Purple Pen unter `[sources] assignments` (jede Variante, die eine Mannschaft läuft) oder `export --course Gabel --variant A` für einen Export, das die beiden anderen ersetzt. `--course "Gabel A"` exportiert eine Variante. Eine Variante hat keine eigenen Einträge: Layout, Abdeckung, Platzierung der Beschreibung und Nummernkorrekturen der Bahn gelten für alle ihre Varianten, und `numbers accept`, `descriptions set`/`accept` und `masks window --assign` schreiben bei einer Variante den Eintrag der Bahn. Diese Befehle erreichen auch eine Variante, die die Projektdatei nicht wählt; mit dem Namen der Bahn selbst enden `numbers accept`, `masks window` und `descriptions accept` mit Exit-Code 2 und nennen ihre ersten Codes, und `descriptions --course Gabel` listet die gewählten Varianten. Je Lauf werden von einer Bahn höchstens 500 Varianten gedruckt, von allen Bahnen zusammen höchstens 2000.
-- `check` gibt je Bahn mit Gabelungen oder Schleifen eine Zeile aus (Zahl der Varianten, die gedruckten Varianten, die ersten Codes). `check --json` und das MCP-Werkzeug `check_project` haben das Feld `variations`, `list_courses` und `project_info` haben `variation_courses`, und `export_project` nimmt `variants`. Jeder Eintrag hat `count_saturated`, wahr, wenn es zu viele Varianten zum Zählen gibt. Neue Arten von Hinweisen: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_too_many_in_all`, `variation_assignments_unmatched`, `variation_team_rows_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `stale_variation_row` und `stale_variations`; `version` bleibt 1.
-- Das MCP-Werkzeug `set_variations` (`project`, `course`, `codes`, `layout`) schreibt `variations` in die Zuordnung einer Bahn mit Gabelungen oder Schleifen, sodass auch ein Assistent ohne Kommandozeile eine Wahl festhalten kann. Es prüft die Codes an der Bahndatei wie `--variant`. Der Server hat jetzt achtzehn Werkzeuge.
-- `check` warnt vor einer Zeile der Projektdatei, die eine Variante nennt, etwa `course = "Gabel A"` in `[[assignments]]`, `[[numbers]]` oder `[[description_placements]]`: Eine Variante hat keine eigenen Einträge, die Zeile wirkt also nicht, und der Hinweis nennt die Bahn, für die sie gehört. Auch `variations` bei einer Bahn ohne Gabelungen oder Schleifen ergibt eine Warnung. Einträge der Staffelzuordnung, die keine Variante ergeben, sind eine Warnung, und Bahnfamilien, die die Bahndatei nicht hat, kommen in einer Zeile zur Information, die die ersten zehn nennt.
+- Courses with forks and loops from Purple Pen print (ADR 0086, issue #22). Each chosen variation becomes a course of its own named `<course> <code>`, with its own sheet and PDF (`Gabel A.pdf`), the control numbers and control description of its route, and its length. The codes follow Purple Pen's letters; upper and lower case count. You choose the variations in three places: `variations = ["A", "B"]` on the course's `[[assignments]]` row, a team table from Purple Pen's IOF XML relay export under `[sources] assignments` (every variation a team runs), or `export --course Gabel --variant A` for one export, which replaces the other two. `--course "Gabel A"` exports one variation. A variation has no rows of its own: the course's layout, mask, description placement and number corrections apply to all its variations, and `numbers accept`, `descriptions set`/`accept` and `masks window --assign` given a variation write the course's row. These commands also reach a variation the project file does not choose; given the course name itself, `numbers accept`, `masks window` and `descriptions accept` stop with exit code 2 and name its first codes, and `descriptions --course Gabel` lists the chosen variations. At most 500 variations of one course and 2000 over all courses print per run.
+- `check` prints a line per course with forks or loops (number of variations, the variations that print, the first codes). `check --json` and the MCP tool `check_project` have the field `variations`, `list_courses` and `project_info` have `variation_courses`, and `export_project` takes `variants`. Each entry has `count_saturated`, true when there are too many variations to count. New note kinds: `course_variations_unreadable`, `variation_unknown`, `variation_too_many`, `variation_too_many_in_all`, `variation_assignments_unmatched`, `variation_team_rows_unmatched`, `variation_family_unknown`, `variation_name_taken`, `variation_control_not_visited`, `stale_variation_row` and `stale_variations`; `version` stays 1.
+- The MCP tool `set_variations` (`project`, `course`, `codes`, `layout`) writes `variations` on the assignment of a course with forks or loops, so an assistant without a command line can keep a choice. It checks the codes against the course file as `--variant` does. The server now has eighteen tools.
+- `check` warns about a row of the project file that names a variation, such as `course = "Gabel A"` in `[[assignments]]`, `[[numbers]]` or `[[description_placements]]`: a variation has no rows of its own, so the row has no effect, and the note names the course to write it for. `variations` on a course without forks or loops gets a warning too. Rows of the team table that give no variation are a warning, and course families the course file lacks come in one Info line that names the first ten.
 
-### Geändert
+### Changed
 
-- Eine Bahn mit Gabelungen oder Schleifen ohne gewählte Variante fehlt weiterhin, aber der Hinweis `course_variations` nennt jetzt die Zahl ihrer Varianten, die Codes (bis zu 50) und die Wege, sie zu wählen. Eine Bahn, deren Gabelungen oder Schleifen das Programm nicht lesen kann, etwa eine Schleife in einer Schleife, fehlt mit einem Hinweis, der den Grund nennt.
-- `export` schreibt nichts und endet mit Exit-Code 1, wenn die Projektdatei eine Variante wählt, die sich nicht drucken lässt: einen unbekannten Code, mehr als 500 Varianten oder eine Variante, die wie eine andere Bahn heißt. Das gilt auch, wenn `--course` eine andere Bahn auswählt. `--variant` mit einem unbekannten oder leeren Code, bei einer Bahn ohne Gabelungen oder Schleifen oder ohne genau ein `--course` endet mit Exit-Code 2, ebenso `--course` mit einer Bahn mit Gabelungen oder Schleifen, von der keine Variante gewählt ist. Ein leerer Code in `variations` verhindert, dass das Projekt lädt. `export_project` lehnt `variants` ohne `courses` ab.
-- Der Kern-Pin steigt von freemapper-core v0.34.0 auf v0.36.0, das Gabelungen, Schleifen und die Staffelzuordnung liest.
+- A course with forks or loops and no chosen variation is still left out, but the note `course_variations` now says how many variations it has, lists the codes (up to 50) and names the ways to choose. A course whose forks or loops the program cannot read, for example a loop inside a loop, is left out with a note that names the reason.
+- `export` writes nothing and exits 1 when the project file chooses a variation that cannot print: an unknown code, more than 500 variations, or a variation named like another course. That holds also when `--course` selects another course. `--variant` with an unknown or empty code, on a course without forks or loops, or without exactly one `--course` exits 2, and so does `--course` naming a course with forks or loops but no chosen variation. An empty code in `variations` stops the project from loading. `export_project` refuses `variants` without `courses`.
+- The core pin moves from freemapper-core v0.34.0 to v0.36.0, which reads forks and loops and the team table.
 
 ## [0.17.0] - 2026-12-05
 
-### Hinzugefügt
+### Added
 
-- `check --json` und `export --json` geben das Ergebnis als ein JSON-Dokument auf der Standardausgabe aus und sonst nichts (ADR 0085, Issue #21), für Programme wie freemapper-courseplan, die freemapper-print aufrufen. Das Dokument ist das Ergebnis der MCP-Werkzeuge `check_project` und `export_project`, mit einem Feld `version` auf oberster Ebene (derzeit 1) und ohne die Grenze von 200 Einträgen. `version` steigt bei einer unverträglichen Änderung; hinzugekommene Felder lassen es unverändert. Codes, Schweregrade und Feldnamen bleiben stabil, die Texte folgen `--lang`. Der Exit-Code bleibt wie ohne `--json`. Ein Fehler bleibt Text auf der Fehlerausgabe, die Standardausgabe ist dann leer. Mit `--json` gehen die Zeilen zum Aktualisieren im Modus `install` auf die Fehlerausgabe.
-- `init --update` nimmt neue Druckmaßstäbe und Bahnen aus der Bahndatei in ein bestehendes Projekt auf (ADR 0084, Issue #20). Für jeden Druckmaßstab ohne Layout legt der Befehl ein Layout an, wie `init` es anlegt, und für jede Bahn ohne Zuordnung eine Zuordnung. Alles andere bleibt Byte für Byte, auch Kommentare und von Hand geänderte Layouts. Die Bahndatei kommt aus `[sources] courses`; eine andere Datei mit `--courses` lehnt der Befehl ab (Exit 2), die ändern Sie von Hand. Als Bahnlayout eines Maßstabs zählt nur ein Layout mit `crop = true`; das Layout eines einfachen `init` und die Layouts aus Papierrahmen zählen nicht. Eine Bahn, die schon zugeordnet ist, bleibt auch bei geändertem Maßstab; wie sie ein anderes Layout bekommt, steht im Hinweis. Das Programm probiert vor dem ersten Schreiben alle Änderungen im Speicher durch. Der Bericht nennt, was hinzukam, und als Hinweis Zuordnungen, die zur Bahndatei nicht mehr passen; er entfernt nichts. `--dry-run` rechnet alles und schreibt nichts. Der Bericht von `--update` geht auf die Standardausgabe, die Ergebnisse von `init` und `frames` weiter auf die Fehlerausgabe.
-- Das MCP-Werkzeug `update_project` (`project`, `courses`, `dry_run`) tut dasselbe und gibt dieselben Meldungen. Seine Listen enden bei 200 Einträgen, `more_*` zählt den Rest. Der Server hat damit siebzehn Werkzeuge.
-- Ein Start ohne Argumente öffnet unter Windows eine Startseite (ADR 0083, Issue #23). Ein Doppelklick auf `freemapper-print.exe` oder ein einfaches `freemapper-print` in der Konsole gibt die Adresse aus und öffnet die Seite im Browser. Dort legen Sie ein Projekt aus einer Karte und, wenn Sie möchten, einer Bahndatei an (das Programm tut, was `init` tut, und zeigt den Editor), öffnen einen Projektordner oder klicken eines der letzten zehn Projekte an. Karten, Bahndateien und Ordner wählen Sie in einer Liste auf der Seite selbst; die Seite braucht keinen Datei-Dialog des Systems. Vorgeschlagen wird der Ordner `Dokumente\freemapper\<Kartenname>-<Datum>` mit dem UTC-Datum. Ein Ordner mit einem Projekt wird zum Öffnen angeboten und nie überschrieben. „Fertig“ beendet das Programm. macOS und Linux zeigen weiter die Hilfe. Der Windows-Build übersetzt den Start und prüft die Regel, die ihn erkennt; den Doppelklick selbst hat noch niemand von Hand ausprobiert.
-- Browsertest der Startseite: `scripts/e2e.sh` startet das Programm mit `FREEMAPPER_PRINT_FORCE_START=1` in einem temporären Home-Ordner, legt aus der Lübecker Karte ein Projekt an, beendet das Programm mit „Fertig“, startet es neu und öffnet das Projekt aus der Liste. Weitere Tests prüfen, dass ein Ordner mit einem Projekt zum Öffnen angeboten wird und unberührt bleibt, und dass „Fertig“ auf der Startseite das Programm beendet.
+- `check --json` and `export --json` print the result as one JSON document on stdout and nothing else (ADR 0085, issue #21), for programs such as freemapper-courseplan that call freemapper-print. The document is the result of the MCP tools `check_project` and `export_project`, with a top-level field `version` (currently 1) and without the 200-entry limit. `version` rises on an incompatible change; added fields do not raise it. Codes, severities and field names are stable, while the texts follow `--lang`. The exit code stays as without `--json`. An error is still text on stderr with an empty stdout. With `--json`, the update progress and result lines in mode `install` go to stderr.
+- `init --update` takes new print scales and courses from the course file into an existing project (ADR 0084, issue #20). For each print scale without a layout the command adds a layout as `init` builds it, and for each course without an assignment an assignment. Everything else stays byte for byte, comments and hand-edited layouts included. The course file comes from `[sources] courses`; a different file given with `--courses` is refused (exit 2), and you change it by hand. Only a layout with `crop = true` counts as the course layout of a scale; the layout of a plain `init` and the layouts from paper frames do not. A course that is assigned stays, also when its scale changed; the note says how to give it another layout. Before the first write the program tries every edit in memory. The report lists what was added and, as notes, assignments that no longer fit the course file; it removes nothing. `--dry-run` computes everything and writes nothing. The report of `--update` goes to stdout, while the results of `init` and `frames` still go to stderr.
+- The MCP tool `update_project` (`project`, `courses`, `dry_run`) does the same and gives the same messages. Its lists end at 200 entries, and `more_*` counts the rest. The server now has seventeen tools.
+- A start without arguments opens a start page on Windows (ADR 0083, issue #23). A double click on `freemapper-print.exe`, or a bare `freemapper-print` in a console, prints the address and opens the page in the browser. There you create a project from a map and, if you like, a course file (the program does what `init` does and shows the editor), open a project folder, or click one of the last ten projects. Maps, course files and folders are chosen in a list on the page itself; the page needs no file dialog of the system. The proposed folder is `Documents\freemapper\<map name>-<date>` with the UTC date. A folder that holds a project is offered for opening and never overwritten. Done ends the program. macOS and Linux still print the help. The Windows build compiles it and tests the detection rule; nobody has tried the double click by hand.
+- Browser test of the start page: `scripts/e2e.sh` starts the program with `FREEMAPPER_PRINT_FORCE_START=1` in a temporary home folder, creates a project from the Lübeck map, ends the program with Done, starts it again and opens the project from the list. Further tests check that a folder with a project is offered for opening and stays untouched, and that Done on the start page ends the program.
 
 ## [0.16.0] - 2026-11-30
 
-### Hinzugefügt
+### Added
 
-- Die Postenbeschreibung lässt sich je Bahn platzieren (Entscheidung 0081). Eine Zeile `[[description_placements]]` in der Projektdatei gibt einer Bahn eine feste Lage (`at` mit Anker) oder `at = "auto"`: Dann sucht das Programm eine Stelle, an der der Kasten nichts von der Bahn, keine Postennummer, kein anderes Element und möglichst wenig Kartenbild verdeckt. Passt der Kasten nicht, werden seine Zellen schrittweise kleiner (7; 6,5; 6; 5,5; 5; 4 mm), nie unter `[print] min_cell_mm` (Vorgabe 4; Berlin und Brandenburg zum Beispiel verlangen 5). Ist kein Platz frei, entscheidet `fallback`: den Kasten trotzdem mit Warnung drucken (`warn`), weglassen (`omit`) oder auf eine zweite Seite im PDF der Bahn setzen (`back`). Ein Projekt ohne die Tabelle druckt wie bisher.
-- Der Befehl `descriptions` listet je Bahn ihre Zeile und wohin ihr Kasten kam; `descriptions set` schreibt eine Zeile, und `descriptions accept` macht aus der gefundenen Stelle eine feste Lage. Beide nehmen `--dry-run`, das alle Prüfungen des Schreibens macht und nichts schreibt. Die MCP-Werkzeuge `list_descriptions` und `set_description_placement` nehmen dieselben Werte und geben dieselben Antworten und Meldungen, und `check_project` meldet jeden Kasten im Feld `description`. Der Editor verschiebt die Beschreibung einer Bahn auf ihrem eigenen Blatt und hat ein Formular für Lage, Ausweichregel und Zellgröße.
-- Sechs neue Hinweise: Zellen unter den üblichen 5 mm, Zellen unter `min_cell_mm`, Beschreibung weggelassen, Beschreibung auf der Rückseite, Beschreibung über einem anderen Element und ein Kasten, den `warn` über Postennummern setzen musste.
-- Browsertests des Editors (Entscheidung 0082). `scripts/e2e.sh` startet den Editor auf einer Kopie des Lübecker Beispiels und bedient ihn in Chrome mit Maus und Tastatur: Postenbeschreibung wählen und ziehen, Pfeiltasten, Halt am Seitenrand, Rückgängig und Wiederholen, das Formular der Beschreibung, eine Bahn auf einem fremden Layout und Fertig. Jeder Test prüft die Projektdatei auf der Platte. Die Tests brauchen Node 22.12 oder neuer, `playwright-core` 1.65.1 und das installierte Chrome. Sie laufen weder in `cargo test` noch in der CI.
+- The control description can be placed per course (ADR 0081). A row `[[description_placements]]` in the project file gives a course a fixed position (`at` with an anchor) or `at = "auto"`: the program then looks for a spot where the box covers no part of the course, no control number, no other element and as little map as possible. If the box does not fit, its cells get smaller in steps (7, 6.5, 6, 5.5, 5, 4 mm), never below `[print] min_cell_mm` (default 4; Berlin and Brandenburg, for example, ask for 5). If no spot is free, `fallback` decides: print the box anyway with a warning (`warn`), leave it out (`omit`) or put it on a second page of the course's PDF (`back`). A project without the table prints as before.
+- The command `descriptions` lists each course's row and where its box went; `descriptions set` writes a row, and `descriptions accept` turns the spot the program found into a fixed position. Both take `--dry-run`, which makes every check of the write and writes nothing. The MCP tools `list_descriptions` and `set_description_placement` take the same values and give the same answers and messages, and `check_project` reports each box in the field `description`. The editor moves the description of a course on its own sheet and has a form for position, fallback and cell size.
+- Six new notes: cells under the standard 5 mm, cells under `min_cell_mm`, description left out, description on a back page, description over another element, and a box that `warn` had to put over control numbers.
+- Browser tests of the editor (ADR 0082). `scripts/e2e.sh` starts the editor on a copy of the Lübeck example and drives it with mouse and keyboard in Chrome: select and drag the control description, arrow keys, the stop at the page edge, undo and redo, the description form, a course shown on a layout that is not its own, and Done. Each test checks the project file on disk. The tests use Node 22.12 or newer, `playwright-core` 1.65.1 and the installed Chrome. They are not part of `cargo test` or CI.
 
-### Geändert
+### Changed
 
-- Im Editor verschiebt Umschalt mit einer Pfeiltaste das gewählte Element um 5 mm statt um 1 mm. Ohne Umschalt bleibt der Schritt 0,5 mm.
+- In the editor, Shift with an arrow key moves the selected element by 5 mm instead of 1 mm. Without Shift the step stays 0.5 mm.
 
 ## [0.15.0] - 2026-11-28
 
-### Geändert
+### Changed
 
-- Papier: A6, A5 und A2 kommen zu A4 und A3 dazu. Ein Layout nimmt `paper = "A5"`, `render` nimmt `--paper a5`, und das MCP-Werkzeug `set_layout` und der Editor bieten alle fünf an. Die Layouts, die Papierrahmen erzeugen, benutzen ihr Papier statt `page_mm`. Projekte mit einer freien Seite funktionieren weiter (Entscheidung 0080, Core v0.34.0).
+- Paper: A6, A5 and A2 join A4 and A3. A layout takes `paper = "A5"`, `render` takes `--paper a5`, and the MCP tool `set_layout` and the editor offer all five. The layouts that paper frames create use their paper, not `page_mm`. Projects with a free page keep working (ADR 0080, core v0.34.0).
 
 ## [0.14.0] - 2026-11-27
 
-### Hinzugefügt
+### Added
 
-- Papierrahmen: `init` und der neue Befehl `frames` (MCP-Werkzeug `add_frame_layouts`, Schaltfläche im Editor) machen aus den Rahmen, die freemapper in `templates/paper-frame.omap` führt (A6 bis A2, quer oder hoch), Layouts, auf den Rahmen zentriert und im Kartenmaßstab gedruckt; A6, A5 und A2 sind freie Seiten. Ein Layout, das einen Rahmen schon druckt, bleibt unberührt (Entscheidung 0079). Die Zusammenfassung von `check` und `export` nennt eine freie Seite nach ihrer Größe, nicht als A4.
-- Die README zeigt wie freemapper Version, Downloads, Commits und CI als Badges in drei Gruppen. Ein täglicher Workflow zählt die Downloads der Programm-Archive (ohne Prüfsummen und Update-Dateien) und legt das Ergebnis auf dem Branch `badges` ab (wie freemapper, ADR 0177).
-- Issues von Nutzern fallen auf: Ein Workflow setzt auf jedes Issue, das nicht vom Eigentümer oder einem Mitarbeiter stammt, das Label `von-nutzer`; zwei Vorlagen (Fehler, Wunsch) fragen Version, Karte und Ablauf ab (Entscheidung 0078).
-- Entscheidung 0077 hält die Erkenntnisse zur Testausführung und zu Mutation-Tests fest: Ein Überlebender wird mit einem Test geschlossen, der den Wert festlegt, `cargo test` läuft in zwei Schritten, der Mutations-Job bleibt beim Diff, `cargo hack` läuft ohne `--locked`, und die Badges entstehen in fester Reihenfolge. Zwei Messungen kommen dazu: `cargo nextest` bringt auf 723 Tests keinen Gewinn (die frühere Zahl stammte aus einem lauten Lauf, die Ablehnung bleibt), und `opt-level = 3` für Abhängigkeiten senkt den Testlauf von 4:03 auf 0:48 min, verlängert aber den Kaltbau von 4:16 auf 13:05 min, deshalb wird kein Profil eingetragen.
+- Paper frames: `init` and the new command `frames` (MCP tool `add_frame_layouts`, button in the editor) turn the frames freemapper keeps in `templates/paper-frame.omap` (A6 to A2, landscape or portrait) into layouts, centred on the frame and printed at the map scale; A6, A5 and A2 are free pages. A layout that prints a frame already is left alone (ADR 0079). The summary of `check` and `export` names a free page by its size, not as A4.
+- The README shows version, downloads, commits and CI as badges in three groups, like freemapper. A daily workflow counts the downloads of the program archives (not the checksums or update files) and keeps the result on the branch `badges` (as in freemapper, ADR 0177).
+- Issues of users stand out: a workflow sets the label `von-nutzer` on every issue that does not come from the owner or a collaborator; two forms (bug, request) ask for the version, the map and what happened (ADR 0078).
+- ADR 0077 records the findings on running tests and mutation tests: a survivor is closed by a test that pins the value, `cargo test` runs in two steps, the mutation job stays on the diff, `cargo hack` runs without `--locked`, and the badges are written in a fixed order. Two measurements are added: `cargo nextest` gains nothing on 723 tests (the earlier figure came from a noisy run, the rejection stands), and `opt-level = 3` for dependencies cuts the test run from 4:03 to 0:48 min but lengthens the cold build from 4:16 to 13:05 min, so no profile is added.
 
-### Geändert
+### Changed
 
-- Core-Pin v0.32.0 → v0.33.0 (der Vertrag reserviert die Wörter der Papierrahmen).
-- Core-Pin v0.31.1 → v0.32.0 (die Seitenschriften werden dort öffentlich; an den PDFs von freemapper-print ändert sich nichts).
-- Das Gate `hack` läuft mit `--locked` und ohne `--no-dev-deps`, das `Cargo.lock` und die Manifeste umschrieb. Es baut dafür auch die Dev-Abhängigkeiten (Entscheidung 0077).
-- rmcp wechselt von 3.6.0 auf 3.9.0 (mit `rmcp-macros` 3.9.0; 3.10.0 und neuer sind jünger als zwei Wochen, Entscheidung 0006). Die Version behebt RUSTSEC-2026-0457 und RUSTSEC-2026-0462, `deny.toml` verliert deshalb beide Ausnahmen (Entscheidung 0068, Nachtrag).
+- Core pin v0.32.0 → v0.33.0 (the contract reserves the words of the paper frames).
+- Core pin v0.31.1 → v0.32.0 (the page fonts become public there; nothing changes in the PDFs of freemapper-print).
+- The `hack` gate runs with `--locked` and without `--no-dev-deps`, which rewrote `Cargo.lock` and the manifests. It now also builds the dev dependencies (ADR 0077).
+- rmcp goes from 3.6.0 to 3.9.0 (with `rmcp-macros` 3.9.0; 3.10.0 and later are younger than two weeks, ADR 0006). The release fixes RUSTSEC-2026-0457 and RUSTSEC-2026-0462, so `deny.toml` loses both ignores (ADR 0068, amendment).
 
 ## [0.13.0] - 2026-11-20
 
-### Hinzugefügt
+### Added
 
-- Ein Waldbeispiel, `examples/siebengebirge-views`: eine erzeugte Waldkarte vollständig, als Isohypsen-OL (nur Höhenlinien) und als Ultimate-OL (ohne Wege) gedruckt, mit Vergleichsbild. Das Handbuch zeigt die Trainingsansichten in Kapitel 6 damit (Entscheidung 0075).
-- Editor und MCP-Server kennen Trainingsansichten (Entscheidung 0071, Nachtrag): Das Layout-Formular des Editors hat ein Feld für die Ansicht, `set_layout` nimmt `view`, und `export_project` nimmt `views` für einen einzelnen Export, wie `export --view`.
-- Zwei Badges in den READMEs: die Zahl der Tests und das Testbudget (10 min). `docs/tests.json` hält beides; `scripts/check.sh tests` zählt die `#[test]` im Quelltext und scheitert bei Abweichung (`tests --fix` schreibt neu), und der Linux-Testlauf in der CI scheitert, wenn er das Budget überschreitet (Entscheidung 0074).
+- A forest example, `examples/siebengebirge-views`: one generated forest map printed complete, as contour orienteering (contours only) and as ultimate orienteering (no paths), with a comparison image. The manual shows training views in chapter 6 with it (ADR 0075).
+- The editor and the MCP server know training views (ADR 0071, amendment): the layout form of the editor has a field for the view, `set_layout` takes `view`, and `export_project` takes `views` for a single export, as `export --view` does.
+- Two badges in the READMEs: the number of tests and the test budget (10 min). `docs/tests.json` holds both; `scripts/check.sh tests` counts the `#[test]` in the sources and fails on a difference (`tests --fix` rewrites it), and the Linux test run in CI fails when it exceeds the budget (ADR 0074).
 
-### Geändert
+### Changed
 
-- Die Vorschaubilder der Beispiele und die Abbildungen des Handbuchs sind WebP statt JPEG und PNG, und die READMEs und das Handbuch verweisen darauf (Entscheidung 0076).
+- The preview images of the examples and the figures of the manual are WebP instead of JPEG and PNG, and the READMEs and the manual point to them (ADR 0076).
 
 ## [0.12.1] - 2026-11-20
 
-### Behoben
+### Fixed
 
-- Die Trainingsansichten `no-north-lines` und `brown-only` lassen die Nordlinien jetzt wirklich weg: freemapper-core v0.31.1 kennt die Symbole 601.1 bis 601.4, vorher blieben sie stehen (der Fehler steckte im Core ab v0.30.0). freemapper-core wechselt dafür von v0.30.1 auf v0.31.1.
+- The training views `no-north-lines` and `brown-only` now really leave the north lines out: freemapper-core v0.31.1 knows the symbols 601.1 to 601.4, which stayed on the map before (the bug sat in the core from v0.30.0). freemapper-core moves from v0.30.1 to v0.31.1 for it.
 
-### Geändert
+### Changed
 
-- Die Version 0.12.0 ist getaggt, aber nie veröffentlicht worden, weil der Fehler mit den Nordlinien (siehe oben) beim Release auffiel. Diese Version trägt ihren Inhalt (siehe Eintrag 0.12.0) und die Korrektur.
+- Version 0.12.0 was tagged but never published, because the north-line bug above came to light during the release. This version carries its content (see the 0.12.0 entry) and the fix.
 
-### Hinzugefügt
+### Added
 
-- CI mutiert die Rust-Zeilen, die ein Branch ändert (`cargo-mutants --in-diff`, Job `mutants`), und scheitert, wenn kein Test einen Mutanten fängt; ein Job `hack` prüft den Workspace mit jedem Feature allein; `scripts/check.sh complexity` scheitert oberhalb der kognitiven Komplexität 35 (`clippy.toml`); `scripts/check.sh sbom` vergleicht `docs/sbom.cdx.json`, die CycloneDX-Liste der CLI-Abhängigkeiten, mit einer frischen. `cargo-nextest` wurde gemessen und verworfen: Es ist hier langsamer (Entscheidung 0072).
-- Ein Property-Test mit `proptest` für den `--points`-Parser: geschriebene Punkte lesen sich unverändert zurück, und jeder Text wird gelesen oder abgewiesen (Entscheidung 0072).
+- CI mutates the Rust lines a branch changes (`cargo-mutants --in-diff`, job `mutants`) and fails when a test does not catch a mutant; a job `hack` checks the workspace with each feature alone; `scripts/check.sh complexity` fails above the cognitive complexity of 35 (`clippy.toml`); `scripts/check.sh sbom` compares `docs/sbom.cdx.json`, the CycloneDX list of the CLI's dependencies, with a fresh one. `cargo-nextest` was measured and rejected: it is slower here (ADR 0072).
+- A property test with `proptest` for the `--points` parser: written points read back unchanged, and any text is read or refused (ADR 0072).
 
-### Geändert
+### Changed
 
-- `scripts/check.sh architecture` scheitert, wenn die Bibliothek `freemapper-print` von der CLI oder von einem Crate abhängt, das nur die CLI nutzen darf (Befehlszeile, Server, Netzwerk-Client, Einstellungsordner); ein neues Crate muss einer Schicht zugeordnet werden (Entscheidung 0073).
-- Das Mutations-Gate wertet einen Mutanten, der in die Zeitgrenze läuft (Exit-Code 3, etwa eine Endlosschleife), als gefangen, wie in den anderen drei Repositories; übrig gebliebene Mutanten und eine gescheiterte Basislinie lassen es weiter scheitern (Nachtrag zu Entscheidung 0072).
+- `scripts/check.sh architecture` fails when the library `freemapper-print` depends on the CLI or on a crate only the CLI may use (command line, servers, network client, settings folders); a new crate has to be placed in a layer (ADR 0073).
+- The mutation gate counts a mutant that runs into the timeout (exit code 3, for example an endless loop) as caught, as in the other three repositories; surviving mutants and a failed baseline still fail it (amendment to ADR 0072).
 
 ## [0.12.0] - 2026-11-20
 
-### Hinzugefügt
+### Added
 
-- Die READMEs tragen Badges für Zeilenabdeckung, MSRV, ADRs, Zahl der Prüfungen und Lizenz. `scripts/badges.sh` schreibt sie aus den Daten im Repository, und die Prüfung scheitert, wenn sie veralten (Nachtrag zu Entscheidung 0070).
-- Trainingsansichten (Entscheidung 0071): `render --view` und `export --view` (mehrfach) lassen vor dem Zeichnen eine Klasse von Symbolen weg: `no-paths`, `brown-only`, `no-north-lines` oder eine Liste `no:<Code>,…` und `only:<Code>,…`. Informationsblock, Namensnennung, Kursüberdruck und Abdeckungen bleiben. `export` schreibt die PDFs nach `out/<Ansicht>`, wenn Sie kein `--out-dir` angeben. Ein Layout kann die Ansicht dauerhaft als `view = [...]` in der Projektdatei tragen; eine Ansicht ohne Nordlinien hält auch die erzeugten zurück.
-- CI prüft das eigene Haus: `scripts/check.sh` bündelt die Gates für die Lizenzzeile, die Rechtschreibung der englischen Doku, interne Links, Geheimnisse in der Historie, ungenutzte Abhängigkeiten, Action-Pins, den ADR-Index, das Changelog-Paar, rustdoc ohne Warnungen, die Zeilenabdeckung und die MSRV (Entscheidung 0070). `lefthook.yml` ruft die schnellen Gates vor dem Commit und `secrets` vor dem Push.
-- Jede Rust-Datei trägt die Zeile `// SPDX-License-Identifier: AGPL-3.0-or-later`.
-- Die READMEs, das Handbuch und AGENTS.md verlinken die Website der Suite, https://freemapper.de. Ein Release stößt über einen neuen Job in `release.yml` den Bau der Website an (Entscheidung 0069); ohne das Secret `SITE_DISPATCH_TOKEN` tut der Job nichts.
-- `deny.toml` und ein CI-Job, der `cargo deny check` über die Abhängigkeiten laufen lässt: Lizenzen, bekannte Schwachstellen, Quellen (Entscheidung 0068). Zwei Warnungen zum HTTP- und OAuth-Client von rmcp, den print nicht baut, sind mit ihrer Begründung in der Datei ausgenommen.
+- The READMEs carry badges for line coverage, MSRV, ADRs, the number of checks and the licence. `scripts/badges.sh` writes them from the data in the repository, and the check fails when they are out of date (amendment to ADR 0070).
+- Training views (ADR 0071): `render --view` and `export --view` (repeatable) leave a class of symbols out of the map before it is drawn: `no-paths`, `brown-only`, `no-north-lines`, or a list `no:<code>,…` and `only:<code>,…`. The information block, the credit lines, the course overprint and the masks stay. `export` writes the PDFs to `out/<view>` unless you give `--out-dir`. A layout can carry the view for good as `view = [...]` in the project file; a view without north lines also stops the generated ones.
+- CI checks the repository's own housekeeping: `scripts/check.sh` bundles the gates for the licence line, the spelling of the English documents, internal links, secrets in the history, declared but unused dependencies, action pins, the ADR index, the changelog pair, rustdoc without warnings, line coverage and the MSRV (ADR 0070). `lefthook.yml` runs the fast gates before a commit and `secrets` before a push.
+- Every Rust file carries the line `// SPDX-License-Identifier: AGPL-3.0-or-later`.
+- The READMEs, the manual and AGENTS.md link to the suite website, https://freemapper.de. A release starts the website build through a new job in `release.yml` (ADR 0069); without the secret `SITE_DISPATCH_TOKEN` the job does nothing.
+- `deny.toml` and a CI job that runs `cargo deny check` on the dependencies: licences, known vulnerabilities, sources (ADR 0068). Two advisories about the HTTP and OAuth client of rmcp, which print does not build, are ignored with their reasons in the file.
 
-### Geändert
+### Changed
 
-- freemapper-core wechselt auf v0.30.1 (Trainingsansichten, hier Entscheidung 0071). Die Ausgabe von print bleibt gleich.
-- Der Coverage-Job nennt den Messwert in jeder Ausgabe und erkennt auch eine `docs/coverage.json`, die noch nicht versioniert ist; vorher blieb beides unsichtbar.
-- `deny.toml` nimmt `RUSTSEC-2026-0543` aus: `chrono` ist nicht mehr gepflegt, kommt aber über rmcp und schemars und ist ohne die beiden nicht zu ersetzen; die Meldung nennt fehlende Pflege, keine Schwachstelle (Nachtrag zu Entscheidung 0068).
-- freemapper-core auf v0.29.1 angehoben: Sein Manifest setzt `default-features = false` jetzt am Workspace-Eintrag, damit liest es wieder Cargo vor 1.99. Die MSRV bleibt deshalb 1.88 und wird ab jetzt mit 1.88.0 geprüft (Entscheidung 0070, Nachtrag).
-- Die ungenutzten Abhängigkeiten `pdf-writer`, `quick-xml` und `subsetter` entfallen. `schemars` bleibt mit einer Ausnahme für `cargo-machete`, weil das `JsonSchema`-Derive Pfade in die Crate schreibt.
-- Die Zeilenabdeckung wird gemessen: 96,6 %. `docs/coverage.json` hält den letzten Messwert, die Schwelle steht bei 95,0 %; ein Lauf darunter scheitert.
-- freemapper-core wechselt von v0.28.0 auf v0.29.0: Der Core liest Schriften mit skrifa statt mit dem nicht mehr gepflegten ttf-parser (dort Entscheidung 0037). Die Ausgabe von print bleibt gleich. `deny.toml` verliert die Ausnahme für RUSTSEC-2026-0192.
-- Die ungenutzte direkte Abhängigkeit von `ttf-parser` entfällt.
+- freemapper-core goes to v0.30.1 (training views, ADR 0071 here). Print output stays the same.
+- The coverage job reports the measurement on every run and catches a `docs/coverage.json` that is not committed yet; both were invisible before.
+- `deny.toml` ignores `RUSTSEC-2026-0543`: `chrono` is unmaintained but reaches print through rmcp and schemars, and neither can drop it; the advisory names missing maintenance, not a vulnerability (amendment to ADR 0068).
+- freemapper-core moves to v0.29.1: its manifest sets `default-features = false` on the workspace entry now, so cargo before 1.99 reads it again. The MSRV therefore stays 1.88 and is checked with 1.88.0 from now on (ADR 0070, amendment).
+- The unused dependencies `pdf-writer`, `quick-xml` and `subsetter` are gone. `schemars` stays with a `cargo-machete` exception, because the `JsonSchema` derive expands to paths in it.
+- Line coverage is measured: 96.6 %. `docs/coverage.json` holds the last measurement, the floor sits at 95.0 %, and a run below it fails.
+- freemapper-core goes from v0.28.0 to v0.29.0: the core reads fonts with skrifa instead of the unmaintained ttf-parser (ADR 0037 there). Print output stays the same. `deny.toml` loses its ignore for RUSTSEC-2026-0192.
+- The unused direct dependency on `ttf-parser` is removed.
 
 ## [0.11.0] - 2026-11-15
 
-### Hinzugefügt
+### Added
 
-- `init --courses` übernimmt das Datum und den Ausrichter aus einer IOF-XML-Bahndatei (`Event/StartTime/Date`, `Event/Organiser/Name`, wie freemapper-courseplan 0.17.0 sie schreibt) nach `[event]`. `{date}` und `{organiser}` brauchen so keine zweite Eingabe (Entscheidung 0066). Ein Datum, das kein reines `JJJJ-MM-TT` ist, bleibt weg.
+- `init --courses` takes the event date and the organiser from an IOF XML course file (`Event/StartTime/Date`, `Event/Organiser/Name`, as freemapper-courseplan 0.17.0 writes them) into `[event]`, so `{date}` and `{organiser}` need no second entry (ADR 0066). A date that is not a plain `YYYY-MM-DD` is left out.
 
-### Geändert
+### Changed
 
-- Lizenz: AGPL-3.0-or-later statt GPL-3.0-or-later (ADR 0067), wie freemapper, freemapper-core und das andere Programm. Wer eine geänderte Version als Netzwerkdienst betreibt, muss ihren Quelltext anbieten. Bisherige Veröffentlichungen bleiben GPL-3.0-or-later.
-- freemapper-core wechselt von v0.25.0 auf v0.28.0 (dort Entscheidung 0034 für das Datum der Bahndatei; die Lizenz ist AGPL-3.0-or-later, dort Entscheidung 0035). Die Ausgabe von print bleibt gleich.
+- Licence: AGPL-3.0-or-later instead of GPL-3.0-or-later (ADR 0067), like freemapper, freemapper-core and the other app. Whoever runs a modified version as a network service must offer its source. Releases up to now stay GPL-3.0-or-later.
+- freemapper-core goes from v0.25.0 to v0.28.0 (ADR 0034 there for the course date, and its licence is AGPL-3.0-or-later, ADR 0035 there). Print output stays the same.
 
 ## [0.10.0] - 2026-11-13
 
-### Geändert
+### Changed
 
-- `init` übernimmt die Äquidistanz aus der `freemapper.toml` neben der Karte, wenn sie dort steht (`[contours] interval_m`; freemapper schreibt sie, wenn die Äquidistanz von der Standardäquidistanz der Kartenart abweicht; Kernvertrag v0.25.0, Entscheidung 0065). Ohne sie bleibt der Vorschlag für die Kartenart. Der Kommentar in der Projektdatei und der Hinweis nach `init` sagen, woher der Wert kommt.
-- Der Kern-Pin steigt auf freemapper-core v0.25.0.
+- `init` takes the contour interval from the `freemapper.toml` next to the map when it names one (`[contours] interval_m`, which freemapper writes when the interval differs from the standard of the map kind; core contract v0.25.0, decision 0065). Without it, the proposal for the kind stays. The comment in the project file and the hint after `init` say where the value comes from.
+- The core pin moves to freemapper-core v0.25.0.
 
 ## [0.9.0] - 2026-11-13
 
-### Geändert
+### Added
 
-- Der Kern-Pin steht auf freemapper-core v0.24.0. Ein PDF lässt weg, was der Kartenausschnitt nicht zeigen kann (Kern-Entscheidung 0031), und das PDF eines beschnittenen Blatts wird dadurch kleiner: um 15 bis 42 Prozent bei den Beispielen auf Gleisdreieck, deren Karte viel größer ist als der Ausschnitt, und um höchstens 1 Prozent, wo die Karte fast hineinpasst. Die Ausgabe bleibt bei 150 dpi Pixel für Pixel gleich, nur die Bytes ändern sich. Seit v0.24.0 schreibt ein PDF seine Pfade außerdem kompakt: Koordinaten auf 3 Nachkommastellen gerundet, kleine Formen relativ zu ihrem ersten Punkt (Kern-Entscheidung 0032; die Anpassung an Béziers wurde gemessen und verworfen, sie sparte nur 8 Prozent mehr bei fünffacher Pixelabweichung). Die Beispielblätter werden dadurch um etwa 80 Prozent kleiner, von 25,8 auf 5,4 MB. Die Referenz-PDFs der Tests und die Beispiel-PDFs wurden neu geschrieben, erstere weil die Tests sie Byte für Byte vergleichen.
-- Die Beispielprojekte in `examples/` sind neu, sieben auf den Karten „Gleisdreieck“ und „Rummelsburger Bucht“ von Remo Madella (MOO Challenge Berlin 2025): Maßstäbe, Layouts, Wettkampfbahnen (auch als IOF-XML), ein Vereinstraining mit zwei Bahnen, Fenster- und Korridor-OL und eine aufgezeichnete MCP-Sitzung. Jedes bringt seine eigene Kopie der Karte, die Bahnen aus freemapper-courseplan 0.14.1, die PDFs und ein Vorschaubild mit. Die früheren Beispiele auf Lübecker und Berliner Karten sind jetzt Testdaten in `tests/fixtures/examples/`. Das Handbuch verweist auf die neuen Beispiele und gibt ihre Ausgaben wieder (Entscheidung 0064).
-- Die Fenster von `masks window` überlappen nicht mehr (Entscheidung 0063). Zwischen zwei Fenstern bleiben mindestens 3 mm auf dem Papier frei, einstellbar mit `--gap` (MCP: `gap`, im Editor ein eigenes Feld). Liegen zwei Posten dafür zu nah, werden beide Fenster im Verhältnis ihres Radius kleiner, und der Befehl nennt sie. Kleiner als 5 mm wird kein Fenster; bräuchte der Abstand das, schreibt der Befehl nichts und sagt, was man weglassen kann. Abdeckungen, die von Hand in der Projektdatei stehen, bleiben, wie sie sind.
-- Ein Release braucht eine Freigabe statt zwei (Entscheidung 0061): Nur der Job, der signiert, nutzt die Umgebung `release`. Jedes Release wird mit Updater gebaut und signiert; ohne das Signier-Secret scheitert es, bevor etwas veröffentlicht wird.
+- The manual now has figures, at the same places in both languages: sheets with title block, logo and passe-partout, a course sheet with its description box, masks for window and corridor orienteering, and the editor in the browser. They are made from the maps of Remo Madella (MOO Challenge Berlin 2025), who confirmed that they may serve as example maps in the public project. The courses on the course sheets come from freemapper-courseplan 0.14.1, and the window figure shows the default windows with their gap. Source and method are in `docs/manual/img/README.md` (decision 0062).
+- The README in both languages shows these figures as its examples, each picture linked to its manual chapter, and a sheet at the top that links to the examples. The "Status" section starts with the current version and its date, and the section on the suite names the pinned freemapper-core version.
+- A test (`tests/examples.rs`) loads every example project and checks that its map, course file and logos exist and that each `ATTRIBUTION.txt` names the map author.
 
-### Hinzugefügt
+### Changed
 
-- Das Handbuch zeigt jetzt Abbildungen, in beiden Sprachen an denselben Stellen: Blätter mit Titelblock, Logo und Passepartout, ein Bahnblatt mit Beschreibungskasten, Abdeckungen für Fenster- und Korridor-OL und der Editor im Browser. Sie entstanden aus den Karten von Remo Madella (MOO Challenge Berlin 2025), der bestätigt hat, dass sie als Beispielkarten im öffentlichen Projekt dienen dürfen. Die Bahnen auf den Bahnblättern stammen aus freemapper-courseplan 0.14.1, und die Fenster-Abbildung zeigt die Voreinstellung mit ihrem Abstand. Herkunft und Entstehung stehen in `docs/manual/img/README.md` (Entscheidung 0062).
-- Die README zeigt in beiden Sprachen diese Abbildungen als Beispiele, jedes Bild mit dem Kapitel des Handbuchs verlinkt, und oben ein Blatt, das auf die Beispiele verweist. Der Abschnitt „Status“ beginnt mit der aktuellen Version und ihrem Datum, und der Abschnitt zur Suite nennt die festgelegte Version von freemapper-core.
-- Ein Test (`tests/examples.rs`) lädt jedes Beispielprojekt und prüft, dass Karte, Bahndatei und Logos da sind und dass jede `ATTRIBUTION.txt` den Kartenautor nennt.
+- The core pin moves to freemapper-core v0.24.0. A PDF leaves out what the map frame cannot show (core decision 0031), so the PDF of a cropped sheet is smaller: 15 to 42 percent on the Gleisdreieck examples, whose map is much larger than the frame, and by 1 percent or less where the map nearly fits. The output stays pixel for pixel the same at 150 dpi, only the bytes differ. Since v0.24.0 a PDF also writes its paths compactly: coordinates rounded to 3 decimals, small shapes relative to their first point (core decision 0032; Bézier fitting was measured and dropped, it saved 8 percent more at five times the pixel differences). The example sheets shrink by about 80 percent, from 25.8 to 5.4 MB, and the tests' reference PDFs and the example PDFs were written again, the former because the tests compare them byte for byte.
+- The example projects in `examples/` are new, seven of them on the maps "Gleisdreieck" and "Rummelsburger Bucht" by Remo Madella (MOO Challenge Berlin 2025): scales, layouts, competition courses (also as IOF XML), a club training with two courses, window and corridor orienteering, and a recorded MCP session. Each has its own copy of the map, the courses from freemapper-courseplan 0.14.1, the PDFs and a preview. The earlier examples on Lübeck and Berlin maps are test fixtures now, in `tests/fixtures/examples/`. The manual links to the new examples and quotes their output (decision 0064).
+- Windows from `masks window` no longer overlap (decision 0063). At least 3 mm on paper stay free between two windows, set with `--gap` (MCP: `gap`, a field of its own in the editor). Where two controls are too close for that, both windows shrink in proportion to their radius, and the command names them. No window gets smaller than 5 mm; if the gap would need that, the command writes nothing and says what to leave out. Masks written by hand in the project file stay as they are.
+- A release needs one approval instead of two (decision 0061): only the job that signs uses the `release` environment. Every release is built with the updater and signed; without the signing secret it fails before anything is published.
 
 ## [0.8.0] - 2026-11-12
 
-### Hinzugefügt
+### Added
 
-- `freemapper-print update` installiert das neueste Release nach Rückfrage über das laufende Programm (Entscheidung 0060). Es prüft vorher die minisign-Signatur des Aktualisierungsmanifests und die SHA-256-Summe des Programms und installiert nichts, was sich nicht bestätigt. Schalter: `--check` (Exit-Code 10, wenn es eine neuere Version gibt), `--yes`, `--version <X.Y.Z>`, `--rollback` und `--mode notify|install|off`. Die ersetzte Version bleibt neben dem Programm als `freemapper-print.previous`.
-- Eine tägliche Prüfung, höchstens einmal in 24 Stunden und mit einer Grenze von 3 Sekunden, läuft nach `init`, `check`, `export` und `render` sowie beim Start von `mcp` und `edit`. Im Modus `notify` (Standard) gibt sie eine Zeile auf der Standardfehlerausgabe aus, wenn es eine neuere Version gibt. Im Modus `install` installiert sie die Version nach einem Befehl, der mit Exit-Code 0 endete, nie in `mcp` oder `edit`. `update --mode off` oder `FREEMAPPER_PRINT_UPDATE=off` stoppt die Prüfung.
-- Die Prüfung fragt bei den GitHub-Releases nur das Aktualisierungsmanifest und dessen Signatur ab, mit einem User-Agent, der Programm, Version und Repository nennt, und sendet keine Daten über die Person oder das Projekt. Die Einstellung steht in `settings.toml` im Konfigurationsordner, die Aufzeichnung der letzten Prüfung in `update-check.json` im Zwischenspeicher; `FREEMAPPER_PRINT_CONFIG_DIR` und `FREEMAPPER_PRINT_CACHE_DIR` nennen andere Ordner.
-- Der MCP-Server hat zwei Werkzeuge mehr, `check_update` und `install_update` (das installiert nur mit `confirm: true`), und hängt an sein erstes Ergebnis einen Hinweis, wenn es eine neuere Version gibt. Ein aus dem Quellcode gebautes Programm oder eines aus einem Release ohne Signierschlüssel sagt das und nennt die Release-Seite.
+- `freemapper-print update` installs the newest release over the running program after asking (decision 0060). It checks the minisign signature of the release manifest and the SHA-256 of the program first and installs nothing that does not verify. Switches: `--check` (exit code 10 when a newer version exists), `--yes`, `--version <X.Y.Z>`, `--rollback` and `--mode notify|install|off`. The replaced version stays next to the program as `freemapper-print.previous`.
+- A daily check, at most once in 24 hours and with a limit of 3 seconds, runs after `init`, `check`, `export` and `render` and at the start of `mcp` and `edit`. In mode `notify` (the default) it prints one line on stderr when a newer version exists. In mode `install` it installs the version after a command that ended with exit code 0, never in `mcp` or `edit`. `update --mode off` or `FREEMAPPER_PRINT_UPDATE=off` stops the check.
+- The check requests only the update manifest and its signature from the GitHub releases, with a User-Agent that names the program, its version and the repository, and sends no data about the person or the project. The setting lives in `settings.toml` in the configuration folder and the record of the last check in `update-check.json` in the cache folder; `FREEMAPPER_PRINT_CONFIG_DIR` and `FREEMAPPER_PRINT_CACHE_DIR` name other folders.
+- The MCP server has two more tools, `check_update` and `install_update` (the latter installs only with `confirm: true`), and puts a note on its first result when a newer version exists. A program built from source, or by a release built without the signing key, says so and names the releases page.
 
-### Geändert
+### Changed
 
-- Der MCP-Server hat dreizehn statt elf Werkzeuge. Der Release-Workflow signiert ein Aktualisierungsmanifest mit dem Schlüssel, den auch freemapper nutzt, und veröffentlicht die Programme als einzelne gzip-Dateien neben den Archiven; fehlt das Signiergeheimnis, entsteht ein Release wie bisher, und seine Programme sagen, dass sie sich nicht selbst aktualisieren können.
+- The MCP server has thirteen tools instead of eleven. The release workflow signs an update manifest with the key freemapper uses, and publishes the programs as single gzip files next to the archives; without the signing secret a release is built as before and its programs say they cannot update themselves.
 
-### Behoben
+### Fixed
 
-- Der Editor kürzt einen Logo-Pfad auf den Dateinamen, egal auf welchem System die Projektdatei entstand (`/home/…` auch unter Windows, `C:\…` auch sonst), damit die Seite keine Ordner eines fremden Systems zeigt.
+- The editor shortens a logo path to its file name whichever system wrote it (`/home/…` on Windows as well as `C:\…`), so the page never shows the folders of another system.
 
 ## [0.7.0] - 2026-11-12
 
-### Hinzugefügt
+### Added
 
-- `freemapper-print edit`: der Editor im Browser (Entscheidung 0059). Er zeigt das Blatt genau so gezeichnet wie im PDF, lässt Elemente mit der Maus oder den Pfeiltasten verschieben, Postennummern ziehen oder in einem Formular setzen, ändert Layouts und Elemente in Formularen und legt Fenster- und Korridormasken an, auch mit getippter Strecke ohne Maus. Der Editor prüft alle Blätter und schreibt die PDFs in einen Ordner, dessen Pfad Sie eintippen; „Anhalten“ beendet den Export nach dem Blatt, das gerade entsteht.
-- Jede Änderung steht sofort in der Projektdatei, es gibt keinen Speichern-Knopf. Rückgängig und Wiederholen (Strg+Z) stellen die ganze Datei wieder her. Ändert ein anderes Programm die Datei, zeigt die Seite einen Balken mit „Neu laden“, und Rückgängig schreibt nie über die fremde Änderung.
-- Der Editor hört nur auf 127.0.0.1, die Adresse trägt ein zufälliges Kennzeichen. Die Seite spricht Deutsch oder Englisch (`--lang`, `FREEMAPPER_LANG`, sonst der Browser). Das Handbuch hat dafür das neue Kapitel 12.
+- `freemapper-print edit`: the browser editor (decision 0059). It shows the sheet drawn exactly as in the PDF, lets you move elements with the mouse or the arrow keys and drag control numbers or place them in a form, changes layouts and elements in forms and adds window and corridor masks, also with a typed route and no mouse. The editor checks all sheets and writes the PDFs into a folder whose path you type; Stop ends the export after the sheet in hand.
+- Every change is written to the project file at once, so there is no Save button. Undo and redo (Ctrl+Z) restore the whole file. If another program changes the file, the page shows a bar with Reload, and undo never writes over the outside change.
+- The editor listens on 127.0.0.1 only, and its address carries a random token. The page speaks German or English (`--lang`, `FREEMAPPER_LANG`, else the browser). The manual has a new chapter 12 for it.
 
-### Geändert
+### Changed
 
-- Der Kern-Pin steht auf freemapper-core v0.21.1 (`freemapper-web` und die gemeinsamen Seitenbausteine der Suite).
+- The core pin moves to freemapper-core v0.21.1 (`freemapper-web` and the suite's shared page assets).
 
 ## [0.6.2] - 2026-11-11
 
-### Hinzugefügt
+### Added
 
-- Ein Layout kann `page_mm = [Breite, Höhe]` (Hochformat, 10 bis 5080 mm je Seite) statt `paper` setzen, für eine Karte, die im Kartenmaßstab größer als A3 ist (Entscheidung 0058). `set_layout` nimmt `page_mm` ebenfalls; `null` geht zurück zum Papier. Eine Seite über A3 bekommt den Hinweis, dass ein Bürodrucker sie nicht annimmt. Der Befehl `render` bleibt bei A4 und A3.
+- A layout can set `page_mm = [width, height]` (portrait, 10 to 5080 mm a side) instead of `paper`, for a map larger than A3 at map scale (decision 0058). `set_layout` takes `page_mm` too; `null` goes back to the paper. A page larger than A3 gets the note that an office printer will not take it. The command line `render` stays on A4 and A3.
 
-### Geändert
+### Changed
 
-- Der Core-Pin steigt auf freemapper-core v0.20.0 (freie Seitengröße und Quellposition jedes Objekts im Seitenbauer). print nutzt die freie Seitengröße (siehe Hinzugefügt); die Quellpositionen noch nicht.
-- Die Kartenart und der Leser von `freemapper.toml` kommen aus freemapper-contract (freemapper-core v0.19.0, Entscheidung 0057), ein Typ für die ganze Suite. Das Verhalten bleibt gleich.
-- `AGENTS.md` stellt die Kommandozeile an die erste und MCP an die zweite Stelle: Ein Agent, der Befehle ausführen kann, erledigt die Arbeit mit wenigen blockierenden Aufrufen statt mit einer Runde je Werkzeugaufruf. MCP bleibt der Weg für Assistenten ohne Shell. Der Abschnitt zur Kommandozeile nennt, was nur MCP bietet (`project_info`, `list_courses`, `set_layout`, `set_element`, `assign_mask`), und wie man es stattdessen in der Projektdatei erledigt.
+- Core pin moves to freemapper-core v0.20.0 (free page size and the source position of each object in the page builder). Print uses the free page size (see Added); the source positions it does not use yet.
+- The map kind and the reader of `freemapper.toml` come from freemapper-contract (freemapper-core v0.19.0, decision 0057), one type for the suite. Behaviour is unchanged.
+- `AGENTS.md` puts the command line first and MCP second: an agent that can run commands does the job with a few blocking calls instead of one turn per tool call. MCP stays the way for assistants without a shell. The command-line section names what only MCP offers (`project_info`, `list_courses`, `set_layout`, `set_element`, `assign_mask`) and how to do it in the project file instead.
 
 ## [0.6.1] - 2026-11-11
 
-### Geändert
+### Changed
 
-- Die Druckregeln (das Profil `iof-print`, die Kartenarten, die Symbolgrößentabelle je Druckmaßstab, die Kurssymbolgrößen) kommen jetzt aus freemapper-core v0.16.0 (Entscheidung 0056). So nutzt freemapper-courseplan dieselben Werte wie das Blatt. Die Ausgabe bleibt unverändert.
-- Die Kursüberdruckung (Start, Posten, Ziel, Strecken, Sonderobjekte, Postennummern) kommt jetzt aus freemapper-core v0.15.0 (Entscheidung 0055). So zeichnet der Browser-Editor von freemapper-courseplan dieselben Symbole wie das Blatt. Die Ausgabe bleibt unverändert.
+- The print rules (the profile `iof-print`, the map kinds, the symbol size table by print scale, the course symbol sizes) come from freemapper-core v0.16.0 now (decision 0056), so freemapper-courseplan uses the same values as the sheet. Output is unchanged.
+- The course overprint (start, controls, finish, legs, special objects, control numbers) comes from freemapper-core v0.15.0 now (decision 0055), so the browser editor of freemapper-courseplan draws the same symbols as the sheet. Output is unchanged.
 
-### Hinzugefügt
+### Added
 
-- `AGENTS.md` erklärt einem KI-Agenten, wie er freemapper-print aus den Release-Archiven installiert und über MCP oder die Kommandozeile bedient, mit den echten Meldungstexten für die häufigen Fehler. Die Datei ist englisch und liegt in jedem Release-Archiv neben den READMEs. Handbuch (Kapitel 3) und README erklären, wie ein Agent das Programm damit einrichtet.
+- `AGENTS.md` tells an AI agent how to install freemapper-print from the release archives and how to use it through MCP or the command line, with the real message texts for the common failures. It is written in English and ships in every release archive next to the READMEs. The manual (chapter 3) and the README say how to have an agent set the program up from it.
 
-### Behoben
+### Fixed
 
-- Eine manipulierte Karte kann die Arbeit eines Seitenaufbaus nicht mehr über Bézier-Kurven vervielfachen: Der Renderer glättet höchstens eine Million Punkte je Pfad (freemapper-core v0.14.1). Normale Karten bleiben unverändert.
+- A crafted map can no longer multiply the work of a page build through Bézier curves: the renderer flattens at most one million points per path (freemapper-core v0.14.1). Ordinary maps are unchanged.
 
 ## [0.6.0] - 2026-11-11
 
-### Hinzugefügt
+### Added
 
-- `freemapper-print mcp` startet einen MCP-Server auf Standardein- und -ausgabe, über den ein KI-Agent wie Claude Code mit dem Programm arbeitet (ADR 0004, ADR 0054). Er hat elf Werkzeuge: `project_info`, `check_project` und `list_courses` lesen ein Projekt; `init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `set_element` und `assign_mask` schreiben in die Projektdatei und lassen ihre Kommentare bis auf wenige Fälle stehen, die das Handbuch nennt; `export_project` schreibt die PDFs. Pfade müssen absolut sein. Ein Fehler kommt mit der Meldung zurück, die auch die Kommandozeile ausgibt, und die Projektdatei bleibt dann, wie sie war. Scheitert ein Export an einem Blatt, nennt die Meldung die PDFs, die er davor geschrieben hat. Eine Eingabe, die ein Werkzeug nicht kennt, ist ein Fehler, der sie nennt. Schreibende Aufrufe laufen nacheinander, auch wenn der Agent mehrere zugleich schickt. Die Ergebnisse sind JSON. Eine Liste von Dateien, Blättern, Bahnen, Abdeckungen oder Zuordnungen hat höchstens 200 Einträge, dazu kommen höchstens 200 Hinweise; der Rest wird gezählt. Wo eine Meldung der Kommandozeile eine Option nennt, nennt der Server das Werkzeug und seine Eingabe. Kapitel 3 des Handbuchs beschreibt die Einrichtung mit einer `.mcp.json` und jedes Werkzeug.
-- `set_layout`, `set_element` und `assign_mask` ändern Layouts, Blattelemente und Zuordnungen in der Projektdatei, ohne dass man sie von Hand bearbeitet. Sie ändern nur die Zeilen, die sich ändern müssen, und prüfen die geänderte Datei, bevor sie sie schreiben.
-- Bricht der Agent `export_project` ab oder schließt er die Verbindung, endet der Export nach dem Blatt, an dem er gerade zeichnet. Die PDFs davor bleiben ganz, eine halbe Datei bleibt nicht zurück.
-- Beispiel [`rummelsburg-mcp-session`](examples/rummelsburg-mcp-session/README.md): eine aufgezeichnete Sitzung, in der ein Agent aus dem Viktoriapark-Training einen Fenster-OL macht, ihn prüft und das PDF schreibt.
+- `freemapper-print mcp` starts an MCP server on standard input and output, through which an AI agent such as Claude Code works with the program (ADR 0004, ADR 0054). It has eleven tools: `project_info`, `check_project` and `list_courses` read a project; `init_project`, `masks_window`, `masks_corridor`, `numbers_accept`, `set_layout`, `set_element` and `assign_mask` write into the project file and keep its comments, apart from a few cases the manual lists; `export_project` writes the PDFs. Paths must be absolute. An error comes back with the message the command line prints, and the project file stays as it was. When an export fails at one sheet, the message names the PDFs it wrote before. An input a tool does not know is an error that names it. Calls that write run one after the other, also when the agent sends several at once. The results are JSON. A list of files, sheets, courses, mask variants or assignments has at most 200 entries, plus at most 200 notes; the rest is counted. Where a command-line message names an option, the server names the tool and its input. Chapter 3 of the manual describes the setup with a `.mcp.json` and every tool.
+- `set_layout`, `set_element` and `assign_mask` change layouts, sheet elements and assignments in the project file without editing it by hand. They change only the lines that must change and check the changed file before they write it.
+- When the agent cancels `export_project` or closes the connection, the export stops after the sheet it is drawing. The PDFs before it stay whole, and no partial file is left.
+- Example [`rummelsburg-mcp-session`](examples/rummelsburg-mcp-session/README.md): a recorded session in which an agent turns the Viktoriapark training into window orienteering, checks it and writes the PDF.
 
-### Behoben
+### Fixed
 
-- Nennt die `freemapper.toml` eine Kartenart, die das Programm nicht kennt (etwa aus einem neueren freemapper), gilt die Datei nicht mehr als kaputt (ADR 0052). Die Kartenart kommt dann aus der Kartendatei oder aus `--kind`, und `init` übernimmt weiterhin den Titel aus der Datei. Bisher ging der Titel verloren, und es erschien der Hinweis für eine kaputte Datei.
+- If `freemapper.toml` names a map kind the program does not know (from a newer freemapper, say), the file no longer counts as broken (ADR 0052). The map kind then comes from the map file or from `--kind`, and `init` still takes the title from the file. Before, the title was lost and the note for a broken file appeared.
 
-### Geändert
+### Changed
 
-- Die Arbeit der Befehle steckt jetzt in einem Modul `ops`, getrennt von der Ausgabe im Terminal, damit Kommandozeile und MCP-Server dieselben Schritte nutzen. Die Ausgabe der Kommandozeile ist Byte für Byte gleich geblieben, geprüft mit 136 Aufrufen in beiden Sprachen. Die Exportschleifen der Bibliothek können über einen Rückruf zwischen zwei Blättern anhalten (`export::Proceed`); bestehende Aufrufer ändern sich nicht.
-- Die gemeinsamen Bausteine kommen aus freemapper-core v0.14.0 (Kandidaten ohne Rundungsrauschen, `MapGrid`, Vertrag der Suite). Die Ausgabe bleibt unverändert.
-- Der Seitenaufbau (Karte, Druckmaßstab und Papier ergeben die fertige Seite) kommt aus freemapper-core (ADR 0053). Die Maßstabsregeln bleiben hier; der Aufbau bekommt Symbol- und Geometriefaktor vorgegeben. Die Beispiel-PDFs sind Byte für Byte gleich geblieben.
-- Der Renderer (Seitenmodell, Symbolzeichnung, PDF-Schreiber, Schrift Arimo) kommt als `freemapper-render` aus freemapper-core (ADR 0051). Die Beispiel-PDFs sind Byte für Byte gleich geblieben.
-- Tests: Jeder Testlauf liest jetzt vier Karten von freemapper (Schulhof 1:1000, Sprint 1:4000, eine Karte von freemapper 0.9.0 und eine mit unbekannter Kartenart) und vergleicht Kartenart, Titel, Randobjekte, Grundfläche und Ausdehnung mit den Erwartungswerten aus `freemapper-contract` (Entscheidung 0050). Ändert freemapper ein Tag oder einen Schlüssel der `freemapper.toml`, schlagen diese Tests fehl, bevor ein Blatt falsch gedruckt wird.
+- The work of the commands now sits in a module `ops`, apart from the terminal output, so that the command line and the MCP server share the same steps. The command-line output stays byte-identical, checked with 136 runs in both languages. The library's export loops can stop between two sheets through a callback (`export::Proceed`); existing callers do not change.
+- The shared building blocks come from freemapper-core v0.14.0 (candidates without float noise, `MapGrid`, the suite contract). Output is unchanged.
+- The page builder (map, print scale and paper in, finished page out) comes from freemapper-core (ADR 0053). The scale rules stay here; the builder is given the symbol and geometry factors. The example PDFs stay byte-identical.
+- The renderer (page model, symbol drawing, PDF writer, Arimo font) comes from freemapper-core as `freemapper-render` (ADR 0051). The example PDFs stay byte-identical.
+- Tests: every test run now reads four maps from freemapper (schoolyard 1:1000, sprint 1:4000, a map from freemapper 0.9.0 and one with an unknown map kind) and compares map kind, title, sheet objects, base area and extent with the expected values from `freemapper-contract` (decision 0050). If freemapper changes a tag or a key of `freemapper.toml`, these tests fail before a sheet is printed wrong.
 
 ## [0.5.1] - 2026-11-10
 
-### Behoben
+### Fixed
 
-- Beispiel `berlin-viktoriapark-training`: neue Bahn von 1,8 km mit 11 Posten auf Gebäudeecken, Ecken offener Flächen und Pfaden statt neun Posten an Gebäudeecken.
-- Die Maßstabsleiste aus freemapper v0.9.0 (Tag `freemapper:source=scale-bar`) zählt wie die übrigen Randangaben und wird nicht mehr als Karteninhalt mitgedruckt.
-- `init` nimmt den Titel aus der `freemapper.toml` neben der Karte, bevor es auf den Dateinamen zurückfällt.
+- Example `berlin-viktoriapark-training`: a new course of 1.8 km with 11 controls on building corners, corners of open land and paths instead of nine controls at building corners.
+- The scale bar from freemapper v0.9.0 (tag `freemapper:source=scale-bar`) counts as part of the information block and is no longer printed as map content.
+- `init` takes the title from the `freemapper.toml` next to the map before it falls back to the file name.
 
-### Geändert
+### Changed
 
-- Die Beschreibungssymbole aus Purple Pen kommen aus freemapper-core v0.6.0 (ADR 0049); die Ausgabe bleibt gleich.
-- Die gemeinsamen Bausteine kommen jetzt aus freemapper-core v0.6.0 (Purple-Pen-Schreiber, Objekt-IDs). Die Ausgabe bleibt unverändert.
-- Abdeckflächen aus Purple Pen heißen `whiteout-<n>` mit Purple Pens eigener Nummer statt der Stelle in der Datei, so ändert Löschen oder Umsortieren die Bedeutung anderer nicht. Projektdateien mit `whiteout-1` und so weiter prüfen Sie mit `check` (ADR 0048).
+- The description symbols from Purple Pen come from freemapper-core v0.6.0 (ADR 0049); output is unchanged.
+- The shared crates now come from freemapper-core v0.6.0 (Purple Pen writer, object ids). Output is unchanged.
+- White-out areas from Purple Pen are named `whiteout-<n>` with Purple Pen's own number instead of the place in the file, so deleting or reordering one no longer changes what another means. Check project files that name `whiteout-1` and so on with `check` (ADR 0048).
 
 ## [0.5.0] - 2026-11-10
 
-### Hinzugefügt
+### Added
 
-- Abdeckungen für Fenster- und Korridor-OL in der Projektdatei (ADR 0045). Eine Tabelle `[[masks]]` hat eine ID
-  und Polygone aus einem Umriss und Löchern, den Fenstern. Die Punkte sind Karten-mm mit der y-Achse nach oben,
-  wie OOM sie anzeigt und wie `centre_map_mm` sie nimmt. `mask = "…"` in `[[assignments]]` gibt einer Bahn ihre
-  Abdeckung, mehrere Bahnen dürfen dieselbe nutzen. Beim Laden prüft das Programm jede Abdeckung und nennt einen
-  Fehler mit Datei, Zeile und Feld, etwa ein Loch außerhalb seines Umrisses oder einen Ring, der sich kreuzt.
-- Abdeckungen werden gedruckt. Auf dem Blatt einer Bahn mit Abdeckung fehlt die Karte in der abgedeckten Fläche;
-  außerhalb des Umrisses und in den Fenstern ist sie zu sehen, und überlappende Fenster ergeben ein Fenster.
-  Bahnaufdruck, Beschreibungskasten, Blattelemente und Fußzeile bleiben ganz sichtbar, auch die Strecken zwischen
-  den Fenstern. Ohne eigene Abdeckung gelten die Abdeckflächen (White-out) aus Purple Pen, jede für sich, auch wenn
-  sie sich überlappen. Ein Blatt wendet höchstens 1000 Abdeckungen an; hat eine Bahn mehr, fehlen die übrigen, und
-  `check` warnt. Blätter ohne Abdeckung bleiben Byte für Byte gleich.
-- `masks window` schreibt eine Abdeckung mit runden Fenstern um die Posten einer Bahn (ADR 0047). Der Radius gilt
-  in Millimetern auf dem Papier, Vorgabe 15 mm; `--radius-for` gibt einzelnen Posten einen eigenen, `--controls`
-  wählt Posten nach Code oder Nummer aus, und `--assign` druckt die Bahn damit. Start und Ziel bekommen ebenfalls
-  ein Fenster, außer mit `--no-start` oder `--no-finish`. Die Ausgabe und der Kommentar in der Projektdatei nennen
-  Start und Ziel beim Namen, nicht mit den Codes `STA1` und `FIN1`. Die Abdeckung behält die Fenster in Karten-mm;
-  nach einem neuen Druckmaßstab ruft man den Befehl noch einmal auf.
-- `masks corridor` macht aus einer Linie, die Sie mit `--points` vorgeben, einen Korridor mit der Breite aus
-  `--width` (Vorgabe 10 mm auf dem Papier). Einen automatischen Korridor gibt es nicht. Einen Knick, der für die
-  Breite zu scharf ist, oder eine Linie, die sich kreuzt, lehnt der Befehl ab und nennt die Stelle, bei einer
-  Kreuzung den Punkt, an dem sich die Ränder schneiden.
-- Beide Befehle hängen die Tabelle als Text an die Projektdatei an, mit einem Kommentar, wie sie entstand; alles
-  davor bleibt unverändert. Eine vorhandene Abdeckung ändern sie nie. Schreibt die Datei ihre Zuordnungen als
-  `assignments = [...]`, bricht `--assign` mit Exit-Code 2 ab, und die Datei bleibt, wie sie war.
-- `check` prüft Bahnblätter mit Abdeckung (ADR 0046). Es warnt, wenn ein Posten, der Start oder das Ziel dort
-  liegt, wo die Abdeckung die Karte verbirgt, und zählt je Art, was vom Bahnaufdruck dort liegt: Pflichtstrecken,
-  Querungsstellen, verbotene Strecken, Sperrgebietsgrenzen, Sperr- und Gefahrengebiete, Texte. Gedruckt wird der
-  Aufdruck trotzdem. Es warnt auch, wenn eine Abdeckung den ganzen Kartenausschnitt verbirgt, und sagt zur
-  Information, wenn sie im Ausschnitt nichts verbirgt oder keine Bahn sie nutzt; Abdeckflächen aus Purple Pen, die
-  nichts verbergen, stehen in einer Zeile je Bahn. Es warnt, wenn ein Blattelement oder die Fußzeile einen Teil
-  eines Fensters abdeckt. Nennt die Projektdatei eine Abdeckfläche mit ihrer Nummer (`whiteout-<n>`), sagt `check`,
-  wo diese Fläche liegt, denn die Nummer folgt der Reihenfolge in der Bahndatei und kann nach einer Änderung in
-  Purple Pen eine andere Fläche meinen. Erreicht die Prüfung ihre Grenze, sagt `check`, dass es nur einen Teil
-  geprüft hat.
-- Zwei Beispiele: `luebeck-training-window` (Fenster-OL mit acht Posten) und `luebeck-training-corridor`
-  (Korridor-OL entlang dreier Straßen der Lübecker Altstadt). Das Handbuch hat ein Kapitel 11 über Abdeckungen.
+- Masks for window and corridor orienteering in the project file (ADR 0045). A `[[masks]]` table has an id and
+  polygons made of an outline and holes, the windows. The points are map mm with the y axis up, as OOM shows them
+  and as `centre_map_mm` takes them. `mask = "…"` in `[[assignments]]` gives a course its mask, and several courses
+  may share one. On loading, the program checks every mask and reports an error with file, line and field, such
+  as a hole outside its outline or a ring that crosses itself.
+- Masks print. On the sheet of a course with a mask the map is missing in the masked area; outside the outline and
+  in the windows it shows, and overlapping windows make one window. The course overprint, the description box, the
+  sheet elements and the footer stay visible, the legs between the windows included. Without a mask of its own, a
+  course gets Purple Pen's white-out areas, each on its own, also where they overlap. A sheet applies at most 1000
+  masks; when a course has more, the rest are left out and `check` warns. Sheets without a mask stay the same byte
+  for byte.
+- `masks window` writes a mask with round windows around the controls of a course (ADR 0047). The radius counts
+  in millimetres on paper, 15 mm by default; `--radius-for` gives single controls a radius of their own,
+  `--controls` picks controls by code or number, and `--assign` prints the course with it. The start and the finish
+  get a window too, unless `--no-start` or `--no-finish` leaves it out. The output and the comment in the project
+  file name the start and the finish as such, not by the codes `STA1` and `FIN1`. The mask keeps the windows in map
+  mm; after a change of print scale, run the command again.
+- `masks corridor` turns a line you give with `--points` into a corridor as wide as `--width` (10 mm on paper by
+  default). There is no automatic corridor. The command refuses a bend too sharp for the width, or a line that
+  crosses itself, and names the place; for a crossing, the point where the edges meet.
+- Both commands append the table to the project file as text, with a comment on how it was made; everything
+  before it stays unchanged. They never change a mask that exists. If the file writes its assignments as
+  `assignments = [...]`, `--assign` stops with exit code 2 and leaves the file as it was.
+- `check` looks at course sheets with a mask (ADR 0046). It warns when a control, the start or the finish lies
+  where the mask hides the map, and counts by kind what of the course overprint lies there: marked routes,
+  crossing points, forbidden routes, out-of-bounds boundaries, out-of-bounds and dangerous areas, texts. The
+  overprint prints all the same. It also warns when a mask hides the whole map frame, and says for information
+  when a mask hides nothing in the frame or no course uses it; white-out areas from Purple Pen that hide nothing
+  share one line per course. It warns when a sheet element or the footer covers part of a window. When the project
+  file names a white-out area by its number (`whiteout-<n>`), `check` says where that area lies, because the number
+  follows the order in the course file and can mean another area after a change in Purple Pen. When the check
+  reaches its limit, `check` says that it checked only part of the sheet.
+- Two examples: `luebeck-training-window` (window orienteering with eight controls) and
+  `luebeck-training-corridor` (corridor orienteering along three streets of Lübeck's old town). The manual has a
+  chapter 11 on masks.
 
-### Geändert
+### Changed
 
-- Der Hinweis auf Abdeckflächen in der Bahndatei beginnt jetzt mit „Zur Information:“ und zählt nicht mehr für den
-  Exit-Code von `check`, denn die Abdeckflächen werden gedruckt.
-- Das Programm liest eine Projektdatei von höchstens 16 MB. Eine größere lehnt es ab, bevor es sie liest; eine
-  Datei innerhalb der Grenzen für Abdeckungen braucht höchstens etwa 4 MB.
-- Die letzte Zeile von `check` zählt in der richtigen Zahl: „Mit Hinweisen: 1 von 1 Bahn, 0 von 1 Layoutblatt.“
+- The note on white-out areas in the course file now starts with "Info:" and no longer counts toward the exit
+  code of `check`, because white-outs print.
+- The program reads a project file of at most 16 MB and refuses a larger one before reading it. A file within the
+  limits for masks needs about 4 MB at most.
+- The last line of `check` counts in the right number: "With notes: 1 of 1 course, 0 of 1 layout sheet."
 
 ## [0.4.0] - 2026-11-10
 
-### Geändert
+### Changed
 
-- Programmtexte, Regelprofile und das Schreiben von Dateien kommen jetzt aus freemapper-core
-  (`freemapper-text`, `freemapper-rules`, `freemapper-fs`; ADR 0042). Die gedruckten Blätter und alle Ausgaben
-  bleiben gleich, die Beispiel-PDFs sind Byte für Byte dieselben.
-- Auch Kartenleser, Bahndateien, Einpassung der Bahnen und die Lage der Postennummern kommen jetzt aus
-  freemapper-core (`freemapper-omap`, `freemapper-course`, alle Crates in Version v0.3.0; ADR 0043). Das ist
-  eine interne Änderung. Für Nutzer ändert sich nichts, die Beispiel-PDFs sind Byte für Byte dieselben.
-- Eine Projektdatei, die ein Link (symbolischer Link) ist, ersetzt `numbers accept` beim Schreiben durch eine
-  normale Datei. Bisher schrieb es durch den Link in die Zieldatei. Die Datei, auf die er zeigte, behält ihren
-  Inhalt; die Rechte der Projektdatei bleiben erhalten (ADR 0041).
-- `export` und auch `init` lehnen einen Ordner `out` oder ein `--out-dir` im Projekt ab, der ein Link aus dem
-  Projektordner hinaus ist. Das Programm schreibt nichts dorthin und meldet: „…: Ein Link führt aus dem
-  Projektordner hinaus, deshalb wird dort nichts geschrieben; den Link durch einen echten Ordner ersetzen oder
-  den Zielordner mit --out-dir angeben“. Ein `--out-dir` auf einen Ordner außerhalb des Projekts, auch auf einem
-  anderen Laufwerk, geht weiter.
-- Die Teildatei beim Schreiben eines PDFs heißt jetzt `<Name>.pdf.<Prozess-ID>.<Zähler>.part` statt
-  `<Name>.pdf.part`. Zwei Läufe im selben Ordner teilen sich keine Teildatei mehr. `export` löscht Teildateien im
-  `out`-Ordner des Projekts, die älter als eine Stunde sind.
-- Ein fehlender `--out-dir` wird wie bisher gemeldet (der Ordner muss vorher existieren).
-- Die Karten in den Tests und in allen vier Beispielen stammen jetzt aus freemapper 0.8.0 (Commit `a2b41b4`). Sie
-  liegen auf der Grundfläche der Sprintkarte, und Parks sind gelb. Die PDFs und Vorschaubilder der Beispiele sind
-  neu erzeugt und zeigen beides. freemapper zeichnet Wege aus festem Kies nicht mehr als Wege der Karte, deshalb
-  stehen sechs Posten an neuen Stellen: Posten 36 der Lübecker Bahn A an einer Gebäudeecke (die Bahn ist jetzt
-  2,5 km lang statt 2,6 km) und fünf Posten des Trainings im Viktoriapark an Gebäudeecken und an einer Ecke der
-  offenen Fläche. Die Kandidaten von freemapper, darunter Postenstandorte und unerreichbare Durchgänge, liegen in
-  einer eigenen Vorlage und kommen nicht aufs Blatt. Ein neuer Test prüft das.
+- Program texts, rule profiles and file writes now come from freemapper-core (`freemapper-text`,
+  `freemapper-rules`, `freemapper-fs`; ADR 0042). The printed sheets and all other output stay the same, and the
+  example PDFs are byte for byte identical.
+- The map reader, the course file readers, the fit of courses to the map and the placement of control numbers
+  now come from freemapper-core too (`freemapper-omap`, `freemapper-course`, all crates at v0.3.0; ADR 0043).
+  This is an internal change. Users see no difference, and the example PDFs are byte for byte identical.
+- When the project file is a symbolic link, `numbers accept` replaces it with a regular file as it writes. It used
+  to write through the link into the target file. The file the link pointed to keeps its content, and the project
+  file keeps its permissions (ADR 0041).
+- `export` and also `init` refuse an `out` folder, or an `--out-dir` inside the project, that is a link leading
+  out of the project folder. Nothing is written there, and the message says: "...: a link leads out of the
+  project folder, so nothing is written there; replace the link with a real folder, or give the folder it leads
+  to with --out-dir". An `--out-dir` to a folder outside the project, also on another drive, still works.
+- The partial file while a PDF is written is now named `<name>.pdf.<process id>.<counter>.part` instead of
+  `<name>.pdf.part`. Two runs into one folder no longer share a partial file. `export` removes partial files older
+  than an hour from the project's `out` folder.
+- A missing `--out-dir` is still reported as before (the folder must exist).
+- The maps in the tests and in all four examples now come from freemapper 0.8.0 (commit `a2b41b4`). They lie on the
+  base area of the sprint map, and parks are yellow. The examples' PDFs and previews are rebuilt and show both.
+  freemapper no longer draws paths of compacted gravel as paths of the map, so six controls moved: control 36 of
+  the Lübeck course A to a building corner (the course is now 2.5 km instead of 2.6 km), and five controls of the
+  Viktoriapark training to building corners and a corner of the open land. freemapper's candidates, among them
+  control sites and unreachable passages, lie in a template of their own and never reach the sheet. A new test
+  checks this.
 
-### Hinzugefügt
+### Added
 
-- Die Grundfläche neuerer Sprintkarten von freemapper: eine Fläche in der Farbe „belaufbare Fläche“ im Kartenteil
-  `base` unter der ganzen Karte. freemapper-print druckt sie immer mit, beschnitten am Kartenausschnitt. Für die
-  Mitte des Kartenausschnitts, den Überstand, die ergänzten Nordlinien und die Lage der Postennummern zählt sie
-  nicht, denn sie reicht über die Karte hinaus. `hide_parts = ["base"]` lehnt das Programm ab, mit einer Meldung
-  auf Deutsch oder Englisch (ADR 0044). Solche Karten farbig drucken: In Graustufen ist das helle Braun kaum von
-  Papierweiß und befestigten Flächen zu unterscheiden.
+- The base area of newer freemapper sprint maps: one area in the colour "walkable area" in the map part `base`,
+  under the whole map. freemapper-print always prints it, cut at the map frame. It does not count for the centre
+  of the map frame, the overflow, the added north lines or the placement of control numbers, because it reaches
+  beyond the map. The program refuses `hide_parts = ["base"]` with a message in German or English (ADR 0044).
+  Print such maps in colour: in greyscale the light brown is hard to tell from paper white and paved areas.
 
 ## [0.3.0] - 2026-11-09
 
-### Hinzugefügt
+### Added
 
-- Druckregeln als Regelprofil im Format von freemapper-courseplan (ADR 0031). Das eingebettete Profil `iof-print`
-  enthält die Tabelle der Symbolgrößen je Maßstab, den Abstand der Nordlinien und die vorgeschlagene Äquidistanz,
-  dazu für den Bahnaufdruck die Größen der Bahnsymbole aus ISSprOM 2019-2 und ISOM 2017-2, das Violett 35/85/0/0
-  und die Kästchengröße der Postenbeschreibung. Jeder Wert nennt seine Quelle. Die Projektdatei kann in `[print]`
-  ein anderes Profil (`rule_profile`) und Aufsätze (`rule_overlays`) nennen; ein unbekannter Name ist ein Fehler
-  mit Zeile und Spalte. Die gedruckten Blätter ändern sich nicht.
-- Bahnen aus Purple Pen und IOF-XML 3.0 (ADR 0033). Das Programm liest `.ppen`-Dateien (Posten, Bahnen, Knickpunkte
-  und Lücken der Strecken, Kreislücken je Maßstab, Beschreibungen, Sperrgebiete, verbotene Strecken,
-  Pflichtstrecken, Lage der Nummern, Druckmaßstäbe) und IOF-XML 3.0 `CourseData` (Posten, Bahnen, Positionen, Lage
-  der Nummern, Länge und Anstieg). IOF-XML kennt keine Beschreibungen, Sonderobjekte, Knickpunkte und
-  Druckmaßstäbe, seine Blätter zeigen deshalb nur Posten, Strecken und Nummern. Der Leser wird nach der Dateiendung
-  gewählt. Was das Programm noch nicht drucken kann, lässt es weg und meldet es: Bahnen mit Varianten (Gabelungen
-  und Schleifen) oder alternativen Posten und unbekannte Elemente. Das White-out aus Purple Pen wird gelesen und
-  gemeldet, aber nicht gedruckt; es wartet auf die Abdeckungen (M4).
-- Eine Bahn muss zur Karte passen (ADR 0032). Eine Purple-Pen-Datei liest das Programm mit der y-Achse nach oben,
-  wie Purple Pen sie schreibt; passt sie so nicht, ist das ein Fehler, gespiegelt gedruckt wird nie. Bei IOF-XML
-  probiert es beide Lesarten der y-Achse und nimmt die, bei der alle Posten auf der Karte liegen. Stehen in der
-  Datei Breite und Länge und ist die Karte in UTM georeferenziert, entscheiden sie. Passen beide und entscheidet
-  nichts, nimmt es „oben“ an und warnt, bis `course_y_axis` die Achse bestätigt. Ein `course_y_axis = "down"` bei
-  einer Purple-Pen-Datei gibt eine Warnung. Ein Kartenmaßstab in der Bahndatei muss dem der Karte entsprechen. Ein
-  Posten, der mehr als 20 m von dem Ort entfernt liegt, den seine Breite und Länge angeben, hält die Einpassung an.
-  Jeder Fehlschlag ist ein Fehler, der sagt, was zu prüfen ist; aus einer Bahn, die nicht passt, wird nichts
-  gedruckt.
-- Der Bahnaufdruck (ADR 0034). Das Programm zeichnet Start, Posten, Strecken, Ziel, Sperrgebiete, verbotene
-  Strecken, Pflichtstrecken, Querungsstellen, Kartenwechsel, Texte und Nummern im Violett der Bahn, in zwei
-  Schichten. Das untere Violett liegt unter Schwarz, Braun und Blau 100 %, das obere über der ganzen Karte. Beide
-  werden im Mischmodus `Multiply` gemalt. Die Größen kommen aus dem Regelprofil und haben die Größe, die die Norm
-  für den Druckmaßstab vorgibt, den Bahnfaktor: Eine Waldkarte in 1:10000 bekommt Postenkreise von 7,5 mm, in
-  1:15000 von 5,0 mm, gleich in welchem Maßstab die Kartendatei gezeichnet ist. Eine verbotene Strecke ist eine
-  Reihe von Kreuzen, wie ISOM 2017-2 das Symbol 711 zeichnet.
-- Die Projektdatei kann Bahnen einbinden. `[sources] courses` nennt die Bahndatei (`.ppen` oder IOF-XML, relativ
-  zur Projektdatei); sie wird bei jeder Prüfung und jedem Export neu gelesen. `course_y_axis` („up“ oder „down“)
-  legt die y-Achse der Datei fest (ein Purple-Pen-Projekt braucht das nicht), `course_georef_check = false`
-  schaltet die Prüfung mit Breite und Länge ab. `[[assignments]]` ordnet einer Bahn ein Layout zu, ohne Zuordnung
-  gilt das erste Layout. `[[numbers]]` korrigiert die Lage einer Postennummer je Layout oder je Bahn. Gibt es eine
-  Bahn oder einen Posten der Projektdatei in der Bahndatei nicht mehr, bleibt der Eintrag stehen und `check` meldet
-  ihn; die übrigen Bahnen werden trotzdem gelesen.
-- Ein Blatt je Bahn. Hat das Projekt eine Bahndatei, schreibt `export` je Bahn ein PDF auf dem Layout, das ihre
-  Zuordnung nennt, mit dem Bahnaufdruck in Violett. Die Datei heißt wie die Bahn; Zeichen, die in keinem Dateinamen
-  stehen dürfen, werden zu `-`, und Namen, die sich nur in Groß- und Kleinschreibung unterscheiden, bekommen `
-  (2)`. Ohne `centre_map_mm` wird der Kartenausschnitt auf die Bahn zentriert. `--course <NAME>` (mehrfach möglich)
-  exportiert nur diese Bahnen. `--single-file` schreibt alle Bahnen in ein PDF, „<Veranstaltung> - alle Bahnen.pdf“
-  auf deutschen Blättern, eine Seite je Bahn in ihrem Papierformat. Dass die Karte über den Kartenausschnitt
-  hinausreicht, ist auf einem Bahnblatt erwartet und nur eine Information. `--layout` exportiert weiter ein Layout
-  ohne Bahnen. Texte können `{course}`, `{length_km}`, `{climb_m}` und `{controls}` nutzen. `check` prüft jede Bahn
-  und meldet Posten außerhalb des Kartenausschnitts, danach die Layoutblätter, die `export --layout` schreibt.
-  Projekte ohne Bahndatei exportieren wie bisher (ADR 0035).
-- Die Postenbeschreibung auf Bahnblättern. Ein Layout-Element vom Typ `control_descriptions` zeichnet die
-  IOF-Postenbeschreibung der Bahn aus einer `.ppen`-Datei: Veranstaltung, Bahn mit Länge und Steigung, Start, je
-  Posten eine Zeile mit Nummer, Code und Symbolen, Zeilen für ausgeflaggte Strecken und Kartenwechsel mit ihrer
-  Länge, und das Ziel. Der Zweittitel einer Bahn aus Purple Pen bekommt eine eigene Zeile, das Wenden der Karte
-  seine Zeile 15.6, und Score-Bahnen listen ihre Posten wie Purple Pen nach Code. Symbole und Linienstärken folgen
-  Purple Pen. Ein Kästchen ist 6 mm groß, `cell_mm` stellt 4 bis 10 mm ein, und die Größe bleibt bei jedem
-  Druckmaßstab gleich. Die Beschreibung hängt wie jedes Element an ihrem Anker und liegt auf weißem Grund. Bahnen
-  aus IOF-XML haben keine Beschreibungen, ihre Blätter bleiben ohne, und `check` sagt das zur Information. `check`
-  warnt, wenn die Beschreibung über den Blattrand reichen würde (das Blatt lässt sie dann weg), wenn kein Posten
-  der Bahn eine Beschreibung hat und wenn die Bahndatei ein Symbol nutzt, das der Beschreibungsstandard nicht kennt
-  (sein Kästchen bleibt leer). Auf jedem Bahnblatt warnt `check` außerdem, wenn ein Blattelement einen Posten, den
-  Start oder das Ziel verdeckt (ADR 0037).
-- Postennummern auf Bahnblättern. Eine Nummer steht, wo die Bahndatei sie hinsetzt: bei Purple Pen die Lage je
-  Bahn, umgerechnet mit Druckmaßstab und Größenanpassung der Bahn, bei IOF-XML `MapTextPosition`. Eine Korrektur in
-  `[[numbers]]` für das Layout oder für die Bahn geht vor; ihr Abstand `gap_mm` liegt über 0 und höchstens bei 10
-  mm. Hat die Datei keine Lage, setzt freemapper-print die Nummer selbst: hinter den Posten, in Verlängerung der
-  hereinführenden Strecke, und nicht auf Kreise, Strecken, andere Nummern, Blattelemente sowie Punkt- und
-  Liniensymbole der Karte. `check` prüft jede Nummer. Liegt sie auf dem Bahnaufdruck, einem Blattelement, über dem
-  Rand des Kartenausschnitts oder auf einem Punkt- oder Liniensymbol der Karte, nennt die Warnung, was sie
-  verdeckt, Kartensymbole mit ihrem Code, und schlägt Richtung und Abstand vor. Gibt es keinen freien Platz, sagt
-  sie das und schlägt den am wenigsten verdeckten vor. Gedruckt wird die Nummer trotzdem an ihrer Stelle,
-  verschoben wird nichts. Das Regelprofil legt mit der Regel `number_gap` 0,5 bis 5 mm Abstand fest, wie in
-  freemapper-courseplan auf 0,01 mm gerundet; `check` warnt bei Abständen außerhalb. Die Suche nach Plätzen hat
-  eine Grenze je Blatt; erreicht ein Blatt sie, sagt es das, und seine übrigen Nummern bleiben ohne Suche. Hat die
-  Bahndatei eine Lage geändert, über der eine Korrektur mit `base_seen` steht, meldet `check` das. Bewertung und
-  Suche sitzen in einem eigenen Modul, das freemapper-courseplan übernehmen wird (ADR 0038).
-- `init --courses <DATEI>` legt ein Projekt aus einer Bahndatei an. Es liest die Datei zuerst und passt sie an die
-  Karte an, eine Datei, die nicht zur Karte passt, stoppt `init` also vor dem Schreiben. Aus einer `.ppen`
-  entstehen ein Layout je Druckmaßstab der Datei, eine Zuordnung für jede Bahn, ein Beschreibungskasten in der
-  oberen rechten Ecke des Kartenausschnitts und `map_frame.crop = true`; eine Bahn ohne Druckmaßstab bekommt den
-  Kartenmaßstab. Aus IOF-XML entsteht ein Layout im Kartenmaßstab ohne Beschreibungskasten. Jede Layout-ID nennt
-  ihren Druckmaßstab, etwa `a4-4000`. Der Titelblock beginnt mit `{event} · {course}`, so nennt jedes Bahnblatt
-  seine Bahn, auch eines aus IOF-XML ohne Beschreibungskasten. `init` sagt, woher jeder Wert stammt.
-- `numbers accept <PROJEKT> --course <NAME> --control <CODE> (--layout-wide | --sheet)` trägt eine Nummernkorrektur
-  in die Projektdatei ein. Ohne `--direction` und `--gap` nimmt es den Vorschlag, den `check` zeigt. Es hängt eine
-  Tabelle `[[numbers]]` an und lässt alles davor unverändert, auch die Kommentare, und lädt die Datei danach neu;
-  schlägt das fehl, stellt es den alten Inhalt wieder her. Ein Link auf die Projektdatei bleibt ein Link, die Datei
-  behält Rechte und Zeilenenden. Eine Korrektur für denselben Posten und Geltungsbereich lehnt es ab.
-  `--layout-wide` übernimmt den Vorschlag nur, wenn er auf jeder Bahn des Layouts frei ist, die die Nummer druckt
-  (ADR 0025, ADR 0038).
-- Beispiel `examples/luebeck-competition-courses`: der Lübecker Sprint mit drei Bahnen aus einer von Hand
-  geschriebenen Purple-Pen-Datei, A und B auf A4 in 1:4000, C auf A3 in 1:3000, mit Postenbeschreibung,
-  Sperrgebiet, verbotener Querung, markierter Strecke zum Ziel und einer mit `numbers accept` versetzten Nummer.
-  Der Ordner `iof/` druckt dieselben Bahnen aus IOF-XML 3.0, ohne Beschreibung. Der Start steht auf der Straße im
-  Westen der Altstadt.
-- Beispiel `examples/berlin-viktoriapark-training`: ein Vereinstraining von 1,7 km auf der Viktoriapark-Karte von
-  freemapper (Version 0.6.0), eine Bahn aus Purple Pen auf A4 in 1:4000 mit Postenbeschreibung.
-- Handbuch-Kapitel 8 „Bahnen“ und die Hinweise und Fehler zu Bahnen in Kapitel 10, auf Deutsch und Englisch. Die
-  READMEs nennen, was M3 bringt.
+- Print rules as a rule profile in freemapper-courseplan's format (ADR 0031). The embedded profile `iof-print`
+  holds the symbol size table per scale, the north-line spacing and the proposed contour interval. For the course
+  overprint it adds the course symbol sizes from ISSprOM 2019-2 and ISOM 2017-2, the purple 35/85/0/0 and the cell
+  size of control descriptions. Every value names its source. The project file can name another profile
+  (`rule_profile`) and overlays (`rule_overlays`) under `[print]`; an unknown name is an error with line and
+  column. Printed sheets do not change.
+- Courses from Purple Pen and IOF XML 3.0 (ADR 0033). The program reads `.ppen` files (controls, courses, bends and
+  gaps of legs, circle gaps per scale, descriptions, out-of-bounds areas, forbidden routes, marked routes, number
+  positions, print scales) and IOF XML 3.0 `CourseData` (controls, courses, positions, number positions, length and
+  climb). IOF XML has no descriptions, special objects, bends or print scales, so its sheets show controls, legs
+  and numbers only. The reader is chosen by the file extension. What the program cannot print yet is left out and
+  reported: courses with variations (forks and loops) or alternative controls, and unknown elements. Purple Pen's
+  white-out is read and reported but not printed; it waits for the masks (M4).
+- A course must fit the map (ADR 0032). A Purple Pen file is read with its y axis up, as Purple Pen writes it; one
+  that does not fit that way is an error and never prints mirrored. For IOF XML the program tries both readings of
+  the y axis and takes the one that puts all controls on the map. With latitude and longitude in the file and a
+  georeferenced UTM map, those decide. If both fit and nothing decides, it assumes "up" and warns until
+  `course_y_axis` confirms it. A `course_y_axis = "down"` on a Purple Pen file gets a warning. A map scale in the
+  course file must equal the map's. A control more than 20 m from where its latitude and longitude put it stops the
+  fit. Each failure is an error that says what to check; nothing is printed from a course that does not fit.
+- The course overprint (ADR 0034). The program draws start, controls, legs, finish, out-of-bounds areas, forbidden
+  routes, marked routes, crossing points, map exchanges, texts and numbers in the course purple, in two layers. The
+  lower purple lies below black, brown and blue 100 %, the upper over the whole map. Both are painted in `Multiply`
+  blend mode. Sizes come from the rule profile and take the standard's size at the print scale, the course factor:
+  a forest map printed at 1:10000 gets 7.5 mm circles, at 1:15000 5.0 mm, whatever scale the map file is drawn at.
+  A forbidden route is a row of crosses, as ISOM 2017-2 draws symbol 711.
+- The project file can link courses. `[sources] courses` names the course file (`.ppen` or IOF XML, relative to the
+  project file); it is read again at every check and export. `course_y_axis` ("up" or "down") sets the file's y
+  axis (a Purple Pen project needs none), and `course_georef_check = false` switches off the check against latitude
+  and longitude. `[[assignments]]` gives a course a layout; a course without one takes the first layout.
+  `[[numbers]]` corrects the position of a control number per layout or per course. If the course file no longer
+  has a course or control that the project file names, the entry stays and `check` reports it; the other courses
+  still load.
+- One sheet per course. When the project has a course file, `export` writes one PDF per course, on the layout its
+  assignment names, with the course overprint in purple. The file is named after the course; characters a file name
+  cannot hold become `-`, and names that differ only in case get ` (2)`. Without `centre_map_mm` the map frame
+  centres on the course. `--course <NAME>` (repeatable) exports only those courses. `--single-file` writes all
+  courses into one PDF, "<event> - all courses.pdf" on English sheets, one page per course on its own paper. A map
+  larger than the frame is expected on a course sheet and only noted as Info. `--layout` still exports a layout
+  without courses. Texts can use `{course}`, `{length_km}`, `{climb_m}` and `{controls}`. `check` checks every
+  course and reports controls outside the map frame, then checks the layout sheets that `export --layout` writes.
+  Projects without a course file export as before (ADR 0035).
+- The control description box on course sheets. A layout element of kind `control_descriptions` draws the IOF
+  description table of the course from a `.ppen` file: the event title, the course with length and climb, the
+  start, one row per control with its number, code and symbols, rows for marked routes and map exchanges with their
+  length, and the finish. A course's secondary title from Purple Pen gets its own row, a map flip its 15.6 row, and
+  score courses list their controls by code as Purple Pen does. Symbols and line widths follow Purple Pen. A cell
+  is 6 mm by default; `cell_mm` sets 4 to 10 mm, and the box keeps that size at every print scale. It hangs on its
+  anchor like any element and sits on a white background. Courses from IOF XML have no descriptions, so their
+  sheets show no box and `check` says so as Info. `check` warns when the box would reach past the page edge (the
+  sheet then leaves it out), when no control of the course has descriptions, and when the course file uses a symbol
+  the description standard does not have (its cell stays empty). On every course sheet `check` also warns when a
+  sheet element covers a control, the start or the finish (ADR 0037).
+- Control numbers on course sheets. A number sits where the course file puts it: for Purple Pen at the position per
+  course, converted with the course's print scale and item scaling, for IOF XML at `MapTextPosition`. A correction
+  in `[[numbers]]` for the layout or the course comes first; its `gap_mm` is above 0 and at most 10 mm. Where the
+  file has no position, freemapper-print places the number itself: behind the control, in line with the incoming
+  leg, and off circles, legs, other numbers, sheet elements and the map's point and line symbols. `check` checks
+  every number. When one lies on the course overprint, on a sheet element, over the edge of the map frame, or on a
+  point or line symbol of the map, the warning names what it covers, map symbols by their code, and proposes a
+  direction and gap. Without a free place it says so and proposes the least covered one. The number still prints in
+  its place; nothing moves on its own. The rule profile's `number_gap` rule sets a gap of 0.5 to 5 mm, rounded to
+  0.01 mm as in freemapper-courseplan, and `check` warns about gaps outside it. The search for places has a budget
+  per sheet; a sheet that reaches it says so, and its remaining numbers stay unsearched. When the course file has
+  changed a position that a correction with `base_seen` overrides, `check` reports it. Scoring and search live in a
+  module of their own, which freemapper-courseplan will take over (ADR 0038).
+- `init --courses <FILE>` builds a project from a course file. It reads and fits the file first, so a file that
+  does not fit the map stops `init` before it writes anything. A `.ppen` gets one layout per print scale in the
+  file, an assignment for every course, a control description box in the top-right corner of the map frame and
+  `map_frame.crop = true`; a course without a print scale takes the map scale. IOF XML gets one layout at the map
+  scale and no description box. Every layout id names its print scale, such as `a4-4000`. The title block starts
+  with `{event} · {course}`, so every course sheet names its course, including one from IOF XML without a
+  description box. `init` says where each value came from.
+- `numbers accept <PROJECT> --course <NAME> --control <CODE> (--layout-wide | --sheet)` writes a number correction
+  into the project file. Without `--direction` and `--gap` it takes the proposal that `check` shows. It appends a
+  `[[numbers]]` table and leaves everything before it unchanged, comments included, then loads the file again; if
+  that fails, it restores the old content. A link to the project file stays a link, the file keeps its permissions
+  and line endings. A correction for the same control and scope is refused. `--layout-wide` takes the proposal only
+  when it is free on every course of that layout that prints the number (ADR 0025, ADR 0038).
+- Example `examples/luebeck-competition-courses`: the Lübeck sprint with three courses from a hand-written Purple
+  Pen file, A and B on A4 at 1:4000 and C on A3 at 1:3000, with control descriptions, an out-of-bounds area, a
+  forbidden crossing, a marked route to the finish and one number moved with `numbers accept`. The folder `iof/`
+  prints the same courses from IOF XML 3.0, without descriptions. The start stands on the street west of the old
+  town.
+- Example `examples/berlin-viktoriapark-training`: a club training of 1.7 km on freemapper's Viktoriapark map
+  (version 0.6.0), one course from Purple Pen on A4 at 1:4000 with control descriptions.
+- Manual chapter 8 "Courses" and the course notes and errors in chapter 10, in German and English. The READMEs list
+  what M3 adds.
 
-### Behoben
+### Fixed
 
-- Erzeugte Nordlinien ohne Nordlinien-Symbol in der Karte (die schlichten schwarzen Linien von 0,14 mm) wuchsen mit
-  dem Symbolfaktor und wurden deshalb auf einer Karte, die in einem vergrößerten Maßstab gezeichnet ist, zu dünn
-  gedruckt. Sie haben jetzt die Größe, die die Norm für den Druckmaßstab vorgibt, wie die Bahnsymbole (ADR 0018).
+- Generated north lines without a north-line symbol in the map (the plain 0.14 mm black lines) took the symbol
+  factor, so on a map drawn at an enlarged scale they printed too thin. They now take the standard's size at the
+  print scale, as the course symbols do (ADR 0018).
 
 ## [0.2.0] - 2026-11-09
 
-### Hinzugefügt
+### Added
 
-- Eine Projektdatei je Veranstaltung, `freemapper-print.toml`, mit drei Befehlen. `init` legt sie für eine
-  Karte an: ein Layout im Maßstab der Karte auf A4 oder A3 (das erste, auf dem die Karte ohne Hinweise Platz
-  hat), einen Titelblock, eine Kontrollstrecke und einen Vorschlag für die Äquidistanz zum Bestätigen (2 m für
-  Sprint-, 5 m für Waldkarten); es sagt, woher die Kartenart kommt. `check`
-  zeichnet jedes Layout, ohne etwas zu schreiben, listet die Hinweise und endet mit Exit-Code 1, wenn es welche
-  gibt. Zeilen, die nur informieren (ergänzte Nordlinien, gewollter Beschnitt), beginnen mit „Zur Information:“
-  und zählen nicht. `export` schreibt je Layout ein PDF, benannt nach der Layout-ID, in den Ordner `out` oder nach
-  `--out-dir`; `--layout` wählt einzelne Layouts. Ein Tippfehler in der Projektdatei ist ein Fehler mit Zeile
-  und Spalte und wird nicht still übergangen, ebenso ein Wert außerhalb seines Bereichs (etwa eine Schrift über
-  200 pt oder ein Passepartout von halber Papierbreite).
-- Layouts: beliebig viele je Veranstaltung, jedes mit Papier (A4, A3), Ausrichtung, Druckmaßstab, Passepartout,
-  Rahmenlinie und auf Wunsch einem Kartenpunkt in der Mitte des Kartenausschnitts, so angegeben, wie die
-  Statusleiste von OOM ihn zeigt. Mit `map_frame.crop = true` beschneidet ein Layout die Karte mit Absicht: Der
-  Überstand ist dann nur ein Hinweis, und `check` geht durch. Ein Layout kann Kartenteile und gemeinsame
-  Blattelemente ausblenden und eigene Elemente haben.
-- Blattelemente, jedes an einer von neun Stellen des Blatts oder des Kartenausschnitts verankert: Titelblock und
-  Texte mit Platzhaltern (`{event}`, `{date}`, `{organiser}`, `{print_scale}`, `{map_scale}`,
-  `{contour_interval}`, `{layout}`), Logos und eine Kontrollstrecke. Fehlt auf einem Blatt der Maßstab oder
-  die Äquidistanz, gibt es einen Hinweis, denn die IOF verlangt beide; ebenso bei einem Layout ohne
-  Kontrollstrecke.
-- Fußzeile auf jedem Blatt: die Quellenangaben der Karte (oder aus `print.copyright`), eine je Zeile, und
-  darunter die Namensnennung „Erstellt mit freemapper-print“ mit der Adresse des Projekts. Die Namensnennung
-  lässt sich nicht abschalten: Ein Element `credit_line` verschiebt sie nur, wenn es mindestens 5 pt groß ist und
-  ganz auf dem Blatt liegt, und sie liegt auf weißem Kasten über allem anderen. Auch die ganze Fußzeile steht auf
-  weißem Kasten, ein dunkles Element darunter kann sie nicht verdecken. Sie steht unter dem Kartenausschnitt,
-  wenn sie dort ganz Platz hat, sonst in der Karte, und `check` meldet das und jedes Element, das sie abdeckt,
-  und nennt, was die Fußzeile enthält. Höchstens sechs Quellenzeilen erscheinen, eine zu lange wird gekürzt und
-  gemeldet.
-- Logos als PNG, JPEG oder SVG, so breit wie `width_mm`. PNG und JPEG behalten ihre Transparenz. Ein SVG wird
-  in CMYK gedruckt und bleibt in jeder Größe scharf; Verläufe erscheinen in ihrer ersten Farbe, Transparenz
-  deckend, und das Programm meldet jede Vereinfachung. Zum Schutz vor Dateien, die Minuten rechnen oder
-  Gigabyte Speicher verlangen, nimmt das Programm nur einfache SVGs an: Formen, Verläufe, `use` und einfache
-  Beschneidungspfade. Ein Logo mit Text, Masken, Filtern, Mustern, eingebetteten Bildern oder Stilvorlagen, mit
-  mehrdeutigen Attributen oder einer aufwendigen DTD wird ausgelassen, und der Hinweis rät, es als einfaches SVG
-  zu exportieren. Ebenso eine fehlende, kaputte oder zu große Datei (über 10 MB, 25 Megapixel oder 20 000
-  Pfadsegmente). Der Rest des Blatts erscheint trotzdem. Jede Logodatei wird je `check` oder `export` einmal
-  dekodiert und je PDF einmal eingebettet; ein Blatt trägt höchstens 50 Megapixel an Logos und 1 000 000
-  Einheiten SVG-Arbeit.
-- Kontrollstrecke: ein Balken in runder Länge (5 m bis 1000 m, höchstens 50 mm im Druck), beschriftet etwa
-  „200 m = 50 mm“. Am Ausdruck lässt sich nachmessen, ob der Drucker skaliert hat.
-- Nordlinien für Karten ohne welche: Hat die Karte kein Symbol 601 und das Layout `north_lines = "auto"`,
-  ergänzt das Programm senkrechte Linien im Bodenabstand der Kartenart (Sprint 120 m, Wald 300 m, Schulhof
-  37,5 m, noch ungeprüft), mit dem Symbol 601 der Karte, sodass sie wie gezeichnete unter Mauern und Zäunen
-  liegen. Lücken an kleinen Objekten setzt weiter der Kartograf in OOM. Ohne Nordlinien-Symbol gibt es schwarze
-  Linien von 0,14 mm und einen Hinweis.
-- Meldungen und Hilfe auf Deutsch und Englisch. Die Sprache kommt aus `--lang de|en`, sonst aus `FREEMAPPER_LANG`
-  und der Spracheinstellung des Systems. Auch die Hinweise zu Logos kommen in der Programmsprache.
-  Fehlermeldungen zur Projektdatei, Einzelheiten vom System oder einem Bilddecoder in einem Hinweis (etwa der
-  Name eines SVG-Elements) und die Überschriften der Hilfe bleiben vorerst Englisch. Die Sprache auf dem Blatt
-  (Datum, Dezimalzeichen, Namensnennung) stellt `event.lang` ein.
-- Sicheres Schreiben: Vor jedem PDF prüft das Programm, ob die Größe des PDFs und 50 MB Reserve frei sind. Das
-  PDF entsteht als `.part`-Datei und bekommt seinen Namen erst, wenn es vollständig geschrieben ist. Ein voller
-  Datenträger hinterlässt kein halbes PDF, und die Meldung nennt den nötigen und den freien Platz. Auch ein
-  anderer Fehler oder ein Absturz beim Schreiben lässt keine `.part`-Datei zurück.
-- Beispiel `examples/luebeck-competition-layouts`: ein Stadtsprint mit einem A4-Blatt in 1:4000 für die
-  älteren Klassen und einem A3-Blatt in 1:3000 für die jüngsten, mit Titelblock, zwei erfundenen Logos,
-  Kontrollstrecke und Fußzeile, gebaut nur mit `init`, `check` und `export`.
+- One project file per event, `freemapper-print.toml`, with three commands. `init` creates it for a map: one
+  layout at the map's scale on A4 or A3 (the first on which the map fits without notes), a title block, a scale
+  check bar and a proposed contour interval to confirm (2 m for sprint, 5 m for forest maps); it says where the
+  map kind came from. `check` draws every layout without writing anything,
+  lists the notes and exits with code 1 if there are any. Lines that only inform (added north lines, an intended
+  crop) start with "Info:" and do not count. `export` writes one PDF per layout, named after the
+  layout id, into the folder `out` or into `--out-dir`; `--layout` picks single layouts. A typo in the project
+  file is an error with line and column and is never ignored silently, and so is a value out of range (for
+  example a text over 200 pt or a passe-partout of half the paper).
+- Layouts: any number per event, each with paper (A4, A3), orientation, print scale, passe-partout, frame line
+  and, if wanted, a map point in the centre of the map frame, given as OOM's status bar shows it. With
+  `map_frame.crop = true` a layout cuts the map on purpose: the overflow is then a note only and `check` passes.
+  A layout can hide map parts and shared sheet elements and have elements of its own.
+- Sheet elements, each anchored to one of nine positions of the page or the map frame: title block and texts
+  with placeholders (`{event}`, `{date}`, `{organiser}`, `{print_scale}`, `{map_scale}`, `{contour_interval}`,
+  `{layout}`), logos and a scale check bar. A sheet that lacks either the scale or the contour interval gets a
+  note, because the IOF requires both, and so does a layout without a scale check bar.
+- A footer on every sheet: the copyright lines of the map (or from `print.copyright`), one per line, and below
+  them the credit line "Created with freemapper-print" with the project address. The credit line cannot be
+  switched off: a `credit_line` element moves it only when it is at least 5 pt and lies wholly on the page, and
+  the line is drawn over everything else, on a white box. The whole footer lies on a white box too, so a dark
+  element under it cannot hide it. The footer goes below the map frame when all of it fits there, otherwise
+  inside the map, and `check` reports that and any element it covers, naming what the footer holds. At most six
+  copyright lines appear, and a line that is too long is cut and named in a note.
+- Logos as PNG, JPEG or SVG, `width_mm` wide. PNG and JPEG keep their transparency. An SVG prints in CMYK and
+  stays sharp at any size; gradients print in their first colour, transparency prints opaque, and the program
+  reports each simplification. To guard against files that compute for minutes or demand gigabytes of memory,
+  the program takes only plain SVGs: shapes, gradients, `use` and simple clip paths. A logo with text, masks,
+  filters, patterns, embedded images or style sheets, with ambiguous attributes or an elaborate DTD is left out,
+  and the note suggests exporting it as a plain SVG. So is a missing, broken or oversized file (over 10 MB,
+  25 megapixels or 20 000 path segments). The rest of the sheet still prints. Each logo file is decoded once per
+  `check` or `export` and embedded once per PDF; a sheet holds at most 50 megapixels of logos and 1 000 000
+  units of SVG work.
+- Scale check bar: a bar of round length (5 m to 1000 m, at most 50 mm when printed), labelled like
+  "200 m = 50 mm". A ruler on the printout shows whether the printer scaled the page.
+- North lines for maps without any: if the map has no symbol 601 objects and the layout has
+  `north_lines = "auto"`, the program adds vertical lines at the ground spacing of the map kind (sprint 120 m,
+  forest 300 m, schoolyard 37.5 m, still unchecked), drawn with the map's own 601 symbol so they lie under walls
+  and fences like drawn ones. Gaps at small features remain the mapper's job in OOM. A map without a north-line
+  symbol gets plain black 0.14 mm lines and a note.
+- Messages and help in German and English. The language comes from `--lang de|en`, else from `FREEMAPPER_LANG`
+  and the system's language settings. Notes about logos come in the program language too. Errors about the
+  project file, details from the system or an image decoder inside a note (such as the name of an SVG element)
+  and clap's help headings stay English for now. `event.lang` sets the language on the sheet (date, decimal
+  separator, credit line).
+- Safe writing: before each PDF the program checks that the size of the PDF plus a 50 MB reserve is free. The
+  PDF is written as a `.part` file and gets its name only once it is complete. A full disk leaves no
+  half-written PDF, and the message names the space needed and the space free. Any other error, and a crash
+  while writing, leaves no `.part` file behind either.
+- Example `examples/luebeck-competition-layouts`: a city sprint with an A4 sheet at 1:4000 for the older
+  classes and an A3 sheet at 1:3000 for the youngest, with title block, two made-up logos, scale check bar and
+  footer, built with `init`, `check` and `export` alone.
 
-### Geändert
+### Changed
 
-- `render` setzt die Fußzeile nun auch auf sein PDF: die Quellenangaben aus den Kartennotizen und die
-  Namensnennung „Erstellt mit freemapper-print“, in der Programmsprache, auf einem weißen Kasten unten links.
-  So trägt eine Karte aus OpenStreetMap-Daten die Quellenangabe, die ihre Lizenz verlangt. Die Karte selbst
-  verschiebt sich nicht; die PDFs von `luebeck-scales` sind neu erzeugt.
-- Die Lübecker Karte in den Tests und im Beispiel `luebeck-scales` stammt jetzt aus freemapper 0.5.0. Sie hat
-  die IOF-Farben nach Rev. 4 (etwa Braun 25/75/100/0 statt 0/56/100/18) und Gebäude in Schwarz 50 % statt 60 %.
-  Ihre Nordlinien liegen nun im Kartenteil „default part“; „peripheral information“ enthält nur noch den
-  Informationsblock. Die PDFs von `luebeck-scales` sind neu erzeugt, Maße und Überstand (4,0 mm auf A4) sind
-  gleich geblieben.
+- `render` puts the footer on its PDF as well: the copyright lines from the map notes and the credit line
+  "Created with freemapper-print", in the program language, on a white box in the bottom-left corner. An
+  OSM-based map thus carries the attribution its licence asks for. The map itself does not move; the PDFs of
+  `luebeck-scales` are regenerated.
+- The Lübeck map in the tests and in the example `luebeck-scales` now comes from freemapper 0.5.0. It has the
+  IOF colours of Rev. 4 (for example brown 25/75/100/0 instead of 0/56/100/18) and buildings in black 50 %
+  instead of 60 %. Its north lines now lie in the map part "default part"; "peripheral information" holds only
+  the information block. The PDFs of `luebeck-scales` are regenerated; sizes and overflow (4.0 mm on A4) are
+  unchanged.
 
-### Behoben
+### Fixed
 
-- Eine Fehlermeldung wiederholt die Meldung des Systems nicht mehr, wie in „No such file or directory (os
-  error 2): No such file or directory (os error 2)“.
-- Der PDF-Schreiber lehnt eine Seite mit einer unendlichen oder ungültigen Zahl ab, statt ein ungültiges PDF zu
-  schreiben.
+- An error no longer repeats the system's message, as in "No such file or directory (os error 2): No such file
+  or directory (os error 2)".
+- The PDF writer refuses a page with a number that is infinite or not a number instead of writing an invalid
+  PDF.
 
 ## [0.1.0] - 2026-11-08
 
-### Hinzugefügt
+### Added
 
-- Projektgerüst nach dem Vorbild von freemapper: Rust-Workspace mit Bibliothek und Programm `freemapper-print`
-  (bisher nur `--version` und `--help`), CI für Linux, macOS und Windows, Release-Workflow.
-- Design, Glossar und Architekturentscheidungen.
-- `freemapper-print render <Karte> --out <PDF>` druckt eine OOM-Karte als PDF im exakten Maßstab. Papier (A4,
-  A3), Ausrichtung und Druckmaßstab sind wählbar, `--kind` gibt die Kartenart vor, `--show-sheet-objects`
-  druckt den Informationsblock von freemapper mit. Die Nordlinien gehören zur Karte und stehen immer im PDF.
-  Das Programm meldet, wie viele Millimeter der Karte nicht auf die Seite passen, außerdem nicht gezeichnete,
-  vereinfachte oder abgeschnittene Objekte, ersetzte Schriften und fehlende Zeichen. Zum Schluss erinnert es
-  ans Drucken in Originalgröße. Steuerzeichen aus der Kartendatei gibt das Programm nur maskiert aus,
-  Fehlermeldungen eingeschlossen.
-- Die Karte aus OOM (`.omap`) wird gelesen, mit allen Kartenteilen.
-  Hintergrundbilder (Vorlagen) bleiben unberücksichtigt.
-- Flächenmuster, spitze Linienenden, Strichpunktsymbole, Textrahmen und gedrehter Text werden wie in OOM
-  gezeichnet. Kartentexte stehen in der eingebetteten Schrift Arimo, auch mit Umlauten und anderen
-  Unicode-Zeichen.
-- Die Symbolgrößen folgen den IOF-Normen. Bei einem größeren Druckmaßstab wächst alles im selben Verhältnis:
-  eine Sprintkarte in 1:3000 auf 133 %, eine Waldkarte in 1:10000 auf 150 %, in 1:7500 auf 200 % und in 1:5000
-  auf 300 %. Einen kleineren Maßstab als den Basismaßstab (Sprint 1:5000, Wald 1:20000) druckt das Programm
-  mit Symbolen in Normgröße und warnt, dass der Druck nicht der Norm entspricht und nur fürs Training taugt.
-- Beispiel `examples/luebeck-scales`: dieselbe Sprintkarte in 1:4000 auf A4 und in 1:3000 auf A3, mit
-  Anleitung zum Nachmessen.
-- Ein Test vergleicht die Ausgabe mit dem PDF-Export von OOM.
-- Die Release-Archive enthalten die Lizenz der Schrift Arimo als `FONT-LICENSE.txt`.
-- Texte in einem Textfeld brechen wie in OOM an der Feldbreite um und richten sich nach den Feldkanten aus.
-  Der Absatzabstand der Textsignatur gilt nach jedem Absatz.
-- Der Überstand misst, was tatsächlich gedruckt würde, also mit Linienbreiten, Punktsymbolen und Texten. Die
-  Seite wird auch danach zentriert.
-- Kaputte oder überladene Kartendateien halten das Programm nicht mehr auf: Zu tief verschachteltes XML ist
-  ein Fehler, und eine Seite hat ein Zeichenlimit. Das Programm meldet Objekte, die es deshalb nicht oder nur
-  zum Teil zeichnet, außerdem Objekte unbekannter Art, verworfene Flächenmuster und eine kaputte
-  `freemapper.toml`. Das Limit zählt jeden Punkt, den eine Seite behält, und jeden Umriss, den das PDF
-  schreibt. Die schlimmste gemessene präparierte Datei, 500 000 kurze Linien in 134 KB, brauchte etwa 200 MB
-  Speicher.
-- Eine Textfeldgröße oder Drehung, die keine endliche Zahl ist, und eine negative Textfeldgröße sind
-  Lesefehler. Alte Textfelder, deren Koordinaten als `<coord>`-Elemente gespeichert sind, behalten ihr Feld.
+- Project skeleton modelled on freemapper: Rust workspace with a library and the `freemapper-print` program
+  (only `--version` and `--help` so far), CI for Linux, macOS and Windows, release workflow.
+- Design, glossary and architecture decisions.
+- `freemapper-print render <map> --out <pdf>` prints an OOM map as an exact-scale PDF. You choose the paper
+  (A4, A3), the orientation and the print scale, `--kind` sets the map kind, and `--show-sheet-objects` also
+  prints freemapper's information block. North lines belong to the map and are always in the PDF. The program
+  says how many millimetres of the map do not fit on the page. It also reports objects it did not draw,
+  simplified or cut short, substituted fonts and missing glyphs, and it reminds you to print at actual size.
+  Text from the map reaches the terminal with control and format characters escaped, and so do error
+  messages.
+- The OOM map (`.omap`) is read, with all its parts. Background images (templates) are ignored.
+- Area patterns, pointed line ends, dash symbols, text framing and rotated text are drawn as in OOM. Map text
+  uses the embedded Arimo font, including umlauts and other Unicode characters.
+- Symbol sizes follow the IOF standards. A larger print scale enlarges everything by the same ratio: a sprint
+  map at 1:3000 to 133 %, a forest map to 150 % at 1:10000, 200 % at 1:7500 and 300 % at 1:5000. A scale
+  smaller than the base scale (sprint 1:5000, forest 1:20000) keeps the symbols at their standard size, and the
+  program warns that the print is not standard and meant for training only.
+- Example `examples/luebeck-scales`: the same sprint map at 1:4000 on A4 and at 1:3000 on A3, with
+  instructions for measuring.
+- A test compares the output with the PDF export of OOM.
+- The release archives include the licence of the Arimo font as `FONT-LICENSE.txt`.
+- Text in a text box wraps at the box width and aligns to the box edges, as in OOM. The paragraph spacing of
+  the text symbol applies after each paragraph.
+- The overflow measures what would actually print, with line widths, point symbols and texts. The page is
+  centred on it too.
+- Broken or overloaded map files no longer stall the program: XML nested too deep is an error, and a page has
+  a drawing limit. The program reports objects it leaves out or draws only in part because of that, objects of
+  unknown type, dropped area patterns and a broken `freemapper.toml`. The limit counts every point a page
+  keeps and every outline the PDF writes. The worst crafted file measured, 500 000 short strokes in 134 KB,
+  needed about 200 MB of memory.
+- A box size or rotation that is not a finite number, and a negative box size, are read errors. Old box texts
+  whose coordinates are stored as `<coord>` elements keep their box.
