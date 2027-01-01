@@ -16,6 +16,8 @@
 <!-- claude-cost:end -->
 [Was die Zahl bedeutet](docs/ai-cost/README.md)
 
+[![Unterstützen über GitHub Sponsors oder Ko-fi](https://img.shields.io/badge/Unterst%C3%BCtzen-GitHub%20Sponsors%20%C2%B7%20Ko--fi-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/HenryJobst/freemapper/blob/main/README.de.md#projekt-unterstützen)
+
 <p align="center"><a href="examples/README.de.md"><img src="docs/manual/img/sheet-elements.webp" alt="Ein A4-Blatt in 1:4000 auf der Karte Gleisdreieck mit Titelblock links oben, Kompass-Logo links unten, Kontrollstrecke rechts unten und der Namensnennung unter dem Rahmen" width="760"></a><br><sub>Ein Blatt auf der Karte „Gleisdreieck“ von Remo Madella (MOO Challenge Berlin 2025): A4 quer in 1:4000 mit Titelblock, Logo, Kontrollstrecke und Namensnennung. Ein Klick öffnet die <a href="examples/README.de.md">Beispiele</a>.</sub></p>
 
 freemapper-print macht aus einer fertigen OL-Karte und den Bahnen aus einem Bahnlegungsprogramm die

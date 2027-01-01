@@ -16,6 +16,8 @@
 <!-- claude-cost:end -->
 [What the number means](docs/ai-cost/README.md#english)
 
+[![Support via GitHub Sponsors or Ko-fi](https://img.shields.io/badge/Support-GitHub%20Sponsors%20%C2%B7%20Ko--fi-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/HenryJobst/freemapper#support-the-project)
+
 <p align="center"><a href="examples/README.md"><img src="docs/manual/img/sheet-elements.webp" alt="An A4 sheet at 1:4000 on the Gleisdreieck map with a title block at the top left, a compass logo at the bottom left, a scale check bar at the bottom right and the credit line below the frame" width="760"></a><br><sub>A sheet on the map "Gleisdreieck" by Remo Madella (MOO Challenge Berlin 2025): A4 landscape at 1:4000 with title block, logo, scale check bar and credit line. Click to open the <a href="examples/README.md">examples</a>.</sub></p>
 
 freemapper-print turns a finished orienteering map and the courses from a course-setting program into

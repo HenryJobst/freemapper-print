@@ -9,6 +9,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Changed
 
+- The README has a badge for supporting the project through GitHub Sponsors or Ko-fi.
 - English comes first: `README.md`, `CHANGELOG.md` and the other documents are English, German is in `X.de.md`.
 
 ## [0.23.0] - 2026-12-28
