@@ -9,6 +9,7 @@ All notable changes to freemapper-print are listed here, newest first. The forma
 
 ### Changed
 
+- The READMEs link to the freemapper accounts on Instagram and Facebook.
 - The README has a badge for supporting the project through GitHub Sponsors or Ko-fi.
 - English comes first: `README.md`, `CHANGELOG.md` and the other documents are English, German is in `X.de.md`.
 - freemapper-core v0.59.0 (before: v0.56.0). OCAD maps in NZTM2000 (EPSG:2193, the grid of New Zealand) and in UTM 35N and 36N are read with their coordinate system.
