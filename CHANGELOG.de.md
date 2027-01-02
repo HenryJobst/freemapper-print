@@ -11,6 +11,12 @@ Hier stehen alle wichtigen Änderungen an freemapper-print, die neueste zuerst. 
 
 - Die README hat einen Badge, um das Projekt über GitHub Sponsors oder Ko-fi zu unterstützen.
 - Englisch steht vorn: `README.md`, `CHANGELOG.md` und die übrigen Dokumente sind englisch, Deutsch steht in `X.de.md`.
+- freemapper-core v0.59.0 (vorher: v0.56.0). OCAD-Karten in NZTM2000 (EPSG:2193, das Gitter Neuseelands) sowie in UTM 35N und 36N werden mit ihrem Koordinatensystem gelesen.
+
+### Behoben
+
+- Die Seite des Editors begrenzt die Zahl offener Verbindungen und die Zeit, in der eine Anfrage ihre Kopfzeilen schicken muss.
+- Unter Windows versuchen `update` und `update --rollback` es erneut, wenn ein anderes Programm, etwa ein Virenscanner, die Datei noch festhält.
 
 ## [0.23.0] - 2026-12-28
 
